@@ -100,6 +100,31 @@ ffmpeg -y -framerate 10 -pattern_type glob -i "$WIN_VM_DIR/run/frames/*.png" \
   -vf "scale=1280:-2,format=yuv420p" "$WIN_VM_DIR/run/verify-drag.mp4"
 ```
 
+## Developing inside the guest
+
+For `just tauri-dev` and `just puppet` on Windows itself (real WebView2 input, the
+`#[cfg(windows)]` branches and their tests), make the guest a developer machine. Boot it with
+`WIN_VM_CPUS=16 WIN_VM_MEMORY_MB=32768`: the first debug build compiles ~625 crates.
+
+```powershell
+# In the guest (ssh -p 2222 Quickemu@localhost):
+$a = '-e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity'
+'Git.Git','Casey.Just','Rustlang.Rustup' | % { iex "winget install --id $_ $a" }
+iex "winget install --id Microsoft.VisualStudio.2022.BuildTools $a --override '--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'"
+# Node: the .nvmrc version's zip, unpacked to C:\tools and put on the user PATH; pnpm via Corepack.
+git -c core.autocrlf=false clone <repo> C:\src\futo-notes; cd C:\src\futo-notes
+pnpm install --frozen-lockfile; cargo install tauri-cli --version 2.11.4 --locked
+```
+
+Clone with `core.autocrlf=false`: Git for Windows defaults to `true`, the repo has no eol
+rule, and `just` runs recipes with Git's `sh`, which fails on CRLF scripts. Start
+`just tauri-dev` in the logged-in session: a `.cmd` doing
+`cd /d C:\src\futo-notes && just tauri-dev > C:\src\tauri-dev.log 2>&1`, run through the
+interactive scheduled task above. Then `just puppet …` runs over ssh from `C:\src\futo-notes`;
+the app's vault is `%USERPROFILE%\Documents\fake-notes`. The ssh shell is Windows PowerShell,
+which strips the quotes inside an argument it hands a program: write JSON there as
+`'{\"x\":10,\"y\":20}'`, or run `just puppet` from Git's bash, where it goes as written.
+
 ## Gotchas / findings
 
 - Do **not** press keys at the CD-boot prompt after the first boot: let it fall through

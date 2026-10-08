@@ -15,6 +15,7 @@
 # autounattend.xml: D:=Win11.iso E:=virtio-win F:=unattended G:=app.
 # Control via QMP at $WIN_VM_DIR/run/qmp.sock and the guest's OpenSSH server on
 # localhost:$WIN_VM_SSH_PORT (default 2222); watch via VNC on localhost:5910.
+# WIN_VM_CPUS / WIN_VM_MEMORY_MB size it (default 4 / 8192; building Rust in the guest wants more).
 set -euo pipefail
 DIR="${WIN_VM_DIR:-$HOME/Developer/win-vm}"
 RUN="$DIR/run"; mkdir -p "$RUN"
@@ -52,7 +53,7 @@ APP_DRIVE=()
 exec qemu-system-x86_64 \
   -name futo-win11 \
   -machine q35,smm=on,accel=kvm \
-  -cpu host -smp 4 -m 8192 \
+  -cpu host -smp "${WIN_VM_CPUS:-4}" -m "${WIN_VM_MEMORY_MB:-8192}" \
   -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
   -drive if=pflash,format=raw,file="$VARS" \
   -chardev socket,id=chrtpm,path="$TPMSOCK" \
