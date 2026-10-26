@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +55,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.futo.notes.BuildConfig
@@ -80,6 +84,7 @@ fun FeedbackScreen(picker: ImagePicker, onBack: () -> Unit, onSent: () -> Unit) 
     val prefs = remember { context.getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE) }
 
     var message by remember { mutableStateOf(prefs.getString(Prefs.FEEDBACK_DRAFT, "") ?: "") }
+    var email by remember { mutableStateOf(prefs.getString(Prefs.FEEDBACK_EMAIL, "") ?: "") }
     var images by remember { mutableStateOf(listOf<ByteArray>()) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -97,9 +102,14 @@ fun FeedbackScreen(picker: ImagePicker, onBack: () -> Unit, onSent: () -> Unit) 
     }
 
     suspend fun submit() {
+        val replyTo = email.trim()
+        if (replyTo.isNotEmpty() && !FeedbackSubmission.isValidEmail(replyTo)) {
+            error = localization.localizedText("feedback.emailInvalid")
+            return
+        }
         sending = true
         error = ""
-        val sent = FeedbackSubmission.send(message.trim(), images)
+        val sent = FeedbackSubmission.send(message.trim(), replyTo.ifEmpty { null }, images)
         if (sent) {
             prefs.edit().remove(Prefs.FEEDBACK_DRAFT).apply()
             message = ""
@@ -121,6 +131,11 @@ fun FeedbackScreen(picker: ImagePicker, onBack: () -> Unit, onSent: () -> Unit) 
         prefs.edit().putString(Prefs.FEEDBACK_DRAFT, message).apply()
     }
 
+    fun setEmail(text: String) {
+        email = text
+        prefs.edit().putString(Prefs.FEEDBACK_EMAIL, email).apply()
+    }
+
     fun setStaging(on: Boolean) {
         staging = on
         prefs.edit().putBoolean(Prefs.CRASHLOG_STAGING, on).apply()
@@ -139,6 +154,16 @@ fun FeedbackScreen(picker: ImagePicker, onBack: () -> Unit, onSent: () -> Unit) 
                 ) { arguments ->
                     setMessage(arguments.getString("message"))
                     mapOf("message" to message)
+                },
+            )
+            add(
+                PuppetVerb(
+                    "SetFeedbackEmail",
+                    required = listOf("email"),
+                    controls = listOf("feedback.emailPlaceholder"),
+                ) { arguments ->
+                    setEmail(arguments.getString("email"))
+                    mapOf("email" to email)
                 },
             )
             if (images.size < FeedbackImages.MAX_ATTACHMENTS) {
@@ -209,6 +234,8 @@ fun FeedbackScreen(picker: ImagePicker, onBack: () -> Unit, onSent: () -> Unit) 
                 }
             }
 
+            EmailField(email, ::setEmail)
+
             if (error.isNotEmpty()) {
                 Text(error, style = FutoType.caption, color = c.danger)
             }
@@ -259,6 +286,39 @@ private fun FeedbackTopBar(onBack: () -> Unit) {
     )
 }
 
+@Composable
+private fun feedbackFieldColors() = FutoTheme.colors.let { c ->
+    OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = c.surfaceSunken,
+        unfocusedContainerColor = c.surfaceSunken,
+        focusedBorderColor = c.accent,
+        unfocusedBorderColor = c.border,
+        focusedPlaceholderColor = c.textMuted,
+        unfocusedPlaceholderColor = c.textMuted,
+    )
+}
+
+@Composable
+private fun EmailField(value: String, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = {
+            Text(LocalLocalization.current.localizedText("feedback.emailPlaceholder"), style = FutoType.body)
+        },
+        textStyle = FutoType.body.copy(color = FutoTheme.colors.textPrimary),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Email,
+            autoCorrectEnabled = false,
+            capitalization = KeyboardCapitalization.None,
+        ),
+        colors = feedbackFieldColors(),
+        shape = RoundedCornerShape(FutoRadius.md),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MessageField(
@@ -269,14 +329,7 @@ private fun MessageField(
 ) {
     val c = FutoTheme.colors
     val interaction = remember { MutableInteractionSource() }
-    val colors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = c.surfaceSunken,
-        unfocusedContainerColor = c.surfaceSunken,
-        focusedBorderColor = c.accent,
-        unfocusedBorderColor = c.border,
-        focusedPlaceholderColor = c.textMuted,
-        unfocusedPlaceholderColor = c.textMuted,
-    )
+    val colors = feedbackFieldColors()
     Box {
         BasicTextField(
             value = value,

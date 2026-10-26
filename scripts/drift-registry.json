@@ -10,6 +10,7 @@
     "scripts/drift-registry/title-validation-constants.json",
     "scripts/drift-registry/worktree-slot-derivation.json",
     "scripts/drift-registry/feedback-image-normalisation.json",
+    "scripts/drift-registry/feedback-email-pattern.json",
     "scripts/drift-registry/kitchensink-image-digest.json",
     "scripts/drift-registry/localization-template-grammar.json",
     "scripts/drift-registry/crashlog-endpoint.json",

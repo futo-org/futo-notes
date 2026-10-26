@@ -31,6 +31,12 @@
         (args) => form.setMessage(args.message as string),
         { controls: ['feedback.placeholder'] },
       ),
+      puppetVerb(
+        'SetFeedbackEmail',
+        { email: 'string' },
+        (args) => form.setEmail(args.email as string),
+        { controls: ['feedback.emailPlaceholder'] },
+      ),
       // The file dialog is the OS's; the verb names the file instead.
       puppetVerb(
         'AttachImage',
@@ -112,6 +118,17 @@
       {/each}
     </div>
   {/if}
+
+  <input
+    class="settings-input feedback-email"
+    type="email"
+    autocomplete="email"
+    spellcheck="false"
+    placeholder={localizedText('feedback.emailPlaceholder')}
+    aria-label={localizedText('feedback.emailPlaceholder')}
+    value={form.email}
+    oninput={(event) => form.setEmail(event.currentTarget.value)}
+  />
 
   {#if form.error}
     <p class="settings-warning">{form.error}</p>

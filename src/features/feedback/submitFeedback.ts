@@ -4,6 +4,7 @@ import { platformName } from '$lib/platform';
 
 export interface FeedbackDraft {
   message: string;
+  email?: string;
   images: ArrayBuffer[];
 }
 
@@ -23,6 +24,7 @@ export async function submitFeedback(draft: FeedbackDraft): Promise<void> {
       app_version: getAppVersion(),
       platform: platformName,
       device_info: `${navigator.userAgent} | ${screen.width}x${screen.height}`,
+      email: draft.email,
       images: draft.images.map((image) => ({ data: toBase64(image) })),
     }),
   });

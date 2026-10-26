@@ -1212,6 +1212,8 @@
     },
     "feedback": {
       "placeholder": "你想让我们听到什么？",
+      "emailPlaceholder": "邮箱（如需回复）",
+      "emailInvalid": "邮箱地址格式不正确。",
       "addScreenshot": "添加截图",
       "attachedScreenshot": "已附加截图 {index}",
       "removeScreenshot": "移除截图 {index}",

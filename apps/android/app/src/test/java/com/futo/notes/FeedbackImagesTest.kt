@@ -55,6 +55,23 @@ class FeedbackSubmissionTest {
     }
 
     @Test
+    fun `sends the return email only when the user gave one`() {
+        assertFalse(FeedbackSubmission.body("hi", emptyList()).has("email"))
+        assertEquals(
+            "sam@example.com",
+            FeedbackSubmission.body("hi", emptyList(), "sam@example.com").getString("email"),
+        )
+    }
+
+    @Test
+    fun `accepts the email shapes the server accepts, and only those`() {
+        assertTrue(FeedbackSubmission.isValidEmail("sam@example.com"))
+        for (email in listOf("sam", "sam@example", "sam @example.com", "a@b@c.d", "x".repeat(250) + "@b.co")) {
+            assertFalse(email, FeedbackSubmission.isValidEmail(email))
+        }
+    }
+
+    @Test
     fun `base64-encodes each image under a data key`() {
         val png = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47)
         val images = FeedbackSubmission.body("shot", listOf(png))
