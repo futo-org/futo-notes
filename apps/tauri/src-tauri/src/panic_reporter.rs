@@ -17,14 +17,17 @@ pub fn install(crashlog_dir: PathBuf) {
     if CRASHLOG_DIR.set(crashlog_dir).is_err() {
         return;
     }
+    // One id per process, like the JS reporter's per-launch `sessionId`. A
+    // resent report keeps it, which is how the collector stores it only once.
+    let session_id = format!("{:032x}", rand::random::<u128>());
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        write_report(info);
+        write_report(info, &session_id);
         prev(info);
     }));
 }
 
-fn write_report(info: &std::panic::PanicHookInfo<'_>) {
+fn write_report(info: &std::panic::PanicHookInfo<'_>, session_id: &str) {
     let Some(dir) = CRASHLOG_DIR.get() else {
         return;
     };
@@ -52,7 +55,7 @@ fn write_report(info: &std::panic::PanicHookInfo<'_>) {
         .map(|d| d.as_millis())
         .unwrap_or(0);
 
-    let report = build_report_json(&msg, &location, &backtrace, &timestamp);
+    let report = build_report_json(&msg, &location, &backtrace, &timestamp, session_id);
     let filename = format!("crash-{ts_ms}-rust-panic.json");
     let _ = std::fs::write(
         dir.join(filename),
@@ -73,6 +76,7 @@ fn build_report_json(
     location: &str,
     backtrace: &str,
     timestamp: &str,
+    session_id: &str,
 ) -> serde_json::Value {
     serde_json::json!({
         "error": format!("Rust panic at {location}: {msg}"),
@@ -83,6 +87,7 @@ fn build_report_json(
         "timestamp": timestamp,
         "type": "rust_panic",
         "route": "/",
+        "session_id": session_id,
     })
 }
 
@@ -97,6 +102,7 @@ mod tests {
             "src/foo.rs:10:5",
             "fake backtrace",
             "2026-05-11T20:00:00Z",
+            "0d1c0bf9",
         );
         assert!(report["error"]
             .as_str()
@@ -115,6 +121,7 @@ mod tests {
         assert!(!report["app_version"].as_str().unwrap().is_empty());
         assert!(!report["platform"].as_str().unwrap().is_empty());
         assert!(!report["device_info"].as_str().unwrap().is_empty());
+        assert_eq!(report["session_id"].as_str().unwrap(), "0d1c0bf9");
     }
 
     /// `.crashlogs` lives inside the vault; `create_dir_all` recreated a custom
