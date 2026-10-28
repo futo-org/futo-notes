@@ -19,7 +19,7 @@
   line-height: 1.45;
 }
 
-.feedback-form > .feedback-email {
+.feedback-form .feedback-email {
   margin-bottom: 0;
 }
 

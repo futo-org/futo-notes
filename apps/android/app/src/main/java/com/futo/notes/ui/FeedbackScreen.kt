@@ -150,7 +150,7 @@ fun FeedbackScreen(picker: ImagePicker, onBack: () -> Unit, onSent: () -> Unit) 
                 PuppetVerb(
                     "SetFeedbackMessage",
                     required = listOf("message"),
-                    controls = listOf("feedback.placeholder"),
+                    controls = listOf("feedback.messageLabel", "feedback.placeholder"),
                 ) { arguments ->
                     setMessage(arguments.getString("message"))
                     mapOf("message" to message)
@@ -160,7 +160,7 @@ fun FeedbackScreen(picker: ImagePicker, onBack: () -> Unit, onSent: () -> Unit) 
                 PuppetVerb(
                     "SetFeedbackEmail",
                     required = listOf("email"),
-                    controls = listOf("feedback.emailPlaceholder"),
+                    controls = listOf("feedback.emailLabel", "feedback.emailPlaceholder"),
                 ) { arguments ->
                     setEmail(arguments.getString("email"))
                     mapOf("email" to email)
@@ -303,6 +303,7 @@ private fun EmailField(value: String, onValueChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        label = { Text(LocalLocalization.current.localizedText("feedback.emailLabel")) },
         placeholder = {
             Text(LocalLocalization.current.localizedText("feedback.emailPlaceholder"), style = FutoType.body)
         },
@@ -346,6 +347,7 @@ private fun MessageField(
                 singleLine = false,
                 visualTransformation = VisualTransformation.None,
                 interactionSource = interaction,
+                label = { Text(LocalLocalization.current.localizedText("feedback.messageLabel")) },
                 placeholder = {
                     Text(LocalLocalization.current.localizedText("feedback.placeholder"), style = FutoType.body)
                 },

@@ -78,25 +78,31 @@
 </script>
 
 <div class="feedback-form">
-  <div class="feedback-message-wrap">
-    <textarea
-      class="settings-input feedback-message"
-      rows="6"
-      placeholder={localizedText('feedback.placeholder')}
-      value={form.message}
-      oninput={(event) => {
-        form.setMessage(event.currentTarget.value);
-        event.currentTarget.value = form.message;
-      }}></textarea>
-    <button
-      class="feedback-attach"
-      aria-label={localizedText('feedback.addScreenshot')}
-      title={localizedText('feedback.addScreenshot')}
-      disabled={!form.canAttach}
-      onclick={() => void form.attachImages()}
+  <div>
+    <label class="settings-input-label" for="feedback-message"
+      >{localizedText('feedback.messageLabel')}</label
     >
-      <Image size={18} />
-    </button>
+    <div class="feedback-message-wrap">
+      <textarea
+        id="feedback-message"
+        class="settings-input feedback-message"
+        rows="6"
+        placeholder={localizedText('feedback.placeholder')}
+        value={form.message}
+        oninput={(event) => {
+          form.setMessage(event.currentTarget.value);
+          event.currentTarget.value = form.message;
+        }}></textarea>
+      <button
+        class="feedback-attach"
+        aria-label={localizedText('feedback.addScreenshot')}
+        title={localizedText('feedback.addScreenshot')}
+        disabled={!form.canAttach}
+        onclick={() => void form.attachImages()}
+      >
+        <Image size={18} />
+      </button>
+    </div>
   </div>
 
   {#if form.attachments.length > 0}
@@ -119,16 +125,21 @@
     </div>
   {/if}
 
-  <input
-    class="settings-input feedback-email"
-    type="email"
-    autocomplete="email"
-    spellcheck="false"
-    placeholder={localizedText('feedback.emailPlaceholder')}
-    aria-label={localizedText('feedback.emailPlaceholder')}
-    value={form.email}
-    oninput={(event) => form.setEmail(event.currentTarget.value)}
-  />
+  <div>
+    <label class="settings-input-label" for="feedback-email"
+      >{localizedText('feedback.emailLabel')}</label
+    >
+    <input
+      id="feedback-email"
+      class="settings-input feedback-email"
+      type="email"
+      autocomplete="email"
+      spellcheck="false"
+      placeholder={localizedText('feedback.emailPlaceholder')}
+      value={form.email}
+      oninput={(event) => form.setEmail(event.currentTarget.value)}
+    />
+  </div>
 
   {#if form.error}
     <p class="settings-warning">{form.error}</p>

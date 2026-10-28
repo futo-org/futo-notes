@@ -8,6 +8,9 @@ replaced the "Report an issue" link to the GitHub issue tracker.
   submission is a catch-all comment. Send stays disabled until the message has
   non-whitespace content; the server applies the same rule.
 - Message is capped at **10,000 characters**; the server enforces the same limit.
+- Both fields are labelled: **Feedback** on the message and **Email (optional)**
+  on the email, whose placeholder reads "So we can reply to you". Desktop and
+  iOS put the label above the field; Android floats it in the field's outline.
 - An optional **email** field below the message, so the team can reply. Blank
   sends no email. A malformed address (whitespace, no `@`, no dot after it, or
   over 254 characters) blocks Send with "That email address doesn't look
@@ -22,8 +25,9 @@ replaced the "Report an issue" link to the GitHub issue tracker.
   note's own image.
   → `normalizeImage.ts`, `FeedbackImages.swift`, `FeedbackImages.kt`
 - Sends **only** the app version, platform, OS version, device model and what the
-  user typed (the message and, if given, the email). Deliberately no route (it leaks note titles), no session id, and
-  nothing vault-derived (the notes root contains a username).
+  user typed (the message and, if given, the email). Deliberately no route (it
+  leaks note titles), no session id, and nothing vault-derived (the notes root
+  contains a username).
 - **Independent of "Share crash reports"** — that toggle governs automatic crash
   uploads; pressing Send is explicit consent, so the form works either way.
 - What the form attaches is disclosed in the privacy policy rather than in the

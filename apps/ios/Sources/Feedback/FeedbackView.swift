@@ -25,9 +25,9 @@ struct FeedbackView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                messageField
+                labelled("feedback.messageLabel", messageField)
                 if !images.isEmpty { attachmentStrip }
-                emailField
+                labelled("feedback.emailLabel", emailField)
                 if !errorMessage.isEmpty { errorText }
                 actions
                 #if DEBUG
@@ -129,6 +129,15 @@ struct FeedbackView: View {
                     attachmentThumbnail(data: data, index: index)
                 }
             }
+        }
+    }
+
+    private func labelled(_ key: String, _ field: some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(localization.localizedText(key))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            field
         }
     }
 
