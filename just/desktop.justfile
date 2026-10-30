@@ -15,11 +15,11 @@ desktop-chrome-preview:
   @node --input-type=module -e 'import { webPort } from "./scripts/lib/slot.mjs"; console.log(`Desktop chrome: http://localhost:${webPort()}/tests/fixtures/desktop-chrome/index.html`)'
   pnpm run dev
 
-# Build the desktop AppImage/bundle for this platform.
-tauri-build:
+# Build the desktop AppImage/bundle for this platform; extra args go to `cargo tauri build`, run in apps/tauri.
+tauri-build *args:
   pnpm run build
   # NO_STRIP: linuxdeploy's strip can't read newer binutils' AppImages locally; see justfile-notes.md.
-  cd apps/tauri && NO_STRIP=true cargo tauri build
+  cd apps/tauri && NO_STRIP=true cargo tauri build "$@"
 
 # Read the desktop instance journal (JSONL); native shells don't journal yet.
 journal *args:

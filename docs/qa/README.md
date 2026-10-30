@@ -27,6 +27,7 @@ divergence records it as a `> **Gap:**` note in the owning spec file, not here.
 
 | Story                                                                      | Surface                                                                                                                     |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| [desktop-relaunch-focus.md](desktop-relaunch-focus.md)                     | A release desktop app relaunched by an update opens in front                                                                |
 | [hosted-sync-android.md](hosted-sync-android.md)                           | Log in with FUTO on Android: the redirect, region, deletion, devices, pairing, process death                                |
 | [hosted-sync-ios.md](hosted-sync-ios.md)                                   | Log in with FUTO on iOS: the auth sheet, region, App Store purchase, deletion, devices, pairing                             |
 | [license-store-ios.md](license-store-ios.md)                               | TestFlight license checkout in the US and the key-only plate outside the US                                                 |

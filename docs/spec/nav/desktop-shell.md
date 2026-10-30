@@ -62,6 +62,20 @@
   answers. Rust reveals it regardless after a timeout, so a frontend that never
   paints or a read that never answers delays the window rather than losing it.
   → window_reveal.rs, App.svelte, createAppBootstrap.svelte.ts
+- A release build brings the window to the front as it reveals it, so a launch
+  the OS did not activate — a relaunch after an update — opens in front of the
+  other apps, not behind them; _(macOS)_ an app the user is typing in stays in
+  front. Once shown, the window never takes the front back from a later reveal.
+  Debug builds skip that focus request, so a dev app an agent launches comes to
+  the front only as far as its launch does.
+  → window_reveal.rs, docs/qa/desktop-relaunch-focus.md
+
+  > **Gap:** _(Linux)_ revealed by the frontend (the normal path), the window is
+  > shown but not focused: tao only queues `show` on GTK's main loop, so the
+  > `set_focus` right after it finds the window still hidden and drops it. On
+  > Wayland a focus request would also need an activation token, which a
+  > relaunched process does not have.
+
 - Window size, position, maximized and fullscreen state persist across launches,
   validated against the attached monitors so an unplugged display cannot strand
   the window off-screen. → application.rs (tauri-plugin-window-state)
