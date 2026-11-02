@@ -86,7 +86,7 @@ describe('Tauri adapter plugin calls', () => {
     expect(native.writeClipboardText).toHaveBeenCalledWith('copy \uFFFD me \uD83D\uDE00');
 
     await tauriFS.readAppData('.bad\uDC00name.json');
-    expect(native.exists).toHaveBeenCalledWith(`${DEFAULT_ROOT}/.bad\uFFFDname.json`);
+    expect(native.readTextFile).toHaveBeenCalledWith(`${DEFAULT_ROOT}/.bad\uFFFDname.json`);
   });
 });
 
@@ -255,7 +255,7 @@ describe('Tauri adapter public contract', () => {
 
     await setNotesDir('/custom/notes');
     await tauriFS.readAppData('.three.json');
-    expect(native.exists).toHaveBeenLastCalledWith('/custom/notes/.three.json');
+    expect(native.readTextFile).toHaveBeenLastCalledWith('/custom/notes/.three.json');
   });
 });
 
