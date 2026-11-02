@@ -69,7 +69,9 @@ install-thrashing one emulator — don't.
 > concurrently — separate `node_modules`, no conflicts, ~12s saved each.
 > Then seed each with a warm cargo build via `just qa-clone-target
 > <worktree>` (APFS copy-on-write clone of `target/` — seconds, near-zero
-> real disk) so the first build isn't a cold workspace compile.
+> real disk) so the first build isn't a cold workspace compile. A Claude
+> session that starts inside a worktree with no `target/` starts this clone
+> itself (SessionStart hook).
 
 > **Within one worktree**, the iOS, Android, and desktop builds all compile
 > the same Cargo workspace and share that worktree's `target/`, so launching

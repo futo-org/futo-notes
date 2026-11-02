@@ -75,8 +75,9 @@ This repo ships shared Claude Code config under `.claude/`:
   allowlist plus the repo's hooks. Personal overrides go in
   `.claude/settings.local.json` (gitignored).
 - **Hooks** (`scripts/hooks/`, wired from `.claude/settings.json`) — print
-  `just orient` at session start and give each subagent a private scratch
-  directory; `scripts/puppet-receipt-hook.mjs` (PreToolUse) refuses a piped or
+  `just orient` at session start, start cloning the primary checkout's
+  `target/` into a worktree that has none, and give each subagent a private
+  scratch directory; `scripts/puppet-receipt-hook.mjs` (PreToolUse) refuses a piped or
   filtered `just puppet` action, whose receipt must be read whole. No hook denies
   process-name kills, `git stash` in a linked worktree, or OS-level input (the
   deny hook was removed in 34040eb9); follow those rules by hand — see AGENTS.md
