@@ -163,8 +163,9 @@
   "Feedback" below for the form. → IssueReportingSettingsSection.svelte,
   FeedbackForm.svelte, tests/issue-reporting-settings.spec.ts
 - Dev builds additionally show a **Sync error test** section (fabricated
-  sync-failure scenarios that exercise the failure-message UI) and a **Test
-  crash** button in the Danger zone; neither ships in release builds
+  sync-failure scenarios that exercise the failure-message UI) and, in the
+  Danger zone, a **Test crash** button and an **Activate test license** row
+  (license/out-of-scope.md); none ships in release builds
   (`import.meta.env.DEV`). → DevSyncErrorSettingsSection.svelte,
   DangerSettingsSection.svelte
 - **Updates (desktop self-update)**: an "Updates" section with a single

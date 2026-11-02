@@ -128,4 +128,5 @@ SettingsScreen.kt _(Android)_, SettingsView.swift _(iOS)_
   The Danger zone is **always the last section** in Settings — below every
   other section (including Updates) — so the destructive action never sits
   above routine settings.
-- Debug builds add a "Test crash" row to exercise the crash pipeline.
+- Debug builds add a "Test crash" row to exercise the crash pipeline, and an
+  "Activate test license" row (license/out-of-scope.md).

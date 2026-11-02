@@ -55,6 +55,7 @@ import com.futo.notes.ui.components.TopBar
 import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
 import kotlinx.coroutines.launch
+import uniffi.futo_notes_ffi.LicenseStatus
 
 enum class ThemeMode { LIGHT, DARK, AUTO }
 
@@ -189,6 +190,15 @@ fun SettingsScreen(
                         }
                     },
                 )
+                // Licensed, the row is the card's Remove, already a verb.
+                if (license.view?.status != LicenseStatus.LICENSED) {
+                    add(
+                        PuppetVerb("ActivateTestLicense", controls = listOf("settings.debug.testLicense.activate")) {
+                            if (license.busy) throw PuppetVerbRefusal(409, "the license is busy")
+                            license.activateTestLicense()
+                        },
+                    )
+                }
             }
         }
     }
@@ -383,6 +393,16 @@ fun SettingsScreen(
                         ),
                         titleColor = c.danger,
                         onClick = { throw RuntimeException("Test crash from Settings (debug)") },
+                    )
+                    val licensed = license.view?.status == LicenseStatus.LICENSED
+                    SettingsRow(
+                        title = localization.localizedText(
+                            if (licensed) "license.remove" else "settings.debug.testLicense.activate",
+                        ),
+                        subtitle = localization.localizedText("settings.debug.testLicense.description"),
+                        onClick = {
+                            if (licensed) license.remove() else scope.launch { license.activateTestLicense() }
+                        },
                     )
                 }
             }

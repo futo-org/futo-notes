@@ -21,11 +21,12 @@
 // ones that must verify against `STAGING_PUBLIC_KEY_BASE64` on a real `.dev`
 // build, which the fixture pair above cannot do. Both accepted formats are
 // minted, so every consumer can cover v1 and v2. It PRINTS them; a human pastes
-// them into the three consumers listed in its output. Nothing is written,
+// them into every consumer listed in its output. Nothing is written,
 // nothing reads the private key on a normal test run, and the private key never
 // enters the repo. The consumers' own tests are the staleness guard: an
 // activation that stops verifying fails `test-ios-native`,
-// `test-android-native` and `cargo test -p futo-notes-ffi` by itself.
+// `test-android-native` and `cargo test -p futo-notes-ffi` by itself, and a
+// stale desktop copy fails `src/features/license/testLicense.test.ts`.
 //
 // A case opts in by carrying a `sign` object:
 //   { "with": "org" | "otherOrg",         which fixture key pair signs it
@@ -130,6 +131,10 @@ const STAGING_CONSUMERS = [
   'crates/futo-notes-ffi/src/license/contract/tests/mod.rs (all three constants)',
   'apps/ios/Tests/License/LicenseFixture.swift (ACTIVATION)',
   'apps/android/app/src/androidTest/java/com/futo/notes/license/LicenseFixture.kt (ACTIVATION)',
+  // Settings → Debug's "Activate test license" on each shell (KEY/ACTIVATION).
+  'apps/ios/Sources/License/LicenseModel.swift (testLicense)',
+  'apps/android/app/src/main/java/com/futo/notes/license/LicenseModel.kt (TEST_LICENSE)',
+  'src/features/license/testLicense.ts (TEST_LICENSE)',
 ];
 
 /** The staging public key exactly as the app bakes it in. Read out of the Rust

@@ -168,6 +168,16 @@ activation` lingers in UserDefaults for a few seconds after `futo.license.key`
 > therefore the live endpoint** — which is what FUTO Music bakes for both of its
 > environments too. Re-mint the staging-signed fixtures whenever it moves.
 
+**Activate test license** is a QA knob beside `FUTO_LICENSE_ENV`: a debug-only
+row (Settings → Debug on Android, beside Test crash on iOS and desktop) that
+enters the staging fixture license through the ordinary pasted-pair path,
+offline, and reads "Remove license" while Licensed. It is real activation, not a
+faked state, so everything a license includes follows; a release build lacks the
+row and would reject the pair against the production key anyway. → _(ios)_
+`LicenseModelTests` "the debug test license licenses a dev build", _(android)_
+`LicenseModelTest` "theDebugTestLicenseLicensesADevBuild", _(desktop)_
+`testLicense.test.ts`, `scripts/gen-license-fixture.mjs` (`STAGING_CONSUMERS`)
+
 > **Closed 2026-09-24:** a production purchase delivers a key end to end. Driven on
 > the iOS simulator with a fresh Release install (`com.futo.notes`, no
 > `FUTO_LICENSE_ENV`): Buy → `pay2.futo.org` checkout in Safari → Polar, coupon

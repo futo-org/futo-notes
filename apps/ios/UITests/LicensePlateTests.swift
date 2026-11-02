@@ -18,7 +18,7 @@ import XCTest
 final class LicensePlateTests: XCTestCase {
     /// The staging-signed pair, straight out of `LicenseFixture` — the same
     /// file the unit tests use, compiled into this target by `project.yml` so
-    /// there is no fourth copy of it to keep in step.
+    /// there is no UI-test copy of it to keep in step.
     private var deepLink: URL { URL(string: LicenseFixture.deepLink)! }
 
     #if DEBUG

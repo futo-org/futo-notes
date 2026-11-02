@@ -151,6 +151,10 @@
             "subscriptionRequired": "已拒绝 402（同步已暂停）"
           },
           "successfulSync": "同步成功"
+        },
+        "testLicense": {
+          "activate": "激活测试许可证",
+          "description": "使用预发布环境的测试密钥，让此开发版本在已授权与未授权之间切换。无需联网。"
         }
       },
       "dialogs": {

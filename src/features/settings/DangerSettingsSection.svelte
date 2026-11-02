@@ -1,6 +1,8 @@
 <script lang="ts">
   import { ANSWER_PARAM, throughConfirmation } from '$app/puppet/puppetConfirm';
   import { puppetRefusal, puppetVerb, registerPuppetVerbs } from '$app/puppet/puppetRegistry';
+  import { license } from '$features/license/license.svelte';
+  import { TEST_LICENSE } from '$features/license/testLicense';
   import { localizedText } from '$shared/localization';
 
   interface Props {
@@ -29,10 +31,31 @@
             puppetVerb('TestCrash', {}, () => void setTimeout(testCrash), {
               controls: ['settings.debug.testCrash.title'],
             }),
+            // Licensed, the row is the card's Remove, already a verb.
+            ...(testLicensed
+              ? []
+              : [
+                  puppetVerb(
+                    'ActivateTestLicense',
+                    {},
+                    () =>
+                      license.busy
+                        ? puppetRefusal(409, 'the license is busy')
+                        : license.enterKey(TEST_LICENSE).then(() => undefined),
+                    { controls: ['settings.debug.testLicense.activate'] },
+                  ),
+                ]),
           ]
         : []),
     ]),
   );
+
+  let testLicensed = $derived(license.view.state === 'licensed');
+
+  function toggleTestLicense(): void {
+    if (testLicensed) void license.remove();
+    else void license.enterKey(TEST_LICENSE);
+  }
 
   function testCrash(): void {
     throw new Error('Test crash from Settings');
@@ -61,6 +84,21 @@
         <span class="settings-btn-label">{localizedText('settings.debug.testCrash.title')}</span>
         <span class="settings-btn-desc">
           {localizedText('settings.debug.testCrash.desktop.description')}
+        </span>
+      </span>
+    </button>
+    <button
+      class="settings-btn"
+      style="margin-top: 8px"
+      onclick={toggleTestLicense}
+      disabled={license.busy}
+    >
+      <span class="settings-btn-text">
+        <span class="settings-btn-label">
+          {localizedText(testLicensed ? 'license.remove' : 'settings.debug.testLicense.activate')}
+        </span>
+        <span class="settings-btn-desc">
+          {localizedText('settings.debug.testLicense.description')}
         </span>
       </span>
     </button>

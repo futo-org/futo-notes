@@ -69,7 +69,7 @@ confirmation: `ConfirmDialog` too. Settings: `CloseSettings`, `SetTheme`,
 `SetNotesDirectory {path, answer?}`, `ResetNotesDirectory {answer?}`, the sync and license
 sections below, `ToggleAutoUpdates`, the updates button as `CheckForUpdates`, `InstallUpdate` or
 `RestartToUpdate` (whichever it shows), `ToggleIssueReporting`, `ToggleAlwaysSendReports`,
-`ToggleFeedbackComposer`, `ResetAllNotes {answer?}`, `TestCrash` (`just tauri-dev` only), `SimulateSyncError
+`ToggleFeedbackComposer`, `ResetAllNotes {answer?}`, `TestCrash` and `ActivateTestLicense` (`just tauri-dev` only; the latter while unlicensed), `SimulateSyncError
 {scenario}`, `SimulateSyncSuccess`, `CancelBlockingOperation`. Crash dialog: `SendCrashReport`,
 `DiscardCrashReport`, `CopyCrashReport`, `SetCrashDescription`, `SetAlwaysSendCrashReports
 {enabled}`, `ToggleCrashDetails`, `ToggleCrashContext`. Feedback: `SetFeedbackMessage {message}`,
@@ -158,7 +158,7 @@ there is a match) and `CloseFind` while it is open.
 it), `SetTheme {theme: light｜dark｜auto}`, `OpenAppIcons` (then `SelectAppIcon {icon}`,
 `CloseAppIcons`; an icon a license includes opens its ask instead: `BuyLicense`,
 `BuyLicenseInAppStore`, `StartLicenseEntry`, `DismissDialog`), `ToggleIssueReporting`,
-`ToggleAlwaysSendReports`, `ResetAllNotes {answer?}`, `TestCrash`, `GoBack` (Done). Sync
+`ToggleAlwaysSendReports`, `ResetAllNotes {answer?}`, `TestCrash`, `ActivateTestLicense` (debug builds, while unlicensed), `GoBack` (Done). Sync
 sheet: the sync settings above (`ConnectSync {url?, password?}` reuses a stored
 password), `GoBack`. A sheet covers the browser, so while one is up only its verbs
 are on the screen, and `state` reports `sheet`, `settings` and `sync` alongside the
@@ -173,7 +173,7 @@ and `hits`). Settings: `OpenSync`, `OpenFeedback`, `OpenStorageLocation`,
 `OpenAppIcons` (then `SelectAppIcon {icon, answer?}`, which asks first, and `CloseAppIcons`;
 an icon a license includes opens its ask instead: `BuyLicense`, `StartLicenseEntry`,
 `DismissDialog`),
-`ToggleIssueReporting`, `ToggleAlwaysSendReports` (while reporting is on), `ResetAllNotes {answer?}`, `TestCrash`.
+`ToggleIssueReporting`, `ToggleAlwaysSendReports` (while reporting is on), `ResetAllNotes {answer?}`, `TestCrash`, `ActivateTestLicense` (debug builds, while unlicensed).
 Sync: the sync settings above (`ConnectSync {password, url?}`: the field starts empty, so
 the password is required). Storage location: `SelectStorageMode {mode:
 device｜app}` and `ContinueStorage`, then on the device-storage rationale

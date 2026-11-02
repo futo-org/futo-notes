@@ -225,6 +225,18 @@ class LicenseModelTest {
         assertEquals(LicenseFixture.KEY, LicenseStorage(preferences).read()?.key)
     }
 
+    /** Settings' debug toggle carries its own copy of the staging pair; this is
+     *  what goes red if that copy is mistyped or misses a re-mint. */
+    @Test
+    fun theDebugTestLicenseLicensesADevBuild() = runBlocking {
+        val license = model()
+        messagesOf(license)
+
+        license.activateTestLicense()
+
+        assertEquals(LicenseStatus.LICENSED, license.view?.status)
+    }
+
     /** The third accepted shape: the whole `futonotes://` URL, pasted rather
      *  than delivered by the OS. Recognizing which shape it is belongs to Rust,
      *  so the field and the link cannot drift apart. */

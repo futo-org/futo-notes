@@ -13,8 +13,8 @@ use super::*;
 /// It is deliberately NOT the conformance fixture's pair. That fixture's
 /// key is test-only and lives in `tests/conformance/license.json`, where the
 /// conformance suite reads it; nothing that has to behave like a real
-/// staging license can be signed by it. Re-mint these (and the identical
-/// pair in the two native `LicenseFixture` files) with
+/// staging license can be signed by it. Re-mint these (and every other
+/// copy of the pair the script lists) with
 /// `FUTO_NOTES_STAGING_KEY=… node scripts/gen-license-fixture.mjs --staging`;
 /// the staging private key is never in this repo. If the staging key is
 /// rotated without re-minting, every test below that expects Licensed goes
