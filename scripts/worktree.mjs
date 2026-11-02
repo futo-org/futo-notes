@@ -95,6 +95,9 @@ function cloneTargetCommand(platform, src, dst) {
 function cloneTarget(src, dst) {
   const staging = fs.mkdtempSync(path.join(path.dirname(dst), '.target-clone-'));
   try {
+    // macOS `cp -c` silently falls back to a full copy across volumes.
+    if (fs.statSync(src).dev !== fs.statSync(staging).dev)
+      throw new Error(`${src} is on another volume, so the copy would not be copy-on-write`);
     const partial = path.join(staging, 'target');
     const cmd = cloneTargetCommand(process.platform, src, partial);
     if (!cmd) throw new Error(`no copy-on-write clone on ${process.platform}`);
