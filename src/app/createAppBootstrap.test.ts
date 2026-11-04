@@ -213,7 +213,7 @@ describe('createAppBootstrap (M1 render gate)', () => {
   });
 
   it('corrects an unavailable stored language to System and reports save failure', async () => {
-    preferenceMocks.loadPreferences.mockResolvedValueOnce(storedPreferences('auto', 'fr'));
+    preferenceMocks.loadPreferences.mockResolvedValueOnce(storedPreferences('auto', 'und'));
     preferenceMocks.saveSelectedLanguageTag.mockResolvedValueOnce(false);
     const showToast = vi.fn();
     const bootstrap = createAppBootstrap({
