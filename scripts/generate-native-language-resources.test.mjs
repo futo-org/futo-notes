@@ -21,6 +21,8 @@ describe('native language resources', () => {
     expect(discoverNativeLanguageCatalogs().map((catalog) => catalog.languageTag)).toEqual([
       'en',
       'es',
+      'fr',
+      'ko',
       'zh-Hans',
     ]);
   });
@@ -31,6 +33,8 @@ describe('native language resources', () => {
         '<locale-config xmlns:android="http://schemas.android.com/apk/res/android">\n' +
         '    <locale android:name="en" />\n' +
         '    <locale android:name="es" />\n' +
+        '    <locale android:name="fr" />\n' +
+        '    <locale android:name="ko" />\n' +
         '    <locale android:name="zh-Hans" />\n' +
         '</locale-config>\n',
     );
