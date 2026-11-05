@@ -111,6 +111,8 @@ pub(crate) fn run() {
             crate::external_file_open::external_file_open_requests,
             crate::updater_commands::app_self_update_supported,
             crate::app_relaunch::relaunch_app,
+            crate::updater_commands::app_update_check,
+            crate::updater_commands::app_update_install,
             crate::license::license_status,
             crate::license::license_enter_key,
             crate::license::license_remove,

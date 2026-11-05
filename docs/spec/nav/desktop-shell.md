@@ -256,9 +256,12 @@
   `NSTerminateLater`, closes the window, and replies once the flush has exited
   the app (`RunEvent::ExitRequested`), so a logout or shutdown waits for the
   flush and proceeds instead of being canceled. On Linux, SIGTERM and SIGHUP
-  (logout, shutdown, `kill`) close the window the same way. The updater's install and every relaunch (vault change,
-  Update & restart) drain the save first too (RC-87). → app_menu.rs,
-  macos_terminate.rs, terminate.rs, registerNotesShellShortcuts.ts, startNativeShell.ts,
-  flushBeforeExit.ts, tests/macos-quit-flush.mjs
+  (logout, shutdown, `kill`) close the window the same way. A vault-change relaunch drains
+  the save first too (RC-87). Update & restart saves the open note in Rust
+  before the process ends: through `RunEvent::Exit` when it restarts, and in the
+  updater's before-exit hook on Windows, whose installer ends the process
+  without one. → app_menu.rs, macos_terminate.rs, terminate.rs, registerNotesShellShortcuts.ts,
+  startNativeShell.ts, flushBeforeExit.ts, updater_commands.rs,
+  tests/macos-quit-flush.mjs
 - The system "Reduce Motion" setting removes the shell's transitions and
   animations. → desktop-native.css

@@ -1,14 +1,7 @@
 import { isTauri } from '$lib/platform';
-import { flushPendingSaveBeforeExit } from '$shared/lifecycle/flushBeforeExit';
-import { relaunchAfterFlush } from '$shared/lifecycle/relaunchAfterFlush';
+import type { PendingUpdate } from '$lib/platform/tauri/updater';
 
-export interface PendingUpdate {
-  version: string;
-  currentVersion: string;
-  notes?: string;
-  date?: string;
-  handle: import('@tauri-apps/plugin-updater').Update;
-}
+export type { PendingUpdate };
 
 export function updaterSupported(): boolean {
   return isTauri;
@@ -21,8 +14,8 @@ export async function selfUpdateSupported(): Promise<boolean> {
     if (fakeVersion()) return true;
   }
   try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return await invoke<boolean>('app_self_update_supported');
+    const { readSelfUpdateSupported } = await import('$lib/platform/tauri/updater');
+    return await readSelfUpdateSupported();
   } catch {
     return false;
   }
@@ -33,9 +26,11 @@ export async function relaunchApp(): Promise<void> {
     const { fakeVersion } = await import('./updater.fake');
     if (fakeVersion()) return;
   }
-  await relaunchAfterFlush();
+  const { relaunchApp: relaunch } = await import('$lib/platform/tauri/updater');
+  await relaunch();
 }
 
+/** Rust keeps the update it finds; `installUpdate` applies that one. */
 export async function checkForUpdate(timeoutMs = 30_000): Promise<PendingUpdate | null> {
   if (!updaterSupported()) return null;
   if (import.meta.env.DEV) {
@@ -43,20 +38,15 @@ export async function checkForUpdate(timeoutMs = 30_000): Promise<PendingUpdate 
     const v = fakeVersion();
     if (v) return makeFakeUpdate(v);
   }
-  const { check } = await import('@tauri-apps/plugin-updater');
-  const update = await check({ timeout: timeoutMs });
-  if (!update) return null;
-  return {
-    version: update.version,
-    currentVersion: update.currentVersion,
-    notes: update.body || undefined,
-    date: update.date || undefined,
-    handle: update,
-  };
+  const { checkAppUpdate } = await import('$lib/platform/tauri/updater');
+  return checkAppUpdate(timeoutMs);
 }
 
+/**
+ * Downloads, installs and restarts, all in Rust, which saves the open note
+ * before the process ends. Resolving means the restart is under way.
+ */
 export async function installUpdate(
-  update: PendingUpdate,
   onProgress?: (received: number, total: number | null) => void,
   onDownloadComplete?: () => void,
 ): Promise<void> {
@@ -67,10 +57,8 @@ export async function installUpdate(
 
   let received = 0;
   let total: number | null = null;
-
-  // download, flush, install: on Windows the installer ends the process as it starts,
-  // so the flush has to land between the two, not after `downloadAndInstall` returns.
-  await update.handle.download((event) => {
+  const { installAppUpdate } = await import('$lib/platform/tauri/updater');
+  await installAppUpdate((event) => {
     switch (event.event) {
       case 'Started':
         total = event.data.contentLength ?? null;
@@ -87,8 +75,4 @@ export async function installUpdate(
         break;
     }
   });
-
-  await flushPendingSaveBeforeExit();
-  await update.handle.install();
-  await relaunchAfterFlush();
 }

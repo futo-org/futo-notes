@@ -24,7 +24,6 @@ function makeUpdate(version = '1.6.0', notes?: string): PendingUpdate {
     version,
     currentVersion: '1.5.0',
     notes,
-    handle: {} as PendingUpdate['handle'],
   };
 }
 
@@ -159,20 +158,28 @@ describe('check (silent / background)', () => {
 });
 
 describe('install', () => {
-  it('forwards progress, then auto-relaunches when installUpdate returns', async () => {
+  it('forwards progress, then shows the restart the install started (no second relaunch)', async () => {
     const upd = await fresh();
     checkMock.mockResolvedValue(makeUpdate('2.0.0'));
     await upd.check();
-    installMock.mockImplementation(
-      async (_u: PendingUpdate, onProgress: (r: number, t: number | null) => void) => {
-        onProgress(40, 100);
-      },
-    );
+    installMock.mockImplementation(async (onProgress: (r: number, t: number | null) => void) => {
+      onProgress(40, 100);
+    });
     await upd.install();
     expect(installMock).toHaveBeenCalledOnce();
     expect(upd.percent).toBe(40);
-    expect(relaunchMock).toHaveBeenCalledOnce();
+    expect(relaunchMock).not.toHaveBeenCalled();
     expect(upd.phase).toBe('restart');
+  });
+
+  it('Restart now relaunches, and a refused relaunch surfaces as an error', async () => {
+    const upd = await fresh();
+    await upd.restart();
+    expect(relaunchMock).toHaveBeenCalledOnce();
+    relaunchMock.mockRejectedValue(new Error('restart refused'));
+    await upd.restart();
+    expect(upd.phase).toBe('error');
+    expect(upd.error).toBe('restart refused');
   });
 
   it('on failure shows the banner with a retry (engaged)', async () => {
@@ -197,11 +204,7 @@ describe('install', () => {
     checkMock.mockResolvedValue(makeUpdate('2.0.0'));
     await upd.check();
     installMock.mockImplementation(
-      async (
-        _u: PendingUpdate,
-        onProgress: (r: number, t: number | null) => void,
-        onDownloadComplete: () => void,
-      ) => {
+      async (onProgress: (r: number, t: number | null) => void, onDownloadComplete: () => void) => {
         onProgress(1024, null);
         expect(upd.phase).toBe('downloading'); // can't compute completion → still downloading
         onDownloadComplete();

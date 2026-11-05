@@ -154,7 +154,6 @@ class UpdateChecker {
     this.error = '';
     try {
       await installUpdate(
-        this.pending,
         (received, total) => {
           this.received = received;
           this.total = total;
@@ -164,8 +163,8 @@ class UpdateChecker {
           this.phase = 'installing';
         },
       );
+      // The install restarts the app itself.
       this.phase = 'restart';
-      await this.restart();
     } catch (e) {
       this.error = errorText(e);
       this.phase = 'error';

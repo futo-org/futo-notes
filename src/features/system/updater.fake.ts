@@ -13,7 +13,6 @@ export function makeFakeUpdate(version: string): PendingUpdate {
     version,
     currentVersion: FAKE_FROM_VERSION,
     notes: 'Simulated update (dev VITE_FAKE_UPDATE)',
-    handle: undefined as unknown as PendingUpdate['handle'],
   };
 }
 
