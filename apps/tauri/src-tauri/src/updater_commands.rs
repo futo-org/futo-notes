@@ -1,6 +1,7 @@
 //! Desktop self-update: the capability policy and the one check → download →
-//! install → restart workflow. The open note's final save is
-//! `EditorHostState::close_all`, which every exit has to reach.
+//! install → restart workflow. Every exit saves the open note first:
+//! `RunEvent::Exit` (`EditorHostState::close_all`) after a restart, and the
+//! Windows installer's before-exit hook (`EditorHostState::save_attached`).
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -68,9 +69,11 @@ pub(crate) async fn app_update_check(
         .timeout(Duration::from_millis(timeout_ms))
         // Replaces the plugin's hook. The Windows installer ends the process with
         // `std::process::exit`, so `RunEvent::Exit` never runs: save here, then do
-        // what the plugin's hook did. Nothing may touch tauri after the cleanup.
+        // what the plugin's hook did. The page is still alive and may send one
+        // more edit, so the note stays attached. Nothing may touch tauri after
+        // the cleanup.
         .on_before_exit(move || {
-            exiting.state::<AppState>().editor.close_all();
+            exiting.state::<AppState>().editor.save_attached();
             exiting.cleanup_before_exit();
         })
         .build()
