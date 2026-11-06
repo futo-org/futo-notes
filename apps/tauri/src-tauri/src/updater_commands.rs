@@ -3,6 +3,8 @@
 //! `RunEvent::Exit` (`EditorHostState::close_all`) after a restart, and the
 //! Windows installer's before-exit hook (`EditorHostState::save_attached`).
 
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -31,7 +33,29 @@ pub async fn app_self_update_supported() -> bool {
 
 /// The update the last check found; the install applies this one.
 #[derive(Default)]
-pub(crate) struct CheckedUpdate(Mutex<Option<Update>>);
+pub(crate) struct CheckedUpdate {
+    update: Mutex<Option<Update>>,
+    /// Set from the install's start until the app exits, or until it fails.
+    installing: AtomicBool,
+}
+
+impl CheckedUpdate {
+    /// Runs `install` unless one already runs. A failed install frees the slot,
+    /// so Retry works; a successful one holds it until the app exits.
+    async fn install_once(
+        &self,
+        install: impl Future<Output = Result<(), String>>,
+    ) -> Result<(), String> {
+        if self.installing.swap(true, Ordering::SeqCst) {
+            return Err("an update is already installing".to_owned());
+        }
+        let installed = install.await;
+        if installed.is_err() {
+            self.installing.store(false, Ordering::SeqCst);
+        }
+        installed
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,7 +109,7 @@ pub(crate) async fn app_update_check(
     // Every check replaces it, so a retracted release leaves nothing to install.
     *state
         .update
-        .0
+        .update
         .lock()
         .map_err(|_| "update state poisoned".to_owned())? = update;
     Ok(summary)
@@ -97,29 +121,33 @@ pub(crate) async fn app_update_install(
     state: State<'_, AppState>,
     on_progress: Channel<InstallProgress>,
 ) -> Result<(), String> {
-    let update = state
-        .update
-        .0
-        .lock()
-        .map_err(|_| "update state poisoned".to_owned())?
-        .clone()
-        .ok_or_else(|| "no update to install; check for updates first".to_owned())?;
-    let mut received = 0;
-    // Verifies the signature once, after the download. On Windows a successful
-    // install never returns: the installer takes over and the hook above saves
-    // first.
-    update
-        .download_and_install(
-            |chunk_length, total| {
-                received += chunk_length as u64;
-                let _ = on_progress.send(InstallProgress::Downloading { received, total });
-            },
-            || {
-                let _ = on_progress.send(InstallProgress::Downloaded);
-            },
-        )
-        .await
-        .map_err(|error| error.to_string())?;
+    let checked = &state.update;
+    checked
+        .install_once(async {
+            let update = checked
+                .update
+                .lock()
+                .map_err(|_| "update state poisoned".to_owned())?
+                .clone()
+                .ok_or_else(|| "no update to install; check for updates first".to_owned())?;
+            let mut received = 0;
+            // Verifies the signature once, after the download. On Windows a
+            // successful install never returns: the installer takes over and the
+            // hook above saves first.
+            update
+                .download_and_install(
+                    |chunk_length, total| {
+                        received += chunk_length as u64;
+                        let _ = on_progress.send(InstallProgress::Downloading { received, total });
+                    },
+                    || {
+                        let _ = on_progress.send(InstallProgress::Downloaded);
+                    },
+                )
+                .await
+                .map_err(|error| error.to_string())
+        })
+        .await?;
     // macOS and Linux swapped the app in place. Restart through the event loop,
     // so `RunEvent::Exit` saves the open note.
     app.request_restart();
@@ -156,6 +184,23 @@ mod tests {
             to_value(InstallProgress::Downloaded).unwrap(),
             json!({ "event": "downloaded" })
         );
+    }
+
+    #[test]
+    fn one_install_at_a_time_until_it_fails() {
+        let checked = CheckedUpdate::default();
+        let refused = Err("an update is already installing".to_owned());
+        tauri::async_runtime::block_on(async {
+            let failed = checked
+                .install_once(async {
+                    assert_eq!(checked.install_once(async { Ok(()) }).await, refused);
+                    Err("download failed".to_owned())
+                })
+                .await;
+            assert_eq!(failed, Err("download failed".to_owned()));
+            assert_eq!(checked.install_once(async { Ok(()) }).await, Ok(()));
+            assert_eq!(checked.install_once(async { Ok(()) }).await, refused);
+        });
     }
 
     #[test]
