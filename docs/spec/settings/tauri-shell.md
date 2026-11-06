@@ -189,11 +189,11 @@
   (`import.meta.env.DEV`). → DevSyncErrorSettingsSection.svelte,
   DangerSettingsSection.svelte
 - **Updates (desktop self-update)**: an "Updates" section with a single
-  state-driven button — Check for updates → Restart & update to vX →
-  Downloading…N% → Restarting… — backed by the Tauri updater plugin
-  (minisign-verified; endpoint + pubkey in tauri.conf.json). The section shows
-  only where the running install can self-update: dev builds always (so the
-  button is reachable for manual testing), release builds only on AppImage /
+  state-driven button — Check for updates → Update & restart (vX → vY) →
+  Downloading… N% → Installing update… → Restarting… — backed by the Tauri
+  updater plugin (minisign-verified; endpoint + pubkey in tauri.conf.json). The
+  section shows only where the running install can self-update: dev builds always
+  (so the button is reachable for manual testing), release builds only on AppImage /
   macOS / Windows (NOT deb/rpm, which update via the system package repo), gated
   by the Rust `app_self_update_supported` command. Installing relaunches into
   the new version. The button and the global update banner (see app.md) share one state
@@ -202,8 +202,8 @@
   on) gates the section: off stops the hourly background poll, clears any pending
   update (so the banner also disappears), and hides the manual button; on resumes
   checks. The toggle locks while an update is downloading, installing or
-  restarting — those bytes are already on disk and can't be un-staged. A page
-  reloaded during an install (Full reset) shows Installing… and offers no second
+  restarting: an install cannot be stopped once it starts. A page
+  reloaded during an install (Full reset) shows Installing update… and offers no second
   install.
   → SettingsScreen.svelte, updater.ts, updateChecker.svelte.ts,
   `apps/tauri/src-tauri/src/updater_commands.rs`
