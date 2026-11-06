@@ -24,18 +24,18 @@
         },
         { controls: ['settings.updates.automaticChecks'] },
       ),
-      // The one button says what it will do: check, install, or restart.
-      updateChecker.phase === 'restart'
-        ? puppetVerb('RestartToUpdate', {}, () => void updateChecker.restart(), {
-            controls: ['settings.updates.restartNow'],
-          })
-        : installs()
-          ? puppetVerb('InstallUpdate', {}, () => void updateChecker.install(), {
-              controls: ['settings.updates.updateAndRestart'],
-            })
-          : puppetVerb('CheckForUpdates', {}, () => void updateChecker.check(), {
-              controls: ['settings.updates.checkForUpdates'],
-            }),
+      // The one button says what it will do: check or install. While busy it does nothing.
+      ...(updateChecker.busy
+        ? []
+        : [
+            installs()
+              ? puppetVerb('InstallUpdate', {}, () => void updateChecker.install(), {
+                  controls: ['settings.updates.updateAndRestart'],
+                })
+              : puppetVerb('CheckForUpdates', {}, () => void updateChecker.check(), {
+                  controls: ['settings.updates.checkForUpdates'],
+                }),
+          ]),
     ]),
   );
 
@@ -44,8 +44,7 @@
     (updateChecker.phase === 'error' && updateChecker.pending);
 
   function runUpdateAction(): void {
-    if (updateChecker.phase === 'restart') void updateChecker.restart();
-    else if (installs()) void updateChecker.install();
+    if (installs()) void updateChecker.install();
     else void updateChecker.check();
   }
 </script>
@@ -84,7 +83,7 @@
           {:else if updateChecker.phase === 'installing'}
             {localizedText('settings.updates.installing')}
           {:else if updateChecker.phase === 'restart'}
-            {localizedText('settings.updates.restartNow')}
+            {localizedText('settings.updates.restarting')}
           {:else if updateChecker.phase === 'error' && updateChecker.pending}
             {localizedText('settings.updates.retryVersion', {
               currentVersion: updateChecker.pending.currentVersion,
@@ -102,10 +101,8 @@
               currentVersion: updateChecker.pending?.currentVersion ?? '',
               newVersion: updateChecker.pending?.version ?? '',
             })}
-          {:else if updateChecker.phase === 'downloading' || updateChecker.phase === 'installing'}
+          {:else if updateChecker.installRunning}
             {localizedText('settings.updates.pleaseWait')}
-          {:else if updateChecker.phase === 'restart'}
-            {localizedText('settings.updates.installedRestart')}
           {:else if updateChecker.phase === 'error'}
             {localizedText('settings.updates.failed')}
           {:else}

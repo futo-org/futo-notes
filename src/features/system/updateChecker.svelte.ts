@@ -1,7 +1,6 @@
 import {
   checkForUpdate,
   installUpdate,
-  relaunchApp,
   selfUpdateSupported,
   updaterSupported,
   type PendingUpdate,
@@ -36,7 +35,7 @@ class UpdateChecker {
   #startGen = 0;
 
   get busy(): boolean {
-    return this.phase === 'checking' || this.phase === 'downloading' || this.phase === 'installing';
+    return this.phase === 'checking' || this.installRunning;
   }
 
   /** From Update until the app exits: the title is read-only, so no rename is left unsaved. */
@@ -107,11 +106,11 @@ class UpdateChecker {
 
     if (silent) {
       // Nothing to offer while an install runs; skip the request.
-      if (this.#silentInFlight || this.busy || this.phase === 'restart') return;
+      if (this.#silentInFlight || this.busy) return;
       this.#silentInFlight = true;
       try {
         const update = await checkForUpdate();
-        if (this.#enabled && !this.busy && this.phase !== 'restart') {
+        if (this.#enabled && !this.busy) {
           if (update) {
             const sameFailedVersion =
               this.phase === 'error' && this.pending?.version === update.version;
@@ -171,15 +170,6 @@ class UpdateChecker {
       );
       // The install restarts the app itself.
       this.phase = 'restart';
-    } catch (e) {
-      this.error = errorText(e);
-      this.phase = 'error';
-    }
-  }
-
-  async restart(): Promise<void> {
-    try {
-      await relaunchApp();
     } catch (e) {
       this.error = errorText(e);
       this.phase = 'error';

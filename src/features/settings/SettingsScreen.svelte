@@ -118,8 +118,6 @@
     return notesDirectoryPath;
   });
 
-  const updateLocked = $derived(updateChecker.installRunning);
-
   // Registered by the Modal, beside its sections' verbs: nothing behind the dialog is on offer.
   const settingsVerbs = () => [
     puppetVerb(
@@ -224,7 +222,7 @@
   }
 
   function toggleUpdates(): void {
-    if (updateLocked) return;
+    if (updateChecker.installRunning) return;
     preferences.updates.enabled = !preferences.updates.enabled;
     void persistPreferences();
     if (preferences.updates.enabled) void updateChecker.start();
@@ -344,7 +342,7 @@
       {#if updateSupported}
         <UpdatesSettingsSection
           enabled={preferences.updates.enabled}
-          locked={updateLocked}
+          locked={updateChecker.installRunning}
           ontoggle={toggleUpdates}
         />
       {/if}

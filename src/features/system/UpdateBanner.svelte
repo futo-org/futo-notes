@@ -7,11 +7,11 @@
     void upd.install();
   }
 
-  // The banner is the only way to install an update, and it is on screen only when there is
-  // one: without the guard `actions` offered InstallUpdate on every screen, always.
+  // The main screen's way to install an update (Settings has its own button). It offers the
+  // verb only while its button works: not off screen, and not while an install runs.
   $effect(() =>
     registerPuppetVerbs(() =>
-      upd.bannerVisible
+      upd.bannerVisible && !upd.busy
         ? [puppetVerb('InstallUpdate', {}, primary, { controls: ['settings.updates.failed'] })]
         : [],
     ),
@@ -23,7 +23,7 @@
     <button
       class="update-pill"
       onclick={primary}
-      disabled={upd.busy || upd.phase === 'restart'}
+      disabled={upd.busy}
       title={upd.phase === 'error' ? localizedText('settings.updates.failed') : undefined}
     >
       {#if upd.phase === 'available'}

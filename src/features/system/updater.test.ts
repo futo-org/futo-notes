@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const invokeMock = vi.fn();
-const relaunchMock = vi.fn();
 
 vi.mock('$lib/platform', () => ({ isTauri: true }));
 vi.mock('@tauri-apps/api/core', () => ({
@@ -10,13 +9,12 @@ vi.mock('@tauri-apps/api/core', () => ({
     onmessage: (message: unknown) => void = () => {};
   },
 }));
-vi.mock('@tauri-apps/plugin-process', () => ({ relaunch: relaunchMock }));
 const drainMock = vi.fn(async () => {});
 vi.mock('$shared/lifecycle/flushBeforeExit', () => ({
   flushPendingSaveBeforeExit: () => drainMock(),
 }));
 
-import { checkForUpdate, installUpdate, relaunchApp, selfUpdateSupported } from './updater';
+import { checkForUpdate, installUpdate, selfUpdateSupported } from './updater';
 
 /** Answers `app_update_install` by sending `events` down the channel it was given. */
 function installSends(events: unknown[]): void {
@@ -30,7 +28,6 @@ function installSends(events: unknown[]): void {
 
 beforeEach(() => {
   invokeMock.mockReset();
-  relaunchMock.mockReset();
   drainMock.mockClear();
   vi.unstubAllEnvs();
 });
@@ -65,12 +62,6 @@ describe('fake update mode (dev VITE_FAKE_UPDATE)', () => {
     expect(invokeMock).not.toHaveBeenCalled();
     vi.useRealTimers();
     vi.unstubAllGlobals();
-  });
-
-  it('relaunchApp is a no-op (does not kill the dev app)', async () => {
-    vi.stubEnv('VITE_FAKE_UPDATE', '2.0.0');
-    await relaunchApp();
-    expect(relaunchMock).not.toHaveBeenCalled();
   });
 
   it('with fake off, checkForUpdate asks Rust', async () => {
@@ -128,7 +119,6 @@ describe('installUpdate', () => {
     installSends([]);
     await installUpdate();
     expect(invokeMock).toHaveBeenCalledOnce();
-    expect(relaunchMock).not.toHaveBeenCalled();
   });
 
   it('saves the pending title rename before Rust takes over the exit', async () => {
@@ -148,12 +138,5 @@ describe('installUpdate', () => {
   it('propagates a failed download or install', async () => {
     invokeMock.mockRejectedValue('signature mismatch');
     await expect(installUpdate()).rejects.toBe('signature mismatch');
-  });
-});
-
-describe('relaunchApp', () => {
-  it('restarts through plugin-process (an event-loop exit, so Rust saves)', async () => {
-    await relaunchApp();
-    expect(relaunchMock).toHaveBeenCalledOnce();
   });
 });

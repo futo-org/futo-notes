@@ -4,14 +4,12 @@ import type { PendingUpdate } from './updater';
 
 const checkMock = vi.fn();
 const installMock = vi.fn();
-const relaunchMock = vi.fn();
 const supportedMock = vi.fn(() => true);
 const selfSupportedMock = vi.fn(async () => true);
 
 vi.mock('./updater', () => ({
   checkForUpdate: checkMock,
   installUpdate: installMock,
-  relaunchApp: relaunchMock,
   updaterSupported: supportedMock,
   selfUpdateSupported: selfSupportedMock,
 }));
@@ -36,7 +34,6 @@ async function fresh() {
 beforeEach(() => {
   checkMock.mockReset();
   installMock.mockReset();
-  relaunchMock.mockReset();
   supportedMock.mockReset().mockReturnValue(true);
   selfSupportedMock.mockReset().mockResolvedValue(true);
   loadPreferencesMock.mockReset().mockResolvedValue({ updates: { enabled: true } });
@@ -174,7 +171,7 @@ describe('check (silent / background)', () => {
 });
 
 describe('install', () => {
-  it('forwards progress, then shows the restart the install started (no second relaunch)', async () => {
+  it('forwards progress, then shows the restart the install started', async () => {
     const upd = await fresh();
     checkMock.mockResolvedValue(makeUpdate('2.0.0'));
     await upd.check();
@@ -184,18 +181,7 @@ describe('install', () => {
     await upd.install();
     expect(installMock).toHaveBeenCalledOnce();
     expect(upd.percent).toBe(40);
-    expect(relaunchMock).not.toHaveBeenCalled();
     expect(upd.phase).toBe('restart');
-  });
-
-  it('Restart now relaunches, and a refused relaunch surfaces as an error', async () => {
-    const upd = await fresh();
-    await upd.restart();
-    expect(relaunchMock).toHaveBeenCalledOnce();
-    relaunchMock.mockRejectedValue(new Error('restart refused'));
-    await upd.restart();
-    expect(upd.phase).toBe('error');
-    expect(upd.error).toBe('restart refused');
   });
 
   it('on failure shows the banner with a retry (engaged)', async () => {

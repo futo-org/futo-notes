@@ -22,15 +22,6 @@ export async function selfUpdateSupported(): Promise<boolean> {
   }
 }
 
-export async function relaunchApp(): Promise<void> {
-  if (import.meta.env.DEV) {
-    const { fakeVersion } = await import('./updater.fake');
-    if (fakeVersion()) return;
-  }
-  const { relaunchApp: relaunch } = await import('$lib/platform/tauri/updater');
-  await relaunch();
-}
-
 /** Rust keeps the update it finds; `installUpdate` applies that one. */
 export async function checkForUpdate(): Promise<PendingUpdate | null> {
   if (!updaterSupported()) return null;

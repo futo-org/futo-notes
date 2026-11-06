@@ -31,9 +31,3 @@ export function installAppUpdate(onProgress: (event: InstallProgress) => void): 
   channel.onmessage = onProgress;
   return invoke<void>('app_update_install', { onProgress: channel });
 }
-
-/** Restarts through the event loop, so `RunEvent::Exit` saves the open note. */
-export async function relaunchApp(): Promise<void> {
-  const { relaunch } = await import('@tauri-apps/plugin-process');
-  await relaunch();
-}
