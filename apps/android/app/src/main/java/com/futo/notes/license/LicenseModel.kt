@@ -87,9 +87,11 @@ class LicenseModel(
         private set
 
     /**
-     * Set when an activation succeeds and the new license includes the app
-     * icon: the shell should land on the picker (settings.md § Native app
-     * icons). One-shot and never persisted — whoever takes it, or decides there
+     * Set when an activation succeeds, the new license includes the app icon,
+     * and the purchase was started from the picker's Buy ([buyStarted]): the
+     * shell should land on the picker (settings.md § Native app icons). The
+     * License card's Buy, or a link with no Buy before it, gets the toast
+     * alone. One-shot and never persisted — whoever takes it, or decides there
      * is nowhere to land, calls [consumeLanding].
      */
     var pendingLanding by mutableStateOf(false)
@@ -220,6 +222,15 @@ class LicenseModel(
         }
     }
 
+    /**
+     * Every Buy calls this as it leaves for checkout. Only the App icon
+     * picker's makes the activation that follows land on the picker; a later
+     * Buy from the card replaces it.
+     */
+    fun buyStarted(source: BuySource) {
+        storage.buyStartedInIconPicker = source == BuySource.APP_ICON_PICKER
+    }
+
     /** One activation lands exactly once. */
     fun consumeLanding() {
         pendingLanding = false
@@ -264,7 +275,8 @@ class LicenseModel(
         settled = true
         stateRevision += 1
         view = acceptance.view
-        pendingLanding = LicenseInclusion.APP_ICON in includes
+        pendingLanding = storage.buyStartedInIconPicker && LicenseInclusion.APP_ICON in includes
+        storage.buyStartedInIconPicker = false
         announce(LocalizedMessage("license.activated"))
         if (BuildConfig.DEBUG) Log.i(LICENSE_LOG_TAG, "license applied: ${acceptance.view.status}")
     }

@@ -12,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.futo_notes_ffi.BuySource
 import uniffi.futo_notes_ffi.LicenseAcceptance
 import uniffi.futo_notes_ffi.LicensePair
 import uniffi.futo_notes_ffi.LicenseStatus
@@ -147,6 +148,38 @@ class LicenseModelTest {
 
         assertEquals(LicenseStatus.LICENSED, license.view?.status)
         assertEquals(LicenseFixture.ACTIVATION, LicenseStorage(preferences).read()?.activation)
+    }
+
+    /** Only a purchase started from the App icon picker's Buy lands back on
+     *  the picker (license.md § Deep link). The card's Buy, or a link with no
+     *  Buy before it, gets the toast alone. The mark survives a new model —
+     *  Android may end the process while the buyer is in the browser — and one
+     *  activation spends it. */
+    @Test
+    fun onlyABuyFromTheIconPickerLandsOnIt() {
+        val noBuy = model()
+        messagesOf(noBuy)
+        noBuy.handle(LicenseFixture.deepLink)
+        assertFalse(noBuy.pendingLanding)
+        noBuy.remove()
+
+        val fromCard = model()
+        messagesOf(fromCard)
+        fromCard.buyStarted(BuySource.APP_ICON_PICKER)
+        fromCard.buyStarted(BuySource.LICENSE_CARD)
+        fromCard.handle(LicenseFixture.deepLink)
+        assertFalse(fromCard.pendingLanding)
+        fromCard.remove()
+
+        model().buyStarted(BuySource.APP_ICON_PICKER)
+        val afterProcessDeath = model()
+        messagesOf(afterProcessDeath)
+        afterProcessDeath.handle(LicenseFixture.deepLink)
+        assertTrue(afterProcessDeath.pendingLanding)
+
+        afterProcessDeath.consumeLanding()
+        afterProcessDeath.handle(LicenseFixture.deepLink)
+        assertFalse(afterProcessDeath.pendingLanding)
     }
 
     @Test

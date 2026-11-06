@@ -148,7 +148,7 @@ struct LicenseAppStoreTests {
                 .buy, .buyInAppStore, .enterKey, .restorePurchases, .lostKey,
             ])
 
-        await license.buyInAppStore()
+        await license.buyInAppStore(from: .appIconPicker)
         #expect(license.plate == .appStore)
         #expect(license.includes == [.appIcon])
         #expect(license.pendingLanding)

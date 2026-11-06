@@ -41,6 +41,18 @@ class LicenseStorage(private val preferences: SharedPreferences) {
     }
 
     /**
+     * Whether the last Buy tapped was the App icon picker's, so the activation
+     * it leads to lands back on the picker (license.md § Deep link). Stored,
+     * not held in memory: the buyer leaves for the browser, and Android may end
+     * the process before the link comes back.
+     */
+    var buyStartedInIconPicker: Boolean
+        get() = preferences.getBoolean(Prefs.LICENSE_BUY_FROM_ICON_PICKER, false)
+        set(value) {
+            preferences.edit().putBoolean(Prefs.LICENSE_BUY_FROM_ICON_PICKER, value).apply()
+        }
+
+    /**
      * Removing a license that was never stored is the state the user asked for,
      * not a failure — so this is idempotent. Full reset calls it too.
      */
@@ -48,6 +60,7 @@ class LicenseStorage(private val preferences: SharedPreferences) {
         preferences.edit()
             .remove(Prefs.LICENSE_KEY)
             .remove(Prefs.LICENSE_ACTIVATION)
+            .remove(Prefs.LICENSE_BUY_FROM_ICON_PICKER)
             .apply()
     }
 }

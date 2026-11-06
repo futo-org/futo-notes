@@ -70,7 +70,8 @@ struct AppIconPicker: View {
             AppIconAskSheet(
                 icon: icon, sheet: shape.sheet ?? .keyOnly, appStore: shape.appStore,
                 appStoreBusy: license.appStoreBusy, buyURL: license.appIconLinks.buy,
-                onBuyInAppStore: { Task { await license.buyInAppStore() } },
+                onBuy: { license.buyStarted(from: .appIconPicker) },
+                onBuyInAppStore: { Task { await license.buyInAppStore(from: .appIconPicker) } },
                 onAlreadyPaid: onAlreadyPaid, onNotNow: { asking = nil })
         }
         // A license arriving while the ask is up (bought from its sheet, or a
@@ -236,6 +237,8 @@ private struct AppIconAskSheet: View {
     let appStore: Bool
     let appStoreBusy: Bool
     let buyURL: String
+    /// Marks the purchase as started here, so its activation lands on the picker.
+    let onBuy: () -> Void
     let onBuyInAppStore: () -> Void
     let onAlreadyPaid: () -> Void
     let onNotNow: () -> Void
@@ -361,6 +364,7 @@ private struct AppIconAskSheet: View {
     /// Buy leaves the app for the system browser, as the License card's does.
     private func buy() {
         guard let url = URL(string: buyURL) else { return }
+        onBuy()
         openURL(url)
     }
 

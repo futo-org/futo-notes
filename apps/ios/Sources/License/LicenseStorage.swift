@@ -14,6 +14,7 @@ import Foundation
 struct LicenseStorage {
     static let keyDefaultsKey = "futo.license.key"
     static let activationDefaultsKey = "futo.license.activation"
+    static let buyFromIconPickerDefaultsKey = "futo.license.buyFromIconPicker"
 
     private let defaults: LicenseDefaults
 
@@ -38,11 +39,27 @@ struct LicenseStorage {
         defaults.set(pair.activation, forKey: Self.activationDefaultsKey)
     }
 
+    /// Whether the last Buy tapped was the App icon picker's, so the
+    /// activation it leads to lands back on the picker (license.md § Deep
+    /// link). Stored, not held in memory: the buyer leaves for the browser,
+    /// and iOS may end the app before the link comes back.
+    var buyStartedInIconPicker: Bool {
+        get { defaults.string(forKey: Self.buyFromIconPickerDefaultsKey) != nil }
+        nonmutating set {
+            if newValue {
+                defaults.set("1", forKey: Self.buyFromIconPickerDefaultsKey)
+            } else {
+                defaults.removeObject(forKey: Self.buyFromIconPickerDefaultsKey)
+            }
+        }
+    }
+
     /// Removing a license that was never stored is the state the user asked
     /// for, not a failure — so this is idempotent. Full reset calls it too.
     func clear() {
         defaults.removeObject(forKey: Self.keyDefaultsKey)
         defaults.removeObject(forKey: Self.activationDefaultsKey)
+        defaults.removeObject(forKey: Self.buyFromIconPickerDefaultsKey)
     }
 }
 

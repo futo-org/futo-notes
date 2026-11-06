@@ -44,8 +44,8 @@
   a full-width quiet "Not now" under it and "I already paid" as a text
   button below that;
   elsewhere outlined under "I already paid" with the `license.appStore.scope`
-  caption. A completed purchase drops the sheet and lands on the picker
-  like a key activation, with `settings.appIcon.license.landingAppStore`. →
+  caption. A completed purchase from this sheet drops it and lands on the
+  picker like a picker-started key activation, with `settings.appIcon.license.landingAppStore`. →
   `AppIconPicker.swift`, `AppStorePurchaseTests`
   "testBuyingFromTheIconSheetLandsInThePicker"
 - _(android, `play`)_ The ask **names the website** in plain text:

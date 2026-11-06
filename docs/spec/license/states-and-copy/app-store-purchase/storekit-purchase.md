@@ -32,7 +32,9 @@
   and **no Remove**: a purchase cannot be removed from an Apple Account. I
   already paid stays so a key bought later has somewhere to go. Removing a
   Licensed key falls back to this plate when the purchase is owned.
-- **Buy** runs `Product.purchase()`. Success lands on the picker (M5). Ask to
+- **Buy** runs `Product.purchase()`. Success lands on the picker only when the
+  Buy was the App icon picker's ask; from the card it is the plate alone
+  (license.md § Deep link, "Only the picker's Buy lands"). Ask to
   Buy (pending) and a cancel change nothing and say nothing.
 - **Restore Purchases** runs `AppStore.sync()` only from its tap (it can show an
   Apple Account sign-in), then re-reads entitlements; nothing owned toasts

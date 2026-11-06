@@ -44,6 +44,7 @@ object Prefs {
     // Full reset wipes them like every other preference.
     const val LICENSE_KEY = "license_key"
     const val LICENSE_ACTIVATION = "license_activation"
+    const val LICENSE_BUY_FROM_ICON_PICKER = "license_buy_from_icon_picker"
 
     const val FEEDBACK_DRAFT = "feedback_draft"
 
