@@ -234,6 +234,8 @@
   a text field, or on a live selection still opens the native menu — Cut/Copy/
   Paste, Look Up, Share and spellcheck suggestions. The app's own note and
   folder context menus are unaffected. → installDesktopContextMenuGuard.ts
+- F5, Ctrl/⌘+R (with or without Shift) and the Refresh key do nothing; the page
+  never reloads like a browser tab. → installReloadKeyGuard.ts
 - _(macOS)_ Opening a context menu never also activates what is under it: a
   control-click, which WebKit reports as a `click` (and a second one as a
   `dblclick`) alongside the `contextmenu`, leaves the note unopened, the

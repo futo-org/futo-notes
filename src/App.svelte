@@ -3,6 +3,7 @@
   import { configureWindowChrome } from './app/configureWindowChrome';
   import { createAppBootstrap } from './app/createAppBootstrap.svelte';
   import { installDesktopContextMenuGuard } from './app/installDesktopContextMenuGuard';
+  import { installReloadKeyGuard } from './app/installReloadKeyGuard';
   import { installDevelopmentHooks } from './app/installDevelopmentHooks';
   import CrashReportDialog from '$features/system/CrashReportDialog.svelte';
   import UpdateBanner from '$features/system/UpdateBanner.svelte';
@@ -28,6 +29,7 @@
 
   installExternalFileDropGuard();
   const stopContextMenuGuard = installDesktopContextMenuGuard();
+  const stopReloadKeyGuard = installReloadKeyGuard();
   const stopBootstrap = bootstrap.start();
   const toastMessage = $derived(currentToastMessage());
 
@@ -78,6 +80,7 @@
     return () => {
       stopBootstrap();
       stopContextMenuGuard();
+      stopReloadKeyGuard();
       windowChrome.dispose();
     };
   });
