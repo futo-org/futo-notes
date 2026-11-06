@@ -42,31 +42,27 @@ pub(crate) struct UpdateSummary {
     notes: Option<String>,
 }
 
-/// The plugin's own download events, so the page renders progress as before.
+/// How long a check may take. The download has no limit: the plugin builds the
+/// `Update` without one.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// What the page renders while an install runs.
 #[derive(Clone, Serialize)]
-#[serde(tag = "event", content = "data")]
-pub(crate) enum DownloadEvent {
-    #[serde(rename_all = "camelCase")]
-    Started {
-        content_length: Option<u64>,
-    },
-    #[serde(rename_all = "camelCase")]
-    Progress {
-        chunk_length: usize,
-    },
-    Finished,
+#[serde(tag = "event", rename_all = "camelCase")]
+pub(crate) enum InstallProgress {
+    Downloading { received: u64, total: Option<u64> },
+    Downloaded,
 }
 
 #[tauri::command]
 pub(crate) async fn app_update_check(
     app: AppHandle,
     state: State<'_, AppState>,
-    timeout_ms: u64,
 ) -> Result<Option<UpdateSummary>, String> {
     let exiting = app.clone();
     let update = app
         .updater_builder()
-        .timeout(Duration::from_millis(timeout_ms))
+        .timeout(CHECK_TIMEOUT)
         // Replaces the plugin's hook. The Windows installer ends the process with
         // `std::process::exit`, so `RunEvent::Exit` never runs: save here, then do
         // what the plugin's hook did. The page is still alive and may send one
@@ -99,7 +95,7 @@ pub(crate) async fn app_update_check(
 pub(crate) async fn app_update_install(
     app: AppHandle,
     state: State<'_, AppState>,
-    on_event: Channel<DownloadEvent>,
+    on_progress: Channel<InstallProgress>,
 ) -> Result<(), String> {
     let update = state
         .update
@@ -108,18 +104,15 @@ pub(crate) async fn app_update_install(
         .map_err(|_| "update state poisoned".to_owned())?
         .clone()
         .ok_or_else(|| "no update to install; check for updates first".to_owned())?;
-    let mut started = false;
+    let mut received = 0;
     let bytes = update
         .download(
-            |chunk_length, content_length| {
-                if !started {
-                    started = true;
-                    let _ = on_event.send(DownloadEvent::Started { content_length });
-                }
-                let _ = on_event.send(DownloadEvent::Progress { chunk_length });
+            |chunk_length, total| {
+                received += chunk_length as u64;
+                let _ = on_progress.send(InstallProgress::Downloading { received, total });
             },
             || {
-                let _ = on_event.send(DownloadEvent::Finished);
+                let _ = on_progress.send(InstallProgress::Downloaded);
             },
         )
         .await
@@ -152,19 +145,16 @@ mod tests {
             json!({ "version": "1.6.0", "currentVersion": "1.5.4" })
         );
         assert_eq!(
-            to_value(DownloadEvent::Started {
-                content_length: Some(100)
+            to_value(InstallProgress::Downloading {
+                received: 40,
+                total: None
             })
             .unwrap(),
-            json!({ "event": "Started", "data": { "contentLength": 100 } })
+            json!({ "event": "downloading", "received": 40, "total": null })
         );
         assert_eq!(
-            to_value(DownloadEvent::Progress { chunk_length: 40 }).unwrap(),
-            json!({ "event": "Progress", "data": { "chunkLength": 40 } })
-        );
-        assert_eq!(
-            to_value(DownloadEvent::Finished).unwrap(),
-            json!({ "event": "Finished" })
+            to_value(InstallProgress::Downloaded).unwrap(),
+            json!({ "event": "downloaded" })
         );
     }
 

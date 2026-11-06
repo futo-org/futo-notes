@@ -10,7 +10,6 @@ import { loadPreferences } from '$shared/state/appState';
 import { errorText } from '$shared/errorText';
 
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;
-const CHECK_TIMEOUT_MS = 30 * 1000;
 
 export type UpdPhase =
   | 'idle'
@@ -102,10 +101,11 @@ class UpdateChecker {
     const silent = opts.silent ?? false;
 
     if (silent) {
-      if (this.#silentInFlight) return;
+      // Nothing to offer while an install runs; skip the request.
+      if (this.#silentInFlight || this.busy || this.phase === 'restart') return;
       this.#silentInFlight = true;
       try {
-        const update = await checkForUpdate(CHECK_TIMEOUT_MS);
+        const update = await checkForUpdate();
         if (this.#enabled && !this.busy && this.phase !== 'restart') {
           if (update) {
             const sameFailedVersion =
@@ -114,9 +114,11 @@ class UpdateChecker {
               this.pending = update;
               this.phase = 'available';
             }
-          } else if (this.phase === 'available') {
+          } else if (this.phase === 'available' || this.phase === 'error') {
+            // The release was retracted: there is nothing left to install or retry.
             this.pending = null;
             this.phase = 'idle';
+            this.error = '';
           }
         }
       } catch (e) {
@@ -131,7 +133,7 @@ class UpdateChecker {
     this.phase = 'checking';
     this.error = '';
     try {
-      const update = await checkForUpdate(CHECK_TIMEOUT_MS);
+      const update = await checkForUpdate();
       if (update) {
         this.pending = update;
         this.phase = 'available';
@@ -157,7 +159,6 @@ class UpdateChecker {
         (received, total) => {
           this.received = received;
           this.total = total;
-          if (total != null && received >= total) this.phase = 'installing';
         },
         () => {
           this.phase = 'installing';

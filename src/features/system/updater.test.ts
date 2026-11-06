@@ -17,9 +17,9 @@ import { checkForUpdate, installUpdate, relaunchApp, selfUpdateSupported } from 
 /** Answers `app_update_install` by sending `events` down the channel it was given. */
 function installSends(events: unknown[]): void {
   invokeMock.mockImplementation(
-    async (command: string, args: { onEvent: { onmessage: (e: unknown) => void } }) => {
+    async (command: string, args: { onProgress: { onmessage: (e: unknown) => void } }) => {
       if (command !== 'app_update_install') throw new Error(`unexpected ${command}`);
-      for (const event of events) args.onEvent.onmessage(event);
+      for (const event of events) args.onProgress.onmessage(event);
     },
   );
 }
@@ -67,19 +67,18 @@ describe('fake update mode (dev VITE_FAKE_UPDATE)', () => {
   it('with fake off, checkForUpdate asks Rust', async () => {
     invokeMock.mockResolvedValue(null);
     expect(await checkForUpdate()).toBeNull();
-    expect(invokeMock).toHaveBeenCalledWith('app_update_check', { timeoutMs: 30_000 });
+    expect(invokeMock).toHaveBeenCalledWith('app_update_check');
   });
 });
 
 describe('checkForUpdate', () => {
   it("returns Rust's summary of the update it found", async () => {
     invokeMock.mockResolvedValue({ version: '1.6.0', currentVersion: '1.5.4', notes: 'Bug fixes' });
-    expect(await checkForUpdate(5_000)).toEqual({
+    expect(await checkForUpdate()).toEqual({
       version: '1.6.0',
       currentVersion: '1.5.4',
       notes: 'Bug fixes',
     });
-    expect(invokeMock).toHaveBeenCalledWith('app_update_check', { timeoutMs: 5_000 });
   });
 
   it('propagates endpoint/network errors to the caller', async () => {
@@ -100,50 +99,19 @@ describe('checkForUpdate', () => {
 });
 
 describe('installUpdate', () => {
-  it.each([
-    [
-      'accumulates byte progress',
-      [
-        { event: 'Started', data: { contentLength: 100 } },
-        { event: 'Progress', data: { chunkLength: 40 } },
-        { event: 'Progress', data: { chunkLength: 60 } },
-        { event: 'Finished' },
-      ],
-      [
-        [0, 100],
-        [40, 100],
-        [100, 100],
-        [100, 100],
-      ],
-    ],
-    [
-      'handles a missing contentLength (unknown total)',
-      [
-        { event: 'Started', data: { contentLength: null } },
-        { event: 'Progress', data: { chunkLength: 25 } },
-        { event: 'Finished' },
-      ],
-      [
-        [0, null],
-        [25, null],
-        [25, null],
-      ],
-    ],
-  ])('%s', async (_name, events, expected) => {
-    installSends(events);
-    const progress: Array<[number, number | null]> = [];
-    await installUpdate((received, total) => progress.push([received, total]));
-    expect(progress).toEqual(expected);
-  });
-
-  it('fires onDownloadComplete on the Finished event', async () => {
+  it('passes the download progress through, then signals the download complete', async () => {
     installSends([
-      { event: 'Started', data: { contentLength: 50 } },
-      { event: 'Progress', data: { chunkLength: 50 } },
-      { event: 'Finished' },
+      { event: 'downloading', received: 40, total: 100 },
+      { event: 'downloading', received: 100, total: 100 },
+      { event: 'downloaded' },
     ]);
+    const progress: Array<[number, number | null]> = [];
     const onDownloadComplete = vi.fn();
-    await installUpdate(undefined, onDownloadComplete);
+    await installUpdate((received, total) => progress.push([received, total]), onDownloadComplete);
+    expect(progress).toEqual([
+      [40, 100],
+      [100, 100],
+    ]);
     expect(onDownloadComplete).toHaveBeenCalledOnce();
   });
 

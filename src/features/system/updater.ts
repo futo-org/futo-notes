@@ -31,7 +31,7 @@ export async function relaunchApp(): Promise<void> {
 }
 
 /** Rust keeps the update it finds; `installUpdate` applies that one. */
-export async function checkForUpdate(timeoutMs = 30_000): Promise<PendingUpdate | null> {
+export async function checkForUpdate(): Promise<PendingUpdate | null> {
   if (!updaterSupported()) return null;
   if (import.meta.env.DEV) {
     const { fakeVersion, makeFakeUpdate } = await import('./updater.fake');
@@ -39,7 +39,7 @@ export async function checkForUpdate(timeoutMs = 30_000): Promise<PendingUpdate 
     if (v) return makeFakeUpdate(v);
   }
   const { checkAppUpdate } = await import('$lib/platform/tauri/updater');
-  return checkAppUpdate(timeoutMs);
+  return checkAppUpdate();
 }
 
 /**
@@ -55,24 +55,10 @@ export async function installUpdate(
     if (fakeVersion()) return simulateInstall(onProgress, onDownloadComplete);
   }
 
-  let received = 0;
-  let total: number | null = null;
   const { installAppUpdate } = await import('$lib/platform/tauri/updater');
-  await installAppUpdate((event) => {
-    switch (event.event) {
-      case 'Started':
-        total = event.data.contentLength ?? null;
-        received = 0;
-        onProgress?.(received, total);
-        break;
-      case 'Progress':
-        received += event.data.chunkLength;
-        onProgress?.(received, total);
-        break;
-      case 'Finished':
-        onProgress?.(total ?? received, total);
-        onDownloadComplete?.();
-        break;
-    }
-  });
+  await installAppUpdate((event) =>
+    event.event === 'downloading'
+      ? onProgress?.(event.received, event.total)
+      : onDownloadComplete?.(),
+  );
 }

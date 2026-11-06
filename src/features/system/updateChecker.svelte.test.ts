@@ -109,12 +109,13 @@ describe('check (silent / background)', () => {
     expect(upd.phase).toBe('idle');
   });
 
-  it('does not clobber an install already in progress', async () => {
+  it('does not check during an install (a check replaces the update Rust installs)', async () => {
     const upd = await fresh();
     upd.phase = 'downloading';
     checkMock.mockResolvedValue(makeUpdate('9.9.9'));
     await upd.check({ silent: true });
     expect(upd.phase).toBe('downloading');
+    expect(checkMock).not.toHaveBeenCalled();
   });
 
   it('does not clobber an engaged error state (preserves the retry banner)', async () => {
@@ -142,6 +143,21 @@ describe('check (silent / background)', () => {
     expect(upd.phase).toBe('available');
     expect(upd.pending?.version).toBe('2.1.0');
     expect(upd.bannerVisible).toBe(true);
+  });
+
+  it('a retracted release clears a failed install and its retry banner', async () => {
+    const upd = await fresh();
+    checkMock.mockResolvedValue(makeUpdate('2.0.0'));
+    await upd.check();
+    installMock.mockRejectedValue(new Error('network down'));
+    await upd.install();
+    expect(upd.bannerVisible).toBe(true);
+    checkMock.mockResolvedValue(null);
+    await upd.check({ silent: true });
+    expect(upd.phase).toBe('idle');
+    expect(upd.pending).toBeNull();
+    expect(upd.error).toBe('');
+    expect(upd.bannerVisible).toBe(false);
   });
 
   it('retracts a stale "available" when the offered release is gone (yanked)', async () => {
