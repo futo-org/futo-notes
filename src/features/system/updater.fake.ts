@@ -26,4 +26,6 @@ export async function simulateInstall(
     await new Promise((r) => setTimeout(r, 200));
   }
   onDownloadComplete?.();
+  // Stands in for the restart Rust makes; without it the title stays read-only.
+  location.reload();
 }

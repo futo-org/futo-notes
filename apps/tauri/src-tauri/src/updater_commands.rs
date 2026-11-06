@@ -105,8 +105,11 @@ pub(crate) async fn app_update_install(
         .clone()
         .ok_or_else(|| "no update to install; check for updates first".to_owned())?;
     let mut received = 0;
-    let bytes = update
-        .download(
+    // Verifies the signature once, after the download. On Windows a successful
+    // install never returns: the installer takes over and the hook above saves
+    // first.
+    update
+        .download_and_install(
             |chunk_length, total| {
                 received += chunk_length as u64;
                 let _ = on_progress.send(InstallProgress::Downloading { received, total });
@@ -117,9 +120,6 @@ pub(crate) async fn app_update_install(
         )
         .await
         .map_err(|error| error.to_string())?;
-    // On Windows a successful install never returns: the installer takes over
-    // and the hook above saves first.
-    update.install(bytes).map_err(|error| error.to_string())?;
     // macOS and Linux swapped the app in place. Restart through the event loop,
     // so `RunEvent::Exit` saves the open note.
     app.request_restart();

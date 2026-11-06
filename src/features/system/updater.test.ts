@@ -11,6 +11,10 @@ vi.mock('@tauri-apps/api/core', () => ({
   },
 }));
 vi.mock('@tauri-apps/plugin-process', () => ({ relaunch: relaunchMock }));
+const drainMock = vi.fn(async () => {});
+vi.mock('$shared/lifecycle/flushBeforeExit', () => ({
+  flushPendingSaveBeforeExit: () => drainMock(),
+}));
 
 import { checkForUpdate, installUpdate, relaunchApp, selfUpdateSupported } from './updater';
 
@@ -27,6 +31,7 @@ function installSends(events: unknown[]): void {
 beforeEach(() => {
   invokeMock.mockReset();
   relaunchMock.mockReset();
+  drainMock.mockClear();
   vi.unstubAllEnvs();
 });
 
@@ -44,8 +49,10 @@ describe('fake update mode (dev VITE_FAKE_UPDATE)', () => {
     expect(invokeMock).not.toHaveBeenCalled();
   });
 
-  it('installUpdate simulates progress to 100, signals completion, never installs', async () => {
+  it('installUpdate simulates progress to 100, then the restart, never installs', async () => {
     vi.stubEnv('VITE_FAKE_UPDATE', '2.0.0');
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload });
     vi.useFakeTimers();
     const progress: Array<[number, number | null]> = [];
     const done = vi.fn();
@@ -54,8 +61,10 @@ describe('fake update mode (dev VITE_FAKE_UPDATE)', () => {
     await p;
     expect(progress.at(-1)).toEqual([100, 100]);
     expect(done).toHaveBeenCalledOnce();
+    expect(reload).toHaveBeenCalledOnce();
     expect(invokeMock).not.toHaveBeenCalled();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('relaunchApp is a no-op (does not kill the dev app)', async () => {
@@ -120,6 +129,20 @@ describe('installUpdate', () => {
     await installUpdate();
     expect(invokeMock).toHaveBeenCalledOnce();
     expect(relaunchMock).not.toHaveBeenCalled();
+  });
+
+  it('saves the pending title rename before Rust takes over the exit', async () => {
+    installSends([]);
+    let drained!: () => void;
+    drainMock.mockImplementationOnce(() => new Promise<void>((resolve) => (drained = resolve)));
+    const install = installUpdate();
+    // Long enough for the install's imports to settle and reach Rust if nothing held it.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(drainMock).toHaveBeenCalledOnce();
+    expect(invokeMock).not.toHaveBeenCalled();
+    drained();
+    await install;
+    expect(invokeMock).toHaveBeenCalledOnce();
   });
 
   it('propagates a failed download or install', async () => {

@@ -1,11 +1,10 @@
 /**
  * Drains the open note's pending save before the process goes away.
  *
- * The window close handler (startNativeShell.ts) and the vault-location
- * restart call this first; the restart used to `relaunch()` straight away and
- * dropped an edit typed in the last ~0.5 s (RC-87). The updater's install does
- * not: it is one Rust workflow, and Rust saves the open note before it exits
- * (apps/tauri/src-tauri/src/updater_commands.rs).
+ * Every way the desktop app ends calls this first: the window close handler
+ * (startNativeShell.ts), the vault-location restart, which used to `relaunch()`
+ * straight away and dropped an edit typed in the last ~0.5 s (RC-87), and the
+ * updater's install, before Rust takes over the exit (updater.ts).
  *
  * Bounded on purpose: a hung or failed save must never trap the exit.
  */

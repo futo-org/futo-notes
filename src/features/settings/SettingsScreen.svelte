@@ -118,11 +118,7 @@
     return notesDirectoryPath;
   });
 
-  const updateLocked = $derived(
-    updateChecker.phase === 'downloading' ||
-      updateChecker.phase === 'installing' ||
-      updateChecker.phase === 'restart',
-  );
+  const updateLocked = $derived(updateChecker.installRunning);
 
   // Registered by the Modal, beside its sections' verbs: nothing behind the dialog is on offer.
   const settingsVerbs = () => [

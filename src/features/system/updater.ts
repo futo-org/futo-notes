@@ -1,5 +1,6 @@
 import { isTauri } from '$lib/platform';
 import type { PendingUpdate } from '$lib/platform/tauri/updater';
+import { flushPendingSaveBeforeExit } from '$shared/lifecycle/flushBeforeExit';
 
 export type { PendingUpdate };
 
@@ -43,13 +44,17 @@ export async function checkForUpdate(): Promise<PendingUpdate | null> {
 }
 
 /**
- * Downloads, installs and restarts, all in Rust, which saves the open note
- * before the process ends. Resolving means the restart is under way.
+ * Saves the pending title rename, then downloads, installs and restarts, all in
+ * Rust, which saves the open note's body before the process ends. The caller
+ * makes the title read-only first, so nothing arrives after the drain. Resolving
+ * means the restart is under way.
  */
 export async function installUpdate(
   onProgress?: (received: number, total: number | null) => void,
   onDownloadComplete?: () => void,
 ): Promise<void> {
+  // Only the page holds a title rename; Rust cannot save it on the way out.
+  await flushPendingSaveBeforeExit();
   if (import.meta.env.DEV) {
     const { fakeVersion, simulateInstall } = await import('./updater.fake');
     if (fakeVersion()) return simulateInstall(onProgress, onDownloadComplete);

@@ -12,6 +12,7 @@
   import type { EditorLinkGesture } from '$features/editor/editorLinkGesture';
   import FolderPickerModal from '$features/folders/FolderPickerModal.svelte';
   import { vaultAvailability } from '$features/storage/vaultAvailability.svelte';
+  import { updateChecker } from '$features/system/updateChecker.svelte';
   import { localizedText } from '$shared/localization';
 
   import type { createCurrentNoteActions } from '../createCurrentNoteActions.svelte';
@@ -154,6 +155,9 @@
                 if (vaultAvailability.unavailable) {
                   return puppetRefusal(409, 'the vault is unavailable, so the title is read-only');
                 }
+                if (updateChecker.installRunning) {
+                  return puppetRefusal(409, 'an update is installing, so the title is read-only');
+                }
                 if (!session.setTitle(args.title as string)) {
                   return puppetRefusal(409, 'no title field is mounted');
                 }
@@ -233,7 +237,7 @@
       rows="1"
       spellcheck="false"
       placeholder={localizedText('notes.untitledPlaceholder')}
-      readonly={vaultAvailability.unavailable || rulesLoadError !== null}
+      readonly={vaultAvailability.unavailable || rulesLoadError !== null || updateChecker.installRunning}
       oninput={session.handleTitleInput}
       onkeydown={session.handleTitleKeydown}
       {@attach (title) =>

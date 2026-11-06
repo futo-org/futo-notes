@@ -39,6 +39,11 @@ class UpdateChecker {
     return this.phase === 'checking' || this.phase === 'downloading' || this.phase === 'installing';
   }
 
+  /** From Update until the app exits: the title is read-only, so no rename is left unsaved. */
+  get installRunning(): boolean {
+    return this.phase === 'downloading' || this.phase === 'installing' || this.phase === 'restart';
+  }
+
   get percent(): number | null {
     return this.total && this.total > 0
       ? Math.min(100, Math.round((this.received / this.total) * 100))
