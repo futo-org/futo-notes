@@ -4,7 +4,7 @@ const invokeMock = vi.fn();
 
 vi.mock('$lib/platform', () => ({ isTauri: true }));
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: invokeMock,
+  invoke: (...args: unknown[]) => invokeMock(...args),
   Channel: class {
     onmessage: (message: unknown) => void = () => {};
   },

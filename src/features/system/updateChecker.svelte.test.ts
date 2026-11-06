@@ -13,7 +13,7 @@ vi.mock('./updater', () => ({
   installUpdate: installMock,
   updaterSupported: supportedMock,
   selfUpdateSupported: selfSupportedMock,
-  updateInstalling: installingMock,
+  readAppUpdateInstalling: installingMock,
 }));
 
 const loadPreferencesMock = vi.fn(async () => ({ updates: { enabled: true } }));

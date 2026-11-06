@@ -1,5 +1,11 @@
 import { isTauri } from '$lib/platform';
-import type { PendingUpdate } from '$lib/platform/tauri/updater';
+import {
+  checkAppUpdate,
+  installAppUpdate,
+  readAppUpdateInstalling,
+  readSelfUpdateSupported,
+  type PendingUpdate,
+} from '$lib/platform/tauri/updater';
 import { flushPendingSaveBeforeExit } from '$shared/lifecycle/flushBeforeExit';
 
 export type { PendingUpdate };
@@ -15,7 +21,6 @@ export async function selfUpdateSupported(): Promise<boolean> {
     if (fakeVersion()) return true;
   }
   try {
-    const { readSelfUpdateSupported } = await import('$lib/platform/tauri/updater');
     return await readSelfUpdateSupported();
   } catch {
     return false;
@@ -30,15 +35,10 @@ export async function checkForUpdate(): Promise<PendingUpdate | null> {
     const v = fakeVersion();
     if (v) return makeFakeUpdate(v);
   }
-  const { checkAppUpdate } = await import('$lib/platform/tauri/updater');
   return checkAppUpdate();
 }
 
-/** Whether an install already runs, started before this page loaded. */
-export async function updateInstalling(): Promise<boolean> {
-  const { readAppUpdateInstalling } = await import('$lib/platform/tauri/updater');
-  return readAppUpdateInstalling();
-}
+export { readAppUpdateInstalling };
 
 /**
  * Saves the pending title rename, then downloads, installs and restarts, all in
@@ -57,7 +57,6 @@ export async function installUpdate(
     if (fakeVersion()) return simulateInstall(onProgress, onDownloadComplete);
   }
 
-  const { installAppUpdate } = await import('$lib/platform/tauri/updater');
   await installAppUpdate((event) =>
     event.event === 'downloading'
       ? onProgress?.(event.received, event.total)

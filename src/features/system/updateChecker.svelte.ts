@@ -2,7 +2,7 @@ import {
   checkForUpdate,
   installUpdate,
   selfUpdateSupported,
-  updateInstalling,
+  readAppUpdateInstalling,
   updaterSupported,
   type PendingUpdate,
 } from './updater';
@@ -75,7 +75,7 @@ class UpdateChecker {
       return;
     }
     // This page was reloaded during an install, which ends in a restart.
-    if (await updateInstalling()) {
+    if (await readAppUpdateInstalling()) {
       if (this.#startGen === gen) this.phase = 'installing';
       return;
     }
