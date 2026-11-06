@@ -70,13 +70,18 @@ class UpdateChecker {
     this.#enabled = true;
     const gen = ++this.#startGen;
 
-    if (!updaterSupported() || !(await selfUpdateSupported())) {
-      if (this.#startGen === gen) this.#started = false;
+    if (!updaterSupported()) {
+      this.#started = false;
       return;
     }
-    // This page was reloaded during an install, which ends in a restart.
+    // This page was reloaded during an install, which ends in a restart. Asked before the
+    // support gate: a debug build cannot self-update on its own, but Settings can still install.
     if (await readAppUpdateInstalling()) {
       if (this.#startGen === gen) this.phase = 'installing';
+      return;
+    }
+    if (!(await selfUpdateSupported())) {
+      if (this.#startGen === gen) this.#started = false;
       return;
     }
     if (!(await loadPreferences()).updates.enabled) {

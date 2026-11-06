@@ -222,11 +222,19 @@ describe('install', () => {
 });
 
 describe('start', () => {
-  it('no-ops when self-update is unsupported', async () => {
+  it('no-ops outside the desktop app', async () => {
     supportedMock.mockReturnValue(false);
     const upd = await fresh();
     await upd.start();
     expect(checkMock).not.toHaveBeenCalled();
+  });
+
+  it('no-ops where the app cannot self-update and no install is running', async () => {
+    selfSupportedMock.mockResolvedValue(false);
+    const upd = await fresh();
+    await upd.start();
+    expect(checkMock).not.toHaveBeenCalled();
+    expect(upd.phase).toBe('idle');
   });
 
   it('a page reloaded during an install keeps the title locked and offers nothing', async () => {
@@ -237,6 +245,14 @@ describe('start', () => {
     expect(upd.installRunning).toBe(true);
     expect(upd.busy).toBe(true);
     expect(checkMock).not.toHaveBeenCalled();
+  });
+
+  it('a reloaded page knows the install even where the app cannot self-update by itself', async () => {
+    selfSupportedMock.mockResolvedValue(false);
+    installingMock.mockResolvedValue(true);
+    const upd = await fresh();
+    await upd.start();
+    expect(upd.phase).toBe('installing');
   });
 
   it('no-ops when updates are disabled in preferences', async () => {
