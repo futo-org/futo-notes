@@ -113,6 +113,7 @@ pub(crate) fn run() {
             crate::app_relaunch::relaunch_app,
             crate::updater_commands::app_update_check,
             crate::updater_commands::app_update_install,
+            crate::updater_commands::app_update_installing,
             crate::license::license_status,
             crate::license::license_enter_key,
             crate::license::license_remove,

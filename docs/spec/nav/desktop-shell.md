@@ -261,11 +261,11 @@
   (logout, shutdown, `kill`) close the window the same way. A vault-change
   relaunch drains the save first too (RC-87). Update & restart drains the
   pending title rename and keeps the title read-only until the app exits or the
-  install fails; Rust saves the open note's body before the process ends:
-  through `RunEvent::Exit` when it restarts, and in the updater's before-exit
-  hook on Windows, whose installer ends the process without one. → app_menu.rs,
-  macos_terminate.rs, terminate.rs, registerNotesShellShortcuts.ts,
-  startNativeShell.ts, flushBeforeExit.ts, updater_commands.rs,
-  tests/macos-quit-flush.mjs
+  install fails; a page reloaded during the install keeps it read-only until the
+  app restarts. Rust saves the open note's body before the process ends: through
+  `RunEvent::Exit` when it restarts, and in the updater's before-exit hook on
+  Windows, whose installer ends the process without one. → app_menu.rs,
+  macos_terminate.rs, terminate.rs, registerNotesShellShortcuts.ts, startNativeShell.ts,
+  flushBeforeExit.ts, updater_commands.rs, tests/macos-quit-flush.mjs
 - The system "Reduce Motion" setting removes the shell's transitions and
   animations. → desktop-native.css

@@ -202,7 +202,9 @@
   on) gates the section: off stops the hourly background poll, clears any pending
   update (so the banner also disappears), and hides the manual button; on resumes
   checks. The toggle locks while an update is downloading, installing or
-  restarting — those bytes are already on disk and can't be un-staged.
+  restarting — those bytes are already on disk and can't be un-staged. A page
+  reloaded during an install (Full reset) shows Installing… and offers no second
+  install.
   → SettingsScreen.svelte, updater.ts, updateChecker.svelte.ts,
   `apps/tauri/src-tauri/src/updater_commands.rs`
   `app_self_update_supported`, [desktop-rust.md](../desktop-rust.md)

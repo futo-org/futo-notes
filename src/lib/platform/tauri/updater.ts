@@ -21,6 +21,11 @@ export function checkAppUpdate(): Promise<PendingUpdate | null> {
   return invoke<PendingUpdate | null>('app_update_check');
 }
 
+/** Whether Rust is installing an update; true for a page reloaded during one. */
+export function readAppUpdateInstalling(): Promise<boolean> {
+  return invoke<boolean>('app_update_installing');
+}
+
 /**
  * Downloads, verifies and installs the checked update, then restarts the app.
  * Rust saves the open note before the process ends, so resolving means the app

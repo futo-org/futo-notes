@@ -115,6 +115,13 @@ pub(crate) async fn app_update_check(
     Ok(summary)
 }
 
+/// Whether an install is under way. A page reloaded during one starts in it,
+/// so it keeps the title read-only and offers no second install.
+#[tauri::command]
+pub(crate) fn app_update_installing(state: State<'_, AppState>) -> bool {
+    state.update.installing.load(Ordering::SeqCst)
+}
+
 #[tauri::command]
 pub(crate) async fn app_update_install(
     app: AppHandle,

@@ -2,6 +2,7 @@ import {
   checkForUpdate,
   installUpdate,
   selfUpdateSupported,
+  updateInstalling,
   updaterSupported,
   type PendingUpdate,
 } from './updater';
@@ -71,6 +72,11 @@ class UpdateChecker {
 
     if (!updaterSupported() || !(await selfUpdateSupported())) {
       if (this.#startGen === gen) this.#started = false;
+      return;
+    }
+    // This page was reloaded during an install, which ends in a restart.
+    if (await updateInstalling()) {
+      if (this.#startGen === gen) this.phase = 'installing';
       return;
     }
     if (!(await loadPreferences()).updates.enabled) {

@@ -34,6 +34,12 @@ export async function checkForUpdate(): Promise<PendingUpdate | null> {
   return checkAppUpdate();
 }
 
+/** Whether an install already runs, started before this page loaded. */
+export async function updateInstalling(): Promise<boolean> {
+  const { readAppUpdateInstalling } = await import('$lib/platform/tauri/updater');
+  return readAppUpdateInstalling();
+}
+
 /**
  * Saves the pending title rename, then downloads, installs and restarts, all in
  * Rust, which saves the open note's body before the process ends. The caller

@@ -6,12 +6,14 @@ const checkMock = vi.fn();
 const installMock = vi.fn();
 const supportedMock = vi.fn(() => true);
 const selfSupportedMock = vi.fn(async () => true);
+const installingMock = vi.fn(async () => false);
 
 vi.mock('./updater', () => ({
   checkForUpdate: checkMock,
   installUpdate: installMock,
   updaterSupported: supportedMock,
   selfUpdateSupported: selfSupportedMock,
+  updateInstalling: installingMock,
 }));
 
 const loadPreferencesMock = vi.fn(async () => ({ updates: { enabled: true } }));
@@ -36,6 +38,7 @@ beforeEach(() => {
   installMock.mockReset();
   supportedMock.mockReset().mockReturnValue(true);
   selfSupportedMock.mockReset().mockResolvedValue(true);
+  installingMock.mockReset().mockResolvedValue(false);
   loadPreferencesMock.mockReset().mockResolvedValue({ updates: { enabled: true } });
 });
 
@@ -106,7 +109,7 @@ describe('check (silent / background)', () => {
     expect(upd.phase).toBe('idle');
   });
 
-  it('does not check during an install (a check replaces the update Rust installs)', async () => {
+  it('does not check during an install', async () => {
     const upd = await fresh();
     upd.phase = 'downloading';
     checkMock.mockResolvedValue(makeUpdate('9.9.9'));
@@ -223,6 +226,16 @@ describe('start', () => {
     supportedMock.mockReturnValue(false);
     const upd = await fresh();
     await upd.start();
+    expect(checkMock).not.toHaveBeenCalled();
+  });
+
+  it('a page reloaded during an install keeps the title locked and offers nothing', async () => {
+    installingMock.mockResolvedValue(true);
+    const upd = await fresh();
+    await upd.start();
+    expect(upd.phase).toBe('installing');
+    expect(upd.installRunning).toBe(true);
+    expect(upd.busy).toBe(true);
     expect(checkMock).not.toHaveBeenCalled();
   });
 
