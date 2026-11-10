@@ -18,7 +18,8 @@ struct CrashReporterPendingReportsTests {
 
         let notePath = folder.appendingPathComponent("grocery list.md").path
         let report: [String: Any] = [
-            "error": "cannot read \(notePath)", "stack": "", "route": "/note/Work Stuff/grocery list",
+            "error": "cannot read \(notePath)", "stack": "",
+            "route": "/note/Work Stuff/grocery list",
         ]
         try JSONSerialization.data(withJSONObject: report)
             .write(to: crashlogs.appendingPathComponent("crash-1-a.json"))
