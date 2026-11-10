@@ -56,8 +56,8 @@ object Prefs {
     // Crash reporting [settings.md:43]. Enabled defaults ON; always-send OFF.
     const val CRASH_ENABLED = "crash_reporting_enabled"
     const val CRASH_ALWAYS_SEND = "crash_always_send"
-    // The newest recorded process exit already imported (ProcessExitReports).
-    const val CRASH_EXITS_IMPORTED_THROUGH = "crash_exits_imported_through"
+    // Imported exit identities, bounded by Android's retained process history.
+    const val CRASH_EXITS_IMPORTED = "crash_exits_imported"
 
     // The paid client license [license.md § Storage]: the two plain strings a
     // license IS, app-private and inside the dev/prod-split package (M3), never

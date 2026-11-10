@@ -30,15 +30,15 @@
   missing vault is never recreated for its `.crashlogs`. Mobile reports carry
   the launch's session id. → `crates/futo-notes-core/src/panic_reporter.rs`,
   `install_rust_panic_reporter` (FFI), `CrashReporter.install` _(iOS)_,
-  `CrashReporter.installRustPanicHook` on the store's first core touch _(Android)_
+  `CrashReporter.installRustPanicHook` before store access or sync restoration _(Android)_
   - Limit: a panic that fires and is recovered is reported next launch just
     as one that ended the process. A panic that then ends the process files
     two reports, linked by session id and never merged: the panic report plus
     the shell's own — the uncaught-exception report when the thrown error goes
     uncaught _(Android)_, the fatal-signal report when a non-throwing binding's
     `try!` traps _(iOS)_, or the native-crash exit below when Rust aborts
-    _(Android)_. On Android a panic in Rust work that runs before the store first
-    touches the core is not captured.
+    _(Android)_. Android's early TLS-verifier binding runs before a vault is
+    known and is not covered by the Rust hook.
 - Android 11+ also reports the process deaths it recorded that no handler in
   the app can see: a native crash, a kill for not responding (ANR), and a
   low-memory or excessive-resource kill, each only when the app was foreground
@@ -48,11 +48,15 @@
   exit of the app's main process into a `native_crash` report file
   (`crash-<exit ms>-exit-<pid>.json`) carrying the dying launch's version and
   session id, the exit time, and the reason, status and importance — never the
-  system's description or a trace — and records the newest exit seen, so a
+  system's description or a trace — and records the exit identities still in
+  Android's bounded history, so clock corrections do not hide later deaths. A
   repeat scan or an Activity recreation writes nothing again, and a report sent
   or discarded never comes back. Files are written whatever the setting, as an
   uncaught exception's are; the reports then pass the same scrub, dialog and
   send. → ProcessExitReports.kt, guarded by ProcessExitReportsTest _(Android)_
+  - If the exit import fails, exit reports wait for a later successful import;
+    JVM and Rust reports still load normally. Exit reports cannot be sent or
+    discarded before import progress is durable, which would offer them again.
   - Not reported: a normal exit, force stop or swipe from Recents, an update, a
     Java crash (the uncaught-exception handler reports it), a bare
     `REASON_SIGNALED`, any background death, another process of the package,

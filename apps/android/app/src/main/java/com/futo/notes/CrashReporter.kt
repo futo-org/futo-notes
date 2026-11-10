@@ -54,9 +54,9 @@ object CrashReporter {
     }
 
     /** Install the shared Rust panic hook (`installRustPanicReporter`) into the
-     *  folder [install] chose; a no-op before [install]. Its first UniFFI call
-     *  loads the native library, so NotesStore makes it on first touch of its
-     *  core, off-main — before any Rust work in the store can panic. */
+     *  folder [install] chose; a no-op before [install]. Both the store's first
+     *  core access and sync restoration install it off-main before their Rust
+     *  work. PlatformTrust has already loaded the library at application startup. */
     fun installRustPanicHook() {
         val vaultRoot = installedVaultRoot ?: return
         uniffi.futo_notes_ffi.installRustPanicReporter(

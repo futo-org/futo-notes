@@ -8,6 +8,7 @@ import android.content.SharedPreferences
 import android.os.Build
 import androidx.annotation.RequiresApi
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -43,7 +44,10 @@ object ProcessExitReports {
         val status: Int,
         val importance: Int,
         val processStateSummary: ByteArray?,
-    )
+    ) {
+        /** Stable within Android's bounded history, independent of clock ordering. */
+        val key: String get() = "$processName:$pid:$timestampMs"
+    }
 
     /** A pending crash report to write, under a name the same exit always gets. */
     class ExitReport(val fileName: String, val report: JSONObject)
@@ -69,59 +73,73 @@ object ProcessExitReports {
      * a report already sent or discarded never writes one again. A failure (the
      * binder call, a full disk) is logged and leaves the progress for the next
      * launch. Synchronized so two scans in one process cannot both read the old
-     * progress. Binder call + disk — off-main.
+     * progress. Return false to defer only exit reports on failure: their files
+     * must not be sent/deleted before their import is durably recorded.
+     * Binder call + disk — off-main.
      */
     @Synchronized
-    fun importNewExits(context: Context, vaultRoot: File, prefs: SharedPreferences) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        try {
+    fun importNewExits(context: Context, vaultRoot: File, prefs: SharedPreferences): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true
+        return try {
             val exits = context.getSystemService(ActivityManager::class.java)
                 .getHistoricalProcessExitReasons(context.packageName, 0, 0)
                 .map { it.toRecordedExit() }
-            val importedThrough = prefs.getLong(Prefs.CRASH_EXITS_IMPORTED_THROUGH, 0L)
-            val newest = writeNewReports(
+            val importedKeys = prefs.getStringSet(Prefs.CRASH_EXITS_IMPORTED, emptySet()).orEmpty()
+            val seenKeys = writeNewReports(
                 exits,
-                importedThrough,
+                importedKeys,
                 File(vaultRoot, CrashReporter.CRASHLOGS_DIR),
                 context.packageName,
                 CrashReporter.deviceInfo,
             )
-            if (newest > importedThrough) {
-                prefs.edit().putLong(Prefs.CRASH_EXITS_IMPORTED_THROUGH, newest).apply()
+            if (!prefs.edit().putStringSet(Prefs.CRASH_EXITS_IMPORTED, seenKeys).commit()) {
+                throw IOException("Crash exit import progress could not be saved")
             }
+            true
         } catch (e: Exception) {
             android.util.Log.w(TAG, "recorded process exits not imported", e)
+            false
         }
     }
 
+    /** A failed exit import must not block the independent JVM/Rust pipeline.
+     *  Exit files wait until import progress is durable, even across launches. */
+    fun readyPendingReports(
+        pending: List<CrashReporter.PendingCrashReport>,
+        exitsImported: Boolean,
+    ): List<CrashReporter.PendingCrashReport> =
+        if (exitsImported) pending else pending.filterNot { it.file.name.contains("-exit-") }
+
     /** Write [exits]' reports ([reportsFor]) into [crashlogsDir] and return the
-     *  newest exit seen — the progress to keep. Files first, so a write cut short
-     *  rewrites the same names next time. A missing vault is never recreated:
-     *  nothing is written and the progress stays at [importedThrough]. */
+     *  keys in Android's bounded history — the progress to keep, without a
+     *  wall-clock watermark. Files first, so a write cut short rewrites the same
+     *  names next time. Failure throws; a missing vault is never recreated. */
     fun writeNewReports(
         exits: List<RecordedExit>,
-        importedThrough: Long,
+        importedKeys: Set<String>,
         crashlogsDir: File,
         packageName: String,
         deviceInfo: String,
-    ): Long {
-        val reports = reportsFor(exits, importedThrough, packageName, deviceInfo)
+    ): Set<String> {
+        val reports = reportsFor(exits, importedKeys, packageName, deviceInfo)
         if (reports.isNotEmpty()) {
-            if (!crashlogsDir.isDirectory && !crashlogsDir.mkdir()) return importedThrough
+            if (!crashlogsDir.isDirectory && !crashlogsDir.mkdir()) {
+                throw IOException("Crash exit report directory is unavailable")
+            }
             reports.forEach { File(crashlogsDir, it.fileName).writeText(it.report.toString()) }
         }
-        return maxOf(importedThrough, exits.maxOfOrNull { it.timestampMs } ?: importedThrough)
+        return exits.map { it.key }.toSet()
     }
 
-    /** The reports [exits] yield — those after [importedThrough], in this app's
+    /** The reports [exits] yield — those absent from [importedKeys], in this app's
      *  marked main process, for a reportable reason, at user-visible importance. */
     fun reportsFor(
         exits: List<RecordedExit>,
-        importedThrough: Long,
+        importedKeys: Set<String>,
         packageName: String,
         deviceInfo: String,
     ): List<ExitReport> = exits.mapNotNull { exit ->
-        if (exit.timestampMs <= importedThrough || exit.processName != packageName) return@mapNotNull null
+        if (exit.key in importedKeys || exit.processName != packageName) return@mapNotNull null
         val reason = REPORTED_REASONS[exit.reason] ?: return@mapNotNull null
         if (exit.importance > RunningAppProcessInfo.IMPORTANCE_VISIBLE) return@mapNotNull null
         val marker = exit.processStateSummary?.toString(Charsets.UTF_8)?.split("|", limit = 3)

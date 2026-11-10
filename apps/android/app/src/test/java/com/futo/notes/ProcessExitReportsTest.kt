@@ -5,11 +5,13 @@ import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
 import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
 import android.app.ApplicationExitInfo
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /** Which recorded process deaths become crash reports, and what they carry. */
@@ -26,8 +28,8 @@ class ProcessExitReportsTest {
         pid: Int = 4242,
     ) = ProcessExitReports.RecordedExit(timestampMs, pid, processName, reason, 11, importance, summary)
 
-    private fun reports(vararg exits: ProcessExitReports.RecordedExit, importedThrough: Long = 1_000L) =
-        ProcessExitReports.reportsFor(exits.toList(), importedThrough, packageName, "Pixel | Android 16")
+    private fun reports(vararg exits: ProcessExitReports.RecordedExit, importedKeys: Set<String> = emptySet()) =
+        ProcessExitReports.reportsFor(exits.toList(), importedKeys, packageName, "Pixel | Android 16")
 
     @Test
     fun aVisibleNativeCrashAnrOrResourceKillIsReportedWithTheDyingProcessIdentity() {
@@ -93,8 +95,11 @@ class ProcessExitReportsTest {
     @Test
     fun anExitAlreadyImportedIsNotReportedAgain() {
         val crash = exit(ApplicationExitInfo.REASON_CRASH_NATIVE, timestampMs = 2_000L)
-        assertEquals(1, reports(crash, importedThrough = 1_999L).size)
-        assertTrue(reports(crash, importedThrough = 2_000L).isEmpty())
+        assertEquals(1, reports(crash).size)
+        assertTrue(reports(crash, importedKeys = setOf(crash.key)).isEmpty())
+        // A clock correction or delayed history entry must not hide a new death.
+        val earlier = exit(ApplicationExitInfo.REASON_CRASH_NATIVE, timestampMs = 1_000L)
+        assertEquals(1, reports(earlier, importedKeys = setOf(crash.key)).size)
     }
 
     @Test
@@ -115,14 +120,58 @@ class ProcessExitReportsTest {
             exit(ApplicationExitInfo.REASON_USER_REQUESTED, timestampMs = 3_000L),
         )
 
-        val progress = ProcessExitReports.writeNewReports(exits, 1_000L, crashlogs, packageName, "Pixel")
-        assertEquals("the newest exit seen, reported or not", 3_000L, progress)
+        val progress = ProcessExitReports.writeNewReports(exits, emptySet(), crashlogs, packageName, "Pixel")
+        assertEquals("only identities still in the OS history", exits.map { it.key }.toSet(), progress)
         val pending = CrashReporter.loadPendingReports(vault) { it }
         assertEquals(listOf("crash-2000-exit-4242.json"), pending.map { it.file.name })
         assertEquals("native crash", pending.single().report.getString("exit_reason"))
 
         CrashReporter.discard(pending)
         assertEquals(progress, ProcessExitReports.writeNewReports(exits, progress, crashlogs, packageName, "Pixel"))
+        assertTrue(crashlogs.listFiles().orEmpty().isEmpty())
+        assertEquals(
+            setOf(exits.last().key),
+            ProcessExitReports.writeNewReports(exits.takeLast(1), progress, crashlogs, packageName, "Pixel"),
+        )
+        vault.deleteRecursively()
+    }
+
+    @Test
+    fun aFailedImportDefersExitReportsButStillOffersJvmAndRustReports() = runBlocking<Unit> {
+        val vault = Files.createTempDirectory("process-exit-independent").toFile()
+        val crashlogs = File(vault, CrashReporter.CRASHLOGS_DIR).apply { mkdir() }
+        listOf("crash-1000.json", "crash-2000-rust-panic-1.json", "crash-3000-exit-4242.json").forEach {
+            File(crashlogs, it).writeText("""{"error":"test failure"}""")
+        }
+        val pending = CrashReporter.loadPendingReports(vault) { it }
+        val ready = ProcessExitReports.readyPendingReports(pending, exitsImported = false)
+        assertEquals(listOf("crash-1000.json", "crash-2000-rust-panic-1.json"), ready.map { it.file.name })
+        CrashReporter.discard(ready)
+        assertTrue(File(crashlogs, "crash-3000-exit-4242.json").exists())
+        val retried = CrashReporter.loadPendingReports(vault) { it }
+        assertEquals(retried, ProcessExitReports.readyPendingReports(retried, exitsImported = true))
+        vault.deleteRecursively()
+    }
+
+    @Test
+    fun aPartialWriteFailsTheImportAndRetriesTheSameFiles() = runBlocking<Unit> {
+        val vault = Files.createTempDirectory("process-exit-retry").toFile()
+        val crashlogs = File(vault, CrashReporter.CRASHLOGS_DIR).apply { mkdir() }
+        val exits = listOf(
+            exit(ApplicationExitInfo.REASON_CRASH_NATIVE, timestampMs = 2_000L),
+            exit(ApplicationExitInfo.REASON_ANR, timestampMs = 3_000L),
+        )
+        val obstruction = File(crashlogs, "crash-3000-exit-4242.json").apply { mkdir() }
+        assertThrows(IOException::class.java) {
+            ProcessExitReports.writeNewReports(exits, emptySet(), crashlogs, packageName, "Pixel")
+        }
+        assertTrue(File(crashlogs, "crash-2000-exit-4242.json").isFile)
+        assertTrue(obstruction.delete())
+        val progress = ProcessExitReports.writeNewReports(exits, emptySet(), crashlogs, packageName, "Pixel")
+        val pending = CrashReporter.loadPendingReports(vault) { it }
+        assertEquals(2, pending.size)
+        CrashReporter.discard(pending)
+        ProcessExitReports.writeNewReports(exits, progress, crashlogs, packageName, "Pixel")
         assertTrue(crashlogs.listFiles().orEmpty().isEmpty())
         vault.deleteRecursively()
     }
@@ -131,14 +180,15 @@ class ProcessExitReportsTest {
     fun aMissingVaultIsNotRecreatedAndKeepsTheExitForLater() {
         val parent = Files.createTempDirectory("process-exit-missing").toFile()
         val vault = File(parent, "vault")
-        val progress = ProcessExitReports.writeNewReports(
-            listOf(exit(ApplicationExitInfo.REASON_CRASH_NATIVE)),
-            1_000L,
-            File(vault, CrashReporter.CRASHLOGS_DIR),
-            packageName,
-            "Pixel",
-        )
-        assertEquals(1_000L, progress)
+        assertThrows(IOException::class.java) {
+            ProcessExitReports.writeNewReports(
+                listOf(exit(ApplicationExitInfo.REASON_CRASH_NATIVE)),
+                emptySet(),
+                File(vault, CrashReporter.CRASHLOGS_DIR),
+                packageName,
+                "Pixel",
+            )
+        }
         assertFalse(vault.exists())
         parent.deleteRecursively()
     }
