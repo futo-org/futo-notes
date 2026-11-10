@@ -121,7 +121,7 @@ struct FutoNotesApp: App {
                     license.showMessage = { message in store.showTransient(message) }
                     // Crash logs from the previous run — before restoreSession so
                     // a slow/offline server can't delay the crash dialog.
-                    await crash.processPendingReports()
+                    await crash.processPendingReports(vault: store.vault)
                     if launchConfiguration.restoresSyncSession {
                         await sync.restoreSession(notesRoot: store.notesRoot.path)
                     }
