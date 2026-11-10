@@ -243,6 +243,18 @@ pub async fn local_notes_inventory(
     blocking(move || Ok(store.inventory())).await
 }
 
+/// A pending crash report with user data replaced by placeholders; `None`
+/// when it is not a JSON object, so the caller skips it instead of sending it.
+#[tauri::command]
+pub async fn local_notes_scrub_crash_report(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    report_json: String,
+) -> Result<Option<String>, String> {
+    let store = store(&app, &state)?;
+    blocking(move || Ok(store.scrub_crash_report(&report_json))).await
+}
+
 #[tauri::command]
 pub async fn local_notes_read(
     app: AppHandle,

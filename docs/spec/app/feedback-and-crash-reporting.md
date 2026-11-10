@@ -44,3 +44,30 @@
   emulator + simulator 2026-06-09 (test crash → relaunch dialog → collector
   received the POST → files cleared). → CrashReporter.kt +
   CrashReportDialog.kt _(Android)_, CrashReporter.swift _(iOS)_
+- A crash report has user data replaced with placeholders when the pending
+  reports are read at the next launch, so "View report" shows exactly what Send
+  posts. One Rust rule serves every client; the shells call it, never reimplement
+  it, and skip a report it cannot parse rather than send it unscrubbed.
+  → `crates/futo-notes-core/src/crash_report_scrub/`,
+  `LocalNoteStore::scrub_crash_report`, `local_notes_scrub_crash_report` _(Tauri)_,
+  `NoteStore.scrubCrashReport` _(native shells)_
+  - A path under the vault becomes `<vault>/<folder>/…/<note>.md`; a non-note file
+    keeps its extension as `<file>.<ext>`. Both separators, a case-insensitive
+    Windows root, the percent-encoded (`file://`) spelling and a Tauri asset URL are recognised.
+  - Where a path ends is taken from the vault's own note and folder list; failing
+    that, the rule takes everything up to the last `.md` (else the last extension,
+    else the end of the line), because hiding too much beats leaking a title.
+  - The home directory becomes `<home>`; the OS username becomes `<username>` only
+    as a whole path segment, never as a word in a message.
+  - `route` `/note/<id>` becomes `/note/<note>`; `/note/new` and other routes stay.
+  - In the error message only, a bare note or folder name becomes `<note>` or
+    `<folder>` when it is a whole token of at least four characters that is not a
+    single plain ASCII word or number (a note named `error` leaves the word
+    `error` alone). The stack's copy of the message gets the same replacement.
+  - The "What were you doing?" text is sent as the user typed it.
+  - Limit: note content quoted inside an error message is not detectable, and
+    bare-name replacement is best effort.
+
+> **Gap:** No client calls the scrubber yet — desktop (`crashReporter.ts`), iOS
+> (`CrashReporter.swift`) and Android (`CrashReporter.kt`) still show and send
+> pending reports unscrubbed.
