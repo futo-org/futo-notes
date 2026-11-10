@@ -76,6 +76,7 @@ fn uncached(root: &TestRoot) -> Snapshot {
 
 mod append;
 mod bootstrap;
+mod crash_report;
 mod create_and_recovery;
 mod editor_session;
 mod editor_unicode;

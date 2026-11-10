@@ -15,8 +15,9 @@ primitives (path safety, atomic writes, conflict names, the vault mutation guard
   each an `impl LocalNoteStore` block: `bootstrap.rs` (`bootstrap`, `startup_listing`, `.txt`
   migration), `notes.rs` (`snapshot`, `read`, `create`, `append`, `write`, `rename`, `move_note`, `delete`,
   external-change projection), `flush.rs` (`save`, `flush_draft`), `folders.rs` (the folder
-  workflows), `relink.rs` (journaled file moves and backlink rewrites), and `commit.rs`
-  (no-replace installs and the post-commit `MutationResult`).
+  workflows), `relink.rs` (journaled file moves and backlink rewrites), `commit.rs`
+  (no-replace installs and the post-commit `MutationResult`), and `crash_report.rs`
+  (`scrub_crash_report`: gathers the vault's names, home and username for the core rule).
 - **`rename_journal/`**: every note/folder move goes `from` -> `.local-renames/<tx>/` -> `to`
   under the durable rename journal (`.local-renames.json`, #214). `moves.rs` runs and rolls back
   a move, `recovery.rs` finishes or undoes one at bootstrap. The record and the view sync reads

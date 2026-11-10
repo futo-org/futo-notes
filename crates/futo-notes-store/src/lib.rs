@@ -2,6 +2,7 @@
 
 mod bootstrap;
 mod commit;
+mod crash_report;
 mod editor_draft;
 mod editor_session;
 mod flush;
