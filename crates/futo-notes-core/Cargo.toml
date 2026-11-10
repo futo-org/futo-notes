@@ -35,7 +35,8 @@ hex = "0.4"
 # Agent-pairing invite tokens, secrets and sealed keys are base64url (e2ee/invite.rs).
 base64 = "0.23"
 thiserror = "2"
-time = "0.3"
+# `formatting` stamps panic reports with an RFC 3339 time.
+time = { version = "0.3", features = ["formatting"] }
 futo-notes-model = { path = "../futo-notes-model" }
 # Parallel parked-backup recovery scan across sibling directories.
 rayon = "1"

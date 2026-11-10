@@ -244,7 +244,15 @@ fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayl
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle();
     if let Ok(root) = crate::vault_location::root(handle) {
-        crate::panic_reporter::install(root.join(".crashlogs"));
+        futo_notes_core::panic_reporter::install(
+            root.join(".crashlogs"),
+            futo_notes_core::panic_reporter::PanicReportIdentity {
+                app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                platform: "tauri-rust".to_owned(),
+                device_info: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+                session_id: None,
+            },
+        );
     }
     crate::platform_integration::configure_app(handle)?;
     crate::app_menu::install(handle)?;
