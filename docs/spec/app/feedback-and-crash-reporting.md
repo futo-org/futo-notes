@@ -65,6 +65,8 @@
     else the end of the line), because hiding too much beats leaking a title.
   - The home directory becomes `<home>`; the OS username becomes `<username>` only
     as a whole path segment, never as a word in a message.
+  - The app's private data directory (`/data/user/0/<package>/…`) is left as is; it
+    names only the package _(Android)_.
   - `route` `/note/<id>` becomes `/note/<note>`; `/note/new` and other routes stay.
   - In the error message only, a bare note or folder name becomes `<note>` or
     `<folder>` when it is a whole token of at least four characters that is not a
@@ -75,4 +77,9 @@
     is neither shown nor sent nor counted, and its file stays for a later launch.
     Send posts only the reports the dialog showed.
   - Limit: note content quoted inside an error message is not detectable, and
-    bare-name replacement is best effort.
+    bare-name replacement is best effort. A spelling of the vault that is neither
+    the app's nor the canonical one (Android `/sdcard/…` for `/storage/emulated/0/…`)
+    is not recognised, so a path written that way keeps its folder and note names
+    unless the bare-name rule catches them. The app never builds that spelling: its
+    roots come from `getExternalFilesDir` and `getExternalStoragePublicDirectory`
+    → NotesStorage.kt.
