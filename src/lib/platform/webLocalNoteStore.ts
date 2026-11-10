@@ -231,6 +231,12 @@ class WebLocalNoteStore implements LocalNoteStore {
 
   async rescan(): Promise<void> {}
 
+  /** The web preview has no filesystem, so it never has a pending crash
+   * report; anything asked is skipped rather than sent unscrubbed. */
+  async scrubCrashReport(): Promise<string | null> {
+    return null;
+  }
+
   private put(id: string, note: HarnessNote): void {
     this.notes.delete(id);
     this.notes.set(id, note);

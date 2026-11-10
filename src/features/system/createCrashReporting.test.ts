@@ -6,13 +6,13 @@ vi.mock('$shared/state/appState', () => ({
   savePreferences: (...args: unknown[]) => savePreferences(...args),
 }));
 
-const sendAllPendingReports = vi.fn();
+const sendPendingReports = vi.fn();
 const discardAllPendingReports = vi.fn();
 vi.mock('./crashReporter', () => ({
   discardAllPendingReports: () => discardAllPendingReports(),
   getLastSendError: () => null,
   loadPendingReports: vi.fn(),
-  sendAllPendingReports: (...args: unknown[]) => sendAllPendingReports(...args),
+  sendPendingReports: (...args: unknown[]) => sendPendingReports(...args),
 }));
 
 vi.mock('./crashHandler', () => ({ flushCrashQueue: vi.fn(), setAppVersion: vi.fn() }));
@@ -29,14 +29,14 @@ describe('createCrashReporting.resolve when the preference cannot be saved', () 
   beforeEach(() => {
     vi.clearAllMocks();
     savePreferences.mockResolvedValue(false);
-    sendAllPendingReports.mockResolvedValue({ sent: 1, failed: 0 });
+    sendPendingReports.mockResolvedValue({ sent: 1, failed: 0 });
     discardAllPendingReports.mockResolvedValue(undefined);
   });
 
   it('still sends the reports the user chose to send', async () => {
     await createCrashReporting(showToast).resolve({ action: 'send', alwaysSend: true });
 
-    expect(sendAllPendingReports).toHaveBeenCalled();
+    expect(sendPendingReports).toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith({
       path: 'crashReporting.sentCount',
       arguments: { count: 1 },

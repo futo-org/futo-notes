@@ -1,9 +1,10 @@
-import { flushCrashQueue, setAppVersion, type CrashReport } from './crashHandler';
+import { flushCrashQueue, setAppVersion } from './crashHandler';
 import {
   discardAllPendingReports,
   getLastSendError,
   loadPendingReports,
-  sendAllPendingReports,
+  sendPendingReports,
+  type PendingCrashReport,
 } from './crashReporter';
 import { getCachedPreferences, savePreferences } from '$shared/state/appState';
 import { getPlatformFS, hasFileSystem } from '$lib/platform';
@@ -16,7 +17,8 @@ interface CrashDialogResult {
 }
 
 export function createCrashReporting(showToast: (message: ToastMessage) => void) {
-  let reports = $state<CrashReport[]>([]);
+  let pending = $state.raw<PendingCrashReport[]>([]);
+  const reports = $derived(pending.map(({ report }) => report));
   let dialogOpen = $state(false);
 
   async function loadAppVersion(): Promise<void> {
@@ -49,13 +51,13 @@ export function createCrashReporting(showToast: (message: ToastMessage) => void)
     if (pendingReports.length === 0) return;
 
     if (!preferences.crashReporting.alwaysSend) {
-      reports = pendingReports;
+      pending = pendingReports;
       dialogOpen = true;
       (document.activeElement as HTMLElement | null)?.blur();
       return;
     }
 
-    const result = await sendAllPendingReports();
+    const result = await sendPendingReports(pendingReports);
     if (result.sent > 0) {
       showToast({ path: 'crashReporting.sentCount', arguments: { count: result.sent } });
     } else if (result.failed > 0) {
@@ -70,7 +72,7 @@ export function createCrashReporting(showToast: (message: ToastMessage) => void)
     dialogOpen = false;
 
     if (result.action === 'discard') {
-      reports = [];
+      pending = [];
       const preferences = getCachedPreferences();
       preferences.crashReporting.enabled = false;
       if (!(await savePreferences(preferences))) {
@@ -93,14 +95,14 @@ export function createCrashReporting(showToast: (message: ToastMessage) => void)
       await savePreferences(preferences);
     }
 
-    const sendResult = await sendAllPendingReports(result.userDescription);
+    const sendResult = await sendPendingReports(pending, result.userDescription);
     if (sendResult.sent > 0) {
       showToast({ path: 'crashReporting.sentCount', arguments: { count: sendResult.sent } });
     } else if (sendResult.failed > 0) {
       console.warn('Crash report send failed:', getLastSendError());
       showToast({ path: 'crashReporting.sendFailed' });
     }
-    reports = [];
+    pending = [];
   }
 
   return {

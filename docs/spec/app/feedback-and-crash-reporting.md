@@ -50,6 +50,7 @@
   it, and skip a report it cannot parse rather than send it unscrubbed.
   → `crates/futo-notes-core/src/crash_report_scrub/`,
   `LocalNoteStore::scrub_crash_report`, `local_notes_scrub_crash_report` _(Tauri)_,
+  `loadPendingReports` in crashReporter.ts _(desktop)_,
   `NoteStore.scrubCrashReport` _(native shells)_
   - A path under the vault becomes `<vault>/<folder>/…/<note>.md`; a non-note file
     keeps its extension as `<file>.<ext>`. Both separators, a case-insensitive
@@ -68,9 +69,11 @@
     single plain ASCII word or number (a note named `error` leaves the word
     `error` alone). The stack's copy of the message gets the same replacement.
   - The "What were you doing?" text is sent as the user typed it.
+  - A report the scrubber skips, or cannot reach (the vault cannot be resolved),
+    is neither shown nor sent nor counted, and its file stays for a later launch.
+    Send posts only the reports the dialog showed _(desktop)_.
   - Limit: note content quoted inside an error message is not detectable, and
     bare-name replacement is best effort.
 
-> **Gap:** No client calls the scrubber yet — desktop (`crashReporter.ts`), iOS
-> (`CrashReporter.swift`) and Android (`CrashReporter.kt`) still show and send
-> pending reports unscrubbed.
+> **Gap:** iOS (`CrashReporter.swift`) and Android (`CrashReporter.kt`) do not
+> call the scrubber yet and still show and send pending reports unscrubbed.

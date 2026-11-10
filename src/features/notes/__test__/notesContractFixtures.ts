@@ -59,6 +59,7 @@ export function fakeStore(overrides: Partial<LocalNoteStore> = {}): LocalNoteSto
     waitUntilSearchReady: vi.fn(async () => true),
     refreshExternalChanges: vi.fn(async () => mutation()),
     rescan: vi.fn(),
+    scrubCrashReport: vi.fn(async () => null),
     ...overrides,
   } as LocalNoteStore;
 }
