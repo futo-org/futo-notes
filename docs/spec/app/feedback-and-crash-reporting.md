@@ -52,6 +52,7 @@
   `LocalNoteStore::scrub_crash_report`, `local_notes_scrub_crash_report` _(Tauri)_,
   `loadPendingReports` in crashReporter.ts _(desktop)_,
   `CrashReporter.loadReports` in CrashReporter.swift _(iOS)_,
+  `CrashReporter.loadPendingReports` in CrashReporter.kt, guarded by CrashReporterTest _(Android)_,
   `NoteStore.scrubCrashReport` _(native shells)_
   - A path under the vault becomes `<vault>/<folder>/…/<note>.md`; a non-note file
     keeps its extension as `<file>.<ext>`. Both separators, a case-insensitive
@@ -72,9 +73,6 @@
   - The "What were you doing?" text is sent as the user typed it.
   - A report the scrubber skips, or cannot reach (the vault cannot be resolved),
     is neither shown nor sent nor counted, and its file stays for a later launch.
-    Send posts only the reports the dialog showed _(desktop, iOS)_.
+    Send posts only the reports the dialog showed.
   - Limit: note content quoted inside an error message is not detectable, and
     bare-name replacement is best effort.
-
-> **Gap:** Android (`CrashReporter.kt`) does not call the scrubber yet and still
-> shows and sends pending reports unscrubbed.
