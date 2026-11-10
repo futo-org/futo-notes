@@ -13,6 +13,7 @@ fn context() -> CrashReportScrubContext {
             "error".into(),
         ],
         folder_paths: vec!["Work".into(), "Work/Ideas".into()],
+        ..CrashReportScrubContext::default()
     }
 }
 
@@ -99,6 +100,7 @@ fn a_windows_vault_matches_either_separator_any_case_and_escaped() {
         os_username: Some("Mason".into()),
         note_ids: vec!["Work/grocery list".into()],
         folder_paths: vec!["Work".into()],
+        ..CrashReportScrubContext::default()
     };
     assert_eq!(
         scrub_error(
@@ -117,6 +119,26 @@ fn a_windows_vault_matches_either_separator_any_case_and_escaped() {
     assert_eq!(
         scrub_error(r"C:\Users\Mason\AppData\Local\app.log", &context),
         r"<home>\AppData\Local\app.log"
+    );
+}
+
+#[test]
+fn every_spelling_of_the_vault_and_home_is_scrubbed() {
+    // iOS: the app holds `/var/mobile/…`, an OS error may say `/private/var/…`.
+    // The home rule must not claim a vault spelling first.
+    let context = CrashReportScrubContext {
+        vault_root: "/var/mobile/Documents".into(),
+        vault_root_aliases: vec!["/private/var/mobile/Documents".into()],
+        home_directory: Some("/var/mobile".into()),
+        home_directory_aliases: vec!["/private/var/mobile".into()],
+        ..context()
+    };
+    assert_eq!(
+        scrub_error(
+            "open /private/var/mobile/Documents/grocery list.md, /var/mobile/Documents/grocery list.md, /private/var/mobile/Library/x",
+            &context
+        ),
+        "open <vault>/<note>.md, <vault>/<note>.md, <home>/Library/x"
     );
 }
 

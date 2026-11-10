@@ -28,7 +28,12 @@ mod text_matching;
 pub struct CrashReportScrubContext {
     /// The vault's absolute root path. Empty disables the vault rule.
     pub vault_root: String,
+    /// Other spellings of the same root, such as its canonical form
+    /// (`/private/var/…` for iOS's `/var/…`, a resolved symlink).
+    pub vault_root_aliases: Vec<String>,
     pub home_directory: Option<String>,
+    /// Other spellings of the home directory.
+    pub home_directory_aliases: Vec<String>,
     pub os_username: Option<String>,
     /// Vault-relative note ids, `/`-separated, without the `.md` extension.
     pub note_ids: Vec<String>,

@@ -54,6 +54,9 @@
   - A path under the vault becomes `<vault>/<folder>/…/<note>.md`; a non-note file
     keeps its extension as `<file>.<ext>`. Both separators, a case-insensitive
     Windows root, the percent-encoded (`file://`) spelling and a Tauri asset URL are recognised.
+    The vault and home are also matched in their filesystem-canonical spelling, which an OS
+    error can use instead of the app's (iOS `/private/var/…`, Android `/data/data/…`, a
+    symlinked Documents folder).
   - Where a path ends is taken from the vault's own note and folder list; failing
     that, the rule takes everything up to the last `.md` (else the last extension,
     else the end of the line), because hiding too much beats leaking a title.

@@ -36,9 +36,9 @@ pub(super) struct Scrubber {
     /// Longest first, raw then percent-encoded.
     known_paths: Vec<KnownPath>,
     known_paths_encoded: Vec<KnownPath>,
-    /// The vault root as `encodeURIComponent` spells it, `/` included (a
-    /// Tauri asset URL), when that differs from the raw root.
-    component_encoded_vault_root: Option<String>,
+    /// Each vault root spelling as `encodeURIComponent` spells it, `/`
+    /// included (a Tauri asset URL), when that differs from the raw root.
+    component_encoded_vault_roots: Vec<String>,
     /// (name, placeholder), longest first.
     bare_names: Vec<(String, &'static str)>,
 }
@@ -83,23 +83,31 @@ impl Scrubber {
         }
         bare_names.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
 
+        let vault_root_spellings =
+            std::iter::once(&context.vault_root).chain(&context.vault_root_aliases);
+        let home_spellings = context
+            .home_directory
+            .iter()
+            .chain(&context.home_directory_aliases);
+
         Self {
             case_insensitive,
-            vault_roots: root_forms(&context.vault_root),
-            home_roots: context
-                .home_directory
-                .as_deref()
-                .map(root_forms)
-                .unwrap_or_default(),
+            vault_roots: vault_root_spellings
+                .clone()
+                .flat_map(|root| root_forms(root))
+                .collect(),
+            home_roots: home_spellings.flat_map(|root| root_forms(root)).collect(),
             os_username: context
                 .os_username
                 .clone()
                 .filter(|name| !name.is_empty() && !name.contains(is_separator)),
             known_paths,
             known_paths_encoded,
-            component_encoded_vault_root: Some(context.vault_root.trim_end_matches(is_separator))
+            component_encoded_vault_roots: vault_root_spellings
+                .map(|root| root.trim_end_matches(is_separator))
                 .filter(|root| !root.is_empty())
-                .and_then(component_encode),
+                .filter_map(component_encode)
+                .collect(),
             bare_names,
         }
     }
@@ -152,14 +160,11 @@ impl Scrubber {
     }
 
     fn scrub_vault_paths(&self, text: &str) -> String {
-        let decoded;
-        let text = match &self.component_encoded_vault_root {
-            Some(root) => {
-                decoded = decode_component_encoded_urls(text, root, self.case_insensitive);
-                decoded.as_str()
-            }
-            None => text,
-        };
+        let mut decoded = text.to_owned();
+        for root in &self.component_encoded_vault_roots {
+            decoded = decode_component_encoded_urls(&decoded, root, self.case_insensitive);
+        }
+        let text = decoded.as_str();
         let mut output = String::with_capacity(text.len());
         let mut cursor = 0;
         while let Some((start, root_end, root)) = self.find_root(text, cursor, &self.vault_roots) {
