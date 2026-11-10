@@ -38,6 +38,13 @@ fn a_recovered_panic_is_reported_once_per_location_and_chains_the_previous_hook(
     install(crashlogs.clone(), identity("1.2.3"));
     install(vault.path().join("ignored"), identity("9.9.9"));
 
+    // A failed write must not consume this location's once-per-session report.
+    std::fs::write(&crashlogs, b"not a directory").unwrap();
+    let retry_panic = || panic!("retry after storage returns");
+    assert!(std::panic::catch_unwind(retry_panic).is_err());
+    std::fs::remove_file(&crashlogs).unwrap();
+    assert!(std::panic::catch_unwind(retry_panic).is_err());
+
     for _ in 0..3 {
         assert!(std::panic::catch_unwind(|| panic!("repeated fault")).is_err());
     }
@@ -45,7 +52,7 @@ fn a_recovered_panic_is_reported_once_per_location_and_chains_the_previous_hook(
     // Back to the default hook, so a failed assertion below prints.
     drop(std::panic::take_hook());
 
-    assert_eq!(previous_hook_calls.load(Ordering::SeqCst), 4);
+    assert_eq!(previous_hook_calls.load(Ordering::SeqCst), 6);
     assert!(!vault.path().join("ignored").exists());
     let found = reports(&crashlogs);
     let mut messages: Vec<&str> = found
@@ -60,7 +67,14 @@ fn a_recovered_panic_is_reported_once_per_location_and_chains_the_previous_hook(
         })
         .collect();
     messages.sort();
-    assert_eq!(messages, ["other fault 7", "repeated fault"]);
+    assert_eq!(
+        messages,
+        [
+            "other fault 7",
+            "repeated fault",
+            "retry after storage returns"
+        ]
+    );
     for report in &found {
         assert_eq!(report["type"], "rust_panic");
         assert_eq!(report["app_version"], "1.2.3");

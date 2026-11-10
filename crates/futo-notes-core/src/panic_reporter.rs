@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, Once};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
@@ -32,45 +32,39 @@ struct PanicReporter {
 
 /// Resolved at install. The hook must not reach into app state from the panic
 /// path (it may already be poisoned by the time the hook runs).
-static PANIC_REPORTER: OnceLock<PanicReporter> = OnceLock::new();
+static INSTALL_PANIC_REPORTER: Once = Once::new();
 
 /// Install the panic hook, chained to the previous one. Install-once: a later
 /// call keeps the first folder and identity.
 pub fn install(crashlog_dir: PathBuf, identity: PanicReportIdentity) {
-    let reporter = PanicReporter {
-        crashlog_dir,
-        identity,
-        reported_locations: Mutex::new(HashSet::new()),
-    };
-    if PANIC_REPORTER.set(reporter).is_err() {
-        return;
-    }
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        write_report(info);
-        previous(info);
-    }));
+    INSTALL_PANIC_REPORTER.call_once(move || {
+        let reporter = PanicReporter {
+            crashlog_dir,
+            identity,
+            reported_locations: Mutex::new(HashSet::new()),
+        };
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            write_report(&reporter, info);
+            previous(info);
+        }));
+    });
 }
 
-fn write_report(info: &std::panic::PanicHookInfo<'_>) {
-    let Some(reporter) = PANIC_REPORTER.get() else {
-        return;
-    };
+fn write_report(reporter: &PanicReporter, info: &std::panic::PanicHookInfo<'_>) {
     let location = info
         .location()
         .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
         .unwrap_or_else(|| "unknown".to_string());
     // The count of reported locations keeps two panics in one millisecond
     // from sharing a filename.
-    let report_number = {
-        let Ok(mut reported) = reporter.reported_locations.lock() else {
-            return;
-        };
-        if !reported.insert(location.clone()) {
-            return;
-        }
-        reported.len()
+    let Ok(mut reported) = reporter.reported_locations.lock() else {
+        return;
     };
+    if reported.contains(&location) {
+        return;
+    }
+    let report_number = reported.len() + 1;
     if !ensure_crashlog_dir(&reporter.crashlog_dir) {
         return;
     }
@@ -99,10 +93,18 @@ fn write_report(info: &std::panic::PanicHookInfo<'_>) {
         &timestamp,
     );
     let filename = format!("crash-{ts_ms}-rust-panic-{report_number}.json");
-    let _ = std::fs::write(
-        reporter.crashlog_dir.join(filename),
+    let report_path = reporter.crashlog_dir.join(filename);
+    if std::fs::write(
+        &report_path,
         serde_json::to_string(&report).unwrap_or_default(),
-    );
+    )
+    .is_ok()
+    {
+        reported.insert(location);
+    } else {
+        // A partial write must not leave a permanently unreadable pending report.
+        let _ = std::fs::remove_file(report_path);
+    }
 }
 
 /// Creates `.crashlogs` but never the vault around it: a vault that has gone
