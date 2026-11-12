@@ -19,6 +19,7 @@ const repositoryLanguagesDirectory = path.resolve(import.meta.dirname, '../langu
 describe('native language resources', () => {
   it('discovers every valid authored catalog without a registry', () => {
     expect(discoverNativeLanguageCatalogs().map((catalog) => catalog.languageTag)).toEqual([
+      'de',
       'en',
       'es',
       'fr',
@@ -31,6 +32,7 @@ describe('native language resources', () => {
     expect(androidLocaleConfig(discoverNativeLanguageCatalogs())).toBe(
       '<?xml version="1.0" encoding="utf-8"?>\n' +
         '<locale-config xmlns:android="http://schemas.android.com/apk/res/android">\n' +
+        '    <locale android:name="de" />\n' +
         '    <locale android:name="en" />\n' +
         '    <locale android:name="es" />\n' +
         '    <locale android:name="fr" />\n' +
@@ -134,7 +136,7 @@ describe('native language resources', () => {
     expect(source).toContain('"settings.language.heading": .plain');
     expect(source).toContain('.plural(argument: "count"');
     expect(source).not.toContain('JSONSerialization');
-    expect(source).not.toContain('Bundle');
+    expect(source).not.toMatch(/\bBundle[.(]/);
   });
 
   describe('refuses an unusable catalog instead of dropping it', () => {

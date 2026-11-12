@@ -59,7 +59,7 @@ internal fun PlateLetterhead(card: LicenseCardModel, storedKey: String?, reveale
         color = c.plateAccent,
     )
     Text(
-        localization.localizedText("license.card.productName").uppercase(),
+        localization.localizedText("app.name").uppercase(),
         style = FutoType.plateName,
         color = c.textPrimary,
     )
