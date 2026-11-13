@@ -48,13 +48,15 @@
 - Debian and RPM packages install a hidden `futo-notes-tauri.desktop` identity
   alias matching the native Wayland app ID, so compositors resolve the FUTO
   Notes icon in Alt+Tab. The visible `FUTO Notes.desktop` launcher remains in
-  place for existing taskbar pins and Markdown associations. →
+  place for existing taskbar pins. →
   linux/futo-notes-tauri.desktop, tauri.conf.json, linux-packaging.test.mjs
-- Linux packages advertise the app in the freedesktop Office category, add
-  `notes` / `markdown` search keywords, and register `text/markdown` for `.md`
-  and `.markdown`, so file managers offer FUTO Notes under **Open With**. Tauri's
-  `Productivity` bundle category is the source value that emits `Office` in the
-  desktop entry. → tauri.conf.json, linux/futo-notes.desktop.hbs
+- Linux packages advertise the app in the freedesktop Office category and add
+  `notes` / `markdown` search keywords. Tauri's `Productivity` bundle category is
+  the source value that emits `Office` in the desktop entry.
+  → tauri.conf.json, linux/futo-notes.desktop.hbs
+- The app registers no file-type associations on any platform: it opens only
+  notes inside its vault, so the OS never offers it under **Open With** for
+  `.md` files. → tauri.conf.json
 - The window is not shown until the shell has painted in its theme: it is
   created hidden and revealed on first render once the stored theme preference
   has been applied, so launching never flashes the webview's white, and an
