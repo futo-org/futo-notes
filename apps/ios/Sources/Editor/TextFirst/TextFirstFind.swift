@@ -283,7 +283,9 @@ extension TextFirstEditorController {
         // Establish the destination before reading its geometry or the scrollable height.
         let layout = manager.textViewportLayoutController
         if layout.viewportRange?.contains(at) != true {
-            _ = layout.relocateViewport(to: at)
+            let origin = layout.relocateViewport(to: at)
+            textView.setContentOffset(
+                CGPoint(x: textView.contentOffset.x, y: origin + inset.top), animated: false)
         }
         textView.layoutIfNeeded()
         guard let fragment = manager.textLayoutFragment(for: at) else { return }
