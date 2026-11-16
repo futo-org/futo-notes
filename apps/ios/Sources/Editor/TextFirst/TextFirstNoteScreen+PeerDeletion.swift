@@ -1,0 +1,36 @@
+import SwiftUI
+import UIKit
+
+extension TextFirstNoteScreen {
+    /// A clean checkpoint leaves a missing note editable. Retire that attachment before
+    /// another input can recreate it, but never dismiss a picker or a note pushed above it.
+    /// Keep the notification while covered/opening and recheck intent when it becomes visible.
+    func closePeerDeletedNote(appearing: Bool = false) {
+        guard let target = peerDeletedTarget, let controller, !leaving else { return }
+        if store.notes.contains(where: { $0.id == target }) {
+            peerDeletedTarget = nil
+            return
+        }
+        if controller.dirty || controller.engineComposing
+            || titleField != splitId(id: noteId).title
+        {
+            peerDeletedTarget = nil
+            return
+        }
+        guard !controller.engineBusy, !actionBusy,
+            !showMove, !showRename, !showDeleteConfirm,
+            navPath.count == depth,
+            navPath.last == .note(originalId) || navPath.last == .newNote(originalId)
+        else { return }
+        if !appearing {
+            guard let visible = controller.textView.window?.rootViewController?.topmost.view,
+                controller.textView.isDescendant(of: visible)
+            else { return }
+        }
+        peerDeletedTarget = nil
+        // Discard fences already queued saves synchronously; there is no await between the
+        // clean check and retiring input. Dirty drafts use the ordinary edit-wins checkpoint.
+        discardDraft()
+        store.showTransient(LocalizedMessage("notes.deletedElsewhere"))
+    }
+}
