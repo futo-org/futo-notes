@@ -129,13 +129,16 @@ no-op case, where the version string alone would prove nothing.
 
 ## test-sync-integration
 
-`server_integration.rs` holds two families that need two different server modes — the
-sync scenarios need a DEV-mode server, the hosted ones a STAND-IN-mode server
-(`STANDIN_MODE=true`) — so this starts both on this worktree's slot-derived ports, points
-each family at its own, and stops both by PID. The hosted leg runs only when the resolved
-server can do stand-in mode (`standinMode` in `scripts/sync-server-pin.json`, or
-`FUTO_NOTES_E2EE_SERVER_STANDIN=1` with your own build); when it cannot, those scenarios
-stay covered by the in-test stub (`just test-sync`).
+Two families need two different services: `server_integration.rs` and `sse_live.rs` need a
+DEV-mode self-hosted server, and `hosted_stack.rs` needs futo-notes-server's hosted test
+stack (the `api`, `storage` and `mock-oidc` binaries and the bundle that runs them with
+Postgres and MinIO in Docker). This starts both on this worktree's slot-derived ports, runs
+each family against its own, and stops what it started. The hosted leg runs only when a
+stack can be had (`node scripts/lib/hosted-stack.mjs source` says which): the release pinned
+under `hosted` in `scripts/sync-server-pin.json`, a local build
+(`FUTO_NOTES_HOSTED_STACK_DIST=<server checkout's build-release.sh hosted/ dir>`), or a
+running stack (`HOSTED_STACK_API_URL` and `HOSTED_STACK_ISSUER`). When none is, those
+scenarios stay covered by the in-test stub (`just test-sync`).
 
 ## check-node-modules
 
@@ -157,14 +160,14 @@ will not verify as a debug build of THIS worktree, since a window can show the u
 vault (M24). With a live bridge, prefer its `capture_native_screenshot`; frame/paint probes
 still need a genuinely VISIBLE window, which no capture tool can substitute for.
 
-## qa-server (--standin)
+## qa-server
 
 Runs the futo-notes-server release pinned in `scripts/sync-server-pin.json`, downloaded on
-first use — no checkout, no database server, no Docker. `--standin` starts it in hosted
-stand-in test mode instead (Log in with FUTO and billing answered by in-process fakes) —
-what the hosted QA stories under `docs/qa/` drive the native apps against. The pinned
-release predates that mode, so today it needs `FUTO_NOTES_E2EE_SERVER_REPO=<server
-checkout>` and `FUTO_NOTES_E2EE_SERVER_STANDIN=1`, and says so if it cannot run it.
+first use — no checkout, no database server, no Docker — in password mode. The hosted
+service is not a mode of it: `node scripts/lib/hosted-stack.mjs up` starts this
+worktree's hosted test stack on its own ports and prints its `HOSTED_STACK_*` lines (point a
+debug app at `HOSTED_STACK_API_URL` with `FUTO_HOSTED_SERVER`), and `down` stops it.
+`--standin`, the old stand-in server, is gone and says so.
 
 ## deploy-android (keystore gate, flavors)
 

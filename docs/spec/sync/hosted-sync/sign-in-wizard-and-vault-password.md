@@ -11,68 +11,70 @@
   HostedSyncSettingsSection.svelte _(desktop)_, HostedSyncSections.swift +
   SyncView.swift _(iOS)_, HostedSyncSections.kt + SyncScreen.kt _(Android)_
 - **Which step the wizard is on is computed from server facts, never
-  remembered.** Rust's `current_step` reads whether there is a session, whether
-  the vault has key material, whether this device holds the vault key, and — only
-  when there is no vault — whether the account may write. Quitting halfway and
-  reopening therefore lands on the right screen by construction; no shell keeps
-  a wizard position, and none may start. → `hosted/vault.rs` `current_step`,
-  `createHostedSyncSettings.svelte.ts`; guarded by "the step is read from the
-  state machine, never remembered here" in `HostedSetupModelTest.kt` (Android),
-  the surviving reference shell suite for the hosted wizard
-  > **Gap:** against the regional service `current_step` reads the account
-  > (`GET /api/account`) and adds two steps, `pendingDeletion` (with its purge
-  > date) and `chooseRegion`, between sign-in and subscribe (ADR 0014, proposed;
-  > `sign_in_then_subscribe`, `a_region_is_chosen_once`). No shell has a screen
-  > for either yet: desktop shows the account card for a pending deletion and
-  > the loading screen for a region, iOS and Android the same; the screens come
-  > with the shell reworks (plan M3, M4).
-- **Two shapes.** No vault yet: sign in → subscribe → choose a vault password →
-  save the recovery key → sync. Vault exists: sign in → unlock → sync. Subscribe
+  remembered.** Rust's `current_step` reads the account (`GET /api/account`):
+  whether there is a session, whether a deletion is pending, whether a region is
+  chosen; then whether the vault has key material and whether this device holds
+  the vault key; and — only when there is no vault — whether the account may
+  write. Quitting halfway and reopening therefore lands on the right screen by
+  construction; no shell keeps a wizard position, and none may start. → `hosted/vault.rs`
+  `current_step`, `createHostedSyncSettings.svelte.ts`; guarded by "the step is
+  read from the state machine, never remembered here" in `HostedSetupModelTest.kt`
+  (Android), the surviving reference shell suite for the hosted wizard
+  > **Gap:** iOS and Android have no screen for `chooseRegion` or
+  > `pendingDeletion` yet and show the loading screen and the account card for
+  > them (plan M4, M6).
+- **Two shapes, plus a lapse.** No vault yet: sign in → choose a region →
+  subscribe → choose a vault password → save the recovery key → sync. Vault
+  exists: sign in → unlock → sync, with no region or subscribe step. Subscribe
   cannot be skipped in the first shape because writing the vault key is
-  entitlement-gated. → `tests/cross-platform-sync.mjs` (`hosted no vault shape
-  reaches a first sync`, `hosted vault exists unlocks by vault password`,
+  entitlement-gated. A lapsed account that has a vault unlocks and reads like
+  any other; it hears about the subscription when a write is refused (Account,
+  billing and session). → `tests/cross-platform-sync.mjs` (`hosted no vault
+  shape reaches a first sync`, `hosted vault exists unlocks by vault password`,
   `hosted vault exists unlocks by recovery key`), which drive the real desktop
-  app against a server in stand-in test mode
-- **Sign-in, checkout, and the customer portal open in the system browser
-  through the app's existing opener** _(desktop)_**, in an
-  `ASWebAuthenticationSession` sheet over the app** _(iOS)_**, or in a Chrome
-  Custom Tab over the app** _(Android)_, and the app polls the server for the
-  outcome. There is no URL scheme, universal link, or return deep
-  link anywhere in the flow, so the iOS session is created with no callback
-  scheme at all: dismissing it is its only self-completion, and that cancels the
-  wait. The sheet is not ephemeral, so an existing FUTO session in the shared web
-  credential store makes a second sign-in one tap. A Custom Tab keeps the
-  browser's own cookies for the same reason _(Android)_; a device with no Custom
-  Tabs provider gets a plain `ACTION_VIEW`, which is the same journey with
-  different chrome, and a device with no browser at all says so. Abandoning the
-  browser window, the sheet, or the tab leaves no error and no half state — the
-  screen is exactly where it was. A Custom Tab has no dismissal callback, so
-  Android reads the person's return from the activity's pause/resume pair
-  _(Android)_. → `openExternalUrl.ts` _(desktop)_, AuthSheet.swift _(iOS)_,
-  CustomTabsAuthSheet.kt _(Android)_
-  > **Gap:** the engine no longer polls. Sign-in is OIDC with PKCE returning to
-  > the app on `tech.futo.notes:/sign-in` (`.dev` in dev builds) or a desktop
-  > loopback address: `begin_sign_in` keeps the verifier and `state` in the
-  > secret store and `complete_sign_in` takes the redirect (ADR 0014, proposed;
-  > `a_sign_in_survives_the_app_dying_while_the_browser_is_open`,
-  > `a_redirect_that_is_not_this_devices_changes_nothing`). No shell hands the
-  > redirect back yet: desktop has no loopback listener, iOS no callback scheme,
-  > Android no intent filter, and neither native secret store keeps the
-  > sign-in in progress or the storage refresh token, so a hosted sign-in
-  > cannot finish on any platform until plan M3 and M4.
-  > **Gap:** Android cannot reliably take the browser down once the outcome
-  > arrives. iOS dismisses its own sheet; a Custom Tab belongs to the browser,
-  > and the app's attempt to pop it by re-launching itself is refused as a
-  > background activity start ("Background activity launch blocked",
-  > `goo.gle/android-bal`) whenever it has had no visible window for a while. It
-  > succeeds when the app is still visible and is refused otherwise, so the
-  > server's completion page asks the person to go back to FUTO Notes; their
-  > return lands on the step the engine reports, and is not mistaken for a
-  > dismissal. Closing this needs either a return deep link, which ADR 0003
-  > decision 1 rules out, or a foreground-service exemption.
+  app against futo-notes-server's hosted test stack
+- **The region is chosen once, and the screen says so** _(desktop)_. It lists
+  the deployment's regions by their own names and descriptions with none
+  selected, states that the choice is permanent, and enables its button only
+  once one is picked. A region another device already chose is not an error:
+  the account is read again and the wizard moves on. → RegionStep.svelte,
+  `hosted/account.rs` `choose_region`
+- **Sign-in opens the system browser and comes back to the app on loopback**
+  _(desktop)_. Each sign-in listens on `127.0.0.1` on a port the OS picks and
+  asks the API to redirect there (`http://127.0.0.1:<port>/sign-in`). The one
+  `GET /sign-in` carrying this sign-in's `state` is answered with a "Return to
+  FUTO Notes" page in the app's language and completed in Rust, which then
+  stops listening; anything else that reaches the port — another path, another
+  method, a stale tab's redirect — is turned away and the wait goes on. The
+  redirect, its code and the tokens it buys never reach the webview. The wait
+  ends after ten minutes, the API's own login window, and forgets the sign-in;
+  Cancel ends it at once and closes the port. The devices list names the
+  computer by its host name and OS ("giantmac (macOS)"). → `hosted_commands/loopback.rs`,
+  `e2ee_hosted_begin_sign_in` / `e2ee_hosted_await_sign_in`,
+  `hosted/sign_in.rs`; `hosted_commands/tests.rs`
+  (`only_this_sign_ins_redirect_ends_it`, `stopping_a_waiting_sign_in_closes_its_port`)
+- **Quitting while the browser is open does not lose the sign-in** _(desktop)_.
+  The PKCE verifier and `state` are in the OS secret store before the browser
+  opens; reopening the sync screen while the sign-in is young enough listens on
+  the same port again, so the browser's return still lands. A port that is
+  taken by then, or a sign-in too old to finish, is forgotten and the screen
+  offers Log in with FUTO again. → `e2ee_hosted_resume_sign_in`,
+  `HostedSetup::pending_sign_in_redirect`
+- **Checkout and the customer portal open in the system browser through the
+  app's existing opener** _(desktop)_, and the app waits for the account to be
+  entitled (`GET /api/billing`) while a Cancel ends the wait. How a build may
+  sell is Rust's `hosted_purchase_surface`: desktop links out to the web
+  checkout, and a deployment with no web rail says it cannot sell here. →
+  `openExternalUrl.ts`, `e2ee_hosted_await_entitled`, `hosted/billing.rs`
+  > **Gap:** iOS and Android still open sign-in in an `ASWebAuthenticationSession`
+  > with no callback scheme and a Chrome Custom Tab read through pause/resume,
+  > from the earlier polled hand-off; the engine no longer polls, so no hosted
+  > sign-in finishes on a phone until they hand Rust the `tech.futo.notes:/sign-in`
+  > (`.dev` in dev builds) redirect and keep the sign-in in progress and the
+  > storage refresh token in their secret stores (ADR 0014; plan M4).
 - **Cancelling a wait ends that wait, and no later one.** Cancel, choosing
-  another unlock door, or dismissing the sign-in or checkout sheet or tab ends
-  the wait already asked for, even before its first poll, and a cancel with no
+  another unlock door, or dismissing the checkout sheet or tab ends the wait
+  already asked for, even before its first poll, and a cancel with no
   wait running (a tab's close reported after sign-in finished) does not end the
   next wait. → `HostedSetup::request_wait`,
   `futo-notes-ffi` `a_cancel_before_the_wait_starts_ends_it`, `hosted/tests/cancel_wait.rs`
