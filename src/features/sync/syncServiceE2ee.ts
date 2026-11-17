@@ -14,7 +14,6 @@
 import { invoke } from '$lib/platform/tauri/invoke';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { clearLegacyE2eeAuthToken, getAppState, saveAppState } from '$shared/state/appState';
-import { errorText } from '$shared/errorText';
 import type {
   E2eeConnectInput,
   E2eeConnectOutput,
@@ -26,6 +25,7 @@ import type {
   SyncSummary,
 } from './syncContract.generated';
 import { connectHostedE2ee } from './hostedSession';
+import { isRecoverableSessionError } from './syncErrorClassification';
 import { deleteStoredCredentials, withCredentialLock } from './syncCredentialStore';
 import { sessionState } from './syncSessionState';
 import { clearLastSyncedAt, scrubLegacySyncStateIfConsumed } from './syncStateCleanup';
@@ -37,6 +37,7 @@ export {
   whenSyncCredentialsSettled,
 } from './syncCredentialStore';
 export { connectHostedE2ee, forgetHostedE2ee } from './hostedSession';
+export { isRecoverableSessionError, syncStopReason } from './syncErrorClassification';
 
 // ── Public types ────────────────────────────────────────────────────────
 
@@ -70,16 +71,6 @@ export function isE2eeConfigured(): boolean {
 }
 
 // ── Sync runner ─────────────────────────────────────────────────────────
-
-export function isRecoverableSessionError(error: unknown): boolean {
-  const message = errorText(error);
-  return (
-    message.includes('collection-gone') ||
-    message.startsWith('auth:') ||
-    /\bHTTP 401\b/i.test(message) ||
-    /\b401 Unauthorized\b/i.test(message)
-  );
-}
 
 /** Rebuild the authenticated session without demoting or deleting sync state. */
 export async function reauthenticateE2ee(password: string): Promise<void> {

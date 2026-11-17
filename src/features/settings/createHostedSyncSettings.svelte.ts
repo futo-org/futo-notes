@@ -518,6 +518,9 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     const current = await hostedCurrentStep();
     this.purgeAt = current.kind === 'pendingDeletion' ? current.purgeAt : null;
     if (current.kind === 'signIn') {
+      // Signed out, here or elsewhere: whatever sync ran belonged to a session
+      // that is gone, so the next `ready` starts its own.
+      this.#startedSyncing = false;
       this.account = null;
       this.billing = null;
       this.devices = null;

@@ -11,6 +11,7 @@ import {
   classifySyncError,
   isCertificateRejection,
   syncErrorDedupeKey,
+  syncStopReason,
   type SyncErrorClass,
 } from './syncErrorClassification';
 import { recordWriteRefusal } from './hostedWriteRefusal.svelte';
@@ -85,6 +86,8 @@ function syncErrorForSource(
   if (writeRefusal === 'subscriptionRequired')
     return { path: 'sync.errors.writePausedSubscription' };
   if (isCertificateRejection(message)) return { path: 'sync.errors.certificateNotTrusted' };
+  const stopped = syncStopReason(message);
+  if (stopped) return stopped;
   return source === 'stream'
     ? { path: 'sync.errors.liveUnavailable' }
     : { path: 'sync.errors.completedWithErrors' };

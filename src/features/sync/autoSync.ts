@@ -10,6 +10,7 @@ import {
   whenSyncCredentialsSettled,
   type SyncSummary,
 } from './syncServiceE2ee';
+import { syncStopReason } from './syncErrorClassification';
 
 export type { SyncSummary } from './syncServiceE2ee';
 
@@ -54,6 +55,12 @@ let backgroundRetryTimer: number | null = null;
 let pollTimer: number | null = null;
 let liveConnected = false;
 let liveStateUnlisten: UnlistenFn | null = null;
+// Set by a cycle that failed in a way only the person can fix (a hosted
+// account pending deletion, a session signed out elsewhere: `syncStopReason`).
+// Background triggers then send nothing — a poll would only meet the same
+// 403 or 401 every 15 seconds — until a cycle the person started (Sync now,
+// restoring the account, signing in again) succeeds.
+let stoppedUntilAsked = false;
 
 export type SyncTrigger = 'manual' | 'poll' | 'resume' | 'initial';
 
@@ -72,6 +79,7 @@ async function performSync(
   options: { propagateErrors?: boolean; requireExecution?: boolean } = {},
 ): Promise<SyncSummary | null> {
   const backgroundTrigger = isBackgroundTrigger(trigger);
+  if (stoppedUntilAsked && backgroundTrigger) return null;
   if (!navigator.onLine) {
     callbacks?.onOfflineChange?.(true);
     if (backgroundTrigger) scheduleBackgroundRetry(trigger);
@@ -113,6 +121,7 @@ async function performSync(
     }
     const summary = await syncE2eeAuto();
     lastSyncTime = Date.now();
+    stoppedUntilAsked = false;
     cancelInitialRetry();
     cancelBackgroundRetry();
     callbacks.onSyncComplete(summary, trigger);
@@ -120,6 +129,12 @@ async function performSync(
     return summary;
   } catch (e) {
     const error = e instanceof Error ? e : new Error(errorText(e));
+    if (syncStopReason(error)) {
+      stoppedUntilAsked = true;
+      cancelInitialRetry();
+      cancelBackgroundRetry();
+      void stopLiveSync();
+    }
     callbacks.onSyncError(error, trigger);
     reportedSyncErrors.add(error);
     if (options.propagateErrors) throw error;
@@ -329,6 +344,7 @@ export function stopAutoSync(): void {
   liveStateUnlisten = null;
   liveConnected = false;
   lastSyncTime = 0;
+  stoppedUntilAsked = false;
   cancelInitialSyncTrigger();
   initialSyncFired = false;
   cancelInitialRetry();
