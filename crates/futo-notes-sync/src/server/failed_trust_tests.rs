@@ -12,6 +12,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 async fn a_failed_trust_store_still_serves_http_and_refuses_https() {
     let clients = HttpClients {
         trust: Err(HttpError {
+            purge_at: None,
             code: None,
             status: None,
             message: "could not build the TLS trust store: test".into(),

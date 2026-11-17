@@ -83,12 +83,6 @@
       message: "1 change couldn't reach the server (HTTP 402)",
       writeRefusal: 'subscriptionRequired' as const,
     },
-    {
-      label: () => localizedText('settings.debug.syncErrorTest.scenarios.quotaExceeded'),
-      failures: [{ filename: 'note.md', kind: 'upload' as const, statusCode: 507 }],
-      message: "1 change couldn't reach the server (HTTP 507)",
-      writeRefusal: 'quotaExceeded' as const,
-    },
   ];
 </script>
 

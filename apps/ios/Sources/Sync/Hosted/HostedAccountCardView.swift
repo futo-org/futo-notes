@@ -42,18 +42,6 @@ struct HostedAccountCardView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("hosted-account-state")
 
-            Text(
-                localization.localizedText(
-                    "sync.hosted.account.storage",
-                    arguments: [
-                        "used": localization.localizedFileSize(Int64(billing.bytesUsed)),
-                        "quota": localization.localizedFileSize(
-                            Int64(billing.storageQuotaBytes)),
-                    ])
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("hosted-account-storage")
         }
 
         Text(syncStatus)

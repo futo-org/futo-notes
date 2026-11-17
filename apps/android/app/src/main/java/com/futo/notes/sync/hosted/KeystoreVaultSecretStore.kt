@@ -58,6 +58,42 @@ class KeystoreVaultSecretStore(
         secure.clearSessionToken(notesRoot)
     }
 
+    // The rotating storage refresh token, the sign-in in progress and the
+    // account the vault key belongs to need a
+    // write that provably reached disk (`commit()`, errors surfaced), not the
+    // `apply()` the two above use. That is the Android secret-storage rework
+    // (plan M4); until then this device keeps none of them, so a hosted
+    // sign-in cannot begin here.
+    override fun storageRefreshToken(): String? = null
+
+    override fun setStorageRefreshToken(token: String) {
+        throw SecretStoreException.Refused(
+            "this build cannot keep a storage refresh token yet",
+        )
+    }
+
+    override fun deleteStorageRefreshToken() {}
+
+    override fun vaultAccount(): String? = null
+
+    override fun setVaultAccount(userId: String) {
+        throw SecretStoreException.Refused(
+            "this build cannot keep which account a vault key belongs to yet",
+        )
+    }
+
+    override fun deleteVaultAccount() {}
+
+    override fun pendingSignIn(): String? = null
+
+    override fun setPendingSignIn(pending: String) {
+        throw SecretStoreException.Refused(
+            "this build cannot keep a sign-in in progress yet",
+        )
+    }
+
+    override fun deletePendingSignIn() {}
+
     override fun deleteSyncPassword() {
         secure.clearPassword()
     }

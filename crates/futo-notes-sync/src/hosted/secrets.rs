@@ -1,13 +1,14 @@
 //! What this device keeps after a hosted setup finishes, and where.
 //!
-//! Three secrets survive the wizard: the 32-byte vault key, the session token
-//! (ADR 0003, decision 4), and the rotating storage refresh token the regional
-//! hosted service hands out at sign-in, with the region endpoint beside it.
+//! Three secrets survive the wizard: the 32-byte vault key, the session token,
+//! and the rotating storage refresh token the regional hosted service hands
+//! out at sign-in, with the region endpoint beside it. A fourth lives only
+//! while the browser is open: the sign-in in progress.
 //! The vault password is not one of them — it is typed
 //! once, unwraps the key, and is forgotten, which is what lets a device set up
 //! by recovery key or by a paired device be indistinguishable afterwards.
 //!
-//! The engine names the two secrets; the shell says where they live. Secret
+//! The engine names the secrets; the shell says where they live. Secret
 //! Service / Keychain / Credential Manager on desktop, the iOS Keychain, and
 //! Android's `SecureStore` are three different APIs, and each is already scoped
 //! per notes root by the shell that owns it — so this trait takes no root.
@@ -16,7 +17,20 @@
 //! password. It belongs to the other way of syncing, and the two are exclusive
 //! — see [`VaultSecrets::delete_sync_password`].
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use futo_notes_core::e2ee::KEY_BYTES;
+
+/// Held around every read-then-write of the tokens and the sign-in in
+/// progress, in this process. A secret store is a set of independent entries,
+/// so "replace the refresh token only if it is still the one I presented" is
+/// two calls; without this, a sign-in keeping a new session between a storage
+/// exchange's read and its write would have that exchange put the old chain's
+/// replacement over the new session's token.
+pub(crate) fn secret_writes() -> MutexGuard<'static, ()> {
+    static WRITES: Mutex<()> = Mutex::new(());
+    WRITES.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// One vault's hosted secrets in the OS secret store.
 ///
@@ -65,6 +79,42 @@ pub trait VaultSecrets: Send + Sync + 'static {
         Ok(())
     }
     fn delete_region_endpoint(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// The FUTO account the vault key belongs to (its user id), kept beside
+    /// the key. A sign-in to any other account is refused while the key is
+    /// held, so a device can never sync one account's notes with another
+    /// account's key.
+    ///
+    /// The defaults keep nothing; such a device cannot keep a vault key.
+    fn vault_account(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn set_vault_account(&self, _user_id: &str) -> Result<(), String> {
+        Err("this build cannot keep which account a vault key belongs to".into())
+    }
+    fn delete_vault_account(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// The sign-in this device started and has not finished: the PKCE
+    /// verifier, the `state` and the redirect address, as one opaque string
+    /// the engine wrote. Kept here, not in memory, because a phone often
+    /// kills the app while the browser is in front, and the redirect then
+    /// lands in a new process that has to finish what the old one began.
+    /// The verifier is a credential for as long as the browser holds the
+    /// matching code, so it belongs in the OS secret store.
+    ///
+    /// The defaults keep nothing, for shells that do not store it yet; such a
+    /// device cannot begin a sign-in.
+    fn pending_sign_in(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn set_pending_sign_in(&self, _pending: &str) -> Result<(), String> {
+        Err("this build cannot keep a sign-in in progress".into())
+    }
+    fn delete_pending_sign_in(&self) -> Result<(), String> {
         Ok(())
     }
 

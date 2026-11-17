@@ -1,0 +1,299 @@
+//! The subscription: reading it, buying it on the web or in a store, and the
+//! rule for which of those a build may offer.
+//!
+//! One flat plan, sold on the web and through the App Store and Play. Writes
+//! need it; reads never do, so a lapsed account stays readable (server launch
+//! plan, Decisions and C). The app writes no billing state: the server binds
+//! store purchases to the account and hears about web ones from the provider.
+
+use super::{HostedError, HostedSetup, WaitRequest, Waited};
+
+/// Where a subscription was bought, and so where it is managed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BillingSource {
+    Web,
+    AppStore,
+    Play,
+}
+
+impl BillingSource {
+    pub(crate) fn from_wire(source: &str) -> Option<Self> {
+        match source {
+            "web" => Some(Self::Web),
+            "app_store" => Some(Self::AppStore),
+            "play" => Some(Self::Play),
+            _ => None,
+        }
+    }
+}
+
+/// The ways to pay this deployment offers: a rail is on when the server has
+/// that provider configured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BillingRails {
+    pub web: bool,
+    pub app_store: bool,
+    pub play: bool,
+}
+
+/// `GET /api/billing`. `entitled` is the only field to act on — it says
+/// whether writes are accepted right now. The subscription fields are `None`
+/// for an account that never subscribed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BillingStatus {
+    pub entitled: bool,
+    /// `active`, `grace`, `on_hold`, `expired` or `revoked`, verbatim, for a
+    /// shell to put into words.
+    pub status: Option<String>,
+    pub source: Option<BillingSource>,
+    pub product_id: Option<String>,
+    /// RFC 3339: the end of the paid period.
+    pub expires_at: Option<String>,
+    /// RFC 3339: the end of a store's billing grace period.
+    pub grace_until: Option<String>,
+    pub will_renew: bool,
+    /// StoreKit's `appAccountToken` and Play's `obfuscatedAccountId`, so a
+    /// store purchase names this account.
+    pub store_account_token: String,
+    pub rails: BillingRails,
+}
+
+/// Where a build is installed from. It decides how the subscribe step may
+/// sell, the way the license crate's `Distribution` decides the License
+/// card's Buy (ADR 0005); the shell reports the fact and this crate decides
+/// what it means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostedDistribution {
+    Desktop,
+    /// The App Store; the storefront country decides whether the web may be
+    /// offered too.
+    IosAppStore,
+    /// GitLab releases, Obtainium, F-Droid: no store policy applies, and no
+    /// Play services (ADR 0007).
+    AndroidDirect,
+    /// Google Play.
+    AndroidPlay,
+}
+
+/// What the subscribe step may offer on this build, today, on this
+/// deployment. Every `false` is a control the shell does not draw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct HostedPurchaseSurface {
+    /// Buy through StoreKit, then [`HostedSetup::submit_app_store_transaction`].
+    pub app_store: bool,
+    /// Buy through Play Billing, then [`HostedSetup::submit_play_purchase`].
+    pub play: bool,
+    /// Open [`HostedSetup::begin_checkout`]'s URL in the system browser (a
+    /// Custom Tab on Android `direct`).
+    pub web_checkout: bool,
+}
+
+/// The one rule for how a build sells the subscription. No shell decides it.
+///
+/// - **Desktop** and **Android `direct`** link out to the web checkout: no
+///   store policy applies (ADR 0005).
+/// - **Android `play`** sells through Play Billing only. Play's payments
+///   policy forbids leading to another way to pay, and unlike the license
+///   there is now an in-app purchase to offer instead (ADR 0005, 0009).
+/// - **iOS** sells through the App Store, and also links to the web checkout
+///   on the US storefront only (Guideline 3.1.1(a)); an unknown storefront
+///   fails closed to no link (ADR 0005). Both buttons get equal weight in the
+///   US (ADR 0009, decision 4).
+///
+/// A rail the deployment has not configured is never offered, whatever the
+/// build may sell.
+pub fn hosted_purchase_surface(
+    distribution: HostedDistribution,
+    storefront_country: Option<&str>,
+    rails: BillingRails,
+) -> HostedPurchaseSurface {
+    match distribution {
+        HostedDistribution::Desktop | HostedDistribution::AndroidDirect => HostedPurchaseSurface {
+            web_checkout: rails.web,
+            ..HostedPurchaseSurface::default()
+        },
+        HostedDistribution::AndroidPlay => HostedPurchaseSurface {
+            play: rails.play,
+            ..HostedPurchaseSurface::default()
+        },
+        HostedDistribution::IosAppStore => HostedPurchaseSurface {
+            app_store: rails.app_store,
+            web_checkout: rails.web && storefront_country == Some("USA"),
+            ..HostedPurchaseSurface::default()
+        },
+    }
+}
+
+impl HostedSetup {
+    /// The account's subscription and the rails this deployment offers.
+    pub async fn billing_status(&self) -> Result<BillingStatus, HostedError> {
+        self.authorized().await?.billing().await
+    }
+
+    /// The web checkout, as a URL to open in a browser, then
+    /// [`HostedSetup::await_entitled`]. An account that is already entitled
+    /// is [`HostedError::AlreadySubscribed`]: paying twice is not something a
+    /// shell can do by calling this at the wrong moment.
+    pub async fn begin_checkout(&self) -> Result<String, HostedError> {
+        self.authorized().await?.checkout().await
+    }
+
+    /// The web provider's self-service page, minted per press. A subscription
+    /// bought in a store is [`HostedError::ManagedByStore`]: open that store's
+    /// own subscription screen instead.
+    pub async fn billing_portal(&self) -> Result<String, HostedError> {
+        self.authorized().await?.billing_portal().await
+    }
+
+    /// Hands the server a StoreKit 2 purchase or restore: the transaction's
+    /// `jwsRepresentation`. Answers with the billing it now reads, so
+    /// entitlement does not wait for Apple's notification. Call StoreKit's
+    /// `finish()` only after this succeeds.
+    ///
+    /// A subscription bought under another FUTO account is
+    /// [`HostedError::StoreSubscriptionOwnedElsewhere`] and is never moved.
+    pub async fn submit_app_store_transaction(
+        &self,
+        signed_transaction: &str,
+    ) -> Result<BillingStatus, HostedError> {
+        self.authorized()
+            .await?
+            .submit_app_store_transaction(signed_transaction)
+            .await
+    }
+
+    /// Hands the server a Play purchase, which it verifies and acknowledges.
+    /// Binding works as for [`HostedSetup::submit_app_store_transaction`].
+    pub async fn submit_play_purchase(
+        &self,
+        product_id: &str,
+        purchase_token: &str,
+    ) -> Result<BillingStatus, HostedError> {
+        self.authorized()
+            .await?
+            .submit_play_purchase(product_id, purchase_token)
+            .await
+    }
+
+    /// Polls billing until the account may write, the app cancels, or the
+    /// wait runs out. A web checkout entitles the account when the payment
+    /// provider's webhook lands, which is why nothing about the checkout page
+    /// itself can be trusted to say whether payment succeeded.
+    pub async fn await_entitled(
+        &self,
+        request: WaitRequest,
+    ) -> Result<EntitlementOutcome, HostedError> {
+        let last = std::sync::Mutex::new(None);
+        let waited = self
+            .wait(request, self.entitlement_schedule, || async {
+                // Per poll, not per wait: `authorized` is where the TLS trust
+                // is re-checked, and a root removed during a five-minute wait
+                // must end it rather than vouch for the rest of it.
+                let status = self.authorized().await?.billing().await?;
+                let entitled = status.entitled;
+                *last.lock().expect("billing status lock") = Some(status.clone());
+                Ok(entitled.then_some(status))
+            })
+            .await?;
+        Ok(match waited {
+            Waited::Got(status) => EntitlementOutcome::Entitled(status),
+            Waited::Cancelled => EntitlementOutcome::Cancelled,
+            Waited::GaveUp => EntitlementOutcome::GaveUp(
+                last.lock()
+                    .expect("billing status lock")
+                    .clone()
+                    .expect("a wait that gave up has read billing at least once"),
+            ),
+        })
+    }
+}
+
+/// How waiting for the account to become entitled ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EntitlementOutcome {
+    /// The account may write. Carry on with the wizard.
+    Entitled(BillingStatus),
+    /// The app stopped waiting — the checkout was abandoned.
+    Cancelled,
+    /// The wait ran out with the account still not entitled. The last status
+    /// read is carried so a shell can say which state it is in rather than
+    /// only that nothing happened.
+    GaveUp(BillingStatus),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: BillingRails = BillingRails {
+        web: true,
+        app_store: true,
+        play: true,
+    };
+
+    fn surface(app_store: bool, play: bool, web_checkout: bool) -> HostedPurchaseSurface {
+        HostedPurchaseSurface {
+            app_store,
+            play,
+            web_checkout,
+        }
+    }
+
+    #[test]
+    fn desktop_and_android_direct_link_out_to_the_web() {
+        for distribution in [
+            HostedDistribution::Desktop,
+            HostedDistribution::AndroidDirect,
+        ] {
+            assert_eq!(
+                hosted_purchase_surface(distribution, None, ALL),
+                surface(false, false, true)
+            );
+        }
+    }
+
+    /// Play's payments policy: the Play build sells through Play alone,
+    /// worldwide, so it takes no country.
+    #[test]
+    fn android_play_sells_through_play_only() {
+        assert_eq!(
+            hosted_purchase_surface(HostedDistribution::AndroidPlay, Some("USA"), ALL),
+            surface(false, true, false)
+        );
+    }
+
+    #[test]
+    fn ios_links_to_the_web_on_the_us_storefront_only() {
+        assert_eq!(
+            hosted_purchase_surface(HostedDistribution::IosAppStore, Some("USA"), ALL),
+            surface(true, false, true)
+        );
+        for elsewhere in [Some("DEU"), Some("JPN"), Some("usa"), None] {
+            assert_eq!(
+                hosted_purchase_surface(HostedDistribution::IosAppStore, elsewhere, ALL),
+                surface(true, false, false),
+                "{elsewhere:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_rail_the_deployment_lacks_is_never_offered() {
+        let web_only = BillingRails {
+            web: true,
+            ..BillingRails::default()
+        };
+        assert_eq!(
+            hosted_purchase_surface(HostedDistribution::IosAppStore, Some("USA"), web_only),
+            surface(false, false, true)
+        );
+        assert_eq!(
+            hosted_purchase_surface(HostedDistribution::AndroidPlay, None, web_only),
+            surface(false, false, false)
+        );
+        assert_eq!(
+            hosted_purchase_surface(HostedDistribution::Desktop, None, BillingRails::default()),
+            surface(false, false, false)
+        );
+    }
+}

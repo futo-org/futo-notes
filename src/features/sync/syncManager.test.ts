@@ -76,16 +76,6 @@ describe('sync outcome state', () => {
       expect(toasts).toEqual([{ path: 'sync.errors.writePausedSubscription' }]);
     });
 
-    it('says the vault is full rather than that sync broke', async () => {
-      const { manager, toasts } = makeManager();
-      await manager.handleSyncComplete(refused('quotaExceeded', 507), 'poll');
-
-      expect(manager.syncErrorMessage).toBe(
-        'Vault is full. You have used all of your storage, so changes made here are not uploaded.',
-      );
-      expect(toasts).toEqual([{ path: 'sync.errors.writePausedQuota' }]);
-    });
-
     it('goes back to the ordinary wording once the cycle is an ordinary failure', async () => {
       const { manager } = makeManager();
       await manager.handleSyncComplete(refused('subscriptionRequired', 402), 'poll');
@@ -100,8 +90,8 @@ describe('sync outcome state', () => {
     // not anybody was looking when it ended.
     it('records the refusal for the banner, and the next clean cycle clears it', async () => {
       const { manager } = makeManager();
-      await manager.handleSyncComplete(refused('quotaExceeded', 507), 'poll');
-      expect(currentWriteRefusal()).toBe('quotaExceeded');
+      await manager.handleSyncComplete(refused('subscriptionRequired', 402), 'poll');
+      expect(currentWriteRefusal()).toBe('subscriptionRequired');
 
       await manager.handleSyncComplete(emptySummary, 'poll');
       expect(currentWriteRefusal()).toBeNull();

@@ -14,7 +14,7 @@ impl HostedSetup {
     /// This account's one collection, claimed if it has none. Claiming is
     /// idempotent on the server and is not entitlement-gated, so an account
     /// that has not paid yet can still reach this far.
-    pub(super) async fn collection(&self) -> Result<String, HostedError> {
+    pub(in crate::hosted) async fn collection(&self) -> Result<String, HostedError> {
         if let Some(id) = self.collection_id() {
             return Ok(id);
         }
@@ -87,19 +87,22 @@ impl HostedSetup {
     }
 
     /// Writes both secrets, so the next cold start needs no prompt at all.
+    /// Also records which account the key belongs to, so a later sign-in to
+    /// another account cannot pair this key with that account's vault.
     pub(in crate::hosted) async fn keep(
         &self,
         vault_key: [u8; KEY_BYTES],
     ) -> Result<(), HostedError> {
-        let token = self
+        let session = self
             .restored_session()
             .await?
-            .map(|session| session.token)
             .ok_or(HostedError::NotSignedIn)?;
         let secrets = self.secrets()?;
         blocking_secrets(secrets, move |store| {
+            let _writes = crate::hosted::secrets::secret_writes();
+            store.set_vault_account(&session.user_id)?;
             store.set_vault_key(&vault_key)?;
-            store.set_session_token(&token)
+            store.set_session_token(&session.token)
         })
         .await
     }
@@ -111,16 +114,7 @@ impl HostedSetup {
         blocking_secrets(secrets, |store| store.vault_key()).await
     }
 
-    /// Best-effort: a setup with no secret store attached signs in fine, it
-    /// just does not remember. Only the steps that must keep a secret refuse.
-    pub(in crate::hosted) async fn remember_token(&self, token: &str) {
-        if let Some(secrets) = self.secrets.clone() {
-            let token = token.to_owned();
-            let _ = blocking_secrets(secrets, move |store| store.set_session_token(&token)).await;
-        }
-    }
-
-    pub(super) fn secrets(&self) -> Result<Arc<dyn VaultSecrets>, HostedError> {
+    pub(in crate::hosted) fn secrets(&self) -> Result<Arc<dyn VaultSecrets>, HostedError> {
         self.secrets.clone().ok_or_else(|| {
             HostedError::SecretStore("this device has no secret store attached".into())
         })
@@ -148,7 +142,7 @@ where
 }
 
 /// Same, for the secret store: a keyring read can reach D-Bus and block.
-pub(super) async fn blocking_secrets<T, F>(
+pub(in crate::hosted) async fn blocking_secrets<T, F>(
     secrets: Arc<dyn VaultSecrets>,
     work: F,
 ) -> Result<T, HostedError>

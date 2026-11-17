@@ -136,12 +136,6 @@ final class HostedSetupModel: ObservableObject {
         if writeRefusal == .subscriptionRequired || billing?.entitled == false {
             return .syncPaused
         }
-        if writeRefusal == .quotaExceeded { return .vaultFull }
-        if let billing, billing.storageQuotaBytes > 0,
-            billing.bytesUsed >= billing.storageQuotaBytes
-        {
-            return .vaultFull
-        }
         return .none
     }
 
@@ -161,29 +155,37 @@ final class HostedSetupModel: ObservableObject {
 
     func signIn() async {
         await step { setup in
-            let handoff = try await setup.beginSignIn()
-            guard let url = URL(string: handoff.url) else {
+            // The auth sheet's callback, which hands the redirect to
+            // `completeSignIn`, is the iOS sign-in rework (plan M4).
+            let start = try await setup.beginSignIn(
+                redirectUri: hostedRedirectUri(devBuild: Self.devBuild), reauthenticate: false)
+            guard let url = URL(string: start) else {
                 self.errorMessage = LocalizedMessage("sync.hosted.errors.server")
                 return
             }
-            self.shell.openAuthSheet(url) { setup.cancelWait() }
-            self.waiting = .signIn
-            let outcome = try await setup.awaitSignIn(handoff: handoff)
-            self.waiting = nil
-            self.shell.closeAuthSheet()
-            switch outcome {
-            case .cancelled:
-                return  // No error and no half state.
-            case .expired:
-                self.errorMessage = LocalizedMessage("sync.hosted.errors.signInExpired")
-            case .signedIn:
-                try await self.readStep(setup)
+            // A dismissal clears the wait but does not cancel the sign-in: the
+            // sheet also completes when the redirect arrives, and a cancel then
+            // would race it. The next `beginSignIn` replaces it anyway.
+            self.shell.openAuthSheet(url) { [weak self] in
+                Task { @MainActor in self?.waiting = nil }
             }
+            self.waiting = .signIn
         }
+    }
+
+    /// Dev builds sign in through `tech.futo.notes.dev`, so a dev and a
+    /// release app installed side by side never claim each other's redirects.
+    private static var devBuild: Bool {
+        #if DEBUG
+            true
+        #else
+            false
+        #endif
     }
 
     /// The person pressed Cancel on the screen rather than closing the sheet.
     func cancelWaiting() {
+        if waiting == .signIn, let setup { Task { try? await setup.cancelSignIn() } }
         setup?.cancelWait()
         shell.closeAuthSheet()
         waiting = nil
@@ -191,12 +193,14 @@ final class HostedSetupModel: ObservableObject {
 
     func subscribe() async {
         await step { setup in
-            let checkout = try await setup.beginCheckout()
-            guard case .open(let urlString) = checkout else {
+            let checkout: String
+            do {
+                checkout = try await setup.beginCheckout()
+            } catch HostedError.AlreadySubscribed {
                 try await self.readStep(setup)
                 return
             }
-            guard let url = URL(string: urlString) else {
+            guard let url = URL(string: checkout) else {
                 self.errorMessage = LocalizedMessage("sync.hosted.errors.server")
                 return
             }
@@ -268,6 +272,11 @@ final class HostedSetupModel: ObservableObject {
             billing = nil
             screen = .signIn
             return
+        // The region picker and the pending-deletion screen are the iOS
+        // wizard's rework (plan M4); until then these land where a wait or
+        // the account would.
+        case .chooseRegion: screen = .loading
+        case .pendingDeletion: screen = .account
         case .subscribe: screen = .subscribe
         case .createVault: screen = .createVault
         case .unlock: screen = .unlock

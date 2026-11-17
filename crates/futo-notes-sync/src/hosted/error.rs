@@ -19,10 +19,67 @@ pub enum HostedError {
     /// self-hosted deployment, or one older than the hosted service.
     #[error("{0}")]
     NotHosted(String),
-    /// Minting hand-off tickets is rate limited. `retry_after_seconds` is the
-    /// server's own `Retry-After`, or `0` when it sent none.
-    #[error("too many sign-in attempts; retry in {retry_after_seconds}s")]
-    RateLimited { retry_after_seconds: u32 },
+    /// A sign-in redirect that no sign-in on this device is waiting for: none
+    /// was started, it went to another redirect address, or its `state` is not
+    /// the one this device sent. Nothing was sent and the sign-in in progress,
+    /// if any, is kept — a stray or forged redirect cannot end it.
+    #[error("that sign-in does not belong to this device; sign in again")]
+    SignInMismatch,
+    /// The sign-in came back refused: the identity provider's `error`, or the
+    /// API's `invalid_request` when it sent neither a code nor an error. The
+    /// sign-in is over; start a new one.
+    #[error("sign-in did not complete ({error})")]
+    SignInRefused { error: String },
+    /// The one-time code was unknown, used or expired, or the verifier did not
+    /// match it (`invalid_code`, `code_verifier_mismatch`). Start a new
+    /// sign-in.
+    #[error("that sign-in expired; sign in again")]
+    SignInExpired,
+    /// Deleting the account needs a sign-in from the last ten minutes. Sign in
+    /// again with `reauthenticate`, which makes the provider ask for
+    /// credentials, then retry. Also what a reauthentication answers when the
+    /// provider did not actually ask (`error=reauthentication_required`).
+    #[error("sign in again to confirm it is you")]
+    ReauthenticationRequired,
+    /// The sign-in was to another FUTO account than the one this device's
+    /// vault key belongs to. Nothing of it was kept and it was signed out
+    /// again; sign in with the vault's own account, or sign out first to
+    /// change accounts.
+    #[error("that is another FUTO account than this vault's; sign out first to change accounts")]
+    SignInAccountChanged,
+    /// The account has no storage region yet (`region_required`): the region
+    /// step comes first.
+    #[error("choose a storage region first")]
+    NoRegion,
+    /// The deletion grace period is over (`purge_started`); the account can no
+    /// longer be restored.
+    #[error("this account can no longer be restored")]
+    PurgeStarted,
+    /// No session of this account has that id (`not_found` on revoke).
+    #[error("that device is no longer signed in")]
+    SessionNotFound,
+    /// A subscription from some source already entitles the account
+    /// (`already_subscribed`); a checkout would pay twice.
+    #[error("this account already has a subscription")]
+    AlreadySubscribed,
+    /// The subscription came from the App Store or Play
+    /// (`managed_by_store`): manage it in that store's own screen, not the web
+    /// portal.
+    #[error("this subscription is managed in its app store")]
+    ManagedByStore,
+    /// This deployment has no provider for this way of paying
+    /// (`billing_unavailable`).
+    #[error("this way of paying is not available")]
+    BillingUnavailable,
+    /// This store account's subscription belongs to another FUTO account
+    /// (`store_subscription_owned_elsewhere`). Nothing changed. Sign in with
+    /// that account or subscribe on the web; the other account is never named.
+    #[error("this store subscription belongs to another FUTO account")]
+    StoreSubscriptionOwnedElsewhere,
+    /// The store does not vouch for the submitted purchase
+    /// (`invalid_purchase`).
+    #[error("the store did not confirm that purchase")]
+    InvalidPurchase,
     /// The server answered, but not with something usable.
     #[error("{0}")]
     Server(String),
@@ -121,7 +178,7 @@ pub enum HostedError {
     /// The account is scheduled for deletion: the hosted service answers
     /// `403 account_pending_deletion` on every sync route until it is
     /// restored. Not a sign-in problem, so nothing here signs out or retries.
-    /// `purge_at` is when the purge may begin, when it is known.
+    /// `purge_at` is when the purge may begin, as the refusal carried it.
     #[error("this account is scheduled for deletion")]
     AccountPendingDeletion { purge_at: Option<String> },
 }

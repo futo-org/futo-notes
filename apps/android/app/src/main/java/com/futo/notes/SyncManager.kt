@@ -296,7 +296,6 @@ class SyncManager(
         internal fun writeRefusalHeadline(refusal: WriteRefusal): String =
             when (refusal) {
                 WriteRefusal.SUBSCRIPTION_REQUIRED -> "sync.hosted.banner.syncPaused.title"
-                WriteRefusal.QUOTA_EXCEEDED -> "sync.hosted.banner.vaultFull.title"
             }
 
         /** The whole sentence, including what still works. All three shells
@@ -305,7 +304,6 @@ class SyncManager(
         internal fun writeRefusalExplanation(refusal: WriteRefusal): String =
             when (refusal) {
                 WriteRefusal.SUBSCRIPTION_REQUIRED -> "sync.errors.writePausedSubscription"
-                WriteRefusal.QUOTA_EXCEEDED -> "sync.errors.writePausedQuota"
             }
     }
 }

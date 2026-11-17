@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.futo.notes.BuildConfig
 import com.futo.notes.localization.LocalizedMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -11,15 +12,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import uniffi.futo_notes_ffi.BillingStatus
-import uniffi.futo_notes_ffi.Checkout
 import uniffi.futo_notes_ffi.EntitlementOutcome
 import uniffi.futo_notes_ffi.HostedException
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.PairingOutcome
 import uniffi.futo_notes_ffi.SetupStep
 import uniffi.futo_notes_ffi.SignInFlow
-import uniffi.futo_notes_ffi.SignInOutcome
 import uniffi.futo_notes_ffi.WriteRefusal
+import uniffi.futo_notes_ffi.hostedRedirectUri
 import uniffi.futo_notes_ffi.minVaultPasswordLength
 import uniffi.futo_notes_ffi.probeSignInFlow
 
@@ -84,6 +84,12 @@ class HostedSetupModel(
     private val readMinimumVaultPasswordLength: () -> Int = {
         minVaultPasswordLength().toInt()
     },
+    /**
+     * The redirect this build signs in through, from the engine's rule. A
+     * parameter for the same reason as the password length: a JVM test has no
+     * native library to ask.
+     */
+    private val redirectUri: () -> String = { hostedRedirectUri(BuildConfig.DEBUG) },
     private val log: (String) -> Unit = { android.util.Log.e("FutoHosted", it) },
 ) {
     var screen by mutableStateOf(HostedScreen.LOADING)
@@ -205,13 +211,6 @@ class HostedSetupModel(
             if (writeRefusal == WriteRefusal.SUBSCRIPTION_REQUIRED || status?.entitled == false) {
                 return HostedBanner.SYNC_PAUSED
             }
-            if (writeRefusal == WriteRefusal.QUOTA_EXCEEDED) return HostedBanner.VAULT_FULL
-            if (status != null &&
-                status.storageQuotaBytes > 0uL &&
-                status.bytesUsed >= status.storageQuotaBytes
-            ) {
-                return HostedBanner.VAULT_FULL
-            }
             return HostedBanner.NONE
         }
 
@@ -228,36 +227,36 @@ class HostedSetupModel(
     }
 
     suspend fun signIn() = step { setup ->
-        val handoff = setup.beginSignIn()
+        // The redirect back into the app, which hands the URL to
+        // `completeSignIn`, is the Android sign-in rework (plan M4).
+        val url = setup.beginSignIn(redirectUri(), false)
         waiting = HostedWait.SIGN_IN
-        shell.openAuthTab(handoff.url) { setup.cancelWait() }
-        val outcome = setup.awaitSignIn(handoff)
-        waiting = null
-        shell.closeAuthTab()
-        when (outcome) {
-            // No error and no half state.
-            is SignInOutcome.Cancelled -> Unit
-            is SignInOutcome.Expired ->
-                errorMessage = LocalizedMessage("sync.hosted.errors.signInExpired")
-            is SignInOutcome.SignedIn -> readStep(setup)
-        }
+        // A return to the app clears the wait but does not cancel the sign-in:
+        // the redirect itself resumes the activity, and a cancel then would
+        // race it. The next `beginSignIn` replaces it anyway.
+        shell.openAuthTab(url) { waiting = null }
     }
 
     /** The person pressed Cancel on the screen rather than leaving the tab. */
     fun cancelWaiting() {
-        setup?.cancelWait()
+        val current = setup
+        if (waiting == HostedWait.SIGN_IN && current != null) {
+            effectScope.launch { runCatching { current.cancelSignIn() } }
+        }
+        current?.cancelWait()
         shell.closeAuthTab()
         waiting = null
     }
 
     suspend fun subscribe() = step { setup ->
-        val checkout = setup.beginCheckout()
-        if (checkout !is Checkout.Open) {
+        val checkout = try {
+            setup.beginCheckout()
+        } catch (alreadySubscribed: HostedException.AlreadySubscribed) {
             readStep(setup)
             return@step
         }
         waiting = HostedWait.CHECKOUT
-        shell.openAuthTab(checkout.url) { setup.cancelWait() }
+        shell.openAuthTab(checkout) { setup.cancelWait() }
         val outcome = setup.awaitEntitled()
         waiting = null
         shell.closeAuthTab()
@@ -299,7 +298,7 @@ class HostedSetupModel(
      */
     internal suspend fun readStep(setup: HostedSetupClientInterface) {
         when (setup.currentStep()) {
-            SetupStep.SIGN_IN -> {
+            is SetupStep.SignIn -> {
                 // Nothing below applies before there is a session, and asking
                 // for it would be a round trip that answers "not signed in". A
                 // signed-out device also has no session to sync: the next one
@@ -310,10 +309,15 @@ class HostedSetupModel(
                 screen = HostedScreen.SIGN_IN
                 return
             }
-            SetupStep.SUBSCRIBE -> screen = HostedScreen.SUBSCRIBE
-            SetupStep.CREATE_VAULT -> screen = HostedScreen.CREATE_VAULT
-            SetupStep.UNLOCK -> screen = HostedScreen.UNLOCK
-            SetupStep.READY -> screen = HostedScreen.ACCOUNT
+            // The region picker and the pending-deletion screen are the
+            // Android wizard's rework (plan M4); until then these land where
+            // a wait or the account would.
+            is SetupStep.ChooseRegion -> screen = HostedScreen.LOADING
+            is SetupStep.PendingDeletion -> screen = HostedScreen.ACCOUNT
+            is SetupStep.Subscribe -> screen = HostedScreen.SUBSCRIBE
+            is SetupStep.CreateVault -> screen = HostedScreen.CREATE_VAULT
+            is SetupStep.Unlock -> screen = HostedScreen.UNLOCK
+            is SetupStep.Ready -> screen = HostedScreen.ACCOUNT
         }
         email = setup.session()?.email ?: ""
         billing = setup.billingStatus()

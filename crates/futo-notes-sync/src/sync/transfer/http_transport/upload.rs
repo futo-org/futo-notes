@@ -37,8 +37,7 @@ impl UploadDispatcher {
             current_bytes: 0,
             tasks: JoinSet::new(),
             spawned: HashMap::new(),
-            // A regional vault has no batch claim yet: single objects only.
-            batch_unsupported: Arc::new(AtomicBool::new(!http.batches_writes())),
+            batch_unsupported: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -213,7 +212,10 @@ fn dispatch_batch_outcome(
         BatchOutcome::Mutations(results) => candidates
             .into_iter()
             .zip(results)
-            .map(|(candidate, result)| UploadDispatch::Batch(candidate, result))
+            .map(|(candidate, result)| match result {
+                BatchMutation::Single => UploadDispatch::Classic(candidate),
+                result => UploadDispatch::Batch(candidate, result),
+            })
             .collect(),
         BatchOutcome::Classic => dispatch_classic(candidates),
     }
@@ -238,6 +240,8 @@ fn map_batch_mutation(result: BatchMutation) -> CandidateResult {
             futo_notes_core::log_to_stderr!("[sync] batch upload entry failed: {error}");
             CandidateResult::Failed(None)
         }
+        BatchMutation::ReceiptUsed => CandidateResult::ReceiptUsed,
+        BatchMutation::Single => unreachable!("dispatched on its own, never mapped"),
     }
 }
 

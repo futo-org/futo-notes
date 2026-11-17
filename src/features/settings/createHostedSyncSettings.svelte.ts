@@ -1,10 +1,10 @@
 import {
   awaitHostedEntitled,
-  awaitHostedSignIn,
   awaitPairing,
   beginHostedCheckout,
   beginHostedSignIn,
   beginPairing,
+  cancelHostedSignIn,
   cancelHostedWait,
   changeVaultPassword,
   createHostedVault,
@@ -85,6 +85,10 @@ export type PairingState = 'idle' | 'waiting' | 'received' | 'expired' | 'refuse
 /** What a browser window is currently open for. */
 export type HostedWait = 'signIn' | 'checkout' | null;
 
+/** Where the desktop asks the browser to return a sign-in. The listener on
+    it is the desktop wizard's rework (plan M3). */
+const DESKTOP_REDIRECT_URI = 'http://127.0.0.1:47613/sign-in';
+
 /** The file a person saves their recovery key into. */
 const RECOVERY_KEY_FILENAME = 'futo-notes-recovery-key.txt';
 
@@ -92,6 +96,11 @@ const RECOVERY_KEY_FILENAME = 'futo-notes-recovery-key.txt';
     silently swallowed by a fallback branch. */
 const SCREEN_FOR_STEP: Record<SetupStepOutput['kind'], HostedScreen> = {
   signIn: 'signIn',
+  // The region picker and the pending-deletion screen are the desktop
+  // wizard's rework (plan M3); until then these two land where the account
+  // or a wait would.
+  pendingDeletion: 'account',
+  chooseRegion: 'loading',
   subscribe: 'subscribe',
   createVault: 'createVault',
   unlock: 'unlock',
@@ -233,33 +242,31 @@ class HostedSyncSettingsState implements HostedSyncSettings {
 
   async signIn(): Promise<void> {
     await this.#step(async () => {
-      const handoff = await beginHostedSignIn();
-      openExternalUrl(handoff.url);
+      // The loopback listener that hands the browser's return to
+      // `completeHostedSignIn` is the desktop wizard's rework (plan M3).
+      const url = await beginHostedSignIn(DESKTOP_REDIRECT_URI);
+      openExternalUrl(url);
       this.waiting = 'signIn';
-      const outcome = await awaitHostedSignIn(handoff);
-      this.waiting = null;
-      if (outcome.kind === 'cancelled') return; // No error and no half state.
-      if (outcome.kind === 'expired') {
-        this.#error = { path: 'sync.hosted.errors.signInExpired' };
-        return;
-      }
-      await this.#readStep();
     });
   }
 
   async cancelWaiting(): Promise<void> {
+    if (this.waiting === 'signIn') await cancelHostedSignIn();
     await cancelHostedWait();
     this.waiting = null;
   }
 
   async subscribe(): Promise<void> {
     await this.#step(async () => {
-      const checkout = await beginHostedCheckout();
-      if (checkout.kind === 'alreadyEntitled') {
+      let url: string;
+      try {
+        url = await beginHostedCheckout();
+      } catch (error) {
+        if (hostedErrorVariant(error)?.kind !== 'alreadySubscribed') throw error;
         await this.#readStep();
         return;
       }
-      openExternalUrl(checkout.url);
+      openExternalUrl(url);
       this.waiting = 'checkout';
       const outcome = await awaitHostedEntitled();
       this.waiting = null;

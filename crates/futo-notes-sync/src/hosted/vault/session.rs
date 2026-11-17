@@ -99,37 +99,94 @@ impl HostedSetup {
         .await
     }
 
-    /// Keeps what a finished sign-in hands over: the session token and the
-    /// storage refresh token bound to it, both in the secret store before the
-    /// caller sees the session. The OIDC sign-in (`complete_sign_in`) ends
-    /// here; until it lands this is how tests sign a device in.
+    /// Adopts a session minted outside [`HostedSetup::complete_sign_in`]:
+    /// reads the account it belongs to, then keeps it exactly as a finished
+    /// sign-in does. Test plumbing for harnesses that sign in on their own.
     #[doc(hidden)]
     pub async fn adopt_session(
         &self,
         token: &str,
         storage_refresh_token: &str,
     ) -> Result<HostedSession, HostedError> {
-        let user = self
-            .http()?
-            .token(token.to_owned())
-            .current_user()
-            .await?
-            .ok_or(HostedError::SignInAgain)?;
+        let account = self.http()?.token(token.to_owned()).account().await?;
+        self.keep_session(
+            token.to_owned(),
+            storage_refresh_token.to_owned(),
+            crate::server::UserBody {
+                id: account.user_id,
+                email: account.email,
+                name: account.name,
+            },
+        )
+        .await
+    }
+
+    /// Keeps what a finished sign-in hands over: the storage refresh token,
+    /// then the session token, both in the secret store before the caller
+    /// sees the session. The refresh token first, so a device that dies
+    /// between the two holds a refresh token and no session — a sign-in
+    /// again — rather than a session that cannot move a note.
+    ///
+    /// **A vault key belongs to one account.** While this device holds one,
+    /// a session for any other account is refused
+    /// ([`HostedError::SignInAccountChanged`]) and signed out again, and
+    /// nothing of it is kept: pairing that key with another account's vault
+    /// would upload one person's notes into the other's account and leave
+    /// the other's unreadable. Signing out first is how a device changes
+    /// accounts.
+    ///
+    /// The session this device held before, if any, is signed out: a second
+    /// sign-in (to confirm it is you before deleting the account, or after the
+    /// old one expired) must not leave a forgotten session, still able to buy
+    /// storage tokens, in the devices list. A new session that could not be
+    /// kept is signed out the same way. Both best-effort.
+    pub(in crate::hosted) async fn keep_session(
+        &self,
+        token: String,
+        storage_refresh_token: String,
+        user: crate::server::UserBody,
+    ) -> Result<HostedSession, HostedError> {
         let secrets = self.secrets()?;
-        let (kept_token, kept_refresh) = (token.to_owned(), storage_refresh_token.to_owned());
-        blocking_secrets(secrets, move |store| {
-            store.set_storage_refresh_token(&kept_refresh)?;
-            store.set_session_token(&kept_token)
+        let (kept_token, user_id) = (token.clone(), user.id.clone());
+        let kept = blocking_secrets(secrets, move |store| {
+            let _writes = crate::hosted::secrets::secret_writes();
+            if store.vault_key()?.is_some() {
+                if let Some(owner) = store.vault_account()? {
+                    if owner != user_id {
+                        return Ok(Err(HostedError::SignInAccountChanged));
+                    }
+                }
+            }
+            let previous = store.session_token()?;
+            store.set_storage_refresh_token(&storage_refresh_token)?;
+            store.set_session_token(&kept_token)?;
+            Ok(Ok(previous))
         })
-        .await?;
+        .await;
+        let previous = match kept {
+            Ok(Ok(previous)) => previous,
+            Ok(Err(refused)) | Err(refused) => {
+                self.logout_quietly(token).await;
+                return Err(refused);
+            }
+        };
         let session = HostedSession {
             user_id: user.id,
             email: user.email,
             name: user.name,
-            token: token.to_owned(),
+            token,
         };
         *self.session.lock().expect("hosted session lock") = Some(session.clone());
+        if let Some(previous) = previous.filter(|previous| *previous != session.token) {
+            self.logout_quietly(previous).await;
+        }
         Ok(session)
+    }
+
+    async fn logout_quietly(&self, token: String) {
+        if let Ok(http) = self.http() {
+            let _ = http.token(token).logout().await;
+        }
     }
 
     /// Signs out: revoke the session on the server (which revokes the storage
@@ -150,11 +207,19 @@ impl HostedSetup {
 
         let secrets = self.secrets()?;
         let forgotten = blocking_secrets(secrets, |store| {
+            let _writes = crate::hosted::secrets::secret_writes();
+            let account = store.delete_vault_account();
             let key = store.delete_vault_key();
             let token = store.delete_session_token();
             let refresh = store.delete_storage_refresh_token();
             let endpoint = store.delete_region_endpoint();
-            key.and(token).and(refresh).and(endpoint)
+            let pending = store.delete_pending_sign_in();
+            account
+                .and(key)
+                .and(token)
+                .and(refresh)
+                .and(endpoint)
+                .and(pending)
         })
         .await;
 
@@ -173,38 +238,68 @@ impl HostedSetup {
     }
 
     /// The session this setup is acting as, adopting the token this device
-    /// saved if the attempt has none of its own. A saved token the server no
-    /// longer accepts is deleted rather than retried on every start; the vault
-    /// key is left exactly where it is, because an expired session is a trip
-    /// to the browser and never a vault reset.
+    /// saved if the attempt has none of its own.
     pub(in crate::hosted) async fn restored_session(
         &self,
     ) -> Result<Option<HostedSession>, HostedError> {
         if let Some(session) = self.session() {
             return Ok(Some(session));
         }
-        // A setup with no secret store has nothing saved to adopt; only the
-        // steps that must keep a secret refuse outright.
-        let Some(secrets) = self.secrets.clone() else {
-            return Ok(None);
-        };
-        let Some(token) = blocking_secrets(secrets, |store| store.session_token()).await? else {
-            return Ok(None);
-        };
-        match self.http()?.token(token.clone()).current_user().await {
-            Ok(Some(user)) => {
-                let session = HostedSession {
-                    user_id: user.id,
-                    email: user.email,
-                    name: user.name,
-                    token,
+        self.signed_in_account().await?;
+        Ok(self.session())
+    }
+
+    /// The account this device is signed in to, checking the saved token with
+    /// `GET /api/account` — which, unlike the sync routes, answers while a
+    /// deletion is pending, so a device can still reach restore. A saved
+    /// token the server no longer accepts is deleted rather than retried on
+    /// every start; the vault key is left exactly where it is, because an
+    /// expired session is a trip to the browser and never a vault reset.
+    pub(in crate::hosted) async fn signed_in_account(
+        &self,
+    ) -> Result<Option<Account>, HostedError> {
+        let token = match self.session() {
+            Some(session) => session.token,
+            None => {
+                // A setup with no secret store has nothing saved to adopt;
+                // only the steps that must keep a secret refuse outright.
+                let Some(secrets) = self.secrets.clone() else {
+                    return Ok(None);
                 };
-                *self.session.lock().expect("hosted session lock") = Some(session.clone());
-                Ok(Some(session))
+                let Some(token) = blocking_secrets(secrets, |store| store.session_token()).await?
+                else {
+                    return Ok(None);
+                };
+                token
             }
-            Ok(None) | Err(HostedError::SignInAgain) => {
-                let secrets = self.secrets()?;
-                blocking_secrets(secrets, |store| store.delete_session_token()).await?;
+        };
+        match self.http()?.token(token.clone()).signed_in_account().await {
+            Ok(Some(account)) => {
+                *self.session.lock().expect("hosted session lock") = Some(HostedSession {
+                    user_id: account.user_id.clone(),
+                    email: account.email.clone(),
+                    name: account.name.clone(),
+                    token,
+                });
+                Ok(Some(account))
+            }
+            // The server named this session dead (`invalid_session`). A bare
+            // 401 from something in between — a captive portal, a proxy — is
+            // `SignInAgain` for now and keeps the token for the next try.
+            Ok(None) => {
+                *self.session.lock().expect("hosted session lock") = None;
+                if let Some(secrets) = self.secrets.clone() {
+                    // Only the token that failed: a sign-in that finished
+                    // meanwhile keeps its own.
+                    blocking_secrets(secrets, move |store| {
+                        let _writes = crate::hosted::secrets::secret_writes();
+                        match store.session_token()? {
+                            Some(stored) if stored == token => store.delete_session_token(),
+                            _ => Ok(()),
+                        }
+                    })
+                    .await?;
+                }
                 Ok(None)
             }
             Err(error) => Err(error),

@@ -31,7 +31,6 @@ extension SyncManager {
     static func writeRefusalHeadline(_ refusal: WriteRefusal) -> String {
         switch refusal {
         case .subscriptionRequired: "sync.hosted.banner.syncPaused.title"
-        case .quotaExceeded: "sync.hosted.banner.vaultFull.title"
         }
     }
 
@@ -40,7 +39,6 @@ extension SyncManager {
     static func writeRefusalExplanation(_ refusal: WriteRefusal) -> String {
         switch refusal {
         case .subscriptionRequired: "sync.errors.writePausedSubscription"
-        case .quotaExceeded: "sync.errors.writePausedQuota"
         }
     }
 

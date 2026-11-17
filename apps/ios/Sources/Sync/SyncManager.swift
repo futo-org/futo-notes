@@ -209,6 +209,9 @@ final class SyncManager: ObservableObject {
             case .Auth(let m): return "Auth: \(m)"
             case .CollectionGone(let m): return m
             case .NotConnected: return "Not connected"
+            case .AccountPendingDeletion, .NoRegion, .ReceiptUsed, .ReceiptInvalid,
+                .SessionRevoked:
+                return "\(e)"
             }
         }
         return "\(error)"

@@ -84,7 +84,6 @@ function syncErrorForSource(
 ): LocalizedMessage {
   if (writeRefusal === 'subscriptionRequired')
     return { path: 'sync.errors.writePausedSubscription' };
-  if (writeRefusal === 'quotaExceeded') return { path: 'sync.errors.writePausedQuota' };
   if (isCertificateRejection(message)) return { path: 'sync.errors.certificateNotTrusted' };
   return source === 'stream'
     ? { path: 'sync.errors.liveUnavailable' }

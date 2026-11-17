@@ -38,20 +38,12 @@ impl Drop for Connected {
     }
 }
 
-/// The first device: creates the vault and connects. On a server that sells
-/// subscriptions the account is put in the no-vault, entitled shape first; the
-/// real stack sells nothing and every scenario there is a new account.
+/// The first device: subscribes, creates the vault, and connects. Every
+/// scenario is a new account, on the stub and on the real stack alike.
 pub(crate) async fn first_device(base: &str) -> Connected {
     let secrets = DeviceSecrets::new();
     let setup = device_signed_in(base, &secrets).await;
-    if probe_sign_in_flow(base).await.expect("probe")
-        == (SignInFlow::Hosted {
-            sells_subscriptions: true,
-        })
-    {
-        without_a_vault(&setup).await;
-        entitled(&setup).await;
-    }
+    entitled(&setup).await;
     setup
         .create_vault(VAULT_PASSWORD)
         .await
@@ -259,21 +251,8 @@ pub async fn stub_a_lost_create_answer_lands_the_note_once(base: &str) {
 
 /// No region yet: there is nowhere to put a note, and sync says exactly that.
 pub async fn stub_no_region_is_its_own_error(base: &str) {
-    let minted: Minted = test_http()
-        .post(format!("{base}/stub/sessions"))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
     let secrets = DeviceSecrets::new();
-    let setup = device(base, &secrets);
-    setup
-        .adopt_session(&minted.token, &minted.storage_refresh_token)
-        .await
-        .unwrap();
-    without_a_vault(&setup).await;
+    let setup = signed_in_device(base, &secrets).await;
     entitled(&setup).await;
     setup.create_vault(VAULT_PASSWORD).await.unwrap();
     let phone = connect(setup, secrets).await;
@@ -304,18 +283,25 @@ pub async fn a_pending_deletion_stops_sync_until_restored(base: &str) {
     phone.write("note.md", "hello");
     phone.sync().await.expect("sync before deletion");
 
-    let deleted = as_account(&phone.setup, reqwest::Method::DELETE, "/api/account").await;
-    assert!(
-        deleted.status().is_success(),
-        "delete: {}",
-        deleted.status()
-    );
+    let deleted = phone
+        .setup
+        .delete_account()
+        .await
+        .expect("delete the account");
+    let scheduled = deleted.deletion.expect("a pending deletion").purge_at;
 
+    // The refusal itself carries the date: nothing reads the account for it.
+    // The same instant, though the server writes the 403's in its local
+    // offset and the account's in UTC.
+    let instant = |at: &str| {
+        time::OffsetDateTime::parse(at, &time::format_description::well_known::Rfc3339)
+            .unwrap_or_else(|error| panic!("{at}: {error}"))
+    };
     match phone.sync().await.unwrap_err() {
-        SyncErrorKind::AccountPendingDeletion { purge_at } => {
-            assert!(purge_at.is_some(), "the purge date was not read")
-        }
-        other => panic!("expected a pending deletion, got {other:?}"),
+        SyncErrorKind::AccountPendingDeletion {
+            purge_at: Some(purge_at),
+        } => assert_eq!(instant(&purge_at), instant(&scheduled)),
+        other => panic!("expected a pending deletion with its date, got {other:?}"),
     }
 
     let (events, mut received) = tokio::sync::mpsc::unbounded_channel();
@@ -343,9 +329,89 @@ pub async fn a_pending_deletion_stops_sync_until_restored(base: &str) {
         "live sync kept reconnecting into a pending deletion"
     );
 
-    let restored = as_account(&phone.setup, reqwest::Method::POST, "/api/account/restore").await;
-    assert!(restored.status().is_success());
+    phone.setup.restore_account().await.expect("restore");
     phone.write("after.md", "back");
     let summary = phone.sync().await.expect("sync after restore");
     assert_eq!(summary.uploaded, 1);
+}
+
+/// The billing round trip a lapsed person lives through: a subscribed account
+/// writes; once it lapses its writes are refused as one named verdict — not a
+/// storage fault per note — while reads keep arriving; resubscribing lets the
+/// same notes through on the next cycle, with no sign-in and no new device.
+pub async fn a_lapsed_account_reads_and_writes_again_once_resubscribed(base: &str) {
+    let phone = first_device(base).await;
+    let laptop = second_device(base).await;
+    phone.write("before.md", "paid for");
+    assert_eq!(
+        phone.sync().await.expect("sync while subscribed").uploaded,
+        1
+    );
+
+    lapse(&phone.setup).await;
+    phone.write("during.md", "written while lapsed");
+    let refused = phone
+        .sync()
+        .await
+        .expect("a refused write is not a failed cycle");
+    assert_eq!(refused.uploaded, 0);
+    assert_eq!(
+        refused.write_refusal,
+        Some(futo_notes_sync::WriteRefusal::SubscriptionRequired),
+        "{refused:?}"
+    );
+    // A second refused cycle costs no more than the first.
+    let again = phone.sync().await.expect("sync again while lapsed");
+    assert_eq!(
+        again.write_refusal,
+        Some(futo_notes_sync::WriteRefusal::SubscriptionRequired)
+    );
+
+    laptop.sync().await.expect("a lapsed account still reads");
+    assert_eq!(laptop.read("before.md").as_deref(), Some("paid for"));
+
+    subscribe(&phone.setup).await;
+    let resumed = phone.sync().await.expect("sync after resubscribing");
+    assert_eq!(resumed.uploaded, 1, "{resumed:?}");
+    assert_eq!(resumed.write_refusal, None);
+    laptop.sync().await.expect("laptop sync");
+    assert_eq!(
+        laptop.read("during.md").as_deref(),
+        Some("written while lapsed")
+    );
+}
+
+/// A first sync of many notes goes up as a batch: one framed upload to the
+/// region and one claim, rather than two round trips a note — and every note
+/// arrives on the other device.
+pub async fn a_first_sync_of_many_notes_goes_up_as_a_batch(base: &str) {
+    let phone = first_device(base).await;
+    for index in 0..12 {
+        phone.write(&format!("note {index}.md"), &format!("body {index}"));
+    }
+    let pushed = phone.sync().await.expect("first sync");
+    assert_eq!(pushed.uploaded, 12, "{pushed:?}");
+    assert!(pushed.failures.is_empty(), "{:?}", pushed.failures);
+
+    let laptop = second_device(base).await;
+    laptop.sync().await.expect("laptop sync");
+    for index in 0..12 {
+        assert_eq!(
+            laptop.read(&format!("note {index}.md")),
+            Some(format!("body {index}"))
+        );
+    }
+}
+
+/// Stub-only: what the stub saw of that batch.
+pub async fn stub_a_first_sync_is_one_batch_upload_and_one_claim(base: &str) {
+    let phone = first_device(base).await;
+    for index in 0..12 {
+        phone.write(&format!("note {index}.md"), &format!("body {index}"));
+    }
+    assert_eq!(phone.sync().await.expect("first sync").uploaded, 12);
+    let state = stub_inspect(base).await;
+    assert_eq!(state["batch_uploads"], 1, "{state}");
+    assert_eq!(state["batch_claims"], 1, "{state}");
+    assert_eq!(state["objects"], 12);
 }

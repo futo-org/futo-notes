@@ -8,6 +8,13 @@ use super::*;
 #[derive(uniffi::Enum)]
 pub enum SetupStep {
     SignIn,
+    /// The account is scheduled for deletion; offer restore. `purge_at` is
+    /// RFC 3339.
+    PendingDeletion {
+        purge_at: String,
+    },
+    /// Choose the storage region. The choice is permanent.
+    ChooseRegion,
     Subscribe,
     CreateVault,
     Unlock,
@@ -18,6 +25,8 @@ impl From<sync::SetupStep> for SetupStep {
     fn from(step: sync::SetupStep) -> Self {
         match step {
             sync::SetupStep::SignIn => Self::SignIn,
+            sync::SetupStep::PendingDeletion { purge_at } => Self::PendingDeletion { purge_at },
+            sync::SetupStep::ChooseRegion => Self::ChooseRegion,
             sync::SetupStep::Subscribe => Self::Subscribe,
             sync::SetupStep::CreateVault => Self::CreateVault,
             sync::SetupStep::Unlock => Self::Unlock,
@@ -33,10 +42,18 @@ pub fn min_vault_password_length() -> u32 {
     sync::MIN_VAULT_PASSWORD_CHARS as u32
 }
 
+/// The redirect address a phone signs in through: the app's own scheme,
+/// `tech.futo.notes` for release builds and `tech.futo.notes.dev` for dev
+/// builds, so the two never claim each other's redirects.
+#[uniffi::export]
+pub fn hosted_redirect_uri(dev_build: bool) -> String {
+    sync::app_redirect_uri(dev_build)
+}
+
 /// How the app should log in to a server, read from its capability document.
 #[derive(uniffi::Enum)]
 pub enum SignInFlow {
-    /// Log in with FUTO. `sells_subscriptions` says whether the wizard has a
+    /// Sign in with FUTO. `sells_subscriptions` says whether the wizard has a
     /// subscribe step.
     Hosted {
         sells_subscriptions: bool,
@@ -84,54 +101,192 @@ impl From<sync::HostedSession> for HostedSession {
     }
 }
 
-/// A minted Login Hand-off: the URL to open, and the ticket to wait on.
+/// A storage region. The choice is permanent.
 #[derive(uniffi::Record)]
-pub struct SignInHandoff {
-    pub url: String,
-    pub ticket: String,
+pub struct Region {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub endpoint: String,
 }
 
+impl From<sync::Region> for Region {
+    fn from(region: sync::Region) -> Self {
+        Self {
+            id: region.id,
+            name: region.name,
+            description: region.description,
+            endpoint: region.endpoint,
+        }
+    }
+}
+
+/// A scheduled deletion, restorable until `purge_at` (RFC 3339).
+#[derive(uniffi::Record)]
+pub struct AccountDeletion {
+    pub requested_at: String,
+    pub purge_at: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct AccountUsage {
+    pub collections: u64,
+    pub blobs: u64,
+    pub stored_bytes: u64,
+}
+
+/// What the account card reads.
+#[derive(uniffi::Record)]
+pub struct Account {
+    pub user_id: String,
+    pub email: String,
+    pub name: String,
+    pub region: Option<Region>,
+    pub deletion: Option<AccountDeletion>,
+    pub usage: AccountUsage,
+}
+
+impl From<sync::Account> for Account {
+    fn from(account: sync::Account) -> Self {
+        Self {
+            user_id: account.user_id,
+            email: account.email,
+            name: account.name,
+            region: account.region.map(Into::into),
+            deletion: account.deletion.map(|deletion| AccountDeletion {
+                requested_at: deletion.requested_at,
+                purge_at: deletion.purge_at,
+            }),
+            usage: AccountUsage {
+                collections: account.usage.collections,
+                blobs: account.usage.blobs,
+                stored_bytes: account.usage.stored_bytes,
+            },
+        }
+    }
+}
+
+/// One signed-in device. Show `device_name`, or `user_agent` when it is
+/// absent.
+#[derive(uniffi::Record)]
+pub struct DeviceSession {
+    pub id: String,
+    pub created_at: String,
+    pub last_used_at: String,
+    pub expires_at: String,
+    pub user_agent: String,
+    pub device_name: Option<String>,
+    /// This device's own session.
+    pub current: bool,
+}
+
+impl From<sync::DeviceSession> for DeviceSession {
+    fn from(session: sync::DeviceSession) -> Self {
+        Self {
+            id: session.id,
+            created_at: session.created_at,
+            last_used_at: session.last_used_at,
+            expires_at: session.expires_at,
+            user_agent: session.user_agent,
+            device_name: session.device_name,
+            current: session.current,
+        }
+    }
+}
+
+/// How revoking a device ended. `SignedOut` means it was this device, which
+/// is now signed out exactly as `sign_out` would leave it.
 #[derive(uniffi::Enum)]
-pub enum SignInOutcome {
-    SignedIn {
-        session: HostedSession,
-    },
-    /// The auth sheet was dismissed. No error and no half state.
-    Cancelled,
-    /// Mint a new hand-off and open the URL again.
-    Expired,
+pub enum RevokeOutcome {
+    Revoked,
+    SignedOut,
+}
+
+impl From<sync::RevokeOutcome> for RevokeOutcome {
+    fn from(outcome: sync::RevokeOutcome) -> Self {
+        match outcome {
+            sync::RevokeOutcome::Revoked => Self::Revoked,
+            sync::RevokeOutcome::SignedOut => Self::SignedOut,
+        }
+    }
+}
+
+/// Where a subscription was bought, and so where it is managed.
+#[derive(uniffi::Enum)]
+pub enum BillingSource {
+    Web,
+    AppStore,
+    Play,
+}
+
+impl From<sync::BillingSource> for BillingSource {
+    fn from(source: sync::BillingSource) -> Self {
+        match source {
+            sync::BillingSource::Web => Self::Web,
+            sync::BillingSource::AppStore => Self::AppStore,
+            sync::BillingSource::Play => Self::Play,
+        }
+    }
+}
+
+/// The ways to pay this deployment offers.
+#[derive(uniffi::Record)]
+pub struct BillingRails {
+    pub web: bool,
+    pub app_store: bool,
+    pub play: bool,
+}
+
+impl From<sync::BillingRails> for BillingRails {
+    fn from(rails: sync::BillingRails) -> Self {
+        Self {
+            web: rails.web,
+            app_store: rails.app_store,
+            play: rails.play,
+        }
+    }
+}
+
+impl From<BillingRails> for sync::BillingRails {
+    fn from(rails: BillingRails) -> Self {
+        Self {
+            web: rails.web,
+            app_store: rails.app_store,
+            play: rails.play,
+        }
+    }
 }
 
 #[derive(uniffi::Record)]
 pub struct BillingStatus {
     /// The only field to act on: may this account write right now?
     pub entitled: bool,
-    pub state: String,
+    /// `active`, `grace`, `on_hold`, `expired` or `revoked`, verbatim.
+    pub status: Option<String>,
+    pub source: Option<BillingSource>,
+    pub product_id: Option<String>,
+    pub expires_at: Option<String>,
     pub grace_until: Option<String>,
-    pub storage_quota_bytes: u64,
-    pub blob_max_bytes: u64,
-    pub bytes_used: u64,
+    pub will_renew: bool,
+    /// StoreKit's `appAccountToken`, Play's `obfuscatedAccountId`.
+    pub store_account_token: String,
+    pub rails: BillingRails,
 }
 
 impl From<sync::BillingStatus> for BillingStatus {
     fn from(status: sync::BillingStatus) -> Self {
         Self {
             entitled: status.entitled,
-            state: status.state,
+            status: status.status,
+            source: status.source.map(Into::into),
+            product_id: status.product_id,
+            expires_at: status.expires_at,
             grace_until: status.grace_until,
-            storage_quota_bytes: status.storage_quota_bytes,
-            blob_max_bytes: status.blob_max_bytes,
-            bytes_used: status.bytes_used,
+            will_renew: status.will_renew,
+            store_account_token: status.store_account_token,
+            rails: status.rails.into(),
         }
     }
-}
-
-#[derive(uniffi::Enum)]
-pub enum Checkout {
-    /// Open this in the auth sheet, then `await_entitled`.
-    Open { url: String },
-    /// Nothing to buy; this account may already write.
-    AlreadyEntitled { status: BillingStatus },
 }
 
 #[derive(uniffi::Enum)]
@@ -144,6 +299,56 @@ pub enum EntitlementOutcome {
     GaveUp {
         status: BillingStatus,
     },
+}
+
+/// Where this build is installed from — the fact the shell reports so Rust
+/// can decide how the subscribe step sells.
+#[derive(uniffi::Enum)]
+pub enum HostedDistribution {
+    Desktop,
+    IosAppStore,
+    AndroidDirect,
+    AndroidPlay,
+}
+
+impl From<HostedDistribution> for sync::HostedDistribution {
+    fn from(distribution: HostedDistribution) -> Self {
+        match distribution {
+            HostedDistribution::Desktop => Self::Desktop,
+            HostedDistribution::IosAppStore => Self::IosAppStore,
+            HostedDistribution::AndroidDirect => Self::AndroidDirect,
+            HostedDistribution::AndroidPlay => Self::AndroidPlay,
+        }
+    }
+}
+
+/// What the subscribe step may offer. A `false` is a control not drawn.
+#[derive(uniffi::Record)]
+pub struct HostedPurchaseSurface {
+    pub app_store: bool,
+    pub play: bool,
+    pub web_checkout: bool,
+}
+
+/// The one rule for how this build sells the subscription
+/// (`futo_notes_sync::hosted_purchase_surface`). `storefront_country` is the
+/// iOS App Store storefront (ISO 3166-1 alpha-3), `None` when unknown.
+#[uniffi::export]
+pub fn hosted_purchase_surface(
+    distribution: HostedDistribution,
+    storefront_country: Option<String>,
+    rails: BillingRails,
+) -> HostedPurchaseSurface {
+    let surface = sync::hosted_purchase_surface(
+        distribution.into(),
+        storefront_country.as_deref(),
+        rails.into(),
+    );
+    HostedPurchaseSurface {
+        app_store: surface.app_store,
+        play: surface.play,
+        web_checkout: surface.web_checkout,
+    }
 }
 
 /// What the new device shows: the string to draw as a QR code, and when it

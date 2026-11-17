@@ -2,14 +2,15 @@ import Foundation
 
 /// The subscription, in words.
 ///
-/// `state` is the payment provider's own vocabulary, carried through Rust
-/// verbatim, so this is where it becomes a sentence a person reads (ADR 0003,
-/// decision 8). An unrecognized state falls back to the entitlement — the one
-/// field that is always meaningful — rather than showing the raw word.
+/// `status` is the server's word for the subscription that entitles the
+/// account (`active`, `grace`, `on_hold`, `expired`, `revoked`), carried
+/// through Rust verbatim, so this is where it becomes a sentence a person
+/// reads. An unrecognized status falls back to the entitlement — the one field
+/// that is always meaningful — rather than showing the raw word.
 ///
-/// A past-due account says when sync stops, because the grace period is the
-/// only part of this a person can still act on. `localization` is a parameter
-/// because that date is rendered relative to now.
+/// An account in a store's billing grace period says when sync stops, because
+/// that is the only part of this a person can still act on. `localization` is
+/// a parameter because that date is rendered relative to now.
 ///
 /// A hand-written mirror of `src/features/sync/subscriptionState.ts`,
 /// registered in `scripts/drift-registry.json`.
@@ -17,20 +18,14 @@ func subscriptionStateMessage(
     _ billing: BillingStatus,
     _ localization: Localization
 ) -> LocalizedMessage {
-    switch billing.state {
+    switch billing.status {
     case "active":
         return LocalizedMessage("sync.hosted.account.state.active")
-    case "trialing":
-        return LocalizedMessage("sync.hosted.account.state.trialing")
-    case "past_due", "unpaid":
+    case "grace", "on_hold":
         return pastDueMessage(billing.graceUntil, localization)
-    case "canceled":
+    case "expired", "revoked":
         return LocalizedMessage("sync.hosted.account.state.expired")
-    case "paused":
-        return LocalizedMessage("sync.hosted.account.state.paused")
-    case "incomplete", "incomplete_expired":
-        return LocalizedMessage("sync.hosted.account.state.incomplete")
-    case "none":
+    case nil:
         return LocalizedMessage("sync.hosted.account.state.none")
     default:
         return billing.entitled

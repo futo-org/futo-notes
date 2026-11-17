@@ -119,6 +119,7 @@ pub(crate) async fn cycle_with_checkpoint_and_clients(
     };
 
     let http = connect::client(clients, state).map_err(|kind| abandon(kind, state, phases))?;
+    http.begin_cycle();
 
     // The vault folder has to be there before anything in the cycle touches
     // disk. github#44: it was not, every apply failed, the user was told "3

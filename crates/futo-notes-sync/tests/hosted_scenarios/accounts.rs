@@ -1,18 +1,14 @@
-//! How a test device gets a signed-in account: minted by the stub, or signed
-//! in through the real stack's mock identity provider.
+//! How a test device signs in: the product's own `begin_sign_in` and
+//! `complete_sign_in`, with a browser-shaped client standing in for the
+//! system browser and the mock identity provider's `/test/authorize` standing
+//! in for a person typing a password (`docs/Hosted test stack.md` in
+//! futo-notes-server).
 
 use std::sync::Arc;
 
-use futo_notes_sync::HostedSetup;
+use futo_notes_sync::{app_redirect_uri, HostedSetup};
 
-use super::{device, test_http, test_http_builder, DeviceSecrets};
-
-/// What the OIDC token exchange hands a signed-in app.
-#[derive(serde::Deserialize)]
-pub(super) struct Minted {
-    pub(super) token: String,
-    pub(super) storage_refresh_token: String,
-}
+use super::{device, test_http_builder, DeviceSecrets};
 
 tokio::task_local! {
     /// The identity-provider `sub` this scenario signs in as on the real
@@ -21,85 +17,60 @@ tokio::task_local! {
     pub static ACCOUNT: String;
 }
 
-/// Signs a device in against its own secret store, keeping what the OIDC
-/// token exchange hands over — the session and the storage refresh token —
-/// and chooses the account's region if it has none.
-///
-/// The stub mints the session directly (`POST /stub/sessions`). The real
-/// stack has no such route, so there the device runs the app's PKCE sign-in
-/// through the mock identity provider's `/test/authorize`. The product's own
-/// OIDC sign-in is plan R6; this is test plumbing until then.
-pub(super) async fn device_signed_in(base: &str, secrets: &Arc<DeviceSecrets>) -> Arc<HostedSetup> {
-    let stub = test_http()
-        .post(format!("{base}/stub/sessions"))
-        .send()
-        .await
-        .expect("reach the server");
-    let minted: Minted = if stub.status().is_success() {
-        stub.json().await.expect("a minted session")
-    } else {
-        let sub = ACCOUNT
-            .try_with(Clone::clone)
-            .expect("a real-stack scenario runs inside ACCOUNT.scope");
-        oidc_sign_in(base, &sub).await
-    };
-    let setup = device(base, secrets);
-    setup
-        .adopt_session(&minted.token, &minted.storage_refresh_token)
-        .await
-        .expect("adopt the session");
-    choose_region(&setup).await;
-    setup
+/// What the devices list calls a test device.
+pub(super) const DEVICE_NAME: &str = "futo-notes-sync tests";
+
+/// The redirect a test device signs in through: the dev build's app scheme,
+/// which the API and the stub both allow and nothing ever opens.
+pub(super) fn redirect_uri() -> String {
+    app_redirect_uri(true)
 }
 
-/// The first region the server lists, unless the account already chose one.
-async fn choose_region(setup: &HostedSetup) {
-    #[derive(serde::Deserialize)]
-    struct Region {
-        id: String,
-    }
-    let regions: Vec<Region> = test_http()
-        .get(format!("{}/api/regions", setup.server_url()))
-        .send()
-        .await
-        .expect("list regions")
-        .json()
-        .await
-        .expect("regions");
-    let token = setup.session().expect("session").token;
-    let chosen = test_http()
-        .put(format!("{}/api/account/region", setup.server_url()))
-        .bearer_auth(token)
-        .json(&serde_json::json!({ "region_id": regions[0].id }))
-        .send()
+/// This scenario's `sub`: its own account on the real stack.
+pub(super) fn this_account() -> String {
+    ACCOUNT
+        .try_with(Clone::clone)
+        .unwrap_or_else(|_| "stub-person".to_owned())
+}
+
+/// A device signed in to this scenario's account, region chosen.
+pub(super) async fn device_signed_in(base: &str, secrets: &Arc<DeviceSecrets>) -> Arc<HostedSetup> {
+    let setup = signed_in_device(base, secrets).await;
+    let regions = setup.regions().await.expect("list regions");
+    setup
+        .choose_region(&regions[0].id)
         .await
         .expect("choose a region");
-    assert!(
-        chosen.status().is_success() || chosen.status() == reqwest::StatusCode::CONFLICT,
-        "choose a region: {}",
-        chosen.status()
-    );
+    setup
 }
 
-/// The app's sign-in, as `docs/Hosted test stack.md` in futo-notes-server
-/// describes it: start at the API with a PKCE challenge, let the mock
-/// issuer's `/test/authorize` sign `sub` in, follow the redirects with a
-/// cookie jar to the app's redirect URI, and swap the one-time code.
-async fn oidc_sign_in(api: &str, sub: &str) -> Minted {
-    use base64::Engine as _;
-    let encode = |bytes: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
-    let verifier = encode(&futo_notes_core::e2ee::generate_vault_key());
-    let digest = futo_notes_core::hash::hash_sha256(&verifier);
-    let digest = (0..digest.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&digest[at..at + 2], 16).expect("hex"))
-        .collect::<Vec<_>>();
-    let challenge = encode(&digest);
-    let state = encode(&futo_notes_core::e2ee::generate_vault_key());
-    // The app's loopback listener would be here; the code is read off the
-    // redirect and nothing ever connects to it.
-    let redirect_uri = "http://127.0.0.1:1/callback";
+/// A device signed in to this scenario's account, nothing else done.
+pub(super) async fn signed_in_device(base: &str, secrets: &Arc<DeviceSecrets>) -> Arc<HostedSetup> {
+    let setup = device(base, secrets);
+    sign_in_as(&setup, &this_account(), None).await;
+    setup
+}
 
+/// The whole sign-in, as a shell drives it: begin, let the browser go round,
+/// complete with the redirect it comes back to. `auth_time` plays a provider
+/// that remembers a sign-in from then (Unix seconds).
+pub(super) async fn sign_in_as(setup: &HostedSetup, sub: &str, auth_time: Option<i64>) {
+    let url = setup
+        .begin_sign_in(&redirect_uri(), false)
+        .await
+        .expect("begin sign in");
+    let back = browse_to_redirect(&url, sub, auth_time).await;
+    setup
+        .complete_sign_in(&back, DEVICE_NAME)
+        .await
+        .expect("complete sign in");
+}
+
+/// Stands in for the browser: follows the sign-in from the API to the
+/// provider, signs `sub` in through the provider's no-UI `/test/authorize`
+/// door, and follows the API's callback to the app's redirect — which it
+/// returns rather than opens, the way an OS hands it to the app.
+pub(super) async fn browse_to_redirect(start: &str, sub: &str, auth_time: Option<i64>) -> String {
     let browser = test_http_builder()
         .cookie_store(true)
         .redirect(reqwest::redirect::Policy::none())
@@ -112,48 +83,27 @@ async fn oidc_sign_in(api: &str, sub: &str) -> Minted {
             assert_eq!(
                 response.status(),
                 302,
-                "{url} answered {}",
-                response.status()
+                "{url} answered {}: {}",
+                response.status(),
+                response.text().await.unwrap_or_default()
             );
             let location = response.headers()["location"].to_str().unwrap().to_owned();
             url.join(&location).expect("a redirect URL")
         }
     };
 
-    let mut start = url::Url::parse(&format!("{api}/api/auth/oidc/start")).unwrap();
-    start
-        .query_pairs_mut()
-        .append_pair("redirect_uri", redirect_uri)
-        .append_pair("code_challenge", &challenge)
-        .append_pair("code_challenge_method", "S256")
-        .append_pair("state", &state);
-    let mut authorize = follow(start).await;
+    let mut authorize = follow(url::Url::parse(start).expect("a sign-in URL")).await;
     authorize.set_path("/test/authorize");
-    authorize
-        .query_pairs_mut()
-        .append_pair("sub", sub)
-        .append_pair("email", &format!("{sub}@example.test"))
-        .append_pair("name", sub);
+    {
+        let mut query = authorize.query_pairs_mut();
+        query
+            .append_pair("sub", sub)
+            .append_pair("email", &format!("{sub}@example.test"))
+            .append_pair("name", sub);
+        if let Some(auth_time) = auth_time {
+            query.append_pair("auth_time", &auth_time.to_string());
+        }
+    }
     let callback = follow(authorize).await;
-    let back = follow(callback).await;
-    let query: std::collections::HashMap<_, _> = back.query_pairs().into_owned().collect();
-    assert_eq!(
-        query.get("state"),
-        Some(&state),
-        "the app's state did not come back"
-    );
-    let code = query.get("code").expect("a one-time code");
-
-    let minted = test_http()
-        .post(format!("{api}/api/auth/oidc/token"))
-        .json(&serde_json::json!({
-            "code": code,
-            "code_verifier": verifier,
-            "device_name": "futo-notes-sync tests",
-        }))
-        .send()
-        .await
-        .expect("swap the code");
-    assert!(minted.status().is_success(), "token: {}", minted.status());
-    minted.json().await.expect("the session")
+    follow(callback).await.into()
 }

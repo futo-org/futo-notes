@@ -112,17 +112,6 @@ fun ColumnScope.HostedAccountCard(
             style = FutoType.body,
             color = c.textSecondary,
         )
-        Text(
-            localization.localizedText(
-                "sync.hosted.account.storage",
-                mapOf(
-                    "used" to localization.localizedFileSize(billing.bytesUsed.toLong()),
-                    "quota" to localization.localizedFileSize(billing.storageQuotaBytes.toLong()),
-                ),
-            ),
-            style = FutoType.small,
-            color = c.textSecondary,
-        )
     }
 
     Text(syncStatus, style = FutoType.small, color = c.textSecondary)

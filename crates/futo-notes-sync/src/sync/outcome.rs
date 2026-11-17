@@ -409,6 +409,5 @@ mod write_refusal_tests {
             WriteRefusal::SubscriptionRequired.as_str(),
             "subscriptionRequired"
         );
-        assert_eq!(WriteRefusal::QuotaExceeded.as_str(), "quotaExceeded");
     }
 }

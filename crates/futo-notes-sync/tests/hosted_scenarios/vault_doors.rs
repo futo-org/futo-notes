@@ -9,8 +9,6 @@ use super::*;
 pub async fn a_fresh_account_creates_a_vault(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
-    unentitled(&phone).await;
 
     assert_eq!(
         phone.current_step().await.expect("step"),
@@ -58,7 +56,6 @@ pub async fn a_fresh_account_creates_a_vault(base: &str) {
 pub async fn the_recovery_key_cannot_be_asked_for_twice(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     phone
         .create_vault(VAULT_PASSWORD)
@@ -84,8 +81,6 @@ pub async fn the_recovery_key_cannot_be_asked_for_twice(base: &str) {
 pub async fn creating_a_vault_without_a_subscription_is_refused(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
-    unentitled(&phone).await;
 
     assert_eq!(
         phone.create_vault(VAULT_PASSWORD).await.unwrap_err(),
@@ -106,7 +101,6 @@ pub async fn creating_a_vault_without_a_subscription_is_refused(base: &str) {
 pub async fn a_short_vault_password_is_refused_before_anything_is_written(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
 
     assert_eq!(
@@ -164,7 +158,6 @@ pub async fn a_second_device_unlocks_with_the_vault_password(base: &str) {
 pub async fn a_second_device_unlocks_with_the_recovery_key(base: &str) {
     let first_secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &first_secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     let recovery_key = phone
         .create_vault(VAULT_PASSWORD)

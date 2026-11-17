@@ -48,11 +48,11 @@ const EXCHANGE_ATTEMPTS: usize = 3;
 const EXCHANGE_BACKOFF: Duration = Duration::from_millis(250);
 
 /// A refusal that is about the account, not about the request that met it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum AccountStop {
     /// `403 account_pending_deletion`: every sync route is closed until the
-    /// account is restored.
-    PendingDeletion,
+    /// account is restored. `purge_at` is the date the refusal carried.
+    PendingDeletion { purge_at: Option<String> },
     /// `409 region_required`: the account has chosen no region.
     NoRegion,
     /// `401 refresh_token_reused` or `refresh_token_invalid`, or no refresh
@@ -64,7 +64,9 @@ impl AccountStop {
     /// Reads the stable `code`, never the message or the status alone.
     pub(crate) fn from_error(error: &HttpError) -> Option<Self> {
         match error.code.as_deref()? {
-            "account_pending_deletion" => Some(Self::PendingDeletion),
+            "account_pending_deletion" => Some(Self::PendingDeletion {
+                purge_at: error.purge_at.clone(),
+            }),
             "region_required" => Some(Self::NoRegion),
             "refresh_token_reused" | "refresh_token_invalid" => Some(Self::SessionRevoked),
             _ => None,
@@ -75,9 +77,7 @@ impl AccountStop {
 impl From<AccountStop> for SyncErrorKind {
     fn from(stop: AccountStop) -> Self {
         match stop {
-            // Filled from `GET /api/account` by the session, which holds the
-            // session token that read needs.
-            AccountStop::PendingDeletion => Self::AccountPendingDeletion { purge_at: None },
+            AccountStop::PendingDeletion { purge_at } => Self::AccountPendingDeletion { purge_at },
             AccountStop::NoRegion => Self::NoRegion,
             AccountStop::SessionRevoked => Self::SessionRevoked,
         }
@@ -109,6 +109,15 @@ pub(crate) struct StorageBroker {
     exchange: Arc<tokio::sync::Mutex<()>>,
     grant: Mutex<Option<Grant>>,
     stop: Mutex<Option<AccountStop>>,
+    /// The access token storage last refused an upload with
+    /// `403 write_not_allowed`: a read-only token, issued to an account with
+    /// no subscription.
+    read_only: Mutex<Option<String>>,
+    /// Whether this cycle may still exchange once for a token that can
+    /// write. A token's scope is fixed when it is issued, so an account that
+    /// subscribed since needs a new one; one exchange a cycle finds out,
+    /// without spending one per note on an account that is still lapsed.
+    write_recheck: std::sync::atomic::AtomicBool,
 }
 
 impl std::fmt::Debug for StorageBroker {
@@ -133,6 +142,8 @@ impl StorageBroker {
             exchange: vault_exchange_lock(vault),
             grant: Mutex::new(None),
             stop: Mutex::new(None),
+            read_only: Mutex::new(None),
+            write_recheck: std::sync::atomic::AtomicBool::new(true),
         })
     }
 
@@ -203,6 +214,7 @@ impl StorageBroker {
         let presented = self.stored_refresh_token().await?.ok_or_else(|| {
             self.latch(AccountStop::SessionRevoked);
             HttpError {
+                purge_at: None,
                 status: Some(401),
                 code: Some("refresh_token_invalid".into()),
                 message: "this device holds no storage refresh token; sign in again".into(),
@@ -231,14 +243,18 @@ impl StorageBroker {
             // older chain's replacement. Its access token goes unused, and
             // the next exchange presents the new token.
             let (replacement, presented) = (issued.refresh_token.clone(), presented.clone());
-            self.with_secrets(move |store| match store.storage_refresh_token()? {
-                Some(stored) if stored == presented => {
-                    store.set_storage_refresh_token(&replacement)
+            self.with_secrets(move |store| {
+                let _writes = crate::hosted::secrets::secret_writes();
+                match store.storage_refresh_token()? {
+                    Some(stored) if stored == presented => {
+                        store.set_storage_refresh_token(&replacement)
+                    }
+                    _ => Err("the stored storage token changed during the exchange".into()),
                 }
-                _ => Err("the stored storage token changed during the exchange".into()),
             })
             .await
             .map_err(|message| HttpError {
+                purge_at: None,
                 status: None,
                 code: None,
                 message: format!("could not keep the rotated storage token: {message}"),
@@ -284,6 +300,7 @@ impl StorageBroker {
         // A body that does not arrive whole is an answer that was lost, not a
         // refusal: the server may well have committed the rotation.
         response.json::<Issued>().await.map_err(|error| HttpError {
+            purge_at: None,
             status: None,
             code: None,
             message: format!("storage token answer unreadable: {error}"),
@@ -295,8 +312,9 @@ impl StorageBroker {
         let Some(stop) = AccountStop::from_error(&error) else {
             return error;
         };
+        let revoked = stop == AccountStop::SessionRevoked;
         self.latch(stop);
-        if stop == AccountStop::SessionRevoked {
+        if revoked {
             // A token the server named reused or invalid never works again.
             // Forgetting it is what makes this device ask to sign in instead
             // of trying it at every start; the vault key and the checkpoint
@@ -304,9 +322,12 @@ impl StorageBroker {
             // presented, but compare anyway rather than delete a newer one.
             let presented = presented.to_owned();
             let _ = self
-                .with_secrets(move |store| match store.storage_refresh_token()? {
-                    Some(stored) if stored == presented => store.delete_storage_refresh_token(),
-                    _ => Ok(()),
+                .with_secrets(move |store| {
+                    let _writes = crate::hosted::secrets::secret_writes();
+                    match store.storage_refresh_token()? {
+                        Some(stored) if stored == presented => store.delete_storage_refresh_token(),
+                        _ => Ok(()),
+                    }
                 })
                 .await;
         }
@@ -317,6 +338,7 @@ impl StorageBroker {
         self.with_secrets(|store| store.storage_refresh_token())
             .await
             .map_err(|message| HttpError {
+                purge_at: None,
                 status: None,
                 code: None,
                 message: format!("could not read the storage token: {message}"),
@@ -352,21 +374,35 @@ impl StorageBroker {
         F: Fn(&Http) -> reqwest::RequestBuilder,
     {
         let grant = self.grant().await.inspect_err(|error| self.note(error))?;
+        Ok(self.send_granted(grant, &build).await?.0)
+    }
+
+    /// Sends with `grant`, renewing it once on a `401`. Answers with the grant
+    /// the response was actually for.
+    pub(super) async fn send_granted<F>(
+        &self,
+        grant: Grant,
+        build: &F,
+    ) -> Result<(reqwest::Response, Grant), HttpError>
+    where
+        F: Fn(&Http) -> reqwest::RequestBuilder,
+    {
         let response = build(&self.storage_http(&grant)?)
             .send()
             .await
             .map_err(transport_error)?;
         if response.status() != StatusCode::UNAUTHORIZED {
-            return Ok(response);
+            return Ok((response, grant));
         }
         let grant = self
             .renew(&grant)
             .await
             .inspect_err(|error| self.note(error))?;
-        build(&self.storage_http(&grant)?)
+        let response = build(&self.storage_http(&grant)?)
             .send()
             .await
-            .map_err(transport_error)
+            .map_err(transport_error)?;
+        Ok((response, grant))
     }
 }
 
@@ -417,6 +453,8 @@ fn vault_exchange_lock(vault: &Path) -> Arc<tokio::sync::Mutex<()>> {
     locks.insert(key, Arc::downgrade(&lock));
     lock
 }
+
+mod writes;
 
 #[cfg(test)]
 #[path = "storage_token_tests.rs"]

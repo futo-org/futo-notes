@@ -37,7 +37,7 @@ class HostedSetupAccountTest {
         val wizard = model(setup)
 
         wizard.load()
-        wizard.signIn()
+        wizard.signInThroughTheBrowser(setup)
         setup.nextFailure = HostedException.RecoveryKeyTypo()
         wizard.unlockWithRecoveryKey("ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2346")
 
@@ -70,7 +70,7 @@ class HostedSetupAccountTest {
         val wizard = model(setup)
 
         wizard.load()
-        wizard.signIn()
+        wizard.signInThroughTheBrowser(setup)
         setup.nextFailure = HostedException.WrongVaultPassword()
         wizard.unlockWithPassword("wrong")
         assertEquals("sync.hosted.errors.wrongVaultPassword", wizard.errorMessage?.path)

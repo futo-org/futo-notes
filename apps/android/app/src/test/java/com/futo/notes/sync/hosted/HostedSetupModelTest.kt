@@ -10,10 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uniffi.futo_notes_ffi.BillingStatus
-import uniffi.futo_notes_ffi.Checkout
 import uniffi.futo_notes_ffi.SignInFlow
-import uniffi.futo_notes_ffi.SignInOutcome
 import uniffi.futo_notes_ffi.WriteRefusal
 
 /**
@@ -37,9 +34,9 @@ class HostedSetupModelTest {
             wizard.load()
             assertEquals(HostedScreen.SIGN_IN, wizard.screen)
 
-            wizard.signIn()
+            wizard.signInThroughTheBrowser(setup)
             assertEquals(HostedScreen.SUBSCRIBE, wizard.screen)
-            assertEquals(listOf("https://accounts.example/handoff"), shell.openedUrls)
+            assertEquals(listOf("https://accounts.example/authorize"), shell.openedUrls)
 
             wizard.subscribe()
             assertEquals(HostedScreen.CREATE_VAULT, wizard.screen)
@@ -65,7 +62,7 @@ class HostedSetupModelTest {
         val wizard = model(setup)
 
         wizard.load()
-        wizard.signIn()
+        wizard.signInThroughTheBrowser(setup)
         assertEquals(HostedScreen.UNLOCK, wizard.screen)
 
         wizard.unlockWithPassword("a long enough one")
@@ -84,7 +81,7 @@ class HostedSetupModelTest {
         val wizard = model(setup)
 
         wizard.load()
-        wizard.signIn()
+        wizard.signInThroughTheBrowser(setup)
         wizard.chooseDoor(UnlockDoor.RECOVERY_KEY)
         wizard.unlockWithRecoveryKey("abcd efgh jkmn pqrs tvwx yz01 2345")
 
@@ -142,9 +139,9 @@ class HostedSetupModelTest {
     // ── The browser tab ──────────────────────────────────────────────────
 
     @Test
-    fun `coming back from the sign-in tab leaves the screen where it was, with no error`() =
+    fun `coming back from the sign-in tab clears the wait and keeps the sign-in`() =
         runBlocking {
-            val setup = StandInSetup().apply { signInOutcome = SignInOutcome.Cancelled }
+            val setup = StandInSetup()
             val shell = StandInShell().apply { dismissImmediately = true }
             val wizard = model(setup, shell)
 
@@ -154,34 +151,9 @@ class HostedSetupModelTest {
             assertEquals(HostedScreen.SIGN_IN, wizard.screen)
             assertNull(wizard.errorMessage)
             assertNull(wizard.waiting)
-            assertEquals(1, setup.cancelWaitCount)
+            // The redirect resumes the app too, so a return is not a cancel.
+            assertFalse(setup.calls.contains("cancelSignIn"))
         }
-
-    @Test
-    fun `leaving the tab stops the wait rather than leaving it running`() = runBlocking {
-        val setup = StandInSetup().apply { signInOutcome = SignInOutcome.Cancelled }
-        val shell = StandInShell()
-        val wizard = model(setup, shell)
-
-        wizard.load()
-        wizard.signIn()
-        assertEquals(0, setup.cancelWaitCount)
-
-        shell.leaveTab()
-        assertEquals(1, setup.cancelWaitCount)
-    }
-
-    @Test
-    fun `a sign-in that took too long says to try again`() = runBlocking {
-        val setup = StandInSetup().apply { signInOutcome = SignInOutcome.Expired }
-        val wizard = model(setup)
-
-        wizard.load()
-        wizard.signIn()
-
-        assertEquals(HostedScreen.SIGN_IN, wizard.screen)
-        assertEquals("sync.hosted.errors.signInExpired", wizard.errorMessage?.path)
-    }
 
     @Test
     fun `pressing Cancel on the screen takes the tab down too`() = runBlocking {
@@ -200,21 +172,11 @@ class HostedSetupModelTest {
     @Test
     fun `an account that is already entitled skips checkout entirely`() = runBlocking {
         val setup = StandInSetup()
-        setup.checkout = Checkout.AlreadyEntitled(
-            BillingStatus(
-                entitled = true,
-                state = "active",
-                graceUntil = null,
-                storageQuotaBytes = 1uL,
-                blobMaxBytes = 1uL,
-                bytesUsed = 0uL,
-            ),
-        )
         val shell = StandInShell()
         val wizard = model(setup, shell)
 
         wizard.load()
-        wizard.signIn()
+        wizard.signInThroughTheBrowser(setup)
         setup.entitled = true
         wizard.subscribe()
 
@@ -243,7 +205,7 @@ class HostedSetupModelTest {
         val wizard = model(setup, shell)
 
         wizard.load()
-        wizard.signIn()
+        wizard.signInThroughTheBrowser(setup)
         wizard.createVault("a long enough one")
         assertEquals(setup.recoveryKey, wizard.recoveryKey)
 
@@ -276,38 +238,12 @@ class HostedSetupModelTest {
                 vaultHasKeyMaterial = true
                 deviceHoldsKey = true
                 entitled = false
-                state = "canceled"
+                status = "expired"
             }
             val wizard = model(setup)
 
             wizard.load()
             assertEquals(HostedScreen.ACCOUNT, wizard.screen)
-            assertEquals(HostedBanner.SYNC_PAUSED, wizard.banner)
-        }
-
-    @Test
-    fun `a full vault raises Vault is full`() = runBlocking {
-        val setup = unlockedSetup()
-        setup.usedBytes = setup.quotaBytes
-        val wizard = model(setup)
-
-        wizard.load()
-        assertEquals(HostedBanner.VAULT_FULL, wizard.banner)
-    }
-
-    @Test
-    fun `Sync paused wins over a full vault, because the subscription refuses first`() =
-        runBlocking {
-            val setup = StandInSetup().apply {
-                signedIn = true
-                vaultHasKeyMaterial = true
-                deviceHoldsKey = true
-                entitled = false
-            }
-            setup.usedBytes = setup.quotaBytes
-            val wizard = model(setup)
-
-            wizard.load()
             assertEquals(HostedBanner.SYNC_PAUSED, wizard.banner)
         }
 
@@ -324,7 +260,7 @@ class HostedSetupModelTest {
         assertEquals(HostedBanner.NONE, wizard.banner)
     }
 
-    // The second input: the last completed cycle's own 402/507, decided in
+    // The second input: the last completed cycle's own 402, decided in
     // Rust. It is what makes the banner appear the moment the refused cycle
     // ends, instead of on the next billing read.
 
@@ -338,34 +274,6 @@ class HostedSetupModelTest {
 
         wizard.writeRefusal = WriteRefusal.SUBSCRIPTION_REQUIRED
         assertEquals(HostedBanner.SYNC_PAUSED, wizard.banner)
-
-        wizard.writeRefusal = WriteRefusal.QUOTA_EXCEEDED
-        assertEquals(HostedBanner.VAULT_FULL, wizard.banner)
-    }
-
-    @Test
-    fun `Sync paused wins over a full vault whichever input says so`() = runBlocking {
-        val full = unlockedSetup()
-        full.usedBytes = full.quotaBytes
-        val onFullVault = model(full)
-        onFullVault.load()
-        assertEquals(HostedBanner.VAULT_FULL, onFullVault.banner)
-
-        // A lapse refuses the write whatever the quota says, so "buy more
-        // storage" would be the wrong instruction.
-        onFullVault.writeRefusal = WriteRefusal.SUBSCRIPTION_REQUIRED
-        assertEquals(HostedBanner.SYNC_PAUSED, onFullVault.banner)
-
-        val lapsed = StandInSetup().apply {
-            signedIn = true
-            vaultHasKeyMaterial = true
-            deviceHoldsKey = true
-            entitled = false
-        }
-        val onLapsed = model(lapsed)
-        onLapsed.load()
-        onLapsed.writeRefusal = WriteRefusal.QUOTA_EXCEEDED
-        assertEquals(HostedBanner.SYNC_PAUSED, onLapsed.banner)
     }
 
     @Test
@@ -374,8 +282,8 @@ class HostedSetupModelTest {
         val wizard = model(setup)
 
         wizard.load()
-        wizard.writeRefusal = WriteRefusal.QUOTA_EXCEEDED
-        assertEquals(HostedBanner.VAULT_FULL, wizard.banner)
+        wizard.writeRefusal = WriteRefusal.SUBSCRIPTION_REQUIRED
+        assertEquals(HostedBanner.SYNC_PAUSED, wizard.banner)
 
         wizard.writeRefusal = null
         assertEquals(HostedBanner.NONE, wizard.banner)

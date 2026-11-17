@@ -3,25 +3,6 @@
 use super::*;
 
 impl Http {
-    /// Hosted `GET /api/account`: when a pending deletion's purge may begin
-    /// (RFC 3339), or `None` when no deletion is pending.
-    pub(crate) async fn deletion_purge_at(&self) -> Result<Option<String>, HttpError> {
-        #[derive(Deserialize)]
-        struct Deletion {
-            purge_at: String,
-        }
-        #[derive(Deserialize)]
-        struct Body {
-            deletion: Option<Deletion>,
-        }
-        Ok(
-            Self::json::<Body>(self.request(Method::GET, "/api/account"))
-                .await?
-                .deletion
-                .map(|deletion| deletion.purge_at),
-        )
-    }
-
     pub async fn auth_mode(&self) -> Result<String, HttpError> {
         #[derive(Deserialize)]
         struct Body {
@@ -166,6 +147,7 @@ impl Http {
                 // Keeps the 409 the caller dispatches on — only the body was
                 // unreadable — but still names why it was unreadable.
                 .map_err(|error| HttpError {
+                    purge_at: None,
                     code: None,
                     status: Some(409),
                     message: error_chain(&error),

@@ -11,8 +11,6 @@ pub async fn quitting_mid_wizard_resumes_at_the_right_step(base: &str) {
     // Quit right after signing in.
     let secrets = DeviceSecrets::new();
     let signing_in = device_signed_in(base, &secrets).await;
-    without_a_vault(&signing_in).await;
-    unentitled(&signing_in).await;
     drop(signing_in);
 
     assert_eq!(
@@ -60,7 +58,6 @@ pub async fn quitting_mid_wizard_resumes_at_the_right_step(base: &str) {
 pub async fn signing_out_forgets_the_key_the_token_and_the_live_state(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     phone
         .create_vault(VAULT_PASSWORD)
@@ -102,7 +99,6 @@ pub async fn signing_out_forgets_the_key_the_token_and_the_live_state(base: &str
 pub async fn a_set_up_vault_starts_syncing(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     phone
         .create_vault(VAULT_PASSWORD)
@@ -169,7 +165,6 @@ pub async fn a_finished_wizard_is_recognised_without_the_network(base: &str) {
     );
 
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     phone
         .create_vault(VAULT_PASSWORD)
@@ -199,7 +194,6 @@ pub async fn a_locked_device_cannot_start_syncing(base: &str) {
     let secrets = DeviceSecrets::new();
     secrets.hold_sync_password(A_SELF_HOSTED_PASSWORD);
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     phone
         .create_vault(VAULT_PASSWORD)
@@ -243,7 +237,6 @@ pub async fn finishing_hosted_setup_clears_the_self_hosted_password(base: &str) 
     let secrets = DeviceSecrets::new();
     secrets.hold_sync_password(A_SELF_HOSTED_PASSWORD);
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     phone
         .create_vault(VAULT_PASSWORD)

@@ -48,9 +48,5 @@ export function hostedBanner(
 ): HostedBanner {
   if (!onAccountScreen) return 'none';
   if (writeRefusal === 'subscriptionRequired' || billing?.entitled === false) return 'syncPaused';
-  if (writeRefusal === 'quotaExceeded') return 'vaultFull';
-  if (billing && billing.storageQuotaBytes > 0 && billing.bytesUsed >= billing.storageQuotaBytes) {
-    return 'vaultFull';
-  }
   return 'none';
 }

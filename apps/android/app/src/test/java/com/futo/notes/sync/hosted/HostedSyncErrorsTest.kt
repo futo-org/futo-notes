@@ -71,11 +71,7 @@ class HostedSyncErrorsTest {
     }
 
     @Test
-    fun `the two variants that carry a number pass it to the message`() {
-        assertEquals(
-            30L,
-            hostedErrorMessage(HostedException.RateLimited(30u)).arguments["seconds"],
-        )
+    fun `the variant that carries a number passes it to the message`() {
         assertEquals(
             12L,
             hostedErrorMessage(HostedException.VaultPasswordTooShort(12u)).arguments["minimum"],
@@ -93,13 +89,14 @@ class HostedSyncErrorsTest {
     /**
      * Named individually rather than reflected over, so adding a variant to the
      * engine without a sentence here fails to compile rather than passing
-     * quietly.
+     * quietly. The regional contract's refusals (sign-in, region, account,
+     * store billing) share placeholder sentences until the screens that act on
+     * them land (plan M4), so they are not in this list yet.
      */
     private fun everyVariant(): List<HostedException> = listOf(
         HostedException.SignInAgain(),
         HostedException.NotSignedIn(),
         HostedException.NotHosted("no route"),
-        HostedException.RateLimited(30u),
         HostedException.Server("boom"),
         HostedException.Network("offline"),
         HostedException.NotEntitled(),

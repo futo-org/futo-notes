@@ -50,6 +50,39 @@ final class KeychainVaultSecretStore: VaultSecretStore {
         try refusal { try Keychain.deleteSessionToken(notesRoot: notesRoot) }
     }
 
+    // The rotating storage refresh token, the sign-in in progress and the
+    // account the vault key belongs to need a
+    // Keychain item updated in place (`SecItemUpdate`), not the delete-then-add
+    // the two above use, which can lose a rotated token on a crash. That is the
+    // iOS secret-storage rework (plan M4); until then this device keeps none of
+    // them, so a hosted sign-in cannot begin here.
+    func storageRefreshToken() throws -> String? { nil }
+
+    func setStorageRefreshToken(token: String) throws {
+        throw SecretStoreError.Refused(
+            reason: "this build cannot keep a storage refresh token yet")
+    }
+
+    func deleteStorageRefreshToken() throws {}
+
+    func vaultAccount() throws -> String? { nil }
+
+    func setVaultAccount(userId: String) throws {
+        throw SecretStoreError.Refused(
+            reason: "this build cannot keep which account a vault key belongs to yet")
+    }
+
+    func deleteVaultAccount() throws {}
+
+    func pendingSignIn() throws -> String? { nil }
+
+    func setPendingSignIn(pending: String) throws {
+        throw SecretStoreError.Refused(
+            reason: "this build cannot keep a sign-in in progress yet")
+    }
+
+    func deletePendingSignIn() throws {}
+
     func deleteSyncPassword() throws {
         try refusal { try Keychain.deleteSyncPassword() }
     }

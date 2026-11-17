@@ -290,6 +290,7 @@ mod tests {
     #[test]
     fn unauthorized_collection_request_preserves_status_and_auth_kind() {
         let error = collection_error(HttpError {
+            purge_at: None,
             code: None,
             status: Some(401),
             message: "session expired or invalid".into(),

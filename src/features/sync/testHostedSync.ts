@@ -27,16 +27,16 @@
 
 import {
   awaitHostedEntitled,
-  awaitHostedSignIn,
   awaitPairing,
   beginHostedCheckout,
-  beginHostedSignIn,
   beginPairing,
+  chooseHostedRegion,
   completePairing,
   confirmPairing,
   createHostedVault,
   hostedBillingStatus,
   hostedCurrentStep,
+  hostedRegions,
   hostedSession,
   hostedSignOut,
   unlockWithRecoveryKey,
@@ -225,25 +225,25 @@ export async function testConnectHosted(options: HostedConnectOptions): Promise<
     if (step.kind === options.stopAtStep) return getHostedAccount();
 
     switch (step.kind) {
-      case 'signIn': {
-        const handoff = await beginHostedSignIn(options.serverUrl);
-        waitOnBrowser(handoff.url);
-        const outcome = await awaitHostedSignIn(handoff);
-        browserDone();
-        if (outcome.kind !== 'signedIn') {
-          throw new Error(`connectHosted: sign-in ended as ${outcome.kind}`);
-        }
+      case 'signIn':
+      case 'pendingDeletion':
+        // Delivering the browser's redirect to `completeHostedSignIn`, and
+        // restoring a pending deletion, come with the desktop harness rework
+        // on the hosted test stack (plan M3).
+        throw new Error(`connectHosted: "${step.kind}" is not driven yet (plan M3)`);
+      case 'chooseRegion': {
+        const [first] = await hostedRegions(options.serverUrl);
+        if (!first) throw new Error('connectHosted: the server offers no region');
+        await chooseHostedRegion(first.id);
         break;
       }
       case 'subscribe': {
-        const checkout = await beginHostedCheckout();
-        if (checkout.kind === 'open') {
-          waitOnBrowser(checkout.url);
-          const outcome = await awaitHostedEntitled();
-          browserDone();
-          if (outcome.kind !== 'entitled') {
-            throw new Error(`connectHosted: checkout ended as ${outcome.kind}`);
-          }
+        const url = await beginHostedCheckout();
+        waitOnBrowser(url);
+        const outcome = await awaitHostedEntitled();
+        browserDone();
+        if (outcome.kind !== 'entitled') {
+          throw new Error(`connectHosted: checkout ended as ${outcome.kind}`);
         }
         break;
       }

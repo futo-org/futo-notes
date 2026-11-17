@@ -4,8 +4,11 @@ import com.futo.notes.localization.LocalizedMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import uniffi.futo_notes_ffi.Account
+import uniffi.futo_notes_ffi.BillingRails
+import uniffi.futo_notes_ffi.BillingSource
 import uniffi.futo_notes_ffi.BillingStatus
-import uniffi.futo_notes_ffi.Checkout
+import uniffi.futo_notes_ffi.DeviceSession
 import uniffi.futo_notes_ffi.EntitlementOutcome
 import uniffi.futo_notes_ffi.HostedException
 import uniffi.futo_notes_ffi.HostedSession
@@ -13,10 +16,10 @@ import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.PairingCode
 import uniffi.futo_notes_ffi.PairingOutcome
 import uniffi.futo_notes_ffi.PairingRequest
+import uniffi.futo_notes_ffi.Region
+import uniffi.futo_notes_ffi.RevokeOutcome
 import uniffi.futo_notes_ffi.SetupStep
 import uniffi.futo_notes_ffi.SignInFlow
-import uniffi.futo_notes_ffi.SignInHandoff
-import uniffi.futo_notes_ffi.SignInOutcome
 import uniffi.futo_notes_ffi.SyncClient
 
 // The stand-ins every HostedSetupModel test class drives the wizard against —
@@ -31,15 +34,11 @@ internal class StandInSetup : HostedSetupClientInterface {
     var vaultHasKeyMaterial = false
     var deviceHoldsKey = false
 
-    var signInOutcome: SignInOutcome = SignInOutcome.SignedIn(
-        HostedSession("user-1", "person@futo.org", "Person", "token"),
-    )
-    var checkout: Checkout = Checkout.Open("https://pay.example/checkout")
+    var signedInAs = HostedSession("user-1", "person@futo.org", "Person", "token")
+    var checkoutUrl = "https://pay.example/checkout"
     var entitlementOutcome: EntitlementOutcome? = null
-    var state = "active"
+    var status: String? = "active"
     var graceUntil: String? = null
-    var quotaBytes: ULong = 10_000_000_000uL
-    var usedBytes: ULong = 4_210_688uL
     var portalUrl = "https://pay.example/portal"
     var recoveryKey = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"
 
@@ -49,22 +48,36 @@ internal class StandInSetup : HostedSetupClientInterface {
 
     override fun serverUrl() = "https://notes-sync.example"
 
-    override fun session(): HostedSession? {
-        val outcome = signInOutcome
-        if (!signedIn || outcome !is SignInOutcome.SignedIn) return null
-        return outcome.session
-    }
+    override fun session(): HostedSession? = if (signedIn) signedInAs else null
 
-    override suspend fun beginSignIn(): SignInHandoff {
+    override suspend fun beginSignIn(redirectUri: String, reauthenticate: Boolean): String {
         record("beginSignIn")
-        return SignInHandoff("https://accounts.example/handoff", "ticket")
+        return "https://accounts.example/authorize"
     }
 
-    override suspend fun awaitSignIn(handoff: SignInHandoff): SignInOutcome {
-        record("awaitSignIn")
-        if (signInOutcome is SignInOutcome.SignedIn) signedIn = true
-        return signInOutcome
+    override suspend fun completeSignIn(callbackUrl: String, deviceName: String): HostedSession {
+        record("completeSignIn")
+        signedIn = true
+        return signedInAs
     }
+
+    override suspend fun cancelSignIn() {
+        record("cancelSignIn")
+    }
+
+    // The account lifecycle has no screen in this shell yet (plan M4).
+    override suspend fun regions(): List<Region> = error("no region screen yet")
+    override suspend fun account(): Account = error("no account screen yet")
+    override suspend fun chooseRegion(regionId: String): Account = error("no region screen yet")
+    override suspend fun deleteAccount(): Account = error("no delete screen yet")
+    override suspend fun restoreAccount(): Account = error("no restore screen yet")
+    override suspend fun sessions(): List<DeviceSession> = error("no devices screen yet")
+    override suspend fun revokeSession(sync: SyncClient, sessionId: String): RevokeOutcome =
+        error("no devices screen yet")
+    override suspend fun submitAppStoreTransaction(signedTransaction: String): BillingStatus =
+        error("no store purchase yet")
+    override suspend fun submitPlayPurchase(productId: String, purchaseToken: String): BillingStatus =
+        error("no store purchase yet")
 
     override fun cancelWait() {
         cancelWaitCount += 1
@@ -72,23 +85,16 @@ internal class StandInSetup : HostedSetupClientInterface {
 
     override suspend fun currentStep(): SetupStep {
         record("currentStep")
-        if (!signedIn) return SetupStep.SIGN_IN
+        if (!signedIn) return SetupStep.SignIn
         if (vaultHasKeyMaterial) {
-            return if (deviceHoldsKey) SetupStep.READY else SetupStep.UNLOCK
+            return if (deviceHoldsKey) SetupStep.Ready else SetupStep.Unlock
         }
-        return if (entitled) SetupStep.CREATE_VAULT else SetupStep.SUBSCRIBE
+        return if (entitled) SetupStep.CreateVault else SetupStep.Subscribe
     }
 
     override suspend fun billingStatus(): BillingStatus {
         record("billingStatus")
-        return BillingStatus(
-            entitled = entitled,
-            state = state,
-            graceUntil = graceUntil,
-            storageQuotaBytes = quotaBytes,
-            blobMaxBytes = 104_857_600uL,
-            bytesUsed = usedBytes,
-        )
+        return billing(entitled, status, graceUntil)
     }
 
     override suspend fun billingPortal(): String {
@@ -96,9 +102,10 @@ internal class StandInSetup : HostedSetupClientInterface {
         return portalUrl
     }
 
-    override suspend fun beginCheckout(): Checkout {
+    override suspend fun beginCheckout(): String {
         record("beginCheckout")
-        return checkout
+        if (entitled) throw HostedException.AlreadySubscribed()
+        return checkoutUrl
     }
 
     override suspend fun awaitEntitled(): EntitlementOutcome {
@@ -289,6 +296,17 @@ internal class StandInSession {
  */
 internal fun effectScope() = CoroutineScope(Dispatchers.Unconfined)
 
+/**
+ * Signs in the way the app will once the redirect is wired (plan M4): the tab
+ * opens on `beginSignIn`, the person finishes in the browser, and the wizard
+ * reads the step the engine reports.
+ */
+internal suspend fun HostedSetupModel.signInThroughTheBrowser(setup: StandInSetup) {
+    signIn()
+    setup.signedIn = true
+    load()
+}
+
 internal fun model(
     setup: StandInSetup,
     shell: StandInShell = StandInShell(),
@@ -305,6 +323,7 @@ internal fun model(
     effectScope = effectScope(),
     probe = { flow },
     readMinimumVaultPasswordLength = { 12 },
+    redirectUri = { "tech.futo.notes.dev:/sign-in" },
     log = {},
 )
 
@@ -326,6 +345,7 @@ internal fun model(
     probe = { SignInFlow.Hosted(sellsSubscriptions = true) },
     parseScanned = { _, code -> parse(code) },
     readMinimumVaultPasswordLength = { 12 },
+    redirectUri = { "tech.futo.notes.dev:/sign-in" },
     log = {},
 )
 
@@ -343,6 +363,23 @@ internal fun lockedSetup() = StandInSetup().apply {
     entitled = true
     vaultHasKeyMaterial = true
 }
+
+/** `GET /api/billing` as the engine projects it, web-sold. */
+internal fun billing(
+    entitled: Boolean,
+    status: String? = if (entitled) "active" else null,
+    graceUntil: String? = null,
+) = BillingStatus(
+    entitled = entitled,
+    status = status,
+    source = if (status == null) null else BillingSource.WEB,
+    productId = null,
+    expiresAt = null,
+    graceUntil = graceUntil,
+    willRenew = entitled,
+    storeAccountToken = "token",
+    rails = BillingRails(web = true, appStore = false, play = true),
+)
 
 private const val PAIRING_PAYLOAD =
     """{"futo_notes_pairing":1,"id":"pairing-1","name":"Pixel 8","platform":"android"}"""

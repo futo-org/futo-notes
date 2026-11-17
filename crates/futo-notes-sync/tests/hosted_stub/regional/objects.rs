@@ -5,7 +5,7 @@ use serde_json::json;
 use wiremock::{Request, ResponseTemplate};
 
 use super::super::json_response;
-use super::{count_down, lost, Regional};
+use super::{count_down, Regional};
 
 /// One object row, as the API stores it.
 #[derive(Clone)]
@@ -35,12 +35,7 @@ impl Object {
 impl Regional {
     /// The receipt checks of a claim, in the API's order: the caller has
     /// already been answered from the Mutation-Id record if it had one.
-    fn redeem(&mut self, request: &Request) -> Result<(String, u64), (u16, serde_json::Value)> {
-        let receipt = request
-            .body_json::<serde_json::Value>()
-            .ok()
-            .and_then(|body| body["receipt"].as_str().map(str::to_owned))
-            .unwrap_or_default();
+    fn redeem(&mut self, receipt: &str) -> Result<(String, u64), (u16, serde_json::Value)> {
         let refused = |code: &str| (400, json!({ "code": code, "error": "invalid receipt" }));
         let used = || {
             (
@@ -51,7 +46,7 @@ impl Regional {
         if count_down(&mut self.faults.receipt_expired) {
             return Err(refused("receipt_expired"));
         }
-        let Some((key, size)) = self.receipts.get(&receipt).cloned() else {
+        let Some((key, size)) = self.receipts.get(receipt).cloned() else {
             return Err(refused("receipt_invalid"));
         };
         if count_down(&mut self.faults.receipt_used) || self.ledger.contains(&key) {
@@ -61,26 +56,21 @@ impl Regional {
         Ok((key, size))
     }
 
-    pub(super) fn create(&mut self, request: &Request) -> ResponseTemplate {
-        let mid = request
-            .headers
-            .get("mutation-id")
-            .and_then(|value| value.to_str().ok())
-            .unwrap_or_default()
-            .to_owned();
-        self.claims.push(mid.clone());
-        if let Some((status, body)) = self.recorded.get(&mid) {
-            return json_response(*status, body.clone());
+    /// A create under `mid`, answered from the record when `mid` has one.
+    pub(super) fn create(&mut self, mid: &str, receipt: &str) -> (u16, serde_json::Value) {
+        self.claims.push(mid.to_owned());
+        if let Some(recorded) = self.recorded.get(mid) {
+            return recorded.clone();
         }
-        let (key, size) = match self.redeem(request) {
+        let (key, size) = match self.redeem(receipt) {
             Ok(redeemed) => redeemed,
             // A definitive 409 is recorded like a success; a rejected receipt
             // records nothing, so the id stays free.
             Err((409, body)) => {
-                self.recorded.insert(mid, (409, body.clone()));
-                return json_response(409, body);
+                self.recorded.insert(mid.to_owned(), (409, body.clone()));
+                return (409, body);
             }
-            Err((status, body)) => return json_response(status, body),
+            Err(refused) => return refused,
         };
         self.collection_version += 1;
         let object = Object {
@@ -98,26 +88,24 @@ impl Regional {
                 "replayed": replayed,
             })
         };
-        self.recorded.insert(mid, (201, body(true)));
+        self.recorded.insert(mid.to_owned(), (201, body(true)));
         let answer = body(false);
         self.objects.push(object);
-        if count_down(&mut self.faults.lose_create_answers) {
-            return lost();
-        }
-        json_response(201, answer)
+        (201, answer)
     }
 
-    pub(super) fn update(&mut self, id: &str, request: &Request) -> ResponseTemplate {
-        let version = request
-            .body_json::<serde_json::Value>()
-            .ok()
-            .and_then(|body| body["version"].as_u64())
-            .unwrap_or(0);
+    /// A version-guarded update.
+    pub(super) fn update(
+        &mut self,
+        id: &str,
+        version: u64,
+        receipt: &str,
+    ) -> (u16, serde_json::Value) {
         let Some(current) = self.objects.iter().find(|object| object.id == id).cloned() else {
-            return json_response(404, json!({ "error": "not found" }));
+            return (404, json!({ "error": "not found" }));
         };
         if version != current.version + 1 {
-            return json_response(
+            return (
                 409,
                 json!({
                     "error": "version conflict",
@@ -126,9 +114,9 @@ impl Regional {
                 }),
             );
         }
-        let (key, size) = match self.redeem(request) {
+        let (key, size) = match self.redeem(receipt) {
             Ok(redeemed) => redeemed,
-            Err((status, body)) => return json_response(status, body),
+            Err(refused) => return refused,
         };
         self.collection_version += 1;
         let change_seq = self.collection_version;
@@ -142,10 +130,36 @@ impl Regional {
         object.deleted = false;
         object.blob_key = key;
         object.size_bytes = size;
-        json_response(
+        (
             200,
             json!({ "object": object.json(), "collectionVersion": change_seq.to_string() }),
         )
+    }
+
+    /// `POST .../objects/batch`: each entry run as its single call would be.
+    pub(super) fn claim_batch(&mut self, request: &Request) -> ResponseTemplate {
+        self.batch_claims += 1;
+        let Some(entries) = request
+            .body_json::<serde_json::Value>()
+            .ok()
+            .and_then(|body| body["entries"].as_array().cloned())
+            .filter(|entries| !entries.is_empty() && entries.len() <= 200)
+        else {
+            return json_response(400, json!({ "error": "invalid json" }));
+        };
+        let results: Vec<serde_json::Value> = entries
+            .iter()
+            .map(|entry| {
+                let mid = entry["mutation_id"].as_str().unwrap_or_default();
+                let receipt = entry["receipt"].as_str().unwrap_or_default();
+                let (status, body) = match entry["object_id"].as_str() {
+                    None => self.create(mid, receipt),
+                    Some(id) => self.update(id, entry["version"].as_u64().unwrap_or(0), receipt),
+                };
+                json!({ "status": status, "body": body })
+            })
+            .collect();
+        json_response(200, json!({ "results": results }))
     }
 
     pub(super) fn delete(&mut self, id: &str) -> ResponseTemplate {

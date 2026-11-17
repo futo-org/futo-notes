@@ -456,14 +456,14 @@ async fn account_refusals_are_latched_by_code() {
         (
             403,
             "account_pending_deletion",
-            AccountStop::PendingDeletion,
+            AccountStop::PendingDeletion { purge_at: None },
         ),
         (401, "refresh_token_invalid", AccountStop::SessionRevoked),
     ] {
         let rig = rig().await;
         *rig.tokens.refuse.lock().unwrap() = Some((status, code));
         rig.http.blob("user/blob", 10).await.unwrap_err();
-        assert_eq!(rig.broker().take_stop(), Some(stop), "{code}");
+        assert_eq!(rig.broker().take_stop(), Some(stop.clone()), "{code}");
         assert!(rig.broker().take_stop().is_none(), "taking clears it");
         // Only a refused sign-in costs the stored token.
         let kept = rig.store.refresh().is_some();
@@ -486,5 +486,61 @@ async fn a_sign_in_during_an_exchange_keeps_its_token() {
             .any(|entry| entry.starts_with("storage saw")),
         "{:?}",
         rig.log()
+    );
+}
+
+/// Storage refuses an upload with a read-only token (`403 write_not_allowed`,
+/// an account without a subscription). Everything above sees the API's own
+/// `402 subscription_required`, and a lapsed account costs one extra exchange
+/// a cycle, not one a note — while the first cycle after subscribing gets a
+/// token that writes.
+#[tokio::test]
+async fn a_read_only_token_is_a_lapsed_subscription_at_one_exchange_a_cycle() {
+    let rig = rig().await;
+    let writable = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let answers = Arc::clone(&writable);
+    Mock::given(method("POST"))
+        .and(path("/blobs"))
+        .respond_with(move |_: &Request| {
+            if answers.load(Ordering::SeqCst) {
+                ResponseTemplate::new(201).set_body_json(serde_json::json!({ "receipt": "r" }))
+            } else {
+                hosted_error(403, "write_not_allowed")
+            }
+        })
+        .mount(&rig._region)
+        .await;
+    let upload = || {
+        rig.broker()
+            .send_write(|http| http.request(Method::POST, "/blobs").body(vec![1]))
+    };
+    let exchanges = || rig.tokens.exchanges.load(Ordering::SeqCst);
+
+    let refused = upload().await.unwrap_err();
+    assert_eq!(refused.status, Some(402));
+    assert!(refused.has_code("subscription_required"));
+    assert_eq!(
+        exchanges(),
+        2,
+        "the first grant, then one look for a writable one"
+    );
+    assert_eq!(upload().await.unwrap_err().status, Some(402));
+    assert_eq!(
+        exchanges(),
+        2,
+        "a second note in the same cycle exchanged again"
+    );
+
+    rig.broker().begin_cycle();
+    assert_eq!(upload().await.unwrap_err().status, Some(402));
+    assert_eq!(exchanges(), 3, "a new cycle looks once more");
+
+    writable.store(true, Ordering::SeqCst);
+    rig.broker().begin_cycle();
+    assert_eq!(upload().await.expect("subscribed").status(), 201);
+    assert_eq!(exchanges(), 4);
+    assert!(
+        rig.broker().take_stop().is_none(),
+        "a lapse is not an account stop"
     );
 }

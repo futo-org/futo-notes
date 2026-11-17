@@ -1,7 +1,6 @@
 //! The hosted setup flow against an in-test stub of the server's hosted
-//! routes. This is the run CI gets; the identical scenarios also run against a
-//! real server in `server_integration.rs` when `FUTO_TEST_SERVER` points at
-//! one in stand-in test mode.
+//! routes. This is the run CI gets; the same scenarios run against the real
+//! hosted test stack in `hosted_stack.rs` when one is up.
 //!
 //! Each test gets its own stub, so the account state one scenario leaves
 //! behind cannot reach the next.
@@ -25,13 +24,24 @@ macro_rules! against_the_stub {
 }
 
 against_the_stub! {
+    // Signing in, the region, and billing.
     the_probe_offers_hosted_sign_in,
     sign_in_then_subscribe,
-    a_dismissed_sheet_cancels_the_wait,
-    a_spent_ticket_is_reported_as_expired,
+    a_sign_in_survives_the_app_dying_while_the_browser_is_open,
+    a_redirect_that_is_not_this_devices_changes_nothing,
+    a_refused_sign_in_ends_it,
+    the_devices_list_names_this_device,
     an_entitled_account_is_not_sent_to_pay_again,
     the_account_card_can_open_the_billing_portal,
     a_lapsed_subscription_is_readable_and_not_a_sign_out,
+    stub_store_purchases_bind_to_the_account,
+    // The account's lifecycle.
+    a_region_is_chosen_once,
+    deleting_the_account_asks_to_sign_in_again_then_restores,
+    stub_a_purge_that_started_cannot_be_restored,
+    revoking_a_device_signs_it_out,
+    a_sign_in_to_another_account_is_refused_while_the_vault_key_is_held,
+    // The vault doors.
     a_fresh_account_creates_a_vault,
     the_recovery_key_cannot_be_asked_for_twice,
     creating_a_vault_without_a_subscription_is_refused,
@@ -44,6 +54,7 @@ against_the_stub! {
     a_locked_device_cannot_start_syncing,
     finishing_hosted_setup_clears_the_self_hosted_password,
     a_finished_wizard_is_recognised_without_the_network,
+    // QR pairing.
     pairing_hands_the_vault_key_to_a_new_device,
     a_scanned_code_sends_nothing_until_the_person_confirms,
     a_scan_that_is_not_a_pairing_code_sends_nothing,
@@ -51,6 +62,9 @@ against_the_stub! {
     a_pairing_can_only_be_answered_once,
     collecting_the_key_spends_the_pairing,
     leaving_the_pairing_screen_cancels_the_wait,
+    another_accounts_live_pairing_is_refused,
+    // Stub-only: the real relay's window is a fixed five minutes.
+    an_expired_pairing_code_is_its_own_error,
     // Changing the vault password, and issuing a new recovery key.
     a_new_vault_password_replaces_the_old_one,
     changing_the_vault_password_keeps_the_recovery_key_working,
@@ -60,15 +74,13 @@ against_the_stub! {
     a_locked_device_cannot_change_the_vault_password,
     changing_the_vault_password_leaves_another_device_untouched,
     changing_the_vault_password_leaves_another_device_syncing,
-    // Stub-only: a stand-in server has one identity and a fixed five-minute
-    // window, so neither of these can be reached against one. Everything else
-    // about pairing runs both ways.
-    an_expired_pairing_code_is_its_own_error,
-    another_accounts_live_pairing_is_refused,
     // The regional transport: blobs in the region, rotating storage tokens,
-    // receipts, and the account states that stop sync.
+    // receipts, batches, billing, and the account states that stop sync.
     a_note_round_trips_through_the_region,
     a_pending_deletion_stops_sync_until_restored,
+    a_lapsed_account_reads_and_writes_again_once_resubscribed,
+    a_first_sync_of_many_notes_goes_up_as_a_batch,
+    stub_a_first_sync_is_one_batch_upload_and_one_claim,
     stub_a_lost_token_answer_keeps_the_device_signed_in,
     stub_an_expired_access_token_is_renewed_once,
     stub_a_reused_refresh_token_signs_in_again_and_keeps_the_vault,

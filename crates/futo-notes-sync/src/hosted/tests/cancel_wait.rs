@@ -8,7 +8,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use super::{signed_in, NOT_ENTITLED};
 use crate::hosted::{EntitlementOutcome, HostedSetup, PollSchedule};
 
-const ENTITLED: &str = r#"{"entitled":true,"state":"active","plan":{"storage_quota_bytes":1,"blob_max_bytes":1},"usage":{"bytes_used":0}}"#;
+const ENTITLED: &str = r#"{"entitled":true,"status":"active","source":"web","product_id":"p","expires_at":"2999-01-01T00:00:00Z","grace_until":null,"will_renew":true,"store_account_token":"t","rails":{"web":true,"app_store":false,"play":false}}"#;
 
 /// A signed-in setup whose billing answers `body`, `delay` after each request.
 async fn billing_answering(body: &'static str, delay: Duration) -> (MockServer, HostedSetup) {
@@ -55,7 +55,7 @@ async fn a_cancel_during_a_poll_ends_the_wait_when_the_poll_answers() {
         max: Duration::from_secs(60),
         give_up_after: Duration::from_secs(600),
     };
-    let setup = setup.with_schedules(a_minute, a_minute);
+    let setup = setup.with_entitlement_schedule(a_minute);
 
     let wait = setup.await_entitled(setup.request_wait());
     let cancel = async {

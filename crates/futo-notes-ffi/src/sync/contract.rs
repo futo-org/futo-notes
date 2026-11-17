@@ -39,27 +39,24 @@ pub struct SyncSummary {
     /// rename intent).
     pub renamed: Vec<RenamePair>,
     /// Set when the server refused this cycle's writes. The shells turn it
-    /// into a banner with an action; Rust decides which one, including the
-    /// precedence when both a lapse and a full vault are true. `None` on every
+    /// into a banner with an action; Rust decides which one. `None` on every
     /// clean cycle, so the banner clears itself.
     pub write_refusal: Option<WriteRefusal>,
 }
 
-/// Why the server would not take this cycle's writes — `402` and `507`, named
+/// Why the server would not take this cycle's writes — a `402`, named
 /// (`futo_notes_sync::WriteRefusal`). A shell renders the banner and its
 /// action; it never reads a status code out of `failures` to decide which
 /// (root AGENTS.md M6).
 #[derive(uniffi::Enum)]
 pub enum WriteRefusal {
     SubscriptionRequired,
-    QuotaExceeded,
 }
 
 impl From<sync::WriteRefusal> for WriteRefusal {
     fn from(refusal: sync::WriteRefusal) -> Self {
         match refusal {
             sync::WriteRefusal::SubscriptionRequired => Self::SubscriptionRequired,
-            sync::WriteRefusal::QuotaExceeded => Self::QuotaExceeded,
         }
     }
 }
@@ -180,6 +177,25 @@ pub enum SyncError {
     CollectionGone(String),
     #[error("not connected")]
     NotConnected,
+    /// Hosted: the account is scheduled for deletion. Sync stops until it is
+    /// restored; `purge_at` (RFC 3339) is when that stops being possible.
+    #[error("this account is scheduled for deletion")]
+    AccountPendingDeletion { purge_at: Option<String> },
+    /// Hosted: the account has no storage region yet.
+    #[error("choose a storage region first")]
+    NoRegion,
+    /// Hosted: a storage receipt was refused as already used, even after a
+    /// fresh upload under a fresh Mutation-Id.
+    #[error("the server refused a storage receipt as already used")]
+    ReceiptUsed,
+    /// Hosted: a storage receipt was refused as invalid or expired, even
+    /// after a fresh upload.
+    #[error("the server refused a storage receipt")]
+    ReceiptInvalid,
+    /// Hosted: this device's sign-in no longer grants storage access. Sign in
+    /// again; the vault key, the checkpoint and every note stay.
+    #[error("signed out of FUTO; sign in again")]
+    SessionRevoked,
 }
 
 impl From<SyncErrorKind> for SyncError {
@@ -199,16 +215,13 @@ impl From<SyncErrorKind> for SyncError {
             // directly and shows the sentence verbatim.
             SyncErrorKind::VaultMissing(message) => Self::Io(message),
             SyncErrorKind::NotConnected => Self::NotConnected,
-            // The regional hosted errors fold into existing variants for the
-            // same reason `VaultMissing` does: naming them natively is the
-            // lockstep binding change (plan R12). The sentence survives, and
-            // a revoked sign-in stays an auth failure, which is what both
-            // hosts act on.
-            SyncErrorKind::SessionRevoked => Self::Auth(SyncErrorKind::SessionRevoked.message()),
-            other @ (SyncErrorKind::AccountPendingDeletion { .. }
-            | SyncErrorKind::NoRegion
-            | SyncErrorKind::ReceiptUsed
-            | SyncErrorKind::ReceiptInvalid) => Self::Http(other.message()),
+            SyncErrorKind::AccountPendingDeletion { purge_at } => {
+                Self::AccountPendingDeletion { purge_at }
+            }
+            SyncErrorKind::NoRegion => Self::NoRegion,
+            SyncErrorKind::ReceiptUsed => Self::ReceiptUsed,
+            SyncErrorKind::ReceiptInvalid => Self::ReceiptInvalid,
+            SyncErrorKind::SessionRevoked => Self::SessionRevoked,
         }
     }
 }
@@ -277,7 +290,7 @@ mod tests {
             from_id: "old".to_owned(),
             to_id: "new".to_owned(),
         }];
-        summary.write_refusal = Some(sync::WriteRefusal::QuotaExceeded);
+        summary.write_refusal = Some(sync::WriteRefusal::SubscriptionRequired);
         summary
     }
 
@@ -329,11 +342,11 @@ mod tests {
         assert_eq!(projected.renamed[0].to_id, renamed[0].to_id);
         assert!(matches!(
             write_refusal,
-            Some(sync::WriteRefusal::QuotaExceeded)
+            Some(sync::WriteRefusal::SubscriptionRequired)
         ));
         assert!(matches!(
             projected.write_refusal,
-            Some(WriteRefusal::QuotaExceeded)
+            Some(WriteRefusal::SubscriptionRequired)
         ));
     }
 

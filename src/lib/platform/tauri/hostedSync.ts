@@ -4,7 +4,7 @@
  * Every function here forwards one `e2ee_hosted_*` Tauri command and nothing
  * else. The sequence — which screen comes next, what a restart resumes to,
  * when a secret is kept — belongs to `futo_notes_sync::HostedSetup` and is
- * never reconstructed on this side (ADR 0003, decision 11). In particular
+ * never reconstructed on this side (ADR 0014). In particular
  * `currentStep` is the only source of the wizard's position: no caller may
  * remember one.
  *
@@ -15,31 +15,33 @@
 import { invoke } from './invoke';
 
 import type {
+  AccountOutput,
   BillingStatusOutput,
-  CheckoutOutput,
+  DeviceSessionOutput,
   EntitlementOutcomeOutput,
   HostedSessionOutput,
   PairingCodeOutput,
   PairingOutcomeOutput,
+  RegionOutput,
+  RevokeOutcomeOutput,
   ScannedPairingOutput,
   SetupStepOutput,
   SignInFlowOutput,
-  SignInHandoffOutput,
-  SignInOutcomeOutput,
 } from '$features/sync/syncContract.generated';
 
 export type {
+  AccountOutput,
   BillingStatusOutput,
-  CheckoutOutput,
+  DeviceSessionOutput,
   EntitlementOutcomeOutput,
   HostedSessionOutput,
   PairingCodeOutput,
   PairingOutcomeOutput,
+  RegionOutput,
+  RevokeOutcomeOutput,
   ScannedPairingOutput,
   SetupStepOutput,
   SignInFlowOutput,
-  SignInHandoffOutput,
-  SignInOutcomeOutput,
 };
 
 /** Where hosted sync lives. Compiled into Rust; a debug build may differ. */
@@ -52,13 +54,72 @@ export function probeSignInFlow(serverUrl: string): Promise<SignInFlowOutput> {
   return invoke<SignInFlowOutput>('e2ee_hosted_probe', { serverUrl });
 }
 
-/** Mints a Login Hand-off. Open `url` in the system browser, then await it. */
-export function beginHostedSignIn(serverUrl?: string): Promise<SignInHandoffOutput> {
-  return invoke<SignInHandoffOutput>('e2ee_hosted_begin_sign_in', { serverUrl: serverUrl ?? null });
+/**
+ * Starts a sign-in and answers with the URL to open in the system browser.
+ * `redirectUri` is the loopback address the desktop listens on for the
+ * browser's return; `reauthenticate` makes the provider ask for credentials
+ * again, which deleting the account needs.
+ */
+export function beginHostedSignIn(
+  redirectUri: string,
+  reauthenticate = false,
+  serverUrl?: string,
+): Promise<string> {
+  return invoke<string>('e2ee_hosted_begin_sign_in', {
+    serverUrl: serverUrl ?? null,
+    redirectUri,
+    reauthenticate,
+  });
 }
 
-export function awaitHostedSignIn(handoff: SignInHandoffOutput): Promise<SignInOutcomeOutput> {
-  return invoke<SignInOutcomeOutput>('e2ee_hosted_await_sign_in', { handoff });
+/** Finishes the sign-in from the redirect the browser came back to. */
+export function completeHostedSignIn(
+  callbackUrl: string,
+  serverUrl?: string,
+): Promise<HostedSessionOutput> {
+  return invoke<HostedSessionOutput>('e2ee_hosted_complete_sign_in', {
+    serverUrl: serverUrl ?? null,
+    callbackUrl,
+    deviceName: null,
+  });
+}
+
+/** Forgets the sign-in in progress: the browser was abandoned. */
+export function cancelHostedSignIn(): Promise<void> {
+  return invoke<void>('e2ee_hosted_cancel_sign_in');
+}
+
+/** The regions this deployment offers. */
+export function hostedRegions(serverUrl?: string): Promise<RegionOutput[]> {
+  return invoke<RegionOutput[]>('e2ee_hosted_regions', { serverUrl: serverUrl ?? null });
+}
+
+export function hostedAccount(): Promise<AccountOutput> {
+  return invoke<AccountOutput>('e2ee_hosted_account');
+}
+
+/** Chooses the region, once; a region already chosen answers as it is. */
+export function chooseHostedRegion(regionId: string): Promise<AccountOutput> {
+  return invoke<AccountOutput>('e2ee_hosted_choose_region', { regionId });
+}
+
+/** Rejects with `reauthenticationRequired` when the sign-in is not recent. */
+export function deleteHostedAccount(): Promise<AccountOutput> {
+  return invoke<AccountOutput>('e2ee_hosted_delete_account');
+}
+
+export function restoreHostedAccount(): Promise<AccountOutput> {
+  return invoke<AccountOutput>('e2ee_hosted_restore_account');
+}
+
+/** Every device signed in to this account. */
+export function hostedSessions(): Promise<DeviceSessionOutput[]> {
+  return invoke<DeviceSessionOutput[]>('e2ee_hosted_sessions');
+}
+
+/** Signs a device out; this computer's own session signs it out. */
+export function revokeHostedSession(sessionId: string): Promise<RevokeOutcomeOutput> {
+  return invoke<RevokeOutcomeOutput>('e2ee_hosted_revoke_session', { sessionId });
 }
 
 /** Stops every wait asked for so far; see `HostedSetup::cancel_wait`. */
@@ -74,8 +135,9 @@ export function hostedBillingStatus(): Promise<BillingStatusOutput> {
   return invoke<BillingStatusOutput>('e2ee_hosted_billing_status');
 }
 
-export function beginHostedCheckout(): Promise<CheckoutOutput> {
-  return invoke<CheckoutOutput>('e2ee_hosted_begin_checkout');
+/** The web checkout URL. Rejects with `alreadySubscribed` when entitled. */
+export function beginHostedCheckout(): Promise<string> {
+  return invoke<string>('e2ee_hosted_begin_checkout');
 }
 
 /** A fresh one-shot customer-portal URL, minted per press. */

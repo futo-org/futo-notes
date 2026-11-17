@@ -23,10 +23,11 @@ mod rewrap;
 mod session;
 
 use super::secrets::VaultSecrets;
-use super::{HostedError, HostedSession, HostedSetup};
+use super::{Account, HostedError, HostedSession, HostedSetup};
 use crate::server::{hosted_error, KeyRewrap};
 use crate::session::SyncSession;
-use key_material::{blocking, blocking_secrets, crypto};
+pub(super) use key_material::blocking_secrets;
+use key_material::{blocking, crypto};
 
 /// The shortest vault password this will create a vault with (ADR 0003,
 /// decision 7). There are no composition rules; length is the whole bar, and
@@ -38,18 +39,26 @@ pub const MIN_VAULT_PASSWORD_CHARS: usize = 12;
 /// for "showing the recovery key": that screen exists only in the moment
 /// [`HostedSetup::create_vault`] returns, because the key is handed over once
 /// and the engine keeps no copy to hand over again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SetupStep {
-    /// No session: "Log in with FUTO".
+    /// No session: "Sign in with FUTO".
     SignIn,
-    /// Signed in, no vault yet, and the account may not write. Creating a
-    /// vault is an entitlement-gated write, which is why this step cannot be
-    /// skipped in the no-vault shape.
+    /// The account is scheduled for deletion. Nothing syncs until it is
+    /// restored; `purge_at` (RFC 3339) is when that stops being possible.
+    PendingDeletion { purge_at: String },
+    /// Signed in, with no storage region yet. The choice is permanent.
+    ChooseRegion,
+    /// Signed in, no vault yet, and the deployment sells subscriptions that
+    /// this account does not have. Creating a vault is an entitlement-gated
+    /// write, which is why this step cannot be skipped in the no-vault shape.
+    /// An account that already has a vault is never sent here: reads, pairing
+    /// and unlocking are not gated, so a lapsed account still unlocks and
+    /// reads.
     Subscribe,
     /// Signed in and entitled, with no vault yet: choose a vault password.
     CreateVault,
     /// The vault exists but this device does not hold its key: unlock by vault
-    /// password or by recovery key.
+    /// password, by recovery key, or from a paired device.
     Unlock,
     /// Signed in, unlocked, and holding the key. Nothing left to ask.
     Ready,
@@ -64,16 +73,26 @@ impl HostedSetup {
         self
     }
 
-    /// Which screen to show. Four reads and no memory: a session (from this
-    /// attempt or from the token this device saved), whether the vault has key
-    /// material, whether this device holds the vault key, and — only when
-    /// there is no vault — whether the account may write.
+    /// Which screen to show, read from the server and this device and from
+    /// nothing remembered: the account (is there a session, is a deletion
+    /// pending, is there a region), whether the vault has key material,
+    /// whether this device holds the vault key, and — only when there is no
+    /// vault — whether this deployment sells subscriptions and the account
+    /// has one.
     pub async fn current_step(&self) -> Result<SetupStep, HostedError> {
         // This device's own fact first: a setup with nowhere to keep a vault
         // key says so before spending a round trip finding out.
         let holds_the_key = self.stored_vault_key().await?.is_some();
-        if self.restored_session().await?.is_none() {
+        let Some(account) = self.signed_in_account().await? else {
             return Ok(SetupStep::SignIn);
+        };
+        if let Some(deletion) = account.deletion {
+            return Ok(SetupStep::PendingDeletion {
+                purge_at: deletion.purge_at,
+            });
+        }
+        if account.region.is_none() {
+            return Ok(SetupStep::ChooseRegion);
         }
         let collection = self.collection().await?;
         if self.key_material(&collection).await?.is_some() {
@@ -83,11 +102,19 @@ impl HostedSetup {
                 SetupStep::Unlock
             });
         }
-        Ok(if self.billing_status().await?.entitled {
-            SetupStep::CreateVault
-        } else {
-            SetupStep::Subscribe
-        })
+        let sells_subscriptions = self
+            .http()?
+            .capabilities()
+            .await
+            .map_err(hosted_error)?
+            .billing;
+        Ok(
+            if sells_subscriptions && !self.billing_status().await?.entitled {
+                SetupStep::Subscribe
+            } else {
+                SetupStep::CreateVault
+            },
+        )
     }
 
     /// Creates this account's vault: a fresh 32-byte key wrapped twice, under

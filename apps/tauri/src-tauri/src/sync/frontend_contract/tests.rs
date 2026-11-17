@@ -26,10 +26,12 @@ fn render_typescript_contract() -> String {
         .register::<OpenNoteRequestInput>()
         .register::<OpenNoteDispositionOutput>()
         .register::<SignInFlowOutput>()
-        .register::<SignInHandoffOutput>()
-        .register::<SignInOutcomeOutput>()
+        .register::<HostedSessionOutput>()
+        .register::<RegionOutput>()
+        .register::<AccountOutput>()
+        .register::<DeviceSessionOutput>()
+        .register::<RevokeOutcomeOutput>()
         .register::<BillingStatusOutput>()
-        .register::<CheckoutOutput>()
         .register::<EntitlementOutcomeOutput>()
         .register::<SetupStepOutput>()
         .register::<PairingCodeOutput>()
@@ -185,7 +187,7 @@ fn projection_carries_every_engine_field() {
             from_id: "old".to_owned(),
             to_id: "new".to_owned(),
         }];
-        summary.write_refusal = Some(futo_notes_sync::WriteRefusal::QuotaExceeded);
+        summary.write_refusal = Some(futo_notes_sync::WriteRefusal::SubscriptionRequired);
         summary
     };
     let futo_notes_sync::SyncSummary {
@@ -229,7 +231,7 @@ fn projection_carries_every_engine_field() {
     );
     assert_eq!(
         projected.write_refusal,
-        Some(WriteRefusalOutput::QuotaExceeded)
+        Some(WriteRefusalOutput::SubscriptionRequired)
     );
 }
 

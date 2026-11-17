@@ -87,30 +87,9 @@ async fn run_with_checkpoint_and_clients(
         }
         Err(failure) => {
             *state.lock().await = Some(failure.state);
-            Err(with_purge_date(failure.kind, &current, clients).await)
+            Err(failure.kind)
         }
     }
-}
-
-/// A `403` says the account is pending deletion but not until when; the
-/// account itself does, and stays readable throughout. Best-effort: a failed
-/// read leaves the date unknown rather than the error unreported.
-async fn with_purge_date(
-    kind: SyncErrorKind,
-    state: &ConnectedState,
-    clients: &HttpClients,
-) -> SyncErrorKind {
-    if !matches!(
-        kind,
-        SyncErrorKind::AccountPendingDeletion { purge_at: None }
-    ) {
-        return kind;
-    }
-    let purge_at = match super::connect::client(clients, state) {
-        Ok(http) => http.deletion_purge_at().await.ok().flatten(),
-        Err(_) => None,
-    };
-    SyncErrorKind::AccountPendingDeletion { purge_at }
 }
 
 #[cfg(test)]

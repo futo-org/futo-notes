@@ -24,6 +24,8 @@ thiserror = "2"
 url = "2.5"
 time = { version = "0.3", features = ["parsing"] }
 base64 = "0.23"
+# The PKCE challenge (RFC 7636 S256) for hosted sign-in.
+sha2 = "0.10"
 uuid = { version = "1", features = ["v7"] }
 
 [dev-dependencies]

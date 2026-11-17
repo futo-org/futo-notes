@@ -16,15 +16,12 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
     var vaultHasKeyMaterial = false
     var deviceHoldsKey = false
 
-    var signInOutcome: SignInOutcome = .signedIn(
-        session: HostedSession(
-            userId: "user-1", email: "person@futo.org", name: "Person", token: "token"))
-    var checkout: Checkout = .open(url: "https://pay.example/checkout")
+    var signedInAs = HostedSession(
+        userId: "user-1", email: "person@futo.org", name: "Person", token: "token")
+    var checkoutURL = "https://pay.example/checkout"
     var entitlementOutcome: EntitlementOutcome?
-    var state = "active"
+    var status: String? = "active"
     var graceUntil: String?
-    var quotaBytes: UInt64 = 10_000_000_000
-    var usedBytes: UInt64 = 4_210_688
     var portalURL = "https://pay.example/portal"
     var recoveryKey = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"
 
@@ -50,20 +47,43 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
 
     func serverUrl() -> String { "https://notes-sync.example" }
 
-    func session() -> HostedSession? {
-        guard signedIn, case .signedIn(let session) = signInOutcome else { return nil }
-        return session
-    }
+    func session() -> HostedSession? { signedIn ? signedInAs : nil }
 
-    func beginSignIn() async throws -> SignInHandoff {
+    func beginSignIn(redirectUri: String, reauthenticate: Bool) async throws -> String {
         try record("beginSignIn")
-        return SignInHandoff(url: "https://accounts.example/handoff", ticket: "ticket")
+        return "https://accounts.example/authorize"
     }
 
-    func awaitSignIn(handoff: SignInHandoff) async throws -> SignInOutcome {
-        try record("awaitSignIn")
-        if case .signedIn = signInOutcome { signedIn = true }
-        return signInOutcome
+    func completeSignIn(callbackUrl: String, deviceName: String) async throws -> HostedSession {
+        try record("completeSignIn")
+        signedIn = true
+        return signedInAs
+    }
+
+    func cancelSignIn() async throws {
+        try record("cancelSignIn")
+    }
+
+    // The account lifecycle and store purchases have no iOS screen yet (plan
+    // M4, M5); nothing here calls them.
+    func regions() async throws -> [Region] { fatalError("no region screen yet") }
+    func account() async throws -> Account { fatalError("no account screen yet") }
+    func chooseRegion(regionId: String) async throws -> Account {
+        fatalError("no region screen yet")
+    }
+    func deleteAccount() async throws -> Account { fatalError("no delete screen yet") }
+    func restoreAccount() async throws -> Account { fatalError("no restore screen yet") }
+    func sessions() async throws -> [DeviceSession] { fatalError("no devices screen yet") }
+    func revokeSession(sync: SyncClient, sessionId: String) async throws -> RevokeOutcome {
+        fatalError("no devices screen yet")
+    }
+    func submitAppStoreTransaction(signedTransaction: String) async throws -> BillingStatus {
+        fatalError("no store purchase yet")
+    }
+    func submitPlayPurchase(productId: String, purchaseToken: String) async throws
+        -> BillingStatus
+    {
+        fatalError("no store purchase yet")
     }
 
     func cancelWait() {
@@ -127,11 +147,14 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
         try record("billingStatus")
         return BillingStatus(
             entitled: entitled,
-            state: state,
+            status: status,
+            source: status == nil ? nil : .web,
+            productId: nil,
+            expiresAt: nil,
             graceUntil: graceUntil,
-            storageQuotaBytes: quotaBytes,
-            blobMaxBytes: 104_857_600,
-            bytesUsed: usedBytes
+            willRenew: entitled,
+            storeAccountToken: "token",
+            rails: BillingRails(web: true, appStore: true, play: false)
         )
     }
 
@@ -140,9 +163,10 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
         return portalURL
     }
 
-    func beginCheckout() async throws -> Checkout {
+    func beginCheckout() async throws -> String {
         try record("beginCheckout")
-        return checkout
+        if entitled { throw HostedError.AlreadySubscribed }
+        return checkoutURL
     }
 
     func awaitEntitled() async throws -> EntitlementOutcome {

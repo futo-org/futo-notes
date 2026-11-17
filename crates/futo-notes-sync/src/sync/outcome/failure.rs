@@ -39,7 +39,8 @@ impl FailureKind {
 
 /// Why the server would not take this cycle's writes.
 ///
-/// One HTTP status, named once. `402 subscription_required` is not an
+/// One HTTP status, named once. The regional hosted service has no storage
+/// quota, so nothing answers `507` and a full vault is not a refusal. `402 subscription_required` is not an
 /// ordinary sync fault — nothing is broken, the account simply may not write —
 /// so the shells answer it with a banner and an action rather than the red
 /// failure line (ADR 0003 decision 8).
@@ -51,10 +52,6 @@ impl FailureKind {
 pub enum WriteRefusal {
     /// `402` — the subscription lapsed. Reads keep working; writes do not.
     SubscriptionRequired,
-    /// No longer produced: the regional hosted service has no storage quota,
-    /// so nothing answers `507`. Kept only because both shell contracts still
-    /// name it; it goes with them in the lockstep binding change (plan R12).
-    QuotaExceeded,
 }
 
 impl WriteRefusal {
@@ -62,7 +59,6 @@ impl WriteRefusal {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SubscriptionRequired => "subscriptionRequired",
-            Self::QuotaExceeded => "quotaExceeded",
         }
     }
 }

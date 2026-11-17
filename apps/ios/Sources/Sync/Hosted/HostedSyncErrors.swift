@@ -22,11 +22,16 @@ func hostedErrorMessage(_ error: Error) -> LocalizedMessage {
         return LocalizedMessage("sync.hosted.errors.notSignedIn")
     case .NotHosted:
         return LocalizedMessage("sync.hosted.errors.notHosted")
-    case .RateLimited(let retryAfterSeconds):
-        return LocalizedMessage(
-            "sync.hosted.errors.rateLimited",
-            arguments: ["seconds": retryAfterSeconds]
-        )
+    // The regional contract's own refusals. Their own sentences come with the
+    // screens that act on them (plan M4); until then the sign-in ones read as
+    // "sign in again" and the rest as a server refusal.
+    case .SignInMismatch, .SignInRefused, .SignInExpired, .SignInAccountChanged,
+        .ReauthenticationRequired:
+        return LocalizedMessage("sync.hosted.errors.signInAgain")
+    case .NoRegion, .PurgeStarted, .SessionNotFound, .AlreadySubscribed, .ManagedByStore,
+        .BillingUnavailable, .StoreSubscriptionOwnedElsewhere, .InvalidPurchase,
+        .AccountPendingDeletion:
+        return LocalizedMessage("sync.hosted.errors.server")
     case .Server:
         return LocalizedMessage("sync.hosted.errors.server")
     case .Network:

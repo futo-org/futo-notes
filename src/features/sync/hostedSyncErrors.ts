@@ -22,11 +22,25 @@ export function hostedErrorMessage(error: unknown): LocalizedMessage {
       return { path: 'sync.hosted.errors.notSignedIn' };
     case 'notHosted':
       return { path: 'sync.hosted.errors.notHosted' };
-    case 'rateLimited':
-      return {
-        path: 'sync.hosted.errors.rateLimited',
-        arguments: { seconds: variant.retryAfterSeconds },
-      };
+    // The regional contract's own refusals. Their own sentences come with
+    // the desktop screens that act on them (plan M3); until then the sign-in
+    // ones read as "sign in again" and the rest as a server refusal.
+    case 'signInMismatch':
+    case 'signInRefused':
+    case 'signInExpired':
+    case 'signInAccountChanged':
+    case 'reauthenticationRequired':
+      return { path: 'sync.hosted.errors.signInAgain' };
+    case 'noRegion':
+    case 'purgeStarted':
+    case 'sessionNotFound':
+    case 'alreadySubscribed':
+    case 'managedByStore':
+    case 'billingUnavailable':
+    case 'storeSubscriptionOwnedElsewhere':
+    case 'invalidPurchase':
+    case 'accountPendingDeletion':
+      return { path: 'sync.hosted.errors.server' };
     case 'server':
       return { path: 'sync.hosted.errors.server' };
     case 'network':

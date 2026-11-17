@@ -21,10 +21,25 @@ fun hostedErrorMessage(error: Throwable): LocalizedMessage = when (error) {
     is HostedException.SignInAgain -> LocalizedMessage("sync.hosted.errors.signInAgain")
     is HostedException.NotSignedIn -> LocalizedMessage("sync.hosted.errors.notSignedIn")
     is HostedException.NotHosted -> LocalizedMessage("sync.hosted.errors.notHosted")
-    is HostedException.RateLimited -> LocalizedMessage(
-        "sync.hosted.errors.rateLimited",
-        mapOf("seconds" to error.retryAfterSeconds.toLong()),
-    )
+    // The regional contract's own refusals. Their own sentences come with the
+    // screens that act on them (plan M4); until then the sign-in ones read as
+    // "sign in again" and the rest as a server refusal.
+    is HostedException.SignInMismatch,
+    is HostedException.SignInRefused,
+    is HostedException.SignInExpired,
+    is HostedException.SignInAccountChanged,
+    is HostedException.ReauthenticationRequired,
+    -> LocalizedMessage("sync.hosted.errors.signInAgain")
+    is HostedException.NoRegion,
+    is HostedException.PurgeStarted,
+    is HostedException.SessionNotFound,
+    is HostedException.AlreadySubscribed,
+    is HostedException.ManagedByStore,
+    is HostedException.BillingUnavailable,
+    is HostedException.StoreSubscriptionOwnedElsewhere,
+    is HostedException.InvalidPurchase,
+    is HostedException.AccountPendingDeletion,
+    -> LocalizedMessage("sync.hosted.errors.server")
     is HostedException.Server -> LocalizedMessage("sync.hosted.errors.server")
     is HostedException.Network -> LocalizedMessage("sync.hosted.errors.network")
     is HostedException.NotEntitled -> LocalizedMessage("sync.hosted.errors.notEntitled")

@@ -25,7 +25,7 @@ pub(crate) use batch_upload::{
     batch_write_frame_size, BatchMutation, BatchWriteEntry, BatchWriteOperation,
 };
 use batch_upload::{encode_batch_write_frames, parse_batch_write_results};
-pub(crate) use hosted::{hosted_error, HandoffPoll, PairingPoll};
+pub(crate) use hosted::{hosted_error, PairingPoll, UserBody};
 pub(crate) use storage_token::{AccountStop, StorageBroker};
 
 use crate::tls::RememberingVerifier;
@@ -57,6 +57,9 @@ pub(crate) struct HttpError {
     /// `message`.
     pub code: Option<String>,
     pub message: String,
+    /// When a pending deletion's purge may begin (RFC 3339): the hosted
+    /// `403 account_pending_deletion` body carries it on every route.
+    pub purge_at: Option<String>,
 }
 
 impl HttpError {
@@ -92,6 +95,7 @@ pub(crate) enum KeyRewrap {
 /// went away — so the whole chain is kept.
 fn transport_error(error: reqwest::Error) -> HttpError {
     HttpError {
+        purge_at: None,
         code: None,
         status: error.status().map(|status| status.as_u16()),
         message: error_chain(&error),
@@ -135,6 +139,7 @@ struct ErrorBody {
     error: Option<String>,
     message: Option<String>,
     code: Option<String>,
+    purge_at: Option<String>,
 }
 
 pub(crate) fn parse_error_body(status: u16, text: &str) -> HttpError {
@@ -143,11 +148,16 @@ pub(crate) fn parse_error_body(status: u16, text: &str) -> HttpError {
         .as_ref()
         .and_then(|body| body.code.clone())
         .filter(|code| !code.is_empty());
+    let purge_at = body
+        .as_ref()
+        .and_then(|body| body.purge_at.clone())
+        .filter(|purge_at| !purge_at.is_empty());
     let message = body
         .and_then(|body| body.error.or(body.message))
         .filter(|message| !message.is_empty())
         .unwrap_or_else(|| format!("HTTP {status}"));
     HttpError {
+        purge_at,
         status: Some(status),
         code,
         message,
@@ -286,6 +296,7 @@ impl Connections {
             None => crate::tls::client_config_without_trust(),
         }
         .map_err(|error| HttpError {
+            purge_at: None,
             code: None,
             status: None,
             message: crate::tls::trust_store_error(error),
@@ -324,6 +335,7 @@ impl HttpClients {
         let trust = verifier
             .map_or_else(crate::tls::shared_verifier, Ok)
             .map_err(|message| HttpError {
+                purge_at: None,
                 code: None,
                 status: None,
                 message,
@@ -379,12 +391,14 @@ impl Http {
     ) -> Result<Self, HttpError> {
         let base = base.trim().trim_end_matches('/');
         let url = url::Url::parse(base).map_err(|e| HttpError {
+            purge_at: None,
             code: None,
             status: None,
             message: format!("invalid server URL: {e}"),
         })?;
         if !matches!(url.scheme(), "http" | "https") {
             return Err(HttpError {
+                purge_at: None,
                 code: None,
                 status: None,
                 message: "server URL must use http or https".into(),
@@ -419,19 +433,20 @@ impl Http {
         self
     }
 
-    /// Whether writes may use the framed `/blob-objects/batch` route. The
-    /// regional service has no batch claim yet (server step S3), so a hosted
-    /// vault uploads one object at a time until it does.
-    pub(crate) fn batches_writes(&self) -> bool {
-        self.storage.is_none()
-    }
-
     /// The account-level refusal this vault's storage traffic met since the
     /// last call (pending deletion, no region, a revoked sign-in), if any.
     pub(crate) fn take_account_stop(&self) -> Option<AccountStop> {
         self.storage
             .as_ref()
             .and_then(|storage| storage.take_stop())
+    }
+
+    /// The start of a sync cycle: a hosted vault may look again, once, for a
+    /// storage token that can write (see `StorageBroker::send_write`).
+    pub(crate) fn begin_cycle(&self) {
+        if let Some(storage) = &self.storage {
+            storage.begin_cycle();
+        }
     }
 
     /// Whether [`Http::take_account_stop`] has something to hand over.

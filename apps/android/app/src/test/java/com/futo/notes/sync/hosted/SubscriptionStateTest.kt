@@ -2,50 +2,38 @@ package com.futo.notes.sync.hosted
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import uniffi.futo_notes_ffi.BillingStatus
 
 /**
- * The subscription in words. The payment provider's vocabulary becomes a
- * sentence exactly here, and a state nobody recognized must still say something
- * true.
+ * The subscription in words. The server's status becomes a sentence exactly
+ * here, and a status nobody recognized must still say something true.
  */
 class SubscriptionStateTest {
     /** Stands in for the relative-time renderer, so the wording is pinned. */
     private val relativeTime: (Long) -> String = { "in 4 days" }
 
-    private fun billing(
-        state: String,
+    private fun status(
+        status: String?,
         entitled: Boolean = true,
         graceUntil: String? = null,
-    ) = BillingStatus(
-        entitled = entitled,
-        state = state,
-        graceUntil = graceUntil,
-        storageQuotaBytes = 10_000_000_000uL,
-        blobMaxBytes = 104_857_600uL,
-        bytesUsed = 4_210_688uL,
-    )
+    ) = billing(entitled = entitled, status = status, graceUntil = graceUntil)
 
     @Test
-    fun `each state the provider sends has its own wording`() {
+    fun `each status the server sends has its own wording`() {
         val cases = listOf(
             "active" to "sync.hosted.account.state.active",
-            "trialing" to "sync.hosted.account.state.trialing",
-            "canceled" to "sync.hosted.account.state.expired",
-            "paused" to "sync.hosted.account.state.paused",
-            "incomplete" to "sync.hosted.account.state.incomplete",
-            "incomplete_expired" to "sync.hosted.account.state.incomplete",
-            "none" to "sync.hosted.account.state.none",
+            "expired" to "sync.hosted.account.state.expired",
+            "revoked" to "sync.hosted.account.state.expired",
+            null to "sync.hosted.account.state.none",
         )
-        for ((state, path) in cases) {
-            assertEquals(path, subscriptionStateMessage(billing(state), relativeTime).path)
+        for ((status, path) in cases) {
+            assertEquals(path, subscriptionStateMessage(status(status), relativeTime).path)
         }
     }
 
     @Test
     fun `a failed payment says when sync will pause`() {
         val message = subscriptionStateMessage(
-            billing("past_due", graceUntil = "2026-09-22T00:00:00Z"),
+            status("grace", graceUntil = "2026-09-22T00:00:00Z"),
             relativeTime,
         )
         assertEquals("sync.hosted.account.state.pastDue", message.path)
@@ -55,7 +43,7 @@ class SubscriptionStateTest {
     @Test
     fun `fractional seconds in the grace date are still a date`() {
         val message = subscriptionStateMessage(
-            billing("unpaid", graceUntil = "2026-09-22T00:00:00.123Z"),
+            status("on_hold", graceUntil = "2026-09-22T00:00:00.123Z"),
             relativeTime,
         )
         assertEquals("sync.hosted.account.state.pastDue", message.path)
@@ -65,12 +53,12 @@ class SubscriptionStateTest {
     fun `a failed payment with no usable date still says payment failed`() {
         assertEquals(
             "sync.hosted.account.state.pastDueNoDate",
-            subscriptionStateMessage(billing("past_due", graceUntil = null), relativeTime).path,
+            subscriptionStateMessage(status("grace", graceUntil = null), relativeTime).path,
         )
         assertEquals(
             "sync.hosted.account.state.pastDueNoDate",
             subscriptionStateMessage(
-                billing("past_due", graceUntil = "not a date"),
+                status("grace", graceUntil = "not a date"),
                 relativeTime,
             ).path,
         )
@@ -80,11 +68,11 @@ class SubscriptionStateTest {
     fun `a state nobody recognized falls back to the entitlement`() {
         assertEquals(
             "sync.hosted.account.state.active",
-            subscriptionStateMessage(billing("something_new", entitled = true), relativeTime).path,
+            subscriptionStateMessage(status("something_new", entitled = true), relativeTime).path,
         )
         assertEquals(
             "sync.hosted.account.state.none",
-            subscriptionStateMessage(billing("something_new", entitled = false), relativeTime).path,
+            subscriptionStateMessage(status("something_new", entitled = false), relativeTime).path,
         )
     }
 }

@@ -1,6 +1,6 @@
 //! Hosted setup wire shapes: every outcome is a tagged union, never a bare string.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 // ── Hosted sync setup ─────────────────────────────────────────────────────
 //
@@ -39,16 +39,6 @@ impl From<futo_notes_sync::SignInFlow> for SignInFlowOutput {
     }
 }
 
-/// A minted Login Hand-off. `url` goes to the system browser; `handoff` comes
-/// back to `e2ee_hosted_await_sign_in` unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct SignInHandoffOutput {
-    pub(crate) url: String,
-    pub(crate) ticket: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -70,30 +60,153 @@ impl From<futo_notes_sync::HostedSession> for HostedSessionOutput {
     }
 }
 
+/// A storage region. The choice is permanent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(specta::Type))]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub(crate) enum SignInOutcomeOutput {
-    SignedIn {
-        session: HostedSessionOutput,
-    },
-    /// The browser window was abandoned. No error and no half state.
-    Cancelled,
-    /// Mint a new hand-off and open the URL again.
-    Expired,
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RegionOutput {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) description: String,
+    pub(crate) endpoint: String,
 }
 
-impl From<futo_notes_sync::SignInOutcome> for SignInOutcomeOutput {
-    fn from(outcome: futo_notes_sync::SignInOutcome) -> Self {
-        use futo_notes_sync::SignInOutcome;
-        match outcome {
-            SignInOutcome::SignedIn(session) => Self::SignedIn {
-                session: session.into(),
-            },
-            SignInOutcome::Cancelled => Self::Cancelled,
-            SignInOutcome::Expired => Self::Expired,
+impl From<futo_notes_sync::Region> for RegionOutput {
+    fn from(region: futo_notes_sync::Region) -> Self {
+        Self {
+            id: region.id,
+            name: region.name,
+            description: region.description,
+            endpoint: region.endpoint,
         }
     }
+}
+
+/// A scheduled deletion, restorable until `purgeAt`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AccountDeletionOutput {
+    pub(crate) requested_at: String,
+    pub(crate) purge_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AccountUsageOutput {
+    pub(crate) collections: u64,
+    pub(crate) blobs: u64,
+    pub(crate) stored_bytes: u64,
+}
+
+/// What the account card reads from `GET /api/account`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AccountOutput {
+    pub(crate) user_id: String,
+    pub(crate) email: String,
+    pub(crate) name: String,
+    pub(crate) region: Option<RegionOutput>,
+    pub(crate) deletion: Option<AccountDeletionOutput>,
+    pub(crate) usage: AccountUsageOutput,
+}
+
+impl From<futo_notes_sync::Account> for AccountOutput {
+    fn from(account: futo_notes_sync::Account) -> Self {
+        Self {
+            user_id: account.user_id,
+            email: account.email,
+            name: account.name,
+            region: account.region.map(Into::into),
+            deletion: account.deletion.map(|deletion| AccountDeletionOutput {
+                requested_at: deletion.requested_at,
+                purge_at: deletion.purge_at,
+            }),
+            usage: AccountUsageOutput {
+                collections: account.usage.collections,
+                blobs: account.usage.blobs,
+                stored_bytes: account.usage.stored_bytes,
+            },
+        }
+    }
+}
+
+/// One signed-in device. Show `deviceName`, or `userAgent` when it is null.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DeviceSessionOutput {
+    pub(crate) id: String,
+    pub(crate) created_at: String,
+    pub(crate) last_used_at: String,
+    pub(crate) expires_at: String,
+    pub(crate) user_agent: String,
+    pub(crate) device_name: Option<String>,
+    pub(crate) current: bool,
+}
+
+impl From<futo_notes_sync::DeviceSession> for DeviceSessionOutput {
+    fn from(session: futo_notes_sync::DeviceSession) -> Self {
+        Self {
+            id: session.id,
+            created_at: session.created_at,
+            last_used_at: session.last_used_at,
+            expires_at: session.expires_at,
+            user_agent: session.user_agent,
+            device_name: session.device_name,
+            current: session.current,
+        }
+    }
+}
+
+/// How revoking a device ended: `signedOut` means it was this device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum RevokeOutcomeOutput {
+    Revoked,
+    SignedOut,
+}
+
+impl From<futo_notes_sync::RevokeOutcome> for RevokeOutcomeOutput {
+    fn from(outcome: futo_notes_sync::RevokeOutcome) -> Self {
+        match outcome {
+            futo_notes_sync::RevokeOutcome::Revoked => Self::Revoked,
+            futo_notes_sync::RevokeOutcome::SignedOut => Self::SignedOut,
+        }
+    }
+}
+
+/// Where a subscription was bought, and so where it is managed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum BillingSourceOutput {
+    Web,
+    AppStore,
+    Play,
+}
+
+impl From<futo_notes_sync::BillingSource> for BillingSourceOutput {
+    fn from(source: futo_notes_sync::BillingSource) -> Self {
+        match source {
+            futo_notes_sync::BillingSource::Web => Self::Web,
+            futo_notes_sync::BillingSource::AppStore => Self::AppStore,
+            futo_notes_sync::BillingSource::Play => Self::Play,
+        }
+    }
+}
+
+/// The ways to pay this deployment offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BillingRailsOutput {
+    pub(crate) web: bool,
+    pub(crate) app_store: bool,
+    pub(crate) play: bool,
 }
 
 /// What the account card reads. `entitled` is the only field to act on.
@@ -102,44 +215,41 @@ impl From<futo_notes_sync::SignInOutcome> for SignInOutcomeOutput {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BillingStatusOutput {
     pub(crate) entitled: bool,
-    pub(crate) state: String,
+    /// `active`, `grace`, `on_hold`, `expired` or `revoked`, verbatim.
+    pub(crate) status: Option<String>,
+    pub(crate) source: Option<BillingSourceOutput>,
+    pub(crate) product_id: Option<String>,
+    pub(crate) expires_at: Option<String>,
     pub(crate) grace_until: Option<String>,
-    pub(crate) storage_quota_bytes: u64,
-    pub(crate) blob_max_bytes: u64,
-    pub(crate) bytes_used: u64,
+    pub(crate) will_renew: bool,
+    pub(crate) rails: BillingRailsOutput,
+    /// What the desktop subscribe step may offer: the engine's
+    /// `hosted_purchase_surface` for this build, so the frontend decides
+    /// nothing about how to sell.
+    pub(crate) web_checkout: bool,
 }
 
 impl From<futo_notes_sync::BillingStatus> for BillingStatusOutput {
     fn from(status: futo_notes_sync::BillingStatus) -> Self {
+        let surface = futo_notes_sync::hosted_purchase_surface(
+            futo_notes_sync::HostedDistribution::Desktop,
+            None,
+            status.rails,
+        );
         Self {
             entitled: status.entitled,
-            state: status.state,
+            status: status.status,
+            source: status.source.map(Into::into),
+            product_id: status.product_id,
+            expires_at: status.expires_at,
             grace_until: status.grace_until,
-            storage_quota_bytes: status.storage_quota_bytes,
-            blob_max_bytes: status.blob_max_bytes,
-            bytes_used: status.bytes_used,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(specta::Type))]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub(crate) enum CheckoutOutput {
-    /// Open this in the browser, then await entitlement.
-    Open { url: String },
-    /// Nothing to buy; this account may already write.
-    AlreadyEntitled { status: BillingStatusOutput },
-}
-
-impl From<futo_notes_sync::Checkout> for CheckoutOutput {
-    fn from(checkout: futo_notes_sync::Checkout) -> Self {
-        use futo_notes_sync::Checkout;
-        match checkout {
-            Checkout::Open { url } => Self::Open { url },
-            Checkout::AlreadyEntitled(status) => Self::AlreadyEntitled {
-                status: status.into(),
+            will_renew: status.will_renew,
+            rails: BillingRailsOutput {
+                web: status.rails.web,
+                app_store: status.rails.app_store,
+                play: status.rails.play,
             },
+            web_checkout: surface.web_checkout,
         }
     }
 }
@@ -246,9 +356,36 @@ pub(crate) enum HostedErrorOutput {
     NotHosted {
         reason: String,
     },
+    /// A redirect no sign-in on this device is waiting for. Nothing was
+    /// sent; the sign-in in progress, if any, is kept.
+    SignInMismatch,
+    /// The provider or the API refused the sign-in. Offer it again.
+    SignInRefused {
+        error: String,
+    },
+    /// The one-time code was spent or expired. Offer the sign-in again.
+    SignInExpired,
+    /// The sign-in was to another account than this vault's; nothing was kept.
+    SignInAccountChanged,
+    /// Deleting the account needs a recent sign-in: sign in again with
+    /// `reauthenticate`, then retry.
+    ReauthenticationRequired,
+    NoRegion,
+    /// The grace period is over; the account cannot be restored.
+    PurgeStarted,
+    SessionNotFound,
+    /// A subscription already entitles the account; nothing to buy.
+    AlreadySubscribed,
+    /// Manage this subscription in its app store, not the web portal.
+    ManagedByStore,
+    BillingUnavailable,
+    /// The store subscription belongs to another FUTO account; never name it.
+    StoreSubscriptionOwnedElsewhere,
+    InvalidPurchase,
+    /// The account is scheduled for deletion; offer restore.
     #[serde(rename_all = "camelCase")]
-    RateLimited {
-        retry_after_seconds: u32,
+    AccountPendingDeletion {
+        purge_at: Option<String>,
     },
     Server {
         reason: String,
@@ -304,11 +441,18 @@ pub(crate) enum HostedErrorOutput {
 
 /// Which screen the hosted wizard is on, derived from server facts and this
 /// device's secret store — never from a stored position.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum SetupStepOutput {
     SignIn,
+    /// The account is scheduled for deletion; offer restore.
+    #[serde(rename_all = "camelCase")]
+    PendingDeletion {
+        purge_at: String,
+    },
+    /// Choose the storage region. The choice is permanent.
+    ChooseRegion,
     Subscribe,
     CreateVault,
     Unlock,
@@ -320,6 +464,8 @@ impl From<futo_notes_sync::SetupStep> for SetupStepOutput {
         use futo_notes_sync::SetupStep;
         match step {
             SetupStep::SignIn => Self::SignIn,
+            SetupStep::PendingDeletion { purge_at } => Self::PendingDeletion { purge_at },
+            SetupStep::ChooseRegion => Self::ChooseRegion,
             SetupStep::Subscribe => Self::Subscribe,
             SetupStep::CreateVault => Self::CreateVault,
             SetupStep::Unlock => Self::Unlock,
@@ -335,11 +481,6 @@ impl From<futo_notes_sync::HostedError> for HostedErrorOutput {
             HostedError::SignInAgain => Self::SignInAgain,
             HostedError::NotSignedIn => Self::NotSignedIn,
             HostedError::NotHosted(reason) => Self::NotHosted { reason },
-            HostedError::RateLimited {
-                retry_after_seconds,
-            } => Self::RateLimited {
-                retry_after_seconds,
-            },
             HostedError::Server(reason) => Self::Server { reason },
             HostedError::Network(reason) => Self::Network { reason },
             HostedError::NotEntitled => Self::NotEntitled,
@@ -362,11 +503,22 @@ impl From<futo_notes_sync::HostedError> for HostedErrorOutput {
             HostedError::PairingExpired => Self::PairingExpired,
             HostedError::PairingNotStarted => Self::PairingNotStarted,
             HostedError::VaultLocked => Self::VaultLocked,
-            // Named in the shell contract with the account lifecycle (plan
-            // R12); until then the sentence arrives as a server refusal.
-            error @ HostedError::AccountPendingDeletion { .. } => Self::Server {
-                reason: error.to_string(),
-            },
+            HostedError::SignInMismatch => Self::SignInMismatch,
+            HostedError::SignInRefused { error } => Self::SignInRefused { error },
+            HostedError::SignInExpired => Self::SignInExpired,
+            HostedError::SignInAccountChanged => Self::SignInAccountChanged,
+            HostedError::ReauthenticationRequired => Self::ReauthenticationRequired,
+            HostedError::NoRegion => Self::NoRegion,
+            HostedError::PurgeStarted => Self::PurgeStarted,
+            HostedError::SessionNotFound => Self::SessionNotFound,
+            HostedError::AlreadySubscribed => Self::AlreadySubscribed,
+            HostedError::ManagedByStore => Self::ManagedByStore,
+            HostedError::BillingUnavailable => Self::BillingUnavailable,
+            HostedError::StoreSubscriptionOwnedElsewhere => Self::StoreSubscriptionOwnedElsewhere,
+            HostedError::InvalidPurchase => Self::InvalidPurchase,
+            HostedError::AccountPendingDeletion { purge_at } => {
+                Self::AccountPendingDeletion { purge_at }
+            }
         }
     }
 }

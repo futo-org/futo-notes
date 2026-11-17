@@ -2,9 +2,17 @@
 
 use super::*;
 
-/// Where this device keeps the vault key and the session token: the iOS
-/// Keychain, Android's `SecureStore`. The engine names the two secrets; the
-/// shell that implements this says where they live, scoped to one notes root.
+/// Where this device keeps its hosted secrets: the iOS Keychain, Android's
+/// `SecureStore`. The engine names the secrets — the vault key, the session
+/// token, the rotating storage refresh token, and a sign-in in progress — and
+/// the shell that implements this says where they live, scoped to one notes
+/// root.
+///
+/// `set_storage_refresh_token` must be durable when it returns: the engine
+/// writes the replacement before it uses the access token that came with it.
+/// `pending_sign_in` holds the PKCE verifier while the browser is open, so it
+/// is a credential too. `vault_account` is which account the vault key
+/// belongs to, so a sign-in to another one is refused.
 ///
 /// A missing entry is `null`, never an error — a device that has not been set
 /// up is the ordinary case — and deleting something absent succeeds. These
@@ -23,6 +31,15 @@ pub trait VaultSecretStore: Send + Sync {
     fn session_token(&self) -> Result<Option<String>, SecretStoreError>;
     fn set_session_token(&self, token: String) -> Result<(), SecretStoreError>;
     fn delete_session_token(&self) -> Result<(), SecretStoreError>;
+    fn storage_refresh_token(&self) -> Result<Option<String>, SecretStoreError>;
+    fn set_storage_refresh_token(&self, token: String) -> Result<(), SecretStoreError>;
+    fn delete_storage_refresh_token(&self) -> Result<(), SecretStoreError>;
+    fn vault_account(&self) -> Result<Option<String>, SecretStoreError>;
+    fn set_vault_account(&self, user_id: String) -> Result<(), SecretStoreError>;
+    fn delete_vault_account(&self) -> Result<(), SecretStoreError>;
+    fn pending_sign_in(&self) -> Result<Option<String>, SecretStoreError>;
+    fn set_pending_sign_in(&self, pending: String) -> Result<(), SecretStoreError>;
+    fn delete_pending_sign_in(&self) -> Result<(), SecretStoreError>;
     fn delete_sync_password(&self) -> Result<(), SecretStoreError>;
 }
 
@@ -65,6 +82,56 @@ impl VaultSecrets for ShellSecrets {
     fn delete_session_token(&self) -> Result<(), String> {
         self.0
             .delete_session_token()
+            .map_err(|error| error.to_string())
+    }
+
+    fn storage_refresh_token(&self) -> Result<Option<String>, String> {
+        self.0
+            .storage_refresh_token()
+            .map_err(|error| error.to_string())
+    }
+
+    fn set_storage_refresh_token(&self, token: &str) -> Result<(), String> {
+        self.0
+            .set_storage_refresh_token(token.to_owned())
+            .map_err(|error| error.to_string())
+    }
+
+    fn delete_storage_refresh_token(&self) -> Result<(), String> {
+        self.0
+            .delete_storage_refresh_token()
+            .map_err(|error| error.to_string())
+    }
+
+    fn vault_account(&self) -> Result<Option<String>, String> {
+        self.0.vault_account().map_err(|error| error.to_string())
+    }
+
+    fn set_vault_account(&self, user_id: &str) -> Result<(), String> {
+        self.0
+            .set_vault_account(user_id.to_owned())
+            .map_err(|error| error.to_string())
+    }
+
+    fn delete_vault_account(&self) -> Result<(), String> {
+        self.0
+            .delete_vault_account()
+            .map_err(|error| error.to_string())
+    }
+
+    fn pending_sign_in(&self) -> Result<Option<String>, String> {
+        self.0.pending_sign_in().map_err(|error| error.to_string())
+    }
+
+    fn set_pending_sign_in(&self, pending: &str) -> Result<(), String> {
+        self.0
+            .set_pending_sign_in(pending.to_owned())
+            .map_err(|error| error.to_string())
+    }
+
+    fn delete_pending_sign_in(&self) -> Result<(), String> {
+        self.0
+            .delete_pending_sign_in()
             .map_err(|error| error.to_string())
     }
 

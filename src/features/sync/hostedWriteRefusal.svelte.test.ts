@@ -12,14 +12,12 @@ describe('the last cycle write refusal', () => {
   it('remembers what the last cycle answered', () => {
     recordWriteRefusal('subscriptionRequired');
     expect(currentWriteRefusal()).toBe('subscriptionRequired');
-    recordWriteRefusal('quotaExceeded');
-    expect(currentWriteRefusal()).toBe('quotaExceeded');
   });
 
   // The reason it is recorded on EVERY cycle rather than only on a refused
-  // one: buying room has to clear the banner on its own.
+  // one: resubscribing has to clear the banner on its own.
   it('is cleared by the next cycle that was not refused', () => {
-    recordWriteRefusal('quotaExceeded');
+    recordWriteRefusal('subscriptionRequired');
     recordWriteRefusal(null);
     expect(currentWriteRefusal()).toBeNull();
   });

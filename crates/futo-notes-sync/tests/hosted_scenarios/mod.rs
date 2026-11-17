@@ -1,7 +1,7 @@
 //! The hosted-setup scenarios, written once and run twice: against the
-//! in-test stub (`tests/hosted_setup.rs`, which is what CI gets) and against a
-//! real server in stand-in test mode (`tests/server_integration.rs`, gated on
-//! `FUTO_TEST_SERVER`).
+//! in-test stub (`tests/hosted_setup.rs`, which is what CI gets) and against
+//! the hosted test stack a futo-notes-server release ships
+//! (`tests/hosted_stack.rs`, gated on `HOSTED_STACK_API_URL`).
 //!
 //! They drive the public surface a shell would call and assert on what a
 //! person would observe — which step the flow reached, whether the account may
@@ -11,11 +11,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futo_notes_sync::{
-    probe_sign_in_flow, BillingStatus, Checkout, EntitlementOutcome, HostedError, HostedSetup,
-    PairingOutcome, PollSchedule, SetupStep, SignInFlow, SignInHandoff, SignInOutcome, SyncSession,
-    VaultSecrets,
+    probe_sign_in_flow, BillingStatus, EntitlementOutcome, HostedError, HostedSetup,
+    PairingOutcome, PollSchedule, SetupStep, SignInFlow, SyncSession, VaultSecrets,
 };
 
+mod account_lifecycle;
 mod accounts;
 mod pairing;
 mod regional;
@@ -25,9 +25,10 @@ mod vault_password;
 mod wizard_lifecycle;
 
 // `tests/hosted_stack.rs` signs each scenario in as its own account.
+pub use account_lifecycle::*;
 #[allow(unused_imports)]
 pub use accounts::ACCOUNT;
-use accounts::{device_signed_in, Minted};
+use accounts::{browse_to_redirect, device_signed_in, sign_in_as, signed_in_device};
 pub use pairing::*;
 pub use regional::*;
 pub use sign_in::*;
@@ -35,21 +36,14 @@ pub use vault_doors::*;
 pub use vault_password::*;
 pub use wizard_lifecycle::*;
 
-/// Both waits, shrunk so a test spends milliseconds where a person spends
-/// minutes. The give-up stays long enough that a slow real server is not
-/// mistaken for a person who walked away.
-fn setup(base: &str) -> Arc<HostedSetup> {
-    let schedule = PollSchedule {
-        first: Duration::from_millis(20),
-        max: Duration::from_millis(60),
-        give_up_after: Duration::from_secs(20),
-    };
-    Arc::new(
-        HostedSetup::at(base)
-            .expect("hosted setup")
-            .with_schedules(schedule, schedule),
-    )
-}
+/// The entitlement wait, shrunk so a test spends milliseconds where a person
+/// spends minutes. The give-up stays long enough that a slow real server is
+/// not mistaken for a person who walked away.
+const SCHEDULE: PollSchedule = PollSchedule {
+    first: Duration::from_millis(20),
+    max: Duration::from_millis(60),
+    give_up_after: Duration::from_secs(20),
+};
 
 /// One device's OS secret store, in memory.
 ///
@@ -65,6 +59,8 @@ pub struct DeviceSecrets {
     token: Mutex<Option<String>>,
     storage_refresh: Mutex<Option<String>>,
     region_endpoint: Mutex<Option<String>>,
+    pending_sign_in: Mutex<Option<String>>,
+    vault_account: Mutex<Option<String>>,
     sync_password: Mutex<Option<String>>,
     written: Mutex<Vec<String>>,
 }
@@ -182,6 +178,34 @@ impl VaultSecrets for DeviceSecrets {
         *self.region_endpoint.lock().unwrap() = None;
         Ok(())
     }
+
+    fn pending_sign_in(&self) -> Result<Option<String>, String> {
+        Ok(self.pending_sign_in.lock().unwrap().clone())
+    }
+
+    fn set_pending_sign_in(&self, pending: &str) -> Result<(), String> {
+        *self.pending_sign_in.lock().unwrap() = Some(pending.to_owned());
+        Ok(())
+    }
+
+    fn delete_pending_sign_in(&self) -> Result<(), String> {
+        *self.pending_sign_in.lock().unwrap() = None;
+        Ok(())
+    }
+
+    fn vault_account(&self) -> Result<Option<String>, String> {
+        Ok(self.vault_account.lock().unwrap().clone())
+    }
+
+    fn set_vault_account(&self, user_id: &str) -> Result<(), String> {
+        *self.vault_account.lock().unwrap() = Some(user_id.to_owned());
+        Ok(())
+    }
+
+    fn delete_vault_account(&self) -> Result<(), String> {
+        *self.vault_account.lock().unwrap() = None;
+        Ok(())
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -192,15 +216,10 @@ fn hex(bytes: &[u8]) -> String {
 /// server are two devices on one account, which is the whole of the
 /// "vault exists" shape.
 fn device(base: &str, secrets: &Arc<DeviceSecrets>) -> Arc<HostedSetup> {
-    let schedule = PollSchedule {
-        first: Duration::from_millis(20),
-        max: Duration::from_millis(60),
-        give_up_after: Duration::from_secs(20),
-    };
     Arc::new(
         HostedSetup::at(base)
             .expect("hosted setup")
-            .with_schedules(schedule, schedule)
+            .with_entitlement_schedule(SCHEDULE)
             .with_secrets(Arc::clone(secrets) as Arc<dyn VaultSecrets>),
     )
 }
@@ -237,97 +256,21 @@ pub(crate) fn test_http() -> reqwest::Client {
     test_http_builder().build().expect("test HTTP client")
 }
 
-/// Stands in for the platform auth sheet: a browser-shaped client that follows
-/// redirects and keeps cookies. The real server's login chain hands back an
-/// `oidc_flow` cookie at the callback, so a client that drops it never signs in.
-async fn browser_visit(url: &str) {
-    let client = test_http_builder()
-        .cookie_store(true)
-        .build()
-        .expect("browser-shaped client");
-    let response = client.get(url).send().await.expect("open url in browser");
-    assert!(
-        response.status().is_success(),
-        "browser fetch of {url} answered {}",
-        response.status()
-    );
-}
-
-/// Signs in the way a shell does: mint, open the URL, wait.
+/// A signed-in device on this scenario's account, region chosen.
 async fn signed_in(base: &str) -> Arc<HostedSetup> {
-    let setup = setup(base);
-    sign_in(&setup).await;
-    setup
+    device_signed_in(base, &DeviceSecrets::new()).await
 }
 
-/// Mints a hand-off, waiting out a rate limit rather than failing on it.
-///
-/// A real server allows ten mints a minute per client and a whole run signs in
-/// more devices than that, so this does what a shell does with the
-/// `Retry-After` the engine hands back. The stub never rate limits, so a CI
-/// run never waits.
-///
-/// EVERY mint in this file goes through here. It used to live inside `sign_in`
-/// alone, and the three scenarios that mint a hand-off directly — because the
-/// hand-off itself is what they assert on — failed against a real server with
-/// `RateLimited { retry_after_seconds: 59 }` as soon as a run crossed ten
-/// sign-ins in a minute.
-async fn mint_handoff(setup: &HostedSetup) -> SignInHandoff {
-    loop {
-        match setup.begin_sign_in().await {
-            Ok(handoff) => return handoff,
-            Err(HostedError::RateLimited {
-                retry_after_seconds,
-            }) => {
-                tokio::time::sleep(Duration::from_secs(u64::from(retry_after_seconds) + 1)).await;
-            }
-            Err(error) => panic!("begin sign in: {error}"),
-        }
-    }
-}
-
-/// The three steps behind every sign-in above: mint, open the URL in a
-/// browser-shaped client, wait for the session.
-async fn sign_in(setup: &HostedSetup) {
-    let handoff = mint_handoff(setup).await;
-    browser_visit(&handoff.url).await;
-    match setup
-        .await_sign_in(&handoff, setup.request_wait())
-        .await
-        .expect("await sign in")
-    {
-        SignInOutcome::SignedIn(_) => {}
-        other => panic!("expected a session, got {other:?}"),
-    }
-}
-
-/// Delivers the lapse a real cancellation would, through the stand-in account
-/// control both the stub and a stand-in server mount.
+/// Lapses the subscription through the `/dev` panel's billing events, which
+/// the real stack serves and the stub mirrors, then reads billing again.
 async fn lapse(setup: &HostedSetup) -> BillingStatus {
-    let token = setup.session().expect("session").token;
-    let response = crate::hosted_scenarios::test_http()
-        .post(format!("{}/standin/lapse", setup.server_url()))
-        .bearer_auth(token)
-        .send()
-        .await
-        .expect("lapse the subscription");
+    let response = as_account(setup, reqwest::Method::POST, "/dev/billing/events/lapse").await;
     assert!(
         response.status().is_success(),
         "lapse: {}",
         response.status()
     );
     setup.billing_status().await.expect("billing status")
-}
-
-/// A real server keeps one account across scenarios, so a scenario that needs
-/// an unsubscribed account says so rather than assuming it starts that way.
-async fn unentitled(setup: &HostedSetup) -> BillingStatus {
-    let status = setup.billing_status().await.expect("billing status");
-    if status.entitled {
-        lapse(setup).await
-    } else {
-        status
-    }
 }
 
 /// One authenticated request outside the engine's own surface, for the
@@ -342,40 +285,7 @@ async fn as_account(setup: &HostedSetup, method: reqwest::Method, path: &str) ->
         .unwrap_or_else(|error| panic!("{method} {path}: {error}"))
 }
 
-/// Puts the account back in the no-vault shape, whatever a previous scenario
-/// left behind — a real stand-in server keeps one account across the whole
-/// run. Deleting a vault is an entitled write, so this subscribes first.
-async fn without_a_vault(setup: &HostedSetup) {
-    entitled(setup).await;
-    #[derive(serde::Deserialize)]
-    struct Body {
-        collection: Collection,
-    }
-    #[derive(serde::Deserialize)]
-    struct Collection {
-        id: String,
-    }
-    let claimed: Body = as_account(setup, reqwest::Method::POST, "/api/collections")
-        .await
-        .json()
-        .await
-        .expect("claim the collection");
-    let deleted = as_account(
-        setup,
-        reqwest::Method::DELETE,
-        &format!("/api/collections/{}", claimed.collection.id),
-    )
-    .await;
-    assert!(
-        deleted.status().is_success(),
-        "deleting the vault: {}",
-        deleted.status()
-    );
-}
-
-/// Subscribes unless the account already may write. A real stand-in server
-/// keeps one account across the whole run, so whether a scenario arrives
-/// entitled depends on what ran before it.
+/// Subscribes unless the account already may write.
 async fn entitled(setup: &HostedSetup) {
     if !setup
         .billing_status()
@@ -387,12 +297,27 @@ async fn entitled(setup: &HostedSetup) {
     }
 }
 
-/// Pays, and waits for the account to become entitled.
+/// Pays through the mock web checkout, as `docs/Hosted test stack.md` says:
+/// post the checkout URL's query back to it as a form. The provider's webhook
+/// entitles the account; the app notices by waiting.
 async fn subscribe(setup: &HostedSetup) {
-    match setup.begin_checkout().await.expect("begin checkout") {
-        Checkout::Open { url } => browser_visit(&url).await,
-        Checkout::AlreadyEntitled(status) => panic!("expected a checkout URL, got {status:?}"),
-    }
+    let url = url::Url::parse(&setup.begin_checkout().await.expect("begin checkout"))
+        .expect("a checkout URL");
+    let form = url.query().unwrap_or_default().to_owned();
+    let mut target = url.clone();
+    target.set_query(None);
+    let response = test_http()
+        .post(target)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(form)
+        .send()
+        .await
+        .expect("complete the mock checkout");
+    assert!(
+        response.status().is_success(),
+        "mock checkout: {}",
+        response.status()
+    );
     match setup
         .await_entitled(setup.request_wait())
         .await
@@ -457,7 +382,6 @@ async fn a_vault_and_a_new_device(
 ) -> (Arc<DeviceSecrets>, Arc<HostedSetup>, Arc<DeviceSecrets>) {
     let first_secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &first_secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     phone
         .create_vault(VAULT_PASSWORD)

@@ -88,12 +88,14 @@ impl Http {
         }
         let body = response.bytes().await.map_err(transport_error)?;
         let entries = parse_batch_frames(&body).map_err(|message| HttpError {
+            purge_at: None,
             code: None,
             status: None,
             message: format!("batch frames: {message}"),
         })?;
         if entries.len() != keys.len() {
             return Err(HttpError {
+                purge_at: None,
                 code: None,
                 status: None,
                 message: format!(
@@ -124,6 +126,7 @@ impl Http {
                 // Keeps the 409 the caller dispatches on — only the body was
                 // unreadable — but still names why it was unreadable.
                 .map_err(|e| HttpError {
+                    purge_at: None,
                     code: None,
                     status: Some(409),
                     message: error_chain(&e),
@@ -251,6 +254,12 @@ impl Http {
         collection: &str,
         entries: &[BatchWriteEntry],
     ) -> Result<Vec<BatchMutation>, HttpError> {
+        if let Some(storage) = &self.storage {
+            return self
+                .claim_batch(storage, collection, entries)
+                .await
+                .inspect_err(|error| storage.note(error));
+        }
         let body = encode_batch_write_frames(entries)?;
         let response = self
             .request(
@@ -292,6 +301,7 @@ impl Http {
         let response = tokio::time::timeout(REQUEST_TIMEOUT, request.send())
             .await
             .map_err(|_| HttpError {
+                purge_at: None,
                 code: None,
                 status: None,
                 message: "event stream response timed out".into(),
