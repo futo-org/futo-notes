@@ -226,14 +226,23 @@ impl StorageBroker {
         // the next exchange presents the same token and gets the same
         // replacement back.
         if issued.refresh_token != presented {
-            let replacement = issued.refresh_token.clone();
-            self.with_secrets(move |store| store.set_storage_refresh_token(&replacement))
-                .await
-                .map_err(|message| HttpError {
-                    status: None,
-                    code: None,
-                    message: format!("could not keep the rotated storage token: {message}"),
-                })?;
+            // Only over the token presented: a sign-in that stored a new
+            // session's token meanwhile must not be overwritten with this
+            // older chain's replacement. Its access token goes unused, and
+            // the next exchange presents the new token.
+            let (replacement, presented) = (issued.refresh_token.clone(), presented.clone());
+            self.with_secrets(move |store| match store.storage_refresh_token()? {
+                Some(stored) if stored == presented => {
+                    store.set_storage_refresh_token(&replacement)
+                }
+                _ => Err("the stored storage token changed during the exchange".into()),
+            })
+            .await
+            .map_err(|message| HttpError {
+                status: None,
+                code: None,
+                message: format!("could not keep the rotated storage token: {message}"),
+            })?;
         }
         let endpoint = issued.region.endpoint.trim_end_matches('/').to_owned();
         // Advisory only; the endpoint comes with every exchange.

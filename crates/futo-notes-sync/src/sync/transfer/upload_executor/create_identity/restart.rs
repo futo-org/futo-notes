@@ -77,6 +77,9 @@ async fn recover_missing_pending_create(
 }
 
 fn pending_create_recovery_error(error: &HttpError) -> SyncErrorKind {
+    if let Some(stop) = crate::server::AccountStop::from_error(error) {
+        return stop.into();
+    }
     let message = error
         .status
         .map(|status| {

@@ -200,10 +200,17 @@ pub(crate) async fn cycle_with_checkpoint_and_clients(
     )
     .await;
     phases.pull_ms = elapsed_ms(started);
+    // A refusal about the account that the pull's downloads met (pending
+    // deletion, a revoked sign-in) ends the cycle as that error — with the
+    // state the pull reached, which its checkpoint already holds on disk.
+    let stop = || http.take_account_stop().map(SyncErrorKind::from);
     let (pulled, after_pull) = match pulled {
         Ok(pulled) => pulled,
-        Err(kind) => return Err(abandon(kind, &after_push, phases)),
+        Err(kind) => return Err(abandon(stop().unwrap_or(kind), &after_push, phases)),
     };
+    if let Some(kind) = stop() {
+        return Err(abandon(kind, &after_pull, phases));
+    }
 
     // The copies the pull left unclaimed are new notes after all.
     let (late, after_pull) = if held_back.is_empty() {

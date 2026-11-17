@@ -103,6 +103,8 @@ struct TokenEndpoint {
     exchanges: AtomicUsize,
     /// Answer every exchange with this refusal instead.
     refuse: Mutex<Option<(u16, &'static str)>>,
+    /// A sign-in that stores this token while the exchange is in flight.
+    signed_in_meanwhile: Mutex<Option<String>>,
     store: Arc<Store>,
 }
 
@@ -117,6 +119,9 @@ impl Respond for TokenEndpoint {
             .unwrap()
             .to_owned();
         self.store.log(format!("presented {presented}"));
+        if let Some(token) = self.signed_in_meanwhile.lock().unwrap().take() {
+            *self.store.refresh.lock().unwrap() = Some(token);
+        }
         let mut spent = self.spent.lock().unwrap();
         if spent.contains(&successor(&presented)) {
             return hosted_error(401, "refresh_token_reused");
@@ -196,6 +201,7 @@ async fn rig() -> Rig {
         lose: AtomicUsize::new(0),
         exchanges: AtomicUsize::new(0),
         refuse: Mutex::new(None),
+        signed_in_meanwhile: Mutex::new(None),
         store: Arc::clone(&store),
     });
     Mock::given(method("POST"))
@@ -388,6 +394,7 @@ async fn a_storage_401_renews_once_and_retries() {
         lose: AtomicUsize::new(0),
         exchanges: AtomicUsize::new(0),
         refuse: Mutex::new(None),
+        signed_in_meanwhile: Mutex::new(None),
         store: Arc::clone(&store),
     });
     Mock::given(method("POST"))
@@ -462,4 +469,22 @@ async fn account_refusals_are_latched_by_code() {
         let kept = rig.store.refresh().is_some();
         assert_eq!(kept, stop != AccountStop::SessionRevoked, "{code}");
     }
+}
+
+/// A sign-in that stores a new session's token while an exchange of the old
+/// one is in flight keeps its token: the old chain's replacement is not
+/// written over it, and its access token is never used.
+#[tokio::test]
+async fn a_sign_in_during_an_exchange_keeps_its_token() {
+    let rig = rig().await;
+    *rig.tokens.signed_in_meanwhile.lock().unwrap() = Some("new-session".into());
+    rig.http.blob("user/blob", 10).await.unwrap_err();
+    assert_eq!(rig.store.refresh().as_deref(), Some("new-session"));
+    assert!(
+        !rig.log()
+            .iter()
+            .any(|entry| entry.starts_with("storage saw")),
+        "{:?}",
+        rig.log()
+    );
 }

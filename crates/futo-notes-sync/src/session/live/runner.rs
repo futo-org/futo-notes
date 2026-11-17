@@ -151,8 +151,9 @@ async fn connect_event_stream(
             ConnectionOutcome::Stop
         }
         // A pending deletion closes the stream like every other sync route,
-        // and stays closed until the account is restored.
-        Err(error) if error.is(403) => {
+        // and stays closed until the account is restored. By code: a bare
+        // 403 from a proxy in front of a self-hosted server is not that.
+        Err(error) if error.has_code("account_pending_deletion") => {
             listener.on_error(connect::http_error(error).message());
             ConnectionOutcome::Stop
         }
