@@ -30,12 +30,23 @@ impl Http {
     }
 
     pub async fn blob(&self, key: &str, expected_bytes: u64) -> Result<Vec<u8>, HttpError> {
-        let response = self
-            .request(Method::GET, &format!("/api/blobs/{key}"))
-            .timeout(download_timeout(expected_bytes))
-            .send()
-            .await
-            .map_err(transport_error)?;
+        let timeout = download_timeout(expected_bytes);
+        let response = match &self.storage {
+            Some(storage) => {
+                storage
+                    .send(|http| {
+                        http.request(Method::GET, &format!("/blobs/{key}"))
+                            .timeout(timeout)
+                    })
+                    .await?
+            }
+            None => self
+                .request(Method::GET, &format!("/api/blobs/{key}"))
+                .timeout(timeout)
+                .send()
+                .await
+                .map_err(transport_error)?,
+        };
         if !response.status().is_success() {
             return Err(Self::response_error(response).await);
         }
@@ -51,23 +62,39 @@ impl Http {
         keys: &[String],
         expected_bytes: u64,
     ) -> Result<Vec<BatchBlobEntry>, HttpError> {
-        let response = self
-            .request(Method::POST, "/api/blobs/batch")
-            .timeout(download_timeout(expected_bytes))
-            .json(&serde_json::json!({ "keys": keys }))
-            .send()
-            .await
-            .map_err(transport_error)?;
+        let timeout = download_timeout(expected_bytes);
+        let body = serde_json::json!({ "keys": keys });
+        // Same request, limits and frames on both: only the host differs.
+        let response = match &self.storage {
+            Some(storage) => {
+                storage
+                    .send(|http| {
+                        http.request(Method::POST, "/blobs/batch")
+                            .timeout(timeout)
+                            .json(&body)
+                    })
+                    .await?
+            }
+            None => self
+                .request(Method::POST, "/api/blobs/batch")
+                .timeout(timeout)
+                .json(&body)
+                .send()
+                .await
+                .map_err(transport_error)?,
+        };
         if !response.status().is_success() {
             return Err(Self::response_error(response).await);
         }
         let body = response.bytes().await.map_err(transport_error)?;
         let entries = parse_batch_frames(&body).map_err(|message| HttpError {
+            code: None,
             status: None,
             message: format!("batch frames: {message}"),
         })?;
         if entries.len() != keys.len() {
             return Err(HttpError {
+                code: None,
                 status: None,
                 message: format!(
                     "batch frames: expected {} entries, got {}",
@@ -80,15 +107,24 @@ impl Http {
     }
 
     async fn mutation(request: reqwest::RequestBuilder) -> Result<Mutation, HttpError> {
-        let response = request.send().await.map_err(transport_error)?;
+        Self::mutation_response(request.send().await.map_err(transport_error)?).await
+    }
+
+    async fn mutation_response(response: reqwest::Response) -> Result<Mutation, HttpError> {
         if response.status() == StatusCode::CONFLICT {
-            return response
-                .json::<Conflict>()
-                .await
+            let text = response.text().await.map_err(transport_error)?;
+            // A hosted 409 that carries a `code` (a spent receipt) is not a
+            // version conflict, whatever else its body holds.
+            let refusal = parse_error_body(409, &text);
+            if refusal.code.is_some() {
+                return Err(refusal);
+            }
+            return serde_json::from_str::<Conflict>(&text)
                 .map(Mutation::Conflict)
                 // Keeps the 409 the caller dispatches on — only the body was
                 // unreadable — but still names why it was unreadable.
                 .map_err(|e| HttpError {
+                    code: None,
                     status: Some(409),
                     message: error_chain(&e),
                 });
@@ -110,20 +146,37 @@ impl Http {
         ciphertext: Vec<u8>,
     ) -> Result<CreateWrite, HttpError> {
         let timeout = transfer_timeout(ciphertext.len() as u64);
-        let response = self
-            .request(
-                Method::POST,
-                &format!("/api/collections/{collection}/blob-objects"),
-            )
-            .header("content-type", "application/octet-stream")
-            .header("mutation-id", mutation_id)
-            .timeout(timeout)
-            .body(ciphertext)
-            .send()
-            .await
-            .map_err(transport_error)?;
+        let response = match &self.storage {
+            Some(storage) => self
+                .claim(storage, &ciphertext, |receipt| {
+                    self.request(
+                        Method::POST,
+                        &format!("/api/collections/{collection}/objects"),
+                    )
+                    .header("mutation-id", mutation_id)
+                    .json(&serde_json::json!({ "receipt": receipt }))
+                })
+                .await
+                .inspect_err(|error| storage.note(error))?,
+            None => self
+                .request(
+                    Method::POST,
+                    &format!("/api/collections/{collection}/blob-objects"),
+                )
+                .header("content-type", "application/octet-stream")
+                .header("mutation-id", mutation_id)
+                .timeout(timeout)
+                .body(ciphertext)
+                .send()
+                .await
+                .map_err(transport_error)?,
+        };
         if !response.status().is_success() {
-            return Err(Self::response_error(response).await);
+            let error = Self::response_error(response).await;
+            if let Some(storage) = &self.storage {
+                storage.note(&error);
+            }
+            return Err(error);
         }
         let body = response
             .json::<WriteBody>()
@@ -161,16 +214,36 @@ impl Http {
         ciphertext: Vec<u8>,
     ) -> Result<Mutation, HttpError> {
         let timeout = transfer_timeout(ciphertext.len() as u64);
-        Self::mutation(
-            self.request(
-                Method::PUT,
-                &format!("/api/collections/{collection}/blob-objects/{object}?version={version}"),
+        let Some(storage) = &self.storage else {
+            return Self::mutation(
+                self.request(
+                    Method::PUT,
+                    &format!(
+                        "/api/collections/{collection}/blob-objects/{object}?version={version}"
+                    ),
+                )
+                .header("content-type", "application/octet-stream")
+                .timeout(timeout)
+                .body(ciphertext),
             )
-            .header("content-type", "application/octet-stream")
-            .timeout(timeout)
-            .body(ciphertext),
-        )
-        .await
+            .await;
+        };
+        // Version-guarded and sent without a Mutation-Id, as the self-hosted
+        // update is: a retry after a lost answer meets a version conflict,
+        // which the engine already settles.
+        let response = self
+            .claim(storage, &ciphertext, |receipt| {
+                self.request(
+                    Method::PUT,
+                    &format!("/api/collections/{collection}/objects/{object}"),
+                )
+                .json(&serde_json::json!({ "version": version, "receipt": receipt }))
+            })
+            .await
+            .inspect_err(|error| storage.note(error))?;
+        Self::mutation_response(response)
+            .await
+            .inspect_err(|error| storage.note(error))
     }
 
     pub async fn write_objects_batch(
@@ -219,6 +292,7 @@ impl Http {
         let response = tokio::time::timeout(REQUEST_TIMEOUT, request.send())
             .await
             .map_err(|_| HttpError {
+                code: None,
                 status: None,
                 message: "event stream response timed out".into(),
             })?

@@ -32,6 +32,13 @@ pub(super) enum CandidateResult {
     Conflict(Conflict),
     TooLarge,
     Failed(Option<u16>),
+    /// Hosted: the API refused the storage receipt as already spent by
+    /// another mutation. Settled by [`upload_executor::settle_receipts`],
+    /// which owns the one fix: a fresh upload under a fresh Mutation-Id.
+    ReceiptUsed,
+    /// Hosted: the receipt was refused as invalid or expired even after the
+    /// transport's one fresh upload.
+    ReceiptInvalid,
 }
 
 pub(super) type CompletedUpload = (UploadCandidate, CandidateResult);

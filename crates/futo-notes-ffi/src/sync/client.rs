@@ -178,6 +178,7 @@ mod tests {
                     user_id: "user".to_owned(),
                     collection_id: "collection".to_owned(),
                     vault_key: [3; 32],
+                    regional_storage: None,
                 },
             )
             .await

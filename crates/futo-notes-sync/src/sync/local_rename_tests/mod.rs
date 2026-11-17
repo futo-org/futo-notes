@@ -76,6 +76,7 @@ fn synced(root: &Path, base_url: &str) -> ConnectedState {
         max_version: 1,
         pull_cursor: 1,
         oversize_skip: HashMap::new(),
+        storage: None,
     };
     checkpoint::save(root, &state).unwrap();
     set_rename_scope(root, Some("collection")).unwrap();

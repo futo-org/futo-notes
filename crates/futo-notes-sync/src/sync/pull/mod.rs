@@ -298,7 +298,39 @@ pub(super) async fn pull_with_checkpoint_client(
     .await
 }
 
+/// A pull, ended by any refusal about the account that its downloads met
+/// (pending deletion, no region, a revoked sign-in): that outranks whatever
+/// the request that met it reported, and every per-note failure it caused.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn pull_with_checkpoint_protected_client(
+    http: &crate::server::Http,
+    state: &ConnectedState,
+    root: &Path,
+    since: u64,
+    progress: &Progress,
+    pre_write: &PreWrite,
+    save_checkpoint: &SaveCheckpoint,
+    protected_paths: &HashSet<String>,
+) -> Result<(SyncSummary, ConnectedState), SyncErrorKind> {
+    let pulled = pull_objects(
+        http,
+        state,
+        root,
+        since,
+        progress,
+        pre_write,
+        save_checkpoint,
+        protected_paths,
+    )
+    .await;
+    match http.take_account_stop() {
+        Some(stop) => Err(stop.into()),
+        None => pulled,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn pull_objects(
     http: &crate::server::Http,
     state: &ConnectedState,
     root: &Path,

@@ -14,6 +14,8 @@ mod batch_upload;
 mod failed_trust_tests;
 mod hosted;
 mod objects;
+mod regional;
+mod storage_token;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +26,7 @@ pub(crate) use batch_upload::{
 };
 use batch_upload::{encode_batch_write_frames, parse_batch_write_results};
 pub(crate) use hosted::{hosted_error, HandoffPoll, PairingPoll};
+pub(crate) use storage_token::{AccountStop, StorageBroker};
 
 use crate::tls::RememberingVerifier;
 
@@ -48,12 +51,21 @@ fn download_timeout(expected_bytes: u64) -> Duration {
 #[error("{message}")]
 pub(crate) struct HttpError {
     pub status: Option<u16>,
+    /// The body's stable `code`, when the server sent one. The hosted service
+    /// tells apart failures that share a status only by this (a spent receipt
+    /// and a version conflict are both `409`); branch on it, never on
+    /// `message`.
+    pub code: Option<String>,
     pub message: String,
 }
 
 impl HttpError {
     pub fn is(&self, status: u16) -> bool {
         self.status == Some(status)
+    }
+
+    pub fn has_code(&self, code: &str) -> bool {
+        self.code.as_deref() == Some(code)
     }
 }
 
@@ -80,6 +92,7 @@ pub(crate) enum KeyRewrap {
 /// went away — so the whole chain is kept.
 fn transport_error(error: reqwest::Error) -> HttpError {
     HttpError {
+        code: None,
         status: error.status().map(|status| status.as_u16()),
         message: error_chain(&error),
     }
@@ -108,11 +121,37 @@ pub(crate) struct Http {
     request_client: reqwest::Client,
     event_client: reqwest::Client,
     pool_generation: u64,
+    /// Hosted only: blobs live in the account's region, reached through this
+    /// broker's access token, and objects are claimed with storage receipts.
+    /// `None` keeps the self-hosted `/blob-objects` transport exactly as is.
+    storage: Option<Arc<StorageBroker>>,
 }
 
+/// Both error shapes the servers answer: the sync contract's `{error, code?}`
+/// and the hosted-only `{statusCode, code, message, requestId}` (the regional
+/// storage service and the hosted API's own routes).
 #[derive(Deserialize)]
 struct ErrorBody {
     error: Option<String>,
+    message: Option<String>,
+    code: Option<String>,
+}
+
+pub(crate) fn parse_error_body(status: u16, text: &str) -> HttpError {
+    let body = serde_json::from_str::<ErrorBody>(text).ok();
+    let code = body
+        .as_ref()
+        .and_then(|body| body.code.clone())
+        .filter(|code| !code.is_empty());
+    let message = body
+        .and_then(|body| body.error.or(body.message))
+        .filter(|message| !message.is_empty())
+        .unwrap_or_else(|| format!("HTTP {status}"));
+    HttpError {
+        status: Some(status),
+        code,
+        message,
+    }
 }
 
 fn number<'de, D>(deserializer: D) -> Result<u64, D::Error>
@@ -247,6 +286,7 @@ impl Connections {
             None => crate::tls::client_config_without_trust(),
         }
         .map_err(|error| HttpError {
+            code: None,
             status: None,
             message: crate::tls::trust_store_error(error),
         })?;
@@ -284,6 +324,7 @@ impl HttpClients {
         let trust = verifier
             .map_or_else(crate::tls::shared_verifier, Ok)
             .map_err(|message| HttpError {
+                code: None,
                 status: None,
                 message,
             });
@@ -338,11 +379,13 @@ impl Http {
     ) -> Result<Self, HttpError> {
         let base = base.trim().trim_end_matches('/');
         let url = url::Url::parse(base).map_err(|e| HttpError {
+            code: None,
             status: None,
             message: format!("invalid server URL: {e}"),
         })?;
         if !matches!(url.scheme(), "http" | "https") {
             return Err(HttpError {
+                code: None,
                 status: None,
                 message: "server URL must use http or https".into(),
             });
@@ -362,12 +405,40 @@ impl Http {
             request_client: connections.request.clone(),
             event_client: connections.event.clone(),
             pool_generation: connections.generation,
+            storage: None,
         })
     }
 
     pub fn token(mut self, token: impl Into<String>) -> Self {
         self.token = Some(token.into());
         self
+    }
+
+    pub(crate) fn storage(mut self, storage: Option<Arc<StorageBroker>>) -> Self {
+        self.storage = storage;
+        self
+    }
+
+    /// Whether writes may use the framed `/blob-objects/batch` route. The
+    /// regional service has no batch claim yet (server step S3), so a hosted
+    /// vault uploads one object at a time until it does.
+    pub(crate) fn batches_writes(&self) -> bool {
+        self.storage.is_none()
+    }
+
+    /// The account-level refusal this vault's storage traffic met since the
+    /// last call (pending deletion, no region, a revoked sign-in), if any.
+    pub(crate) fn take_account_stop(&self) -> Option<AccountStop> {
+        self.storage
+            .as_ref()
+            .and_then(|storage| storage.take_stop())
+    }
+
+    /// Whether [`Http::take_account_stop`] has something to hand over.
+    pub(crate) fn account_stopped(&self) -> bool {
+        self.storage
+            .as_ref()
+            .is_some_and(|storage| storage.stopped())
     }
 
     fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
@@ -391,15 +462,7 @@ impl Http {
             .ok()
             .and_then(Result::ok)
             .unwrap_or_default();
-        let message = serde_json::from_str::<ErrorBody>(&text)
-            .ok()
-            .and_then(|body| body.error)
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("HTTP {status}"));
-        HttpError {
-            status: Some(status),
-            message,
-        }
+        parse_error_body(status, &text)
     }
 
     async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T, HttpError> {

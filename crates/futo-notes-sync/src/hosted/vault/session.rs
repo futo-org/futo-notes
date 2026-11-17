@@ -39,7 +39,24 @@ impl HostedSetup {
             .ok_or(HostedError::VaultLocked)?;
         let collection_id = self.collection().await?;
         let secrets = self.secrets()?;
-        blocking_secrets(secrets, |store| store.delete_sync_password()).await?;
+        // The transport is the server's to name (`blob_storage`), never this
+        // device's guess from the address or the sign-in mode.
+        let regional = self
+            .http()?
+            .capabilities()
+            .await
+            .map_err(hosted_error)?
+            .regional_blobs;
+        if regional
+            && blocking_secrets(Arc::clone(&secrets), |store| store.storage_refresh_token())
+                .await?
+                .is_none()
+        {
+            // Without the refresh token no note could move: a sign-in, not a
+            // half-connected session.
+            return Err(HostedError::SignInAgain);
+        }
+        blocking_secrets(Arc::clone(&secrets), |store| store.delete_sync_password()).await?;
         sync.connect_hosted(
             root,
             crate::HostedCredentials {
@@ -48,14 +65,16 @@ impl HostedSetup {
                 user_id: session.user_id,
                 collection_id,
                 vault_key,
+                regional_storage: regional.then_some(secrets),
             },
         )
         .await
         .map_err(|error| HostedError::Server(error.to_string()))
     }
 
-    /// Whether this device has a hosted vault it can resume: **both** secrets
-    /// in the secret store, read locally with no request of any kind.
+    /// Whether this device has a hosted vault it can resume: the vault key,
+    /// the session token and the storage refresh token all in the secret
+    /// store, read locally with no request of any kind.
     ///
     /// This is the cold-start question, and it is deliberately not
     /// [`HostedSetup::current_step`] or [`HostedSetup::connect_sync`] — both of
@@ -65,19 +84,56 @@ impl HostedSetup {
     /// whether this vault is hosted *before* it is willing to spend a round
     /// trip, and offline it has to know without one at all.
     ///
-    /// Both or neither: a token with no vault key cannot decrypt, and a vault
-    /// key with no token cannot authenticate, so either one alone is not a
-    /// session to resume. A setup with no secret store attached refuses rather
-    /// than answering `false`, which a shell would read as "not hosted".
+    /// All or nothing: a token with no vault key cannot decrypt, a vault key
+    /// with no token cannot authenticate, and without the storage refresh
+    /// token no blob can move, so none of them alone is a session to resume.
+    /// A setup with no secret store attached refuses rather than answering
+    /// `false`, which a shell would read as "not hosted".
     pub async fn has_saved_vault(&self) -> Result<bool, HostedError> {
         let secrets = self.secrets()?;
         blocking_secrets(secrets, |store| {
-            Ok(store.vault_key()?.is_some() && store.session_token()?.is_some())
+            Ok(store.vault_key()?.is_some()
+                && store.session_token()?.is_some()
+                && store.storage_refresh_token()?.is_some())
         })
         .await
     }
 
-    /// Signs out: revoke the session on the server, forget both secrets, and
+    /// Keeps what a finished sign-in hands over: the session token and the
+    /// storage refresh token bound to it, both in the secret store before the
+    /// caller sees the session. The OIDC sign-in (`complete_sign_in`) ends
+    /// here; until it lands this is how tests sign a device in.
+    #[doc(hidden)]
+    pub async fn adopt_session(
+        &self,
+        token: &str,
+        storage_refresh_token: &str,
+    ) -> Result<HostedSession, HostedError> {
+        let user = self
+            .http()?
+            .token(token.to_owned())
+            .current_user()
+            .await?
+            .ok_or(HostedError::SignInAgain)?;
+        let secrets = self.secrets()?;
+        let (kept_token, kept_refresh) = (token.to_owned(), storage_refresh_token.to_owned());
+        blocking_secrets(secrets, move |store| {
+            store.set_storage_refresh_token(&kept_refresh)?;
+            store.set_session_token(&kept_token)
+        })
+        .await?;
+        let session = HostedSession {
+            user_id: user.id,
+            email: user.email,
+            name: user.name,
+            token: token.to_owned(),
+        };
+        *self.session.lock().expect("hosted session lock") = Some(session.clone());
+        Ok(session)
+    }
+
+    /// Signs out: revoke the session on the server (which revokes the storage
+    /// refresh token bound to it), forget every hosted secret, and
     /// demote this vault's sync state exactly as disconnect does — one action,
     /// with no locked-but-signed-in halfway state left behind (ADR 0003,
     /// decision 9). The notes on disk are untouched.
@@ -96,7 +152,9 @@ impl HostedSetup {
         let forgotten = blocking_secrets(secrets, |store| {
             let key = store.delete_vault_key();
             let token = store.delete_session_token();
-            key.and(token)
+            let refresh = store.delete_storage_refresh_token();
+            let endpoint = store.delete_region_endpoint();
+            key.and(token).and(refresh).and(endpoint)
         })
         .await;
 

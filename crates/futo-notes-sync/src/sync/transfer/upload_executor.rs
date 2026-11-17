@@ -15,11 +15,13 @@ use crate::sync::push::local_changes::prepare_upload;
 use crate::sync::push::PushContext;
 
 mod create_identity;
+mod receipts;
 mod settlement;
 #[cfg(test)]
 mod tests;
 
 pub(in crate::sync) use create_identity::{create_fresh, recover_pending_creates, Upload};
+use receipts::settle_receipts;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum CandidateDiskState {
@@ -87,6 +89,11 @@ impl UploadApplyContext<'_> {
     ) -> Result<(), SyncErrorKind> {
         for (candidate, result) in completed_uploads {
             settlement::apply_candidate(&mut self.push, candidate, result).await?;
+            // Pending deletion, no region, a revoked sign-in: every note after
+            // this one would meet the same refusal, so stop here.
+            if let Some(stop) = self.push.http.take_account_stop() {
+                return Err(stop.into());
+            }
             self.completed += 1;
             (self.progress)(SyncProgress {
                 phase: "pushing",

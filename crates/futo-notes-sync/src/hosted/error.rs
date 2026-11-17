@@ -118,4 +118,10 @@ pub enum HostedError {
     /// one. The scanning side of pairing is by definition the unlocked side.
     #[error("this device does not hold the vault key")]
     VaultLocked,
+    /// The account is scheduled for deletion: the hosted service answers
+    /// `403 account_pending_deletion` on every sync route until it is
+    /// restored. Not a sign-in problem, so nothing here signs out or retries.
+    /// `purge_at` is when the purge may begin, when it is known.
+    #[error("this account is scheduled for deletion")]
+    AccountPendingDeletion { purge_at: Option<String> },
 }

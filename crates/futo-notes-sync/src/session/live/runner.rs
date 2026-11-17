@@ -150,6 +150,12 @@ async fn connect_event_stream(
             listener.on_error(format!("auth: {error}"));
             ConnectionOutcome::Stop
         }
+        // A pending deletion closes the stream like every other sync route,
+        // and stays closed until the account is restored.
+        Err(error) if error.is(403) => {
+            listener.on_error(connect::http_error(error).message());
+            ConnectionOutcome::Stop
+        }
         Err(error) => {
             listener.on_error(format!("connect: {error}"));
             ConnectionOutcome::Reconnect

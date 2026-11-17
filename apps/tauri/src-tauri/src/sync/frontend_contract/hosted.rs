@@ -362,6 +362,11 @@ impl From<futo_notes_sync::HostedError> for HostedErrorOutput {
             HostedError::PairingExpired => Self::PairingExpired,
             HostedError::PairingNotStarted => Self::PairingNotStarted,
             HostedError::VaultLocked => Self::VaultLocked,
+            // Named in the shell contract with the account lifecycle (plan
+            // R12); until then the sentence arrives as a server refusal.
+            error @ HostedError::AccountPendingDeletion { .. } => Self::Server {
+                reason: error.to_string(),
+            },
         }
     }
 }

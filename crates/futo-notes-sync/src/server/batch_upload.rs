@@ -42,6 +42,7 @@ pub(super) fn encode_batch_write_frames(entries: &[BatchWriteEntry]) -> Result<V
             BatchWriteOperation::Update { object_id, version } => {
                 if *version == 0 {
                     return Err(HttpError {
+                        code: None,
                         status: None,
                         message: "batch update version must be at least 1".into(),
                     });
@@ -50,20 +51,24 @@ pub(super) fn encode_batch_write_frames(entries: &[BatchWriteEntry]) -> Result<V
             }
         };
         let identifier_len = u16::try_from(identifier.len()).map_err(|_| HttpError {
+            code: None,
             status: None,
             message: "batch identifier exceeds u16 framing".into(),
         })?;
         let ciphertext_len = u32::try_from(entry.ciphertext.len()).map_err(|_| HttpError {
+            code: None,
             status: None,
             message: "batch ciphertext exceeds u32 framing".into(),
         })?;
         if ciphertext_len == 0 {
             return Err(HttpError {
+                code: None,
                 status: None,
                 message: "batch ciphertext must not be empty".into(),
             });
         }
         let version = u32::try_from(version).map_err(|_| HttpError {
+            code: None,
             status: None,
             message: "batch update version exceeds u32 framing".into(),
         })?;
@@ -170,11 +175,13 @@ pub(super) fn parse_batch_write_results(
     entries: &[BatchWriteEntry],
 ) -> Result<Vec<BatchMutation>, HttpError> {
     let parsed = serde_json::from_slice::<BatchWriteBody>(body).map_err(|error| HttpError {
+        code: None,
         status: None,
         message: error.to_string(),
     })?;
     if parsed.results.len() != entries.len() {
         return Err(HttpError {
+            code: None,
             status: None,
             message: format!(
                 "batch upload: expected {} results, got {}",
@@ -267,6 +274,7 @@ fn incompatible_status(index: usize, operation: &str, result: &BatchWriteResultB
 
 fn invalid_batch_result(index: usize, message: String) -> HttpError {
     HttpError {
+        code: None,
         status: None,
         message: format!("batch upload result {index}: {message}"),
     }

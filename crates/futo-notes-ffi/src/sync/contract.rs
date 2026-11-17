@@ -199,6 +199,16 @@ impl From<SyncErrorKind> for SyncError {
             // directly and shows the sentence verbatim.
             SyncErrorKind::VaultMissing(message) => Self::Io(message),
             SyncErrorKind::NotConnected => Self::NotConnected,
+            // The regional hosted errors fold into existing variants for the
+            // same reason `VaultMissing` does: naming them natively is the
+            // lockstep binding change (plan R12). The sentence survives, and
+            // a revoked sign-in stays an auth failure, which is what both
+            // hosts act on.
+            SyncErrorKind::SessionRevoked => Self::Auth(SyncErrorKind::SessionRevoked.message()),
+            other @ (SyncErrorKind::AccountPendingDeletion { .. }
+            | SyncErrorKind::NoRegion
+            | SyncErrorKind::ReceiptUsed
+            | SyncErrorKind::ReceiptInvalid) => Self::Http(other.message()),
         }
     }
 }

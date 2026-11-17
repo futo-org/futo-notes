@@ -39,10 +39,10 @@ impl FailureKind {
 
 /// Why the server would not take this cycle's writes.
 ///
-/// Two HTTP statuses, named once. `402 subscription_required` and `507
-/// quota_exceeded` are not ordinary sync faults — nothing is broken, the
-/// account simply may not write — so the shells answer them with a banner and
-/// an action rather than the red failure line (ADR 0003 decision 8).
+/// One HTTP status, named once. `402 subscription_required` is not an
+/// ordinary sync fault — nothing is broken, the account simply may not write —
+/// so the shells answer it with a banner and an action rather than the red
+/// failure line (ADR 0003 decision 8).
 ///
 /// Deriving it here is the point: three shells reading `failures` for a status
 /// code would be the same sync rule written three times, which is the
@@ -51,7 +51,9 @@ impl FailureKind {
 pub enum WriteRefusal {
     /// `402` — the subscription lapsed. Reads keep working; writes do not.
     SubscriptionRequired,
-    /// `507` — the vault is at its plan's ceiling.
+    /// No longer produced: the regional hosted service has no storage quota,
+    /// so nothing answers `507`. Kept only because both shell contracts still
+    /// name it; it goes with them in the lockstep binding change (plan R12).
     QuotaExceeded,
 }
 
@@ -65,27 +67,17 @@ impl WriteRefusal {
     }
 }
 
-/// THE precedence, decided here and nowhere else: a lapsed subscription wins
-/// over a full vault, because it refuses the write whatever the quota says —
-/// telling someone to buy more storage would be the wrong instruction.
-///
 /// Only the write half of the cycle can be refused, so only [`FailureKind::Upload`]
 /// and [`FailureKind::Delete`] are read. A 402 arriving on a download would mean
 /// something else entirely and must not raise "Sync paused"; reads are never
 /// gated (docs/spec/sync.md).
 pub(super) fn derive_write_refusal(failures: &[SyncFailure]) -> Option<WriteRefusal> {
-    let write_statuses = || {
-        failures
-            .iter()
-            .filter(|failure| matches!(failure.kind, FailureKind::Upload | FailureKind::Delete))
-            .filter_map(|failure| failure.status_code)
-    };
-    if write_statuses().any(|status| status == 402) {
-        return Some(WriteRefusal::SubscriptionRequired);
-    }
-    write_statuses()
-        .any(|status| status == 507)
-        .then_some(WriteRefusal::QuotaExceeded)
+    failures
+        .iter()
+        .filter(|failure| matches!(failure.kind, FailureKind::Upload | FailureKind::Delete))
+        .filter_map(|failure| failure.status_code)
+        .any(|status| status == 402)
+        .then_some(WriteRefusal::SubscriptionRequired)
 }
 
 #[derive(Debug, Clone)]

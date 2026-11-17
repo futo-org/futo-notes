@@ -51,6 +51,7 @@ fn connected_state(server: &MockServer, vault_key: [u8; 32]) -> ConnectedState {
         max_version: 0,
         pull_cursor: 0,
         oversize_skip: HashMap::new(),
+        storage: None,
     }
 }
 

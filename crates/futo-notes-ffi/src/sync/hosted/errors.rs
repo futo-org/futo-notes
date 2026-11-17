@@ -119,6 +119,11 @@ impl From<sync::HostedError> for HostedError {
             sync::HostedError::PairingExpired => Self::PairingExpired,
             sync::HostedError::PairingNotStarted => Self::PairingNotStarted,
             sync::HostedError::VaultLocked => Self::VaultLocked,
+            // Named natively with the account lifecycle (plan R12); until then
+            // the sentence reaches the shell as a server refusal.
+            error @ sync::HostedError::AccountPendingDeletion { .. } => Self::Server {
+                reason: error.to_string(),
+            },
         }
     }
 }

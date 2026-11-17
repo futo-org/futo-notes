@@ -6,7 +6,7 @@ use crate::sync::transfer::http_transport::dispatch_one_upload;
 use crate::sync::transfer::{CandidateResult, UploadCandidate, UploadTarget};
 use crate::sync::{decision, SyncErrorKind, SyncPhase};
 
-use super::super::{candidate_disk_state, CandidateDiskState};
+use super::super::{candidate_disk_state, settle_receipts, CandidateDiskState};
 use super::{discard_tombstoned_create_and_stop, fatal_upload_error, settle_deleted_replay};
 use crate::sync::push::{reason, PushContext};
 
@@ -66,8 +66,15 @@ async fn apply_local_successor(
 
     let mut successor = candidate.clone();
     successor.target = UploadTarget::Update(baseline.clone());
-    let (_, result) =
+    let dispatched =
         dispatch_one_upload(context.http, &context.state.collection_id, successor).await;
+    let result = match settle_receipts(context, dispatched).await {
+        Ok((_, result)) => result,
+        Err(error) => {
+            restore_pending_create(context, candidate, pending);
+            return Err(error);
+        }
+    };
     match result {
         CandidateResult::Updated(updated) if updated.object.deleted => {
             Err(discard_tombstoned_create_and_stop(
@@ -125,6 +132,14 @@ async fn apply_local_successor(
         CandidateResult::Failed(status_code) => {
             restore_pending_create(context, candidate, pending);
             Err(fatal_upload_error(status_code, "replayed create successor"))
+        }
+        CandidateResult::ReceiptUsed => {
+            restore_pending_create(context, candidate, pending);
+            Err(SyncErrorKind::ReceiptUsed)
+        }
+        CandidateResult::ReceiptInvalid => {
+            restore_pending_create(context, candidate, pending);
+            Err(SyncErrorKind::ReceiptInvalid)
         }
         CandidateResult::TooLarge => {
             restore_pending_create(context, candidate, pending);

@@ -249,6 +249,7 @@ pub(crate) fn restart_from_checkpoint(root: &Path, previous: &ConnectedState) ->
         max_version: loaded.max_version,
         pull_cursor: loaded.pull_cursor,
         oversize_skip: HashMap::new(),
+        storage: None,
         ..previous.clone()
     }
 }

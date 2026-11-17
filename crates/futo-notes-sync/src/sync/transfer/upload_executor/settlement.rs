@@ -6,7 +6,7 @@ use crate::sync::vault_fs;
 use crate::sync::{decision, FailureKind, SyncErrorKind, SyncFailure, SyncPhase};
 
 use super::create_identity::{apply_replayed_create, create_fresh, Upload};
-use super::{candidate_disk_state, CandidateDiskState};
+use super::{candidate_disk_state, settle_receipts, CandidateDiskState};
 use crate::sync::push::{reason, status_detail, PushContext};
 
 fn settle_created_identity(
@@ -105,6 +105,10 @@ fn keep_newer_local_edit_dirty(
         CandidateResult::Failed(status_code) => {
             record_upload_failure(context, candidate, status_code)
         }
+        // Settled by `settle_receipts` before this match; never reached.
+        CandidateResult::ReceiptUsed | CandidateResult::ReceiptInvalid => {
+            record_upload_failure(context, candidate, None)
+        }
     }
 }
 
@@ -170,6 +174,8 @@ async fn apply_current_candidate(
             record_upload_failure(context, candidate, status_code);
             Ok(None)
         }
+        CandidateResult::ReceiptUsed => Err(SyncErrorKind::ReceiptUsed),
+        CandidateResult::ReceiptInvalid => Err(SyncErrorKind::ReceiptInvalid),
     }
 }
 
@@ -200,6 +206,7 @@ pub(in crate::sync) async fn apply_candidate(
     candidate: UploadCandidate,
     result: CandidateResult,
 ) -> Result<(), SyncErrorKind> {
+    let (candidate, result) = settle_receipts(context, (candidate, result)).await?;
     if let CandidateResult::Replayed(write) = result {
         let applied = apply_replayed_create(context, &candidate, write).await?;
         install_applied_candidate(context, &candidate, applied);

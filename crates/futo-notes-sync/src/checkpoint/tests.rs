@@ -50,6 +50,7 @@ fn state(collection: &str) -> ConnectedState {
         max_version: 10,
         pull_cursor: 8,
         oversize_skip: HashMap::new(),
+        storage: None,
     }
 }
 

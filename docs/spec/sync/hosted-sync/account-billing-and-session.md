@@ -18,8 +18,14 @@
   lapsed subscription pauses writes and keeps reads`, `hosted full vault raises
   the vault full banner`) proves both banners and the read still arriving on the
   real desktop app
+  > **Gap:** the regional hosted service has no storage quota, so nothing
+  > answers `507` and the engine no longer reports a full vault
+  > (`derive_write_refusal`, `a_507_is_not_a_refusal`). The shells still carry
+  > the dormant "Vault is full" banner, its strings and the `quotaExceeded`
+  > contract value, and the `hosted full vault raises the vault full banner`
+  > scenario still asserts it; they go with the shell rework (plan M3, R12).
 - **The refused cycle raises the banner itself, before anyone opens the account
-  screen.** The engine reports a `402` or `507` on the write half of a cycle as
+  screen.** The engine reports a `402` on the write half of a cycle as
   one named verdict on that cycle — the same precedence, decided once in Rust —
   and each shell keeps the newest one beside its billing reading, so the banner
   is up the moment the refused cycle ends rather than on the next billing read.

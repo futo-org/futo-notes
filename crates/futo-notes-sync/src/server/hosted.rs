@@ -16,10 +16,14 @@ use serde_json::json;
 use super::{transport_error, Http, HttpError, PROBE_TIMEOUT};
 use crate::hosted::{BillingStatus, Checkout, HostedError, HostedSession, SignInHandoff};
 
-/// The two fields of the capability document that decide how to log in.
+/// The fields of the capability document that decide how to log in and
+/// where blobs go.
 pub(crate) struct Capabilities {
     pub auth_mode: String,
     pub billing: bool,
+    /// `true` for `blob_storage: "regional"`: blobs live in the account's
+    /// region, never on this API. Absent on self-hosted.
+    pub regional_blobs: bool,
 }
 
 /// One poll of a Login Hand-off ticket.
@@ -113,6 +117,9 @@ async fn refusal(response: reqwest::Response) -> HostedError {
         .unwrap_or_else(|| format!("HTTP {status}"));
 
     match status {
+        403 if code == Some("account_pending_deletion") => {
+            HostedError::AccountPendingDeletion { purge_at: None }
+        }
         // A hosted route is reached with a bearer token and nothing else, so
         // the only thing a 401 can mean is that the token is no longer good —
         // whether or not this server bothered to name the code. It is a trip
@@ -153,12 +160,15 @@ impl Http {
             auth_mode: String,
             #[serde(default)]
             billing: bool,
+            #[serde(default)]
+            blob_storage: Option<String>,
         }
         let body =
             Self::json::<Body>(self.request(Method::GET, "/").timeout(PROBE_TIMEOUT)).await?;
         Ok(Capabilities {
             auth_mode: body.auth_mode,
             billing: body.billing,
+            regional_blobs: body.blob_storage.as_deref() == Some("regional"),
         })
     }
 
@@ -350,6 +360,9 @@ impl Http {
 /// implementation used by both modes — only what a refusal *means* differs,
 /// which is what this says.
 pub(crate) fn hosted_error(error: HttpError) -> HostedError {
+    if error.has_code("account_pending_deletion") {
+        return HostedError::AccountPendingDeletion { purge_at: None };
+    }
     match error.status {
         Some(401) => HostedError::SignInAgain,
         // Writing the vault key is entitlement-gated; this is the refusal a

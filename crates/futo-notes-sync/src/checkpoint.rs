@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use crate::server::StorageBroker;
 
 use futo_notes_core::files::vault_fs;
 use futo_notes_core::files::write_atomic_text;
@@ -69,6 +71,11 @@ pub struct ConnectedState {
     pub max_version: u64,
     pub pull_cursor: u64,
     pub oversize_skip: HashMap<String, i64>,
+    /// Hosted only: where this vault's blobs live, and the broker that keeps
+    /// its storage token. `None` is a server that serves blobs itself
+    /// (`/blob-objects`), which is every self-hosted one. Never persisted —
+    /// the checkpoint holds no credential.
+    pub(crate) storage: Option<Arc<StorageBroker>>,
 }
 
 impl ConnectedState {
@@ -90,6 +97,7 @@ impl ConnectedState {
             max_version: 0,
             pull_cursor: 0,
             oversize_skip: HashMap::new(),
+            storage: None,
         }
     }
 }

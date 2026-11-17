@@ -1,7 +1,9 @@
 //! What this device keeps after a hosted setup finishes, and where.
 //!
-//! Two secrets survive the wizard: the 32-byte vault key and the session token
-//! (ADR 0003, decision 4). The vault password is not one of them — it is typed
+//! Three secrets survive the wizard: the 32-byte vault key, the session token
+//! (ADR 0003, decision 4), and the rotating storage refresh token the regional
+//! hosted service hands out at sign-in, with the region endpoint beside it.
+//! The vault password is not one of them — it is typed
 //! once, unwraps the key, and is forgotten, which is what lets a device set up
 //! by recovery key or by a paired device be indistinguishable afterwards.
 //!
@@ -33,6 +35,38 @@ pub trait VaultSecrets: Send + Sync + 'static {
     fn session_token(&self) -> Result<Option<String>, String>;
     fn set_session_token(&self, token: &str) -> Result<(), String>;
     fn delete_session_token(&self) -> Result<(), String>;
+
+    /// The storage refresh token: what buys this device a 24-hour access
+    /// token for its region's storage service. It **rotates on every
+    /// exchange**, so `set_storage_refresh_token` overwrites in place and must
+    /// be durable when it returns: the engine writes the replacement here
+    /// before it uses the access token that came with it, and a write that
+    /// only reaches disk later can leave the device holding a spent token.
+    ///
+    /// The defaults keep and return nothing, for shells that do not store it
+    /// yet; such a device never reports a saved hosted vault.
+    fn storage_refresh_token(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn set_storage_refresh_token(&self, _token: &str) -> Result<(), String> {
+        Err("this build cannot keep a storage refresh token".into())
+    }
+    fn delete_storage_refresh_token(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// The base URL of this account's region's storage service, as the last
+    /// token exchange named it. Kept beside the refresh token and forgotten
+    /// with it.
+    fn region_endpoint(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn set_region_endpoint(&self, _endpoint: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn delete_region_endpoint(&self) -> Result<(), String> {
+        Ok(())
+    }
 
     /// Forget the self-hosted sync password, if this device is keeping one.
     ///
