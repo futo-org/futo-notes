@@ -12,9 +12,10 @@ export const PORT_BASES = {
   tauriVite: 5200,
   web: 5250,
   sync: 3100,
-  // tests/sync-integration.mjs runs the Rust server-backed suites against TWO
-  // servers at once — a dev-mode one for the sync scenarios and a stand-in-mode
-  // one for the hosted scenarios — so it needs two disjoint bands, not one.
+  // tests/sync-integration.mjs runs its dev-mode server on syncIntegration.
+  // syncIntegrationHosted was the stand-in server's; the hosted scenarios now
+  // run against the hosted test stack's own band (HOSTED_STACK_BAND below), and
+  // this stays reserved because `just wt new` publishes it.
   syncIntegration: 3150,
   syncIntegrationHosted: 3200,
   // Each bridge scans base..base+99. A disjoint 100-port band per slot keeps
@@ -65,6 +66,16 @@ export const XPLAT_SYNC_BAND = { base: 21000, stride: 100 };
 export const PROBE_BAND = {
   base: XPLAT_SYNC_BAND.base + SLOTS * XPLAT_SYNC_BAND.stride,
   stride: 4,
+};
+
+// The hosted test stack (futo-notes-server's bundle, scripts/lib/hosted-stack.mjs
+// startHostedStack): an API, three storage regions, mock-oidc, Postgres and
+// MinIO, all at once. Sits above the probe span, clear of everything above it
+// and of the ephemeral range. Eight ports per slot:
+//   +0 API, +1..+3 storage regions, +4 mock-oidc, +5 Postgres, +6 MinIO.
+export const HOSTED_STACK_BAND = {
+  base: PROBE_BAND.base + SLOTS * PROBE_BAND.stride,
+  stride: 8,
 };
 
 export function slotOf(root) {
@@ -131,6 +142,20 @@ export function probeBand(root) {
   const slot = slotOf(root ?? worktreeRoot());
   const base = PROBE_BAND.base + slot * PROBE_BAND.stride;
   return { slot, base, end: base + PROBE_BAND.stride - 1 };
+}
+
+/** The ports a hosted test stack started by this worktree listens on. */
+export function hostedStackPorts(root) {
+  const slot = slotOf(root ?? worktreeRoot());
+  const base = HOSTED_STACK_BAND.base + slot * HOSTED_STACK_BAND.stride;
+  return {
+    slot,
+    api: base,
+    storage: base + 1,
+    oidc: base + 4,
+    postgres: base + 5,
+    minio: base + 6,
+  };
 }
 
 export function portsFor(root) {

@@ -36,8 +36,8 @@ import {
  * worktree's slot band); the delay proxy, when requested, takes the port next
  * to it, so callers must allocate ports in pairs.
  *
- * `mode` picks password (the default), dev, or the hosted stand-in test mode
- * the Rust hosted scenarios need — see SERVER_MODES in scripts/lib/sync-server.mjs.
+ * `mode` picks password (the default) or dev — see SERVER_MODES in
+ * scripts/lib/sync-server.mjs.
  *
  * @param {number} port
  * @param {{ syncDelayMs?: number, mode?: string }} [options]
@@ -91,18 +91,8 @@ export async function startServer(port, options = {}) {
   const upstreamUrl = `http://127.0.0.1:${serverPort}`;
   await waitForHealth(`${upstreamUrl}/health`, 30_000, proc).catch((err) => {
     proc.kill('SIGKILL');
-    // A binary that predates STANDIN_MODE does not refuse it — it ignores the
-    // variable and falls through to its default (password) mode, where it then
-    // dies for want of a password. That boot error says nothing about what is
-    // actually wrong, so name it here.
-    const hint =
-      mode === 'standin'
-        ? `\nIf this binary simply ignored STANDIN_MODE, it predates stand-in test mode ` +
-          `(futo-notes-server#14-#17). Point FUTO_NOTES_E2EE_SERVER_REPO at a checkout that has ` +
-          `it, or leave "standinMode": false in scripts/sync-server-pin.json.`
-        : '';
     throw new Error(
-      `E2EE server failed to start on port ${serverPort} in ${mode} mode: ${err.message}${hint}\nstdout: ${stdout.slice(-500)}\nstderr: ${stderr.slice(-500)}`,
+      `E2EE server failed to start on port ${serverPort} in ${mode} mode: ${err.message}\nstdout: ${stdout.slice(-500)}\nstderr: ${stderr.slice(-500)}`,
     );
   });
   assertListenerIsOurs(serverPort, proc.pid);
@@ -333,11 +323,10 @@ async function assertServerVersion(baseUrl, expectedVersion, proc) {
   }
 }
 
-// A server started with STANDIN_MODE=true that does not UNDERSTAND the variable
-// ignores it and boots in its default mode — a running, healthy, entirely wrong
-// server. The capability document names the auth mode, so ask it: that is the
-// one thing that distinguishes "hosted mode with stand-ins" from "a binary that
-// predates them" (M11 — assert what the run exists to prove).
+// A server that does not understand the mode it was asked for ignores it and
+// boots in its default — a running, healthy, entirely wrong server. The
+// capability document names the auth mode, so ask it (M11 — assert what the
+// run exists to prove).
 async function assertServerMode(baseUrl, mode, proc, tail) {
   const want = REPORTED_AUTH_MODE[mode];
   let reported;
@@ -351,15 +340,9 @@ async function assertServerMode(baseUrl, mode, proc, tail) {
   }
   if (reported !== want) {
     proc.kill('SIGKILL');
-    const extra =
-      mode === 'standin'
-        ? `\nSTANDIN_MODE=true was ignored, so this binary predates stand-in test mode ` +
-          `(futo-notes-server#14-#17). Point FUTO_NOTES_E2EE_SERVER_REPO at a checkout that ` +
-          `has it, or leave "standinMode": false in scripts/sync-server-pin.json.`
-        : '';
     throw new Error(
       `Sync server at ${baseUrl} was started in ${mode} mode but reports auth_mode ` +
-        `"${reported}", not "${want}".${extra}\nserver said:\n${tail()}`,
+        `"${reported}", not "${want}".\nserver said:\n${tail()}`,
     );
   }
 }

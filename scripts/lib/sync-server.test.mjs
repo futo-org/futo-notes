@@ -16,9 +16,7 @@ import { tempDir } from './test-temp-dirs.mjs';
 import {
   PINNED_SERVER_VERSION,
   SERVER_PIN,
-  STANDIN_REFUSED_VARS,
   serverProcessEnv,
-  standinModeAvailable,
   syncServerBinary,
   syncServerEnv,
 } from './sync-server.mjs';
@@ -77,20 +75,6 @@ describe('server environment', () => {
     expect(env.FUTO_NOTES_PASSWORD).toBeUndefined();
   });
 
-  it('clears every setting stand-in mode refuses to boot alongside', () => {
-    // The whole point: STANDIN_MODE=true next to an inherited AUTH_MODE or
-    // OIDC_* is a boot FAILURE, not an override (the server's ADR 0009). A
-    // launcher inherits the shell's environment, so the patch has to name each
-    // one as undefined for serverProcessEnv to delete it.
-    const dir = tempDir('sync-server-env-');
-    const env = syncServerEnv({ port: 3200, dataDir: dir, mode: 'standin' });
-    expect(env.STANDIN_MODE).toBe('true');
-    for (const name of STANDIN_REFUSED_VARS) {
-      expect(Object.keys(env), `${name} must be named`).toContain(name);
-      expect(env[name], `${name} must be cleared`).toBeUndefined();
-    }
-  });
-
   it('refuses a mode nobody implements rather than starting the wrong server', () => {
     const dir = tempDir('sync-server-env-');
     expect(() => syncServerEnv({ port: 3200, dataDir: dir, mode: 'hosted' })).toThrow(
@@ -102,55 +86,14 @@ describe('server environment', () => {
 describe('the child environment', () => {
   it('DELETES an inherited variable the patch clears, rather than passing "undefined"', () => {
     // Node keeps a key whose value is the string "undefined", and the Go server
-    // reads os.Getenv("AUTH_MODE") == "undefined" as set — which is exactly the
-    // boot failure stand-in mode exists to make loud.
+    // reads os.Getenv("AUTH_MODE") == "undefined" as set.
     process.env.AUTH_MODE = 'password';
     try {
-      const env = serverProcessEnv({ STANDIN_MODE: 'true', AUTH_MODE: undefined });
+      const env = serverProcessEnv({ PORT: '3100', AUTH_MODE: undefined });
       expect('AUTH_MODE' in env).toBe(false);
-      expect(env.STANDIN_MODE).toBe('true');
+      expect(env.PORT).toBe('3100');
     } finally {
       delete process.env.AUTH_MODE;
-    }
-  });
-});
-
-describe('stand-in availability', () => {
-  it('follows the pin, and says which release it read', () => {
-    const { available, why } = standinModeAvailable();
-    expect(available).toBe(SERVER_PIN.standinMode === true);
-    expect(why).toContain(PINNED_SERVER_VERSION);
-  });
-
-  it('lets a locally built server turn the hosted leg on', () => {
-    // How you test an unreleased server change: FUTO_NOTES_E2EE_SERVER_REPO
-    // plus this. Without it the pin alone decides, and the pin can only
-    // describe a published release.
-    process.env.FUTO_NOTES_E2EE_SERVER_STANDIN = '1';
-    try {
-      expect(standinModeAvailable().available).toBe(true);
-    } finally {
-      delete process.env.FUTO_NOTES_E2EE_SERVER_STANDIN;
-    }
-  });
-
-  it('lets it be turned off again', () => {
-    process.env.FUTO_NOTES_E2EE_SERVER_STANDIN = '0';
-    try {
-      expect(standinModeAvailable().available).toBe(false);
-    } finally {
-      delete process.env.FUTO_NOTES_E2EE_SERVER_STANDIN;
-    }
-  });
-
-  it('refuses a value it does not recognize instead of reading it as off', () => {
-    // `=yes` silently meaning "do not run the hosted scenarios" is the exact
-    // shape of a suite that passes by not testing anything.
-    process.env.FUTO_NOTES_E2EE_SERVER_STANDIN = 'yes';
-    try {
-      expect(() => standinModeAvailable()).toThrow(/must be 1, true, 0 or false/);
-    } finally {
-      delete process.env.FUTO_NOTES_E2EE_SERVER_STANDIN;
     }
   });
 });

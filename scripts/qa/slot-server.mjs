@@ -17,7 +17,6 @@ import {
   SERVER_PASSWORD,
   serverCapabilities,
   serverProcessEnv,
-  standinModeAvailable,
   syncServerBinary,
   syncServerEnv,
 } from '../lib/sync-server.mjs';
@@ -71,20 +70,23 @@ export function serverStartupFailureMessage(logPath, startOffset) {
 }
 
 /**
- * `--standin` starts the server in hosted stand-in test mode instead of
- * password mode: Log in with FUTO and the payment provider answered by
- * in-process fakes, which is what the hosted QA stories under docs/qa/ drive
- * the native apps against. A server that ignores STANDIN_MODE boots in its
- * default mode and looks perfectly healthy, so the mode is read back from the
- * capability document before this reports success (M11).
+ * Starts this slot's self-hosted server in password mode. A server that
+ * ignores the mode boots in its default one and looks perfectly healthy, so
+ * the mode is read back from the capability document before this reports
+ * success (M11).
+ *
+ * Hosted sync is not a mode of this server any more: its stand-in mode is
+ * gone, and the hosted service is futo-notes-server's test-stack bundle,
+ * started with `node scripts/lib/hosted-stack.mjs up`.
  */
 export async function cmdServerStart(args) {
-  const standin = args.includes('--standin');
-  if (standin) {
-    const { available, why } = standinModeAvailable();
-    if (!available) die(`--standin needs a server that has stand-in test mode: ${why}`);
+  if (args.includes('--standin')) {
+    die(
+      '--standin is gone with the stand-in server. Start the hosted test stack instead: ' +
+        'node scripts/lib/hosted-stack.mjs up (and down to stop it).',
+    );
   }
-  const mode = standin ? 'standin' : 'password';
+  const mode = 'password';
   const root = worktreeRoot();
   const slot = slotOf(root);
   const port = portsFor(root).sync;
@@ -154,9 +156,8 @@ export async function cmdServerStart(args) {
         cwd: dir,
         detached: true,
         stdio: ['ignore', log, log],
-        // serverProcessEnv, not a spread: stand-in mode REFUSES TO BOOT next to an
-        // inherited AUTH_MODE or OIDC_*, so those keys have to be deleted from the
-        // child's environment rather than merged over.
+        // serverProcessEnv, not a spread: a key the patch clears must be
+        // deleted from the child's environment rather than merged over.
         env: serverProcessEnv(syncServerEnv({ port, dataDir: dir, mode })),
       });
     } finally {
@@ -204,15 +205,7 @@ export async function cmdServerStart(args) {
     );
   }
   info(`sync server: http://127.0.0.1:${port}  (Android emulator: http://10.0.2.2:${port})`);
-  if (standin) {
-    info(`mode: stand-in (Log in with FUTO and billing are fakes; loopback only)`);
-    info(`  point a debug app at it — Android: --es futo_hosted_server http://10.0.2.2:${port}`);
-    info(
-      `                            iOS: SIMCTL_CHILD_FUTO_HOSTED_SERVER=http://127.0.0.1:${port}`,
-    );
-  } else {
-    info(`password: ${SERVER_PASSWORD}`);
-  }
+  info(`password: ${SERVER_PASSWORD}`);
   info(`data: ${dir}   log: ${path.join(dir, 'server.log')}`);
 }
 

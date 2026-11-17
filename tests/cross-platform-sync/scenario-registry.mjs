@@ -35,11 +35,12 @@ import {
   unportableNameNeverSyncsAndIsLeftAlone,
 } from './folder-scenarios.mjs';
 import {
-  hostedFullVaultRaisesTheVaultFullBanner,
   hostedLapsedSubscriptionPausesWritesAndKeepsReads,
   hostedNoVaultShapeReachesAFirstSync,
   hostedPairingBetweenTwoDesktopInstances,
+  hostedPendingDeletionThenRestore,
   hostedRestartSyncsAtLaunchWithoutOpeningSettings,
+  hostedRevokingADeviceSignsItOut,
   hostedSignOutKeepsTheNotesOnDisk,
   hostedVaultExistsUnlocksByRecoveryKey,
   hostedVaultExistsUnlocksByVaultPassword,
@@ -237,10 +238,11 @@ export const scenarios = [
     fn: distinctSameBasenameSurvivesMoveDedup,
     matrices: ['desktop-desktop'],
   },
-  // Hosted sync (Log in with FUTO). Each needs a server in stand-in test mode,
-  // which the pinned release does not carry yet — so on CI they skip with the
-  // reason printed, and locally they run against a server built from the
-  // `hosted-server` branch (FUTO_NOTES_E2EE_SERVER_REPO).
+  // Hosted sync (Log in with FUTO). Each needs futo-notes-server's hosted test
+  // stack, which no pinned release ships yet — so on CI they skip with the
+  // reason printed, and locally they run against a local build
+  // (FUTO_NOTES_HOSTED_STACK_DIST) or a running stack (HOSTED_STACK_API_URL).
+  // One stack serves the run; each scenario is an account of its own.
   {
     name: 'hosted no vault shape reaches a first sync',
     fn: hostedNoVaultShapeReachesAFirstSync,
@@ -272,8 +274,14 @@ export const scenarios = [
     hosted: true,
   },
   {
-    name: 'hosted full vault raises the vault full banner',
-    fn: hostedFullVaultRaisesTheVaultFullBanner,
+    name: 'hosted pending deletion then restore',
+    fn: hostedPendingDeletionThenRestore,
+    matrices: ['desktop-desktop'],
+    hosted: true,
+  },
+  {
+    name: 'hosted revoking a device signs it out',
+    fn: hostedRevokingADeviceSignsItOut,
     matrices: ['desktop-desktop'],
     hosted: true,
   },
