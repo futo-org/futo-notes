@@ -1,0 +1,141 @@
+# Hosted sync signs in with OIDC and syncs through the account's region
+
+> **Status: Proposed — needs maintainer approval.** It changes specified intent and the hosted
+> sync payload (root `AGENTS.md` §11, items 5 and 6). Once approved it replaces
+> [ADR 0003](0003-hosted-sync-client-flow.md).
+
+ADR 0003 was written against the server's earlier `origin/hosted-server` design, which never
+launched: a Login Hand-off with polling, Polar billing, and one origin for blobs and metadata. The
+hosted service that will launch is futo-notes-server MR !34 and its stack (branch
+`feat/hosted-billing`, `953ff71`): OIDC sign-in with PKCE returning to the app, a storage service
+per region, rotating storage refresh tokens, objects claimed by storage receipt, billing on the
+web and in both stores, and a 30-day deletion grace period. The client follows it. Sources below
+are files in that repository: `docs/openapi-hosted.yaml` ("the contract"), `docs/openapi-storage.yaml`,
+and `docs/Hosted launch plan.md` ("the launch plan").
+
+## Decisions
+
+1. **Sign-in is OIDC with PKCE, back to the app on a redirect.** Rust begins it
+   (`begin_sign_in(redirect_uri, reauthenticate)` answers the URL of `GET /api/auth/oidc/start`)
+   and completes it (`complete_sign_in(callback_url, device_name)` checks the redirect and swaps
+   its one-time code at `POST /api/auth/oidc/token`). Shells open the URL and hand back the
+   redirect; they decide nothing about it.
+   - Redirects: `tech.futo.notes:/sign-in` in release builds, `tech.futo.notes.dev:/sign-in` in
+     dev builds, and a loopback `http://127.0.0.1:<port>/sign-in` on desktop (launch plan,
+     Decisions and A5; contract `startSignIn`).
+   - The PKCE verifier and `state` are kept in the OS secret store before the URL is returned, so
+     a phone that kills the app while the browser is in front still finishes the sign-in in the
+     next process.
+   - A redirect is completed only when it reaches the address this device asked for **and**
+     carries this device's `state`; anything else is refused without sending anything and leaves
+     the sign-in in progress alone. A sign-in is spent once the server has answered for it; only
+     an answer that never arrived leaves it to retry.
+   - `device_name` names the session in the devices list (launch plan A4).
+   - Supersedes ADR 0003 decisions 1 and 11's hand-off and polling.
+
+2. **The hosted address.** Production `https://notes.futo.cloud`, staging
+   `https://notes-staging.apps.futo.network` (launch plan, Decisions). The baked value and the
+   internal builds' `FUTO_HOSTED_SERVER_BAKED` still name `notes-sync.futo.org`; moving them is a
+   CI change left to the maintainer. Supersedes ADR 0003 decision 2's names.
+
+3. **The step is derived from the account, billing and the vault, never remembered.** In order:
+   no session → `SignIn`; a scheduled deletion → `PendingDeletion { purge_at }`; no region →
+   `ChooseRegion`; no vault key material and an unentitled account on a deployment that sells
+   subscriptions → `Subscribe`; no vault → `CreateVault`; a vault this device cannot open →
+   `Unlock`; otherwise `Ready`. The saved session is checked with `GET /api/account`, which, unlike
+   the sync routes, answers during a pending deletion (contract `getAccount`). `Subscribe` exists
+   only in the no-vault shape: reads, pairing and unlocking are not gated, so a lapsed account
+   with a vault unlocks and reads (launch plan C4; contract `createPairing`). Supersedes ADR 0003
+   decision 3.
+
+4. **A region is chosen once.** `PUT /api/account/region`'s `409 region_already_chosen` is not a
+   failure: the account is read again and the region it has is the answer (contract
+   `chooseRegion`).
+
+5. **What the device keeps.** The vault key, the session token, the rotating storage refresh token
+   (with the region endpoint beside it), and, while the browser is open, the sign-in in progress.
+   The refresh token is written before the access token it came with is used, and the access token
+   stays in memory (launch plan A1; contract `exchangeStorageToken`). The vault password is never
+   kept. Amends ADR 0003 decision 4.
+
+6. **QR pairing is unchanged in shape** and runs on the hosted relay: a pairing lives five minutes
+   from creation, collecting the key spends it, and unknown, expired, collected and another
+   account's pairings are one identical `404` (launch plan B2; contract `createPairing`,
+   `collectPairing`, `deliverPairingKey`). ADR 0003 decision 5 stands.
+
+7. **The recovery envelope** is three fields, all or none, on the hosted key material. A key `PUT`
+   replaces both envelopes, so changing the vault password sends the recovery envelope again in the
+   same request, and a new recovery key sends the password envelope back unchanged (launch plan B1;
+   contract `putCollectionKey`). Recovery-key format and vault-password rules (ADR 0003 decisions 6
+   and 7) stand.
+
+8. **Billing.** One plan, sold on the web, in the App Store and on Play (launch plan, Decisions).
+   - The account card reads `GET /api/billing`: entitlement, status, source, renewal,
+     `store_account_token` and the rails the deployment offers.
+   - Web checkout and the web portal open in the system browser; `409 already_subscribed` and
+     `409 managed_by_store` are named errors (contract `createCheckout`, `getBillingPortal`).
+   - Store purchases go to `submit_app_store_transaction` and `submit_play_purchase`; a
+     subscription bound to another FUTO account is `409 store_subscription_owned_elsewhere` and is
+     never named or moved (launch plan C1).
+   - **How a build may sell is one Rust rule**, `hosted_purchase_surface(distribution, storefront,
+     rails)`, modelled on the license's `license_purchase_surface` (ADR 0005, 0009): desktop and
+     Android `direct` link out to the web; Android `play` sells through Play only; iOS sells
+     through the App Store and links to the web on the US storefront only, failing closed when the
+     storefront is unknown. A rail the deployment lacks is never offered.
+   - A refused write is `402 subscription_required`, one verdict per cycle. Storage refusing an
+     upload with a read-only token (`403 write_not_allowed`) is the same verdict, and a cycle that
+     meets it exchanges once for a new token in case the account has subscribed since
+     (contract, "Billing"; storage `WriteNotAllowed`). There is no storage quota, so no `507`.
+   - Supersedes ADR 0003 decision 8.
+
+9. **Deleting the account needs a recent sign-in.** `403 reauthentication_required` sends the
+   person through a sign-in with `reauthenticate`, then the delete is retried. A sign-in that
+   replaces this device's session signs the old one out, so it never lingers in the devices list
+   (launch plan A7; contract `deleteAccount`). A pending deletion stops sync with its `purge_at`,
+   which every refusal carries, and restoring is idempotent (contract `PendingDeletion`,
+   `restoreAccount`).
+
+10. **Devices.** The devices list is `GET /api/sessions`; revoking this device's own session signs
+    this device out exactly as sign-out does (contract `revokeSession`). Sign out is otherwise ADR
+    0003 decision 9.
+
+11. **Changing the vault password and issuing a new recovery key** ask for no current secret and
+    are guarded by the revision the person was looking at, as ADR 0003 decision 10 says, under
+    decision 7's replace-both rule.
+
+12. **First syncs are batched.** A regional vault uploads up to a hundred notes in one framed
+    `POST /blobs/batch-upload` and claims their receipts in one `POST .../objects/batch`, each entry
+    under its own Mutation-Id; an entry whose receipt is refused or whose frame failed goes again
+    on its own (launch plan A6).
+
+13. **Errors are read by status and `code`, never the message.** Hosted routes answer
+    `{statusCode, code, message, requestId}`; sync routes keep `{error}` and add `code` for hosted
+    refusals (contract, "Two error shapes"). Each code a person acts on is its own variant across
+    UniFFI and the Tauri contract.
+
+14. **Rust owns the sequence**, as ADR 0003 decision 11 said, with this surface: `begin_sign_in`,
+    `complete_sign_in`, `cancel_sign_in`, `current_step`, `regions`, `choose_region`, `account`,
+    `delete_account`, `restore_account`, `sessions`, `revoke_session`, `billing_status`,
+    `begin_checkout`, `await_entitled`, `billing_portal`, `submit_app_store_transaction`,
+    `submit_play_purchase`, `hosted_purchase_surface`, the three vault doors, pairing, and
+    `connect_sync` / `sign_out`.
+
+15. **Tests run against the server's own test stack.** A server release ships `api`, `storage`
+    and `mock-oidc` plus a compose bundle; tests sign in through mock-oidc's `/test/authorize?sub=`
+    and subscribe through the mock web checkout (`docs/Hosted test stack.md`). The in-test stub
+    mirrors the same doors so CI runs the same scenarios. Supersedes ADR 0003 decision 12's
+    stand-in mode.
+
+ADR 0003 decision 13 (the build-time flag) stands.
+
+## Consequences
+
+- Shells now hand Rust a redirect: an `ASWebAuthenticationSession` callback scheme on iOS, an
+  intent filter on Android, a loopback listener on desktop. Until they do (plan M3, M4) the hosted
+  wizard cannot finish signing in on any platform.
+- The native secret stores need two more durable entries: the storage refresh token and the
+  sign-in in progress (plan M4).
+- Store purchase sheets are shell work over the Rust calls above (plan M5).
+- Open for the maintainer: whether a web subscriber on iOS outside the US may be linked to the
+  web portal to manage it, and whether a lapsed account with a vault should be offered Subscribe
+  before it unlocks.

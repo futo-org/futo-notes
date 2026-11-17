@@ -1,5 +1,10 @@
 # Hosted sync is set up once, in the app, and never asks again
 
+> **Proposed to be superseded by [ADR 0014](0014-hosted-sync-on-the-regional-service.md)**, which
+> moves hosted sync to the regional service that will launch (OIDC sign-in, regions, store
+> billing). Until the maintainer approves it, this record stands as written; the client already
+> follows ADR 0014.
+
 The hosted service signs people in with "Log in with FUTO" (OIDC through Zitadel, brokered by
 the server's Login Hand-off) and keeps vault encryption under a separate vault password
 (server ADR 0005). The client turns that into one flow that a person finishes without leaving

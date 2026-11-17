@@ -19,6 +19,13 @@
   `createHostedSyncSettings.svelte.ts`; guarded by "the step is read from the
   state machine, never remembered here" in `HostedSetupModelTest.kt` (Android),
   the surviving reference shell suite for the hosted wizard
+  > **Gap:** against the regional service `current_step` reads the account
+  > (`GET /api/account`) and adds two steps, `pendingDeletion` (with its purge
+  > date) and `chooseRegion`, between sign-in and subscribe (ADR 0014, proposed;
+  > `sign_in_then_subscribe`, `a_region_is_chosen_once`). No shell has a screen
+  > for either yet: desktop shows the account card for a pending deletion and
+  > the loading screen for a region, iOS and Android the same; the screens come
+  > with the shell reworks (plan M3, M4).
 - **Two shapes.** No vault yet: sign in → subscribe → choose a vault password →
   save the recovery key → sync. Vault exists: sign in → unlock → sync. Subscribe
   cannot be skipped in the first shape because writing the vault key is
@@ -42,7 +49,17 @@
   screen is exactly where it was. A Custom Tab has no dismissal callback, so
   Android reads the person's return from the activity's pause/resume pair
   _(Android)_. → `openExternalUrl.ts` _(desktop)_, AuthSheet.swift _(iOS)_,
-  CustomTabsAuthSheet.kt _(Android)_, `HostedSetup::await_sign_in`
+  CustomTabsAuthSheet.kt _(Android)_
+  > **Gap:** the engine no longer polls. Sign-in is OIDC with PKCE returning to
+  > the app on `tech.futo.notes:/sign-in` (`.dev` in dev builds) or a desktop
+  > loopback address: `begin_sign_in` keeps the verifier and `state` in the
+  > secret store and `complete_sign_in` takes the redirect (ADR 0014, proposed;
+  > `a_sign_in_survives_the_app_dying_while_the_browser_is_open`,
+  > `a_redirect_that_is_not_this_devices_changes_nothing`). No shell hands the
+  > redirect back yet: desktop has no loopback listener, iOS no callback scheme,
+  > Android no intent filter, and neither native secret store keeps the
+  > sign-in in progress or the storage refresh token, so a hosted sign-in
+  > cannot finish on any platform until plan M3 and M4.
   > **Gap:** Android cannot reliably take the browser down once the outcome
   > arrives. iOS dismisses its own sheet; a Custom Tab belongs to the browser,
   > and the app's attempt to pop it by re-launching itself is refused as a

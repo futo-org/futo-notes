@@ -19,11 +19,16 @@
   the vault full banner`) proves both banners and the read still arriving on the
   real desktop app
   > **Gap:** the regional hosted service has no storage quota, so nothing
-  > answers `507` and the engine no longer reports a full vault
-  > (`derive_write_refusal`, `a_507_is_not_a_refusal`). The shells still carry
-  > the dormant "Vault is full" banner, its strings and the `quotaExceeded`
-  > contract value, and the `hosted full vault raises the vault full banner`
-  > scenario still asserts it; they go with the shell rework (plan M3, R12).
+  > answers `507`, the engine reports no full vault, and `quotaExceeded` is gone
+  > from both shell contracts (ADR 0014, proposed). The shells no longer raise
+  > "Vault is full", but its banner case, its strings and the `hosted full
+  > vault raises the vault full banner` scenario remain until the shell rework
+  > (plan M3, M4). Billing is now `GET /api/billing`'s status, source and rails
+  > rather than a plan and a quota, so the account card no longer shows storage
+  > used; a read-only storage token (`403 write_not_allowed`) is reported as the
+  > same `402` verdict, with one fresh token exchange a cycle in case the
+  > account subscribed since (`a_lapsed_account_reads_and_writes_again_once_resubscribed`,
+  > `a_read_only_token_is_a_lapsed_subscription_at_one_exchange_a_cycle`).
 - **The refused cycle raises the banner itself, before anyone opens the account
   screen.** The engine reports a `402` on the write half of a cycle as
   one named verdict on that cycle — the same precedence, decided once in Rust —
@@ -114,4 +119,4 @@
   KeystoreVaultSecretStore.kt _(Android)_
 - **An address that does not offer hosted sign-in says so** rather than opening a
   browser onto a route that is not there. The capability document is probed
-  before the first hand-off is minted. → `e2ee_hosted_probe`
+  before the first sign-in begins. → `e2ee_hosted_probe`
