@@ -33,7 +33,7 @@
   shape reaches a first sync`, `hosted vault exists unlocks by vault password`,
   `hosted vault exists unlocks by recovery key`), which drive the real desktop
   app against futo-notes-server's hosted test stack
-- **The region is chosen once, and the screen says so** _(desktop)_. It lists
+- **The region is chosen once, and the screen says so.** It lists
   the deployment's regions by their own names and descriptions with none
   selected, states that the choice is permanent, and enables its button only
   once one is picked. A region another device already chose is not an error:
@@ -66,12 +66,13 @@
   sell is Rust's `hosted_purchase_surface`: desktop links out to the web
   checkout, and a deployment with no web rail says it cannot sell here. →
   `openExternalUrl.ts`, `e2ee_hosted_await_entitled`, `hosted/billing.rs`
-  > **Gap:** iOS and Android still open sign-in in an `ASWebAuthenticationSession`
-  > with no callback scheme and a Chrome Custom Tab read through pause/resume,
-  > from the earlier polled hand-off; the engine no longer polls, so no hosted
-  > sign-in finishes on a phone until they hand Rust the `tech.futo.notes:/sign-in`
-  > (`.dev` in dev builds) redirect and keep the sign-in in progress and the
-  > storage refresh token in their secret stores (ADR 0014; plan M4).
+- **A phone signs in through the app's own redirect scheme** _(iOS, Android)_.
+  `tech.futo.notes:/sign-in` in release builds and `tech.futo.notes.dev:/sign-in`
+  in dev builds: an `ASWebAuthenticationSession` with that callback scheme on
+  iOS, an intent filter on Android whose redirect is handed to Rust even into a
+  freshly started process. The sign-in in progress is in the secret store
+  before the browser opens. → AuthSheet.swift + HostedSetupModel+SignIn.swift
+  _(iOS)_, HostedSignInRedirectActivity.kt + HostedSetupSignIn.kt _(Android)_
 - **Cancelling a wait ends that wait, and no later one.** Cancel, choosing
   another unlock door, or dismissing the checkout sheet or tab ends the wait
   already asked for, even before its first poll, and a cancel with no

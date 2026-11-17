@@ -5,15 +5,20 @@
   subscription state in words ("Active", "Payment failed. In 4 days, sync
   pauses.", "Expired"), where it was bought, the signed-in devices, "Manage
   subscription", "Change vault password", "New recovery key", Sign out and
-  Delete account. The app writes no billing state. A web subscription is managed
-  in the web portal, a fresh one-shot URL minted per press and opened in the
-  system browser; one bought in the App Store or on Play is managed in that
-  store, which the card says in words instead of offering the button _(desktop)_.
+  Delete account. The app writes no billing state. One bought in the App Store
+  or on Play is managed in that store, which the card says in words instead of
+  offering a button. A web subscription is managed in the web portal — a fresh
+  one-shot URL minted per press and opened in the system browser — where Rust's
+  `hosted_portal_surface` lets the build link to it (desktop, Android `direct`,
+  iOS on the US storefront); elsewhere (Android `play`, iOS outside the US) the
+  card names the website in plain text. The portal rule is its own, never the
+  checkout flag (ADR 0014, decision 19).
   → `subscriptionState.ts` + HostedAccountCard.svelte _(desktop)_,
   SubscriptionState.swift + HostedAccountCardView.swift _(iOS)_,
-  SubscriptionState.kt + HostedAccountCard.kt _(Android)_
-  > **Gap:** the iOS and Android cards show no region, usage, source, devices
-  > or Delete account yet (plan M4, M6).
+  SubscriptionState.kt + HostedAccountCard.kt _(Android)_, `hosted/billing.rs`
+  `hosted_portal_surface`
+  > **Gap:** the iOS and Android cards show no usage yet, and an App Store
+  > subscription is not opened in `AppStore.showManageSubscriptions` (plan M5).
 - **A refused write is a banner, not an error, and only a refused write raises
   it.** Once a write is refused for want of a subscription (`402
   subscription_required`, or storage refusing a read-only token), the sync
@@ -26,8 +31,6 @@
   keeps reads`) proves the banner, its absence before the refused write, the read
   still arriving and the held-back write going up after Subscribe, on the real
   desktop app
-  > **Gap:** iOS and Android still raise the banner from a billing reading as
-  > well, and keep a "Vault is full" case nothing can reach (plan M4).
 - **The refused cycle raises the banner itself, before anyone opens the account
   screen.** The engine reports a `402` on the write half of a cycle as
   one named verdict on that cycle, decided once in Rust, and each shell keeps the
@@ -50,9 +53,9 @@
   `syncErrorForSource` _(desktop)_, `SyncManager.applyOutcome` _(iOS, Android)_,
   `sync.errors.writePausedSubscription`
 - **Deleting the account schedules it, after asking, and needs a recent
-  sign-in** _(desktop)_. The confirmation says the account and the notes stored
+  sign-in.** The confirmation says the account and the notes stored
   with FUTO go in 30 days, that other devices are signed out now, that the notes
-  on this computer stay, and that an App Store subscription is cancelled in the
+  on this device stay, and that an App Store subscription is cancelled in the
   App Store. A session that signed in more than ten minutes ago is sent through
   the browser again with the provider asked for credentials
   (`reauthenticate=true`); the new session replaces this device's, sync is
@@ -60,17 +63,18 @@
   deletes nothing. → `createHostedSyncSettings.svelte.ts` `deleteAccount`,
   `hosted/account.rs` `delete_account`; `tests/cross-platform-sync.mjs`
   (`hosted pending deletion then restore`)
-- **A pending deletion is its own screen, with the purge date and Restore**
-  _(desktop)_. Sync stops (every sync route answers `403
-  account_pending_deletion`) and the notes on this computer stay. Restore cancels
+- **A pending deletion is its own screen, with the purge date and Restore.**
+  Sync stops (every sync route answers `403
+  account_pending_deletion`) and the notes on this device stay. Restore cancels
   the deletion and sync starts again; past the grace period it says the account
   can no longer be restored. → PendingDeletionStep.svelte, `hosted/account.rs`
   `restore_account`
 - **The devices list names every signed-in session and can sign any of them
-  out** _(desktop)_. Each row is the name the device signed in with, or its
+  out.** Each row is the name the device signed in with, or its
   User-Agent when it gave none, with "This device" or when it was last used.
-  Revoking asks first; revoking this device signs it out exactly as Sign out
-  does. → HostedAccountCard.svelte, `hosted/account.rs` `revoke_session`;
+  Every platform's name carries its OS: "giantmac (macOS)", "iPhone (iOS)",
+  "Pixel 9 (Android)". Revoking asks first _(desktop)_; revoking this device
+  signs it out exactly as Sign out does. → HostedAccountCard.svelte, `hosted/account.rs` `revoke_session`;
   `tests/cross-platform-sync.mjs` (`hosted revoking a device signs it out`)
 - **Changing the vault password and issuing a new recovery key ask for no
   current secret.** This device already holds the vault key, and a device set up
@@ -123,25 +127,56 @@
   confirmation first. The notes on disk are untouched. There is no
   locked-but-signed-in halfway state. → `hosted/vault/session.rs` `sign_out`,
   `syncServiceE2ee.ts` `disconnectE2ee` / `forgetHostedE2ee`
+- **"Forget this vault" lets a revoked device change accounts.** A device
+  signed out from another one keeps its vault key and the account that key
+  belongs to, so a sign-in to any other account is refused ("This device's vault
+  belongs to another FUTO account…"). Whenever this device still holds any of
+  the key, that account, a session or a refresh token, the sign-in screen
+  offers **Forget this vault…**, after a confirmation that says the notes stay.
+  It is one Rust sequence, the same as sign out: revoke whatever session is
+  still held (best effort), forget every hosted secret for this vault and
+  server — the key before the account that pins it, so a refused delete never
+  leaves an ownerless key — and demote its sync state. A slot the store cannot
+  read counts as held, so the offer never hides. The notes on disk are untouched, and the
+  device can then sign in to any account. → `hosted/vault/session.rs`
+  `holds_vault` / `forget_vault`, `e2ee_hosted_forget_vault` _(desktop)_,
+  `HostedSetupClient.forgetVault` _(iOS, Android)_, Puppet `ForgetVault`;
+  `tests/hosted_scenarios/account_lifecycle.rs`
+  (`a_revoked_device_forgets_its_vault_and_signs_in_to_another_account`)
 - **An expired hosted session is a trip to the browser, never a vault reset.**
   `invalid_session` surfaces as "log in again"; the vault key, the object map,
   the pull cursor, and every note stay exactly where they are. → `hosted/mod.rs`
   `HostedError::SignInAgain`, `hostedSyncErrors.ts` _(desktop)_,
   HostedSyncErrors.swift _(iOS)_, HostedSyncErrors.kt _(Android)_
-- **The device keeps its hosted secrets in the OS secret store, keyed per notes
-  root; the vault password is never stored.** They are the 32-byte vault key and
+- **The device keeps its hosted secrets in the OS secret store, keyed per
+  hosted server and notes root; the vault password is never stored.** They are the 32-byte vault key and
   the FUTO account it belongs to, the session token, the rotating storage refresh
   token and its region's address, and, while the browser is open, the sign-in in
   progress. A device set up by password and one set up by recovery key are
   indistinguishable afterwards, and neither is asked for a password again.
-  On desktop each is its own keyring entry, written by overwriting in place and
+  Every platform names each one `<slot>|<server>|<root>`, so a setup pointed at
+  any other server finds nothing to send there; the phones take the server from
+  Rust (`hosted_server_url`). Each is written by overwriting in place and
   never by a delete then an add, so a crash between the two cannot lose a
   freshly rotated refresh token; the hosted session token has an entry of its
   own, apart from the self-hosted one the webview reads. **No session or refresh
   token reaches the webview**, in a debug build either: commands answer who is
   signed in and how a step ended, never a token. On iOS that store is the
   Keychain, under the same config-separated service the sync password uses, so a
-  debug build can never read the production vault's key. On Android it is the
+  debug build can never read the production vault's key. Every hosted item is
+  `kSecAttrAccessibleAfterFirstUnlock`, never `…ThisDeviceOnly` and never
+  synchronized, so a phone restored from an encrypted backup comes back with a
+  consistent set — key, account and both tokens (ADR 0014, decision 17). The
+  trade-off: restoring that backup onto a second phone while the first is in
+  use puts one refresh-token chain on both, and the server's reuse detection
+  signs both out; each signs in again and nothing is lost. In a debug build,
+  items an earlier dev build kept per notes root only, some `…ThisDeviceOnly`,
+  are moved onto the current server's accounts with the new accessibility on
+  first use — all or nothing, never merged into a set already there; a release
+  build leaves such items unread.
+  > **Gap:** release-config internal builds (TestFlight, Android prereleases)
+  > left per-vault hosted items from the earlier hosted design; nothing removes
+  > them yet. On Android it is the
   Keystore-backed `SecureStore`, whose AES-256/GCM key never leaves the Keystore
   and whose prefs live under the build's own application id, so a debug build
   cannot read the production vault's key either; a write that the Keystore does
@@ -149,9 +184,6 @@
   `password_store.rs` `KeyringVaultSecrets` _(desktop)_, Keychain.swift +
   KeychainVaultSecretStore.swift _(iOS)_, SecureStore.kt +
   KeystoreVaultSecretStore.kt _(Android)_
-  > **Gap:** the iOS and Android stores keep the sign-in in progress and the
-  > storage refresh token in no slot yet, and iOS writes by delete-then-add
-  > (plan M4).
 - **An address that does not offer hosted sign-in says so** rather than opening a
   browser onto a route that is not there. The capability document is probed
   before the first sign-in begins. → `e2ee_hosted_probe`

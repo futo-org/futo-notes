@@ -65,6 +65,28 @@ ships (archive rule).
   - batch upload and batch claim;
   - released hosted binaries plus a compose bundle for this repo's CI.
 
+## Decisions after M3 and M4 (2026-11-17, product owner)
+
+Recorded in ADR 0014, decisions 16–20.
+
+1. **iOS Keychain:** every hosted item — vault key, session token, storage refresh token,
+   vault account — is `kSecAttrAccessibleAfterFirstUnlock`, never `…ThisDeviceOnly` and never
+   `kSecAttrSynchronizable`, so a restored phone has a consistent set. Items a dev build wrote
+   as `…ThisDeviceOnly` are migrated. Trade-off: restoring a backup onto a *second* phone while
+   the first is in use shares one refresh-token chain, and the server's reuse detection signs
+   both out.
+2. **"Forget this vault"** on the hosted sign-in screen on desktop, iOS and Android: clears the
+   stored vault key, the vault account and any session or refresh token for that vault; the
+   notes stay. For a remotely revoked device that wants another account. Confirmation, a
+   `ForgetVault` Puppet verb everywhere, Rust owns the sequence (`forget_vault`).
+3. **A separate portal rule**, `hosted_portal_surface(distribution, storefront)`, beside
+   `hosted_purchase_surface`. Same outcome today (link where web checkout is allowed, plain text
+   on Android `play` and non-US iOS); the shells read it for Manage subscription.
+4. **Self-hosted** keeps handing its own session token to the webview.
+
+Also settled while merging M3 and M4: every platform keeps a hosted secret per server as well
+as per vault (`<slot>|<server>|<root>`), and every device name carries its OS.
+
 ## What carries over and what goes
 
 **Carries over:**
@@ -101,7 +123,7 @@ ships (archive rule).
 | R7 | Steps come from `GET /api/account` and `GET /api/billing`. The order is SignIn, ChooseRegion, Subscribe, CreateVault or Unlock (passphrase, recovery key, pairing), Ready, with PendingDeletion as a separate state. | `hosted/vault.rs` |
 | R8 | New calls: regions, choose region (a 409 `region_already_chosen` counts as success, then re-read), account, delete account, restore, sessions, revoke session (revoking the current one signs out). | `server/hosted.rs` |
 | R9 | Errors. Add `AccountPendingDeletion{purge_at}`, `NoRegion`, `ReceiptUsed`, `ReceiptInvalid` and `SessionRevoked`. Drop `507`/`VaultFull`. The live loop and session healing **stop** on 403: today the 403 is unhandled and the loop would keep reconnecting. | `hosted/error.rs`, `sync/outcome*`, `runner.rs`, `connected_stream.rs` |
-| R10 | Billing calls move to the new contract (`GET /api/billing`, web checkout and portal). Add `submit_app_store_transaction` and `submit_play_purchase`, plus a `hosted_purchase_surface(platform, distribution, storefront)` rule so no shell decides it. | `server/hosted.rs`, `hosted/mod.rs` |
+| R10 | Billing calls move to the new contract (`GET /api/billing`, web checkout and portal). Add `submit_app_store_transaction` and `submit_play_purchase`, plus a `hosted_purchase_surface(platform, distribution, storefront)` rule so no shell decides it, and `hosted_portal_surface` beside it for Manage subscription. | `server/hosted.rs`, `hosted/mod.rs` |
 | R11 | Point pairing and recovery at the server's hosted routes. The names stay; verify against the server's OpenAPI once it lands. | `pairing.rs`, `vault.rs`, `rewrap.rs` |
 | R12 | FFI and specta surface, as one lockstep commit that regenerates the Swift and Kotlin bindings. | `ffi/src/sync/hosted*.rs`, `errors.rs` |
 | R13 | Rewrite `tests/hosted_stub/` and `tests/hosted_scenarios/*` for the new contract: OIDC redirect and PKCE, token rotation (including a lost response), regions, receipts, batch, pairing, recovery and billing. | `crates/futo-notes-sync/tests/` |
@@ -132,10 +154,9 @@ ships (archive rule).
 - **Sign-in:** `ASWebAuthenticationSession` with `.customScheme("tech.futo.notes")` (the
   `.dev` scheme in dev builds), handing
   the callback URL to Rust. Delete the hand-off polling and `HostedWait`.
-- **Refresh token storage:** a Keychain item written with `SecItemUpdate`, falling back to
-  add. Today's delete-then-add can lose a rotated token on a crash. Use
-  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, so a restored backup cannot share one
-  rotating token across two phones.
+- **Hosted secret storage:** Keychain items written with `SecItemUpdate`, falling back to
+  add; delete-then-add can lose a rotated token on a crash. All are
+  `kSecAttrAccessibleAfterFirstUnlock` and never synchronizable (decision 1 above).
 - **Billing:**
   - a StoreKit 2 auto-renewable subscription, in its own group, separate from the
     `com.futo.notes.license` non-consumable;
@@ -197,6 +218,7 @@ drive the hosted flow through `just puppet`.
   - `RestoreAccount`
   - `DeleteAccount`
   - `RevokeDevice`
+  - `ForgetVault`
 - **Sign-in leaves the app.** The system browser, `ASWebAuthenticationSession` and Custom
   Tabs are outside anything Puppet can drive. Debug builds therefore need a debug-only way to
   finish sign-in: a verb that takes a test `sub`, gets the redirect from mock-oidc's

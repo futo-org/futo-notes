@@ -109,6 +109,17 @@ Clean up: `adb reverse --remove` each port you added, stop the stack, `just qa-r
 12. **Devices** lists every session, this one marked. **Sign out** on another removes
     it; on this one it is Sign out.
 
+### 5b. A revoked phone changes accounts
+
+12a. From another device, sign this phone out. Here, the Sync screen is back at **Log in
+     with FUTO**, with **Forget this vault…** under the address line.
+12b. Signing in as a different test user is refused: _This device's vault belongs to
+     another FUTO account. Sign in with that account, or forget this vault first._
+12c. **Forget this vault…** (`ForgetVault`) → **Forget vault** (`ConfirmDialog`). The
+     button goes away and the notes stay; the other user's sign-in now reaches the region
+     step. On `play`, Manage subscription on a web subscription is plain text naming the
+     website (Rust's `hosted_portal_surface`); on `direct` it opens the portal.
+
 ### 6. Things only a phone can show
 
 13. **The process dies while the browser is open.** Start a sign-in, let the system kill

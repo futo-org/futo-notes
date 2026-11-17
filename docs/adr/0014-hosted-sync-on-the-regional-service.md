@@ -117,14 +117,63 @@ and `docs/Hosted launch plan.md` ("the launch plan").
     `complete_sign_in`, `cancel_sign_in`, `current_step`, `regions`, `choose_region`, `account`,
     `delete_account`, `restore_account`, `sessions`, `revoke_session`, `billing_status`,
     `begin_checkout`, `await_entitled`, `billing_portal`, `submit_app_store_transaction`,
-    `submit_play_purchase`, `hosted_purchase_surface`, the three vault doors, pairing, and
-    `connect_sync` / `sign_out`.
+    `submit_play_purchase`, `hosted_purchase_surface`, `hosted_portal_surface`, the three vault
+    doors, pairing, `connect_sync` / `sign_out`, and `holds_vault` / `forget_vault` (decision 18).
 
 15. **Tests run against the server's own test stack.** A server release ships `api`, `storage`
     and `mock-oidc` plus a compose bundle; tests sign in through mock-oidc's `/test/authorize?sub=`
     and subscribe through the mock web checkout (`docs/Hosted test stack.md`). The in-test stub
     mirrors the same doors so CI runs the same scenarios. Supersedes ADR 0003 decision 12's
     stand-in mode.
+
+16. **A hosted secret belongs to a server as well as a vault.** Every platform keeps each one under
+    `<slot>|<server>|<root>`: the desktop keyring's account, the iOS Keychain account and the
+    Android preference key have that one shape and the same slot names. A setup pointed at any
+    other server — a debug override, a webview that names one — finds nothing to send there. The
+    phones take the server from Rust (`hosted_server_url()`, the baked address or a debug build's
+    `FUTO_HOSTED_SERVER`) and build both the setup and the store from that string. Items a
+    dev build kept per vault only, before this, are adopted onto the current server's keys on
+    first use — all or nothing, never merged into a set the server already has — and removed.
+    Only debug builds adopt: release-config internal builds (TestFlight, Android prereleases) wrote
+    per-vault items against the earlier design's staging server, and moving those onto another
+    server would hand it one server's tokens and key, so a release build leaves them unread.
+
+17. **iOS keeps every hosted item backup-restorable** (product owner, 2026-11-17). The vault key,
+    the session token, the storage refresh token, the vault account and the sign-in in progress
+    are `kSecAttrAccessibleAfterFirstUnlock` — never `…ThisDeviceOnly` and never
+    `kSecAttrSynchronizable` — and all are written in place (`SecItemUpdate`, adding only when
+    absent). A phone restored from an encrypted backup therefore comes back with a consistent set:
+    the key, the account it belongs to and both tokens. Items an earlier dev build wrote as
+    `…ThisDeviceOnly` (or `WhenUnlocked`) are written again with the new accessibility when they
+    are adopted (decision 16). **The trade-off:** restoring that backup onto a *second* phone while the first is
+    still in use puts one refresh-token chain on two devices; the first exchange on one spends the
+    token the other holds, and the server's reuse detection (`refresh_token_reused`) signs both
+    out. Each then signs in again; nothing is lost. Supersedes the plan's `…ThisDeviceOnly` choice.
+    Android is unaffected: its secrets are sealed by a non-exportable Keystore key, so a restored
+    backup cannot open them.
+
+18. **"Forget this vault"** (product owner, 2026-11-17). The sign-in screen on desktop, iOS and
+    Android offers it whenever this device still holds part of a hosted vault (`holds_vault`: the
+    key, the account it belongs to, a session or refresh token), after a confirmation. It exists
+    for a device revoked from another one: it keeps its vault key and the account that key belongs
+    to, so a sign-in to any other account is `SignInAccountChanged`. Rust owns the sequence
+    (`forget_vault`): the same steps as sign-out — revoke whatever session is still held,
+    best-effort; forget the vault key, the vault account, the session and refresh tokens, the
+    region endpoint and any sign-in in progress; demote this vault's sync state as disconnect does.
+    The key goes before the account that pins it, and the account only once the key is gone, so a
+    refused delete never leaves an ownerless key. A slot the store cannot read counts as held, so
+    the way out stays offered. The notes on disk stay. Puppet drives it as `ForgetVault` on every platform.
+
+19. **Managing a web subscription is its own Rust rule**, `hosted_portal_surface(distribution,
+    storefront)`, beside `hosted_purchase_surface` (product owner, 2026-11-17). Today its answer
+    matches where web checkout is allowed: desktop and Android `direct` link to the web portal;
+    Android `play` and iOS outside the US name the website as plain text. The shells read it for
+    Manage subscription and never the checkout flag, so the two can diverge without a shell change.
+    A store subscription is managed in its store whatever it says.
+
+20. **Self-hosted keeps its own token in the webview** (product owner, 2026-11-17). The self-hosted
+    flow still hands its session token to the desktop webview (`e2ee_session_token_get`); only
+    hosted secrets stay in Rust (decision 5).
 
 ADR 0003 decision 13 (the build-time flag) stands.
 
@@ -143,3 +192,4 @@ ADR 0003 decision 13 (the build-time flag) stands.
   - A lapsed account with a vault is not offered Subscribe before it unlocks (decision 3).
   - Session and storage tokens stay in Rust: shells and the desktop webview receive state and
     results, never a raw session or refresh token (plan M3, M4).
+- Decisions 17–20 were made by the product owner on 2026-11-17, after plan M3 and M4.

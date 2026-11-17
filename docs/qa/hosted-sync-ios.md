@@ -9,11 +9,14 @@ Five things in this flow only exist on a device:
   the redirect to this build's own scheme (`tech.futo.notes` in release builds,
   `tech.futo.notes.dev` in dev builds) and handing it back;
 - the **Keychain** items: the vault key, the session token, the rotating storage refresh
-  token, the sign-in in progress and the vault's account. The last three are written in
-  place (`SecItemUpdate`, adding only when absent) and are
-  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`;
+  token, the sign-in in progress and the vault's account, each under
+  `<slot>|<server>|<root>`. All are written in place (`SecItemUpdate`, adding only when
+  absent), `kSecAttrAccessibleAfterFirstUnlock` and never synchronizable, so they come
+  back from an encrypted backup (ADR 0014, decision 17);
 - the **App Store storefront**, which decides whether the subscribe step may link to the
-  web at all (Rust's `hosted_purchase_surface`: US only, ADR 0005);
+  web at all (Rust's `hosted_purchase_surface`: US only, ADR 0005) and whether Manage
+  subscription links to the web portal (Rust's `hosted_portal_surface`, the same answer
+  today);
 - the **camera**, for the scanning half of pairing, and the **rendered QR code**, for the
   showing half.
 
@@ -137,6 +140,17 @@ Clean up: `hosted-stack.sh down` with the same variables, remove the server work
     (`RevokeDevice {device}`) removes it; that device's wizard is back at sign-in the
     next time its Sync screen loads. Signing this one out is Sign out.
 
+### 5b. A revoked phone changes accounts
+
+12a. From another device, sign this phone out (`RevokeDevice`). Here, the Sync screen is
+     back at **Log in with FUTO**, with _This device still holds the key to a vault…_ and
+     **Forget this vault…** under it.
+12b. Sign in as a different test user: _This device's vault belongs to another FUTO
+     account. Sign in with that account, or forget this vault first._ Nothing changes.
+12c. **Forget this vault…** (`ForgetVault`) → _Forget this vault?_ → **Forget vault**
+     (`ConfirmDialog`). The button goes away; the notes stay in the list. Signing in as
+     the other user now reaches **Choose where your notes are stored**.
+
 ### 6. Things only a phone can show
 
 13. **The app killed during a token exchange.** Sign in, and terminate the app the
@@ -151,9 +165,22 @@ Clean up: `hosted-stack.sh down` with the same variables, remove the server work
     `com.futo.notes`). Sign in on each. Each sheet returns to its own app — the schemes
     differ and neither is registered in `CFBundleURLTypes`, so no other app or page can
     open either.
-16. **A restored backup.** Restore a phone from a backup of a set-up one. The refresh
-    token and the vault's account do not travel (`…ThisDeviceOnly`), so the restored
-    phone must sign in again.
+16. **A restored backup.** Restore a phone from an encrypted backup of a set-up one,
+    with the original phone wiped or put away. Every hosted item travels
+    (`AfterFirstUnlock`, not `…ThisDeviceOnly`), so the restored phone opens straight onto
+    the account card and syncs with no sign-in and no vault password.
+17. **The trade-off: one backup on two phones.** Restore the same backup onto a *second*
+    phone while the first is still in use. The two hold one refresh-token chain: the
+    first to exchange spends the token the other holds, and the server's reuse detection
+    (`refresh_token_reused`) signs **both** out. Expect each to land on **Log in with
+    FUTO**, keep its notes, and sync again after signing in (the vault key is still
+    held, so no vault password is asked). This is the decided cost of decision 17, not a
+    bug.
+18. **A dev install from before this change.** A dev build that ran M4 kept its items
+    per notes root only, the rotating ones `…ThisDeviceOnly`. After upgrading the dev
+    build (same `FUTO_HOSTED_SERVER`), the first Sync screen load adopts them onto this
+    server's accounts as `AfterFirstUnlock` and removes the old ones: the account card
+    appears with no sign-in. A release build never adopts them.
 
 ## Last run — 2026-11-17 (branch `hosted-m4`, M4)
 
