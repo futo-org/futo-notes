@@ -16,13 +16,20 @@ use futo_notes_sync::{
     VaultSecrets,
 };
 
+mod accounts;
 mod pairing;
+mod regional;
 mod sign_in;
 mod vault_doors;
 mod vault_password;
 mod wizard_lifecycle;
 
+// `tests/hosted_stack.rs` signs each scenario in as its own account.
+#[allow(unused_imports)]
+pub use accounts::ACCOUNT;
+use accounts::{device_signed_in, Minted};
 pub use pairing::*;
+pub use regional::*;
 pub use sign_in::*;
 pub use vault_doors::*;
 pub use vault_password::*;
@@ -56,6 +63,8 @@ fn setup(base: &str) -> Arc<HostedSetup> {
 pub struct DeviceSecrets {
     vault_key: Mutex<Option<[u8; 32]>>,
     token: Mutex<Option<String>>,
+    storage_refresh: Mutex<Option<String>>,
+    region_endpoint: Mutex<Option<String>>,
     sync_password: Mutex<Option<String>>,
     written: Mutex<Vec<String>>,
 }
@@ -71,6 +80,20 @@ impl DeviceSecrets {
 
     fn held_token(&self) -> Option<String> {
         self.token.lock().unwrap().clone()
+    }
+
+    fn held_storage_refresh(&self) -> Option<String> {
+        self.storage_refresh.lock().unwrap().clone()
+    }
+
+    fn held_region_endpoint(&self) -> Option<String> {
+        self.region_endpoint.lock().unwrap().clone()
+    }
+
+    /// What a backup restored onto another phone, or a crash between the
+    /// server's rotation and the keychain write, would leave behind.
+    fn hold_storage_refresh(&self, token: &str) {
+        *self.storage_refresh.lock().unwrap() = Some(token.to_owned());
     }
 
     /// Everything this device ever wrote to its secret store.
@@ -130,6 +153,35 @@ impl VaultSecrets for DeviceSecrets {
         *self.sync_password.lock().unwrap() = None;
         Ok(())
     }
+
+    fn storage_refresh_token(&self) -> Result<Option<String>, String> {
+        Ok(self.held_storage_refresh())
+    }
+
+    fn set_storage_refresh_token(&self, token: &str) -> Result<(), String> {
+        self.written.lock().unwrap().push(token.to_owned());
+        *self.storage_refresh.lock().unwrap() = Some(token.to_owned());
+        Ok(())
+    }
+
+    fn delete_storage_refresh_token(&self) -> Result<(), String> {
+        *self.storage_refresh.lock().unwrap() = None;
+        Ok(())
+    }
+
+    fn region_endpoint(&self) -> Result<Option<String>, String> {
+        Ok(self.held_region_endpoint())
+    }
+
+    fn set_region_endpoint(&self, endpoint: &str) -> Result<(), String> {
+        *self.region_endpoint.lock().unwrap() = Some(endpoint.to_owned());
+        Ok(())
+    }
+
+    fn delete_region_endpoint(&self) -> Result<(), String> {
+        *self.region_endpoint.lock().unwrap() = None;
+        Ok(())
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -158,13 +210,6 @@ fn device(base: &str, secrets: &Arc<DeviceSecrets>) -> Arc<HostedSetup> {
 /// there is nothing else left to derive it from.
 fn reopened(base: &str, secrets: &Arc<DeviceSecrets>) -> Arc<HostedSetup> {
     device(base, secrets)
-}
-
-/// Signs a device in, the way a shell does, against its own secret store.
-async fn device_signed_in(base: &str, secrets: &Arc<DeviceSecrets>) -> Arc<HostedSetup> {
-    let setup = device(base, secrets);
-    sign_in(&setup).await;
-    setup
 }
 
 const VAULT_PASSWORD: &str = "a long enough vault password";

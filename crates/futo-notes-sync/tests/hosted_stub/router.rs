@@ -10,6 +10,10 @@ impl Respond for Router {
         let path = request.url.path().to_owned();
         let query: HashMap<_, _> = request.url.query_pairs().into_owned().collect();
 
+        if let Some(response) = regional::route(&mut state, request) {
+            return response;
+        }
+
         let account =
             |state: &State| bearer(request).and_then(|token| state.tokens.get(&token).cloned());
         let authorised = |state: &State| account(state).is_some();
@@ -23,6 +27,7 @@ impl Respond for Router {
                     "auth_mode": "oidc",
                     "signup": "open",
                     "billing": true,
+                    "blob_storage": "regional",
                     "mutation_ids": {
                         "supported": true,
                         "required": false,

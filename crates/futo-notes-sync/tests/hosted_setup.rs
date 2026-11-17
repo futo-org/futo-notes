@@ -59,9 +59,20 @@ against_the_stub! {
     a_stale_recovery_key_revision_is_refused,
     a_locked_device_cannot_change_the_vault_password,
     changing_the_vault_password_leaves_another_device_untouched,
+    changing_the_vault_password_leaves_another_device_syncing,
     // Stub-only: a stand-in server has one identity and a fixed five-minute
     // window, so neither of these can be reached against one. Everything else
     // about pairing runs both ways.
     an_expired_pairing_code_is_its_own_error,
     another_accounts_live_pairing_is_refused,
+    // The regional transport: blobs in the region, rotating storage tokens,
+    // receipts, and the account states that stop sync.
+    a_note_round_trips_through_the_region,
+    a_pending_deletion_stops_sync_until_restored,
+    stub_a_lost_token_answer_keeps_the_device_signed_in,
+    stub_an_expired_access_token_is_renewed_once,
+    stub_a_reused_refresh_token_signs_in_again_and_keeps_the_vault,
+    stub_a_spent_receipt_lands_the_note_once,
+    stub_a_lost_create_answer_lands_the_note_once,
+    stub_no_region_is_its_own_error,
 }

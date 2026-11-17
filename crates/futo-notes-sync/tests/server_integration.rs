@@ -14,6 +14,9 @@
 //!     cargo test -p futo-notes-sync --test server_integration -- --ignored --test-threads=1
 
 mod common;
+// The regional scenarios need the stub or the hosted test stack, not a
+// stand-in server, so this binary leaves them unused.
+#[allow(dead_code, unused_imports)]
 mod hosted_scenarios;
 
 use std::path::Path;
@@ -254,7 +257,5 @@ against_the_real_server! {
     a_stale_recovery_key_revision_is_refused,
     a_locked_device_cannot_change_the_vault_password,
     changing_the_vault_password_leaves_another_device_untouched,
-    // Real-server only: the hosted stub mounts the setup routes and nothing
-    // else, so there is no object API on it to run a sync cycle against.
     changing_the_vault_password_leaves_another_device_syncing,
 }

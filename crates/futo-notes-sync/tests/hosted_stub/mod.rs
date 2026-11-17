@@ -1,16 +1,21 @@
-//! An in-test stand-in for the sync server's hosted routes.
+//! An in-test stand-in for the hosted service.
 //!
 //! It exists because CI has no Go toolchain and `scripts/sync-server-pin.json`
-//! downloads *released* server binaries — the newest tag predates the hosted
-//! service — so until the pin bumps (#185) this is the only hosted server a
-//! CI run can reach. Every scenario in `hosted_scenarios` runs against this by
-//! default and against a real server when `FUTO_TEST_SERVER` points at one, so
-//! the two are held to the same assertions.
+//! downloads *released* server binaries — the pinned tag predates the hosted
+//! service — so until the pin moves to the hosted test stack this is the only
+//! hosted server a CI run can reach. `tests/hosted_stack.rs` runs the regional
+//! transport against the real stack when one is up.
 //!
-//! It is written to `futo-notes-server/docs/API.md` and `docs/openapi.yaml`,
-//! and its two `/standin/*` routes are named after the real server's stand-in
-//! test mode (its ADR 0009) so the scenarios do not have to know which one
-//! they are talking to.
+//! Two contracts live here while the client moves between them:
+//!
+//! - [`regional`]: the regional hosted service (`futo-notes-server`
+//!   `docs/openapi-hosted.yaml` and `docs/openapi-storage.yaml`) — rotating
+//!   storage tokens, a region with its own storage host, receipts, pending
+//!   deletion. Devices sign in through `POST /stub/sessions`, which answers
+//!   what the OIDC token exchange would.
+//! - The routes below: the earlier contract's Login Hand-off, billing and
+//!   `/standin/*` controls, which the client's sign-in and billing still speak
+//!   until they move (plan R6, R10). They go with them.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -19,6 +24,7 @@ use std::time::Duration;
 use serde_json::json;
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
+mod regional;
 mod router;
 
 /// The one identity a stand-in server signs everybody in as.
@@ -80,6 +86,7 @@ struct State {
     /// id and at most one key material.
     collection: Option<String>,
     key: Option<serde_json::Value>,
+    regional: regional::Regional,
 }
 
 impl State {
@@ -102,14 +109,17 @@ impl State {
     }
 }
 
-/// A running stub. Dropping it stops the server.
+/// A running stub: the API, and its one region's storage service. Dropping it
+/// stops both.
 pub struct HostedStub {
     server: MockServer,
+    _storage: MockServer,
 }
 
 impl HostedStub {
     pub async fn start() -> Self {
         let server = MockServer::start().await;
+        let storage = MockServer::start().await;
         let state = Arc::new(Mutex::new(State {
             base: server.uri().trim_end_matches('/').to_owned(),
             next: 0,
@@ -124,12 +134,20 @@ impl HostedStub {
             quota: STORAGE_QUOTA_BYTES,
             collection: None,
             key: None,
+            regional: regional::Regional::new(&storage.uri()),
         }));
+        Mock::given(wiremock::matchers::any())
+            .respond_with(regional::StorageRouter(Arc::clone(&state)))
+            .mount(&storage)
+            .await;
         Mock::given(wiremock::matchers::any())
             .respond_with(Router(state))
             .mount(&server)
             .await;
-        Self { server }
+        Self {
+            server,
+            _storage: storage,
+        }
     }
 
     pub fn url(&self) -> String {
