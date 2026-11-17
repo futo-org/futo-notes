@@ -677,7 +677,8 @@
         "hostedOffline": "Can't reach FUTO right now. FUTO Notes will keep retrying.",
         "forgetPasswordFailed": "Couldn't remove the saved sync password.",
         "dismissWithMessageAccessibilityLabel": "Sync error: {message}. Click to dismiss.",
-        "dismissTitle": "{message} — click to dismiss"
+        "dismissTitle": "{message} — click to dismiss",
+        "accountPendingDeletion": "This FUTO account is scheduled for deletion, so sync is stopped. Restore it on the Sync screen."
       },
       "hosted": {
         "loading": "Checking your account…",
@@ -700,6 +701,8 @@
           "body": "Sync needs a subscription. Checkout opens in your browser and the app picks up the result on its own.",
           "button": "Subscribe",
           "waiting": "Finish checkout in your browser.",
+          "website": "Subscribe at {site} in your web browser, then come back here.",
+          "checkAgain": "I've subscribed",
           "unavailable": "This server doesn't sell subscriptions on the web, so you can't subscribe from this computer."
         },
         "vaultPassword": {
@@ -846,6 +849,10 @@
             "incomplete": "Payment not finished"
           },
           "region": "Region: {region}",
+          "manageOnWebsite": "Manage your subscription at {site} in your web browser.",
+          "managedByStore": "This subscription is managed in the store you bought it from.",
+          "devices": "Devices",
+          "deleteAccount": "Delete account",
           "usage": "{size} stored",
           "source": {
             "web": "Bought on the web",
@@ -910,17 +917,29 @@
           "noBrowser": "This device has no browser to sign in with.",
           "unexpected": "Something went wrong. Try again.",
           "vaultKeyChangedElsewhere": "Your vault's key was changed on another device. Try again.",
+          "signInMismatch": "That sign-in didn't start on this device. Log in with FUTO again.",
           "signInTimedOut": "The browser didn't come back in time. Log in with FUTO again.",
           "signInRefused": "Sign-in was cancelled or refused. Try again.",
           "signInAccountChanged": "This computer's vault belongs to another FUTO account. Sign in with that account, or sign out first.",
+          "reauthenticationRequired": "Sign in again to confirm it's you.",
+          "noRegion": "Choose where your notes are stored first.",
           "purgeStarted": "This account can no longer be restored.",
           "accountPendingDeletion": "This account is scheduled for deletion. Restore it to sync again.",
           "billingUnavailable": "Subscriptions aren't available right now. Try again later.",
-          "sessionNotFound": "That device is already signed out."
+          "storeSubscriptionOwnedElsewhere": "This store subscription belongs to another FUTO account. Sign in with that account, or subscribe on the web.",
+          "invalidPurchase": "The store didn't confirm that purchase.",
+          "sessionNotFound": "That device is already signed out.",
+          "alreadySubscribed": "This account already has a subscription.",
+          "managedByStore": "This subscription is managed in the store you bought it from."
         },
         "region": {
           "title": "Choose where your notes are stored",
           "body": "FUTO keeps your encrypted notes in the region you choose.",
+          "confirm": {
+            "title": "Store your notes in {region}?",
+            "body": "This can't be changed later.",
+            "action": "Store them here"
+          },
           "permanent": "This choice is permanent. It cannot be changed later.",
           "listAccessibilityLabel": "Storage regions",
           "button": "Use this region"
@@ -940,9 +959,17 @@
             "confirmationTitle": "Sign out a device",
             "confirmationBody": "Sign {device} out of FUTO sync? It stops syncing until someone signs in on it again. Its notes stay on it."
           },
+          "done": "Done",
           "revokeThis": {
             "confirmationBody": "Sign this computer out of FUTO sync? Your notes stay on this computer, and syncing stops until you sign in again."
-          }
+          },
+          "title": "Signed-in devices",
+          "body": "Signing a device out stops it syncing until it signs in again. Its notes stay on it."
+        },
+        "deleteAccount": {
+          "confirmationTitle": "Delete your FUTO account?",
+          "confirmationBody": "Your account and the notes synced to it are deleted after 30 days, and until then you can restore it. The notes on this device stay here.",
+          "confirm": "Delete account"
         }
       }
     },

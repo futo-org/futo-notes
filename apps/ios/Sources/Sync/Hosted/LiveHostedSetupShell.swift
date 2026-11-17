@@ -21,9 +21,21 @@ final class LiveHostedSetupShell: HostedSetupShell {
     /// worth a review conversation.
     var deviceName: String { UIDevice.current.name }
 
+    func openSignInSheet(
+        _ url: URL, callbackScheme: String, onFinish: @escaping (URL?) -> Void
+    ) {
+        PuppetVerbs.shared.recordOpen(url.absoluteString)
+        authSheet.open(url, callbackScheme: callbackScheme) { outcome in
+            switch outcome {
+            case .redirected(let redirect): onFinish(redirect)
+            case .dismissed: onFinish(nil)
+            }
+        }
+    }
+
     func openAuthSheet(_ url: URL, onDismiss: @escaping () -> Void) {
         PuppetVerbs.shared.recordOpen(url.absoluteString)
-        authSheet.open(url, onDismiss: onDismiss)
+        authSheet.open(url, callbackScheme: nil) { _ in onDismiss() }
     }
 
     func closeAuthSheet() {
@@ -79,7 +91,12 @@ extension HostedSetupModel {
             },
             connectEffect: { setup in
                 await sync.connectHosted(notesRoot: notesRoot, setup: setup)
-            }
+            },
+            revokeEffect: { setup, sessionId in
+                try await sync.revokeHosted(
+                    notesRoot: notesRoot, setup: setup, sessionId: sessionId)
+            },
+            suspendEffect: { await sync.suspendHosted() }
         )
     }
 }

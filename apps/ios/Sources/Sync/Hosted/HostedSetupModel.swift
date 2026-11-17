@@ -10,12 +10,32 @@ import SwiftUI
 final class HostedSetupModel: ObservableObject {
     @Published var screen: HostedScreen = .loading
     @Published private(set) var busy = false
-    @Published var waiting: HostedWait?
+    /// The auth sheet is open on a sign-in. Nothing polls: the sheet hands
+    /// the redirect back itself.
+    @Published var signingIn = false
+    /// The web checkout is open and `awaitEntitled` is waiting on it.
+    @Published var checkingOut = false
     @Published var errorMessage: LocalizedMessage?
     /// Where sign-in will happen, so a debug override is never invisible.
     @Published private(set) var serverURL = ""
     @Published private(set) var email = ""
-    @Published private(set) var billing: BillingStatus?
+    @Published var billing: BillingStatus?
+    /// The account as `GET /api/account` last read it: its region, and a
+    /// scheduled deletion.
+    @Published var account: Account?
+    /// The regions this deployment offers, read when the region step opens.
+    @Published var regions: [Region] = []
+    /// The region a person picked and has not yet confirmed. The choice is
+    /// permanent, so it is never sent without the confirmation.
+    @Published var proposedRegion: Region?
+    /// When a scheduled deletion becomes final (RFC 3339), on the pending-
+    /// deletion screen.
+    @Published private(set) var purgeAt: String?
+    /// The devices list, read when it opens.
+    @Published var devices: [DeviceSession] = []
+    /// The App Store storefront (ISO 3166-1 alpha-3), nil while unknown. Fed
+    /// from `LicenseStorefront`; only Rust's purchase rule reads it.
+    @Published var storefrontCountry: String?
     /// Non-nil only while the save-it-now screen is up. Nothing persists it,
     /// nothing else reads it, and `continueAfterRecoveryKey` is the only thing
     /// that clears it. Rust hands it over once and keeps no copy, so once this
@@ -79,6 +99,16 @@ final class HostedSetupModel: ObservableObject {
     /// `connectStarted`), and idempotent beyond that anyway: Rust rebuilds the
     /// same session from the same facts.
     private let connectEffect: (HostedSetupClientProtocol) async -> Void
+    /// Revokes one device's session through the app's `SyncManager`, which
+    /// must forget its own session when the device revoked is this one.
+    let revokeEffect: (HostedSetupClientProtocol, String) async throws -> RevokeOutcome
+    /// Stops the running sync without demoting anything: a pending deletion
+    /// refuses every sync request until it is restored, so retrying is noise.
+    private let suspendEffect: () async -> Void
+    /// The store purchase sheet, when this build has one. **M5's hook:**
+    /// StoreKit's purchase lands here; until then it is nil and the subscribe
+    /// step offers only what needs no store SDK.
+    let storePurchase: HostedStorePurchase?
     /// Reads the server's capability document. A parameter only because it is
     /// the one thing `load` does that talks to the network before there is a
     /// state machine to talk through.
@@ -93,12 +123,19 @@ final class HostedSetupModel: ObservableObject {
     /// started. Reset when it observes a signed-out device, so signing back in
     /// starts the next session's sync.
     private var connectStarted = false
+    /// A delete that answered `ReauthenticationRequired` and is waiting for
+    /// the sign-in it asked for; the delete runs again once it completes.
+    var deleteAfterSignIn = false
 
     init(
         makeSetup: @escaping () throws -> HostedSetupClientProtocol,
         shell: HostedSetupShell,
         signOutEffect: @escaping (HostedSetupClientProtocol) async throws -> Void,
         connectEffect: @escaping (HostedSetupClientProtocol) async -> Void,
+        revokeEffect: @escaping (HostedSetupClientProtocol, String) async throws -> RevokeOutcome =
+            { _, _ in .revoked },
+        suspendEffect: @escaping () async -> Void = {},
+        storePurchase: HostedStorePurchase? = nil,
         probe: @escaping (String) async throws -> SignInFlow = { serverUrl in
             try await probeSignInFlow(serverUrl: serverUrl)
         },
@@ -111,6 +148,9 @@ final class HostedSetupModel: ObservableObject {
         self.shell = shell
         self.signOutEffect = signOutEffect
         self.connectEffect = connectEffect
+        self.revokeEffect = revokeEffect
+        self.suspendEffect = suspendEffect
+        self.storePurchase = storePurchase
         self.probe = probe
         self.parseScanned = parseScanned
     }
@@ -118,13 +158,11 @@ final class HostedSetupModel: ObservableObject {
     /// Two ways to learn the same thing, and a banner either of them earns.
     ///
     /// `billing` is a reading of the account, taken when this screen opened.
-    /// `writeRefusal` is the last cycle's own answer — the 402 or 507 the
-    /// server actually returned — which arrives the moment the refused cycle
-    /// ends and needs no billing call at all. Neither is a latch.
-    ///
-    /// Sync paused wins over a full vault, whichever input says so: a lapsed
-    /// subscription refuses the write whatever the quota says, so telling
-    /// someone to buy more storage would be the wrong instruction.
+    /// `writeRefusal` is the last cycle's own answer — the 402 the server
+    /// actually returned — which arrives the moment the refused cycle ends and
+    /// needs no billing call at all. Neither is a latch. A lapsed account with
+    /// a vault unlocks and reads first; this banner is where it is offered
+    /// Subscribe (ADR 0014, decision 3).
     ///
     /// Nothing shows before the wizard has finished — which is also what keeps
     /// one account's refusal off the sign-in screen of the next.
@@ -137,6 +175,16 @@ final class HostedSetupModel: ObservableObject {
             return .syncPaused
         }
         return .none
+    }
+
+    /// Whether hosted sync is still being set up, which is when "Use my own
+    /// server" is offered. The account card and its detours are past that.
+    var settingUp: Bool {
+        switch screen {
+        case .account, .changeVaultPassword, .devices, .pendingDeletion: return false
+        case .recoveryKey: return !recoveryKeyReplaced
+        default: return true
+        }
     }
 
     func load() async {
@@ -153,74 +201,6 @@ final class HostedSetupModel: ObservableObject {
         }
     }
 
-    func signIn() async {
-        await step { setup in
-            // The auth sheet's callback, which hands the redirect to
-            // `completeSignIn`, is the iOS sign-in rework (plan M4).
-            let start = try await setup.beginSignIn(
-                redirectUri: hostedRedirectUri(devBuild: Self.devBuild), reauthenticate: false)
-            guard let url = URL(string: start) else {
-                self.errorMessage = LocalizedMessage("sync.hosted.errors.server")
-                return
-            }
-            // A dismissal clears the wait but does not cancel the sign-in: the
-            // sheet also completes when the redirect arrives, and a cancel then
-            // would race it. The next `beginSignIn` replaces it anyway.
-            self.shell.openAuthSheet(url) { [weak self] in
-                Task { @MainActor in self?.waiting = nil }
-            }
-            self.waiting = .signIn
-        }
-    }
-
-    /// Dev builds sign in through `tech.futo.notes.dev`, so a dev and a
-    /// release app installed side by side never claim each other's redirects.
-    private static var devBuild: Bool {
-        #if DEBUG
-            true
-        #else
-            false
-        #endif
-    }
-
-    /// The person pressed Cancel on the screen rather than closing the sheet.
-    func cancelWaiting() {
-        if waiting == .signIn, let setup { Task { try? await setup.cancelSignIn() } }
-        setup?.cancelWait()
-        shell.closeAuthSheet()
-        waiting = nil
-    }
-
-    func subscribe() async {
-        await step { setup in
-            let checkout: String
-            do {
-                checkout = try await setup.beginCheckout()
-            } catch HostedError.AlreadySubscribed {
-                try await self.readStep(setup)
-                return
-            }
-            guard let url = URL(string: checkout) else {
-                self.errorMessage = LocalizedMessage("sync.hosted.errors.server")
-                return
-            }
-            self.shell.openAuthSheet(url) { setup.cancelWait() }
-            self.waiting = .checkout
-            let outcome = try await setup.awaitEntitled()
-            self.waiting = nil
-            self.shell.closeAuthSheet()
-            switch outcome {
-            case .cancelled:
-                return
-            case .gaveUp(let status):
-                self.billing = status
-                self.errorMessage = LocalizedMessage("sync.hosted.errors.checkoutGaveUp")
-            case .entitled:
-                try await self.readStep(setup)
-            }
-        }
-    }
-
     func createVault(vaultPassword: String) async {
         await step { setup in
             self.recoveryKey = try await setup.createVault(vaultPassword: vaultPassword)
@@ -230,20 +210,10 @@ final class HostedSetupModel: ObservableObject {
         }
     }
 
-    func manageSubscription() async {
-        await step { setup in
-            let portal = try await setup.billingPortal()
-            guard let url = URL(string: portal) else {
-                self.errorMessage = LocalizedMessage("sync.hosted.errors.server")
-                return
-            }
-            self.shell.openAuthSheet(url) {}
-        }
-    }
-
     /// Called only after the confirmation dialog: the confirmation is a view
     /// modifier on iOS, so the view owns it and this owns what it does.
     func signOut() async {
+        deleteAfterSignIn = false
         cancelPairing()
         closeScanner()
         recoveryKey = nil
@@ -270,13 +240,26 @@ final class HostedSetupModel: ObservableObject {
             connectStarted = false
             email = ""
             billing = nil
+            account = nil
+            purgeAt = nil
             screen = .signIn
             return
-        // The region picker and the pending-deletion screen are the iOS
-        // wizard's rework (plan M4); until then these land where a wait or
-        // the account would.
-        case .chooseRegion: screen = .loading
-        case .pendingDeletion: screen = .account
+        case .pendingDeletion(let purgeAt):
+            // Every sync request is refused until the account is restored, so
+            // the running session stops rather than retrying into a 403. The
+            // next `ready` starts a fresh one.
+            self.purgeAt = purgeAt
+            email = setup.session()?.email ?? ""
+            billing = nil
+            screen = .pendingDeletion
+            connectStarted = false
+            await suspendEffect()
+            return
+        case .chooseRegion:
+            email = setup.session()?.email ?? ""
+            regions = try await setup.regions()
+            screen = .chooseRegion
+            return
         case .subscribe: screen = .subscribe
         case .createVault: screen = .createVault
         case .unlock: screen = .unlock
@@ -284,7 +267,10 @@ final class HostedSetupModel: ObservableObject {
         }
         email = setup.session()?.email ?? ""
         billing = try await setup.billingStatus()
-        if screen == .account { startConnect(setup) }
+        if screen == .account {
+            account = try? await setup.account()
+            startConnect(setup)
+        }
     }
 
     /// The end of the wizard is a running sync, not a set-up vault that sits
@@ -325,6 +311,5 @@ final class HostedSetupModel: ObservableObject {
             errorMessage = hostedErrorMessage(error)
         }
         busy = false
-        waiting = nil
     }
 }

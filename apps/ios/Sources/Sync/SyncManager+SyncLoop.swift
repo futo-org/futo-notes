@@ -30,6 +30,15 @@ extension SyncManager {
                 healSession()
                 return
             }
+            if case .AccountPendingDeletion = error as? SyncError {
+                // A 403 that reconnecting cannot fix: say so, stop live sync,
+                // and wait for the account to be restored.
+                client?.stopLive()
+                live = false
+                statusMessage = LocalizedMessage("sync.status.error")
+                lastErrorMessage = LocalizedMessage("sync.errors.accountPendingDeletion")
+                return
+            }
             NSLog("[Sync] sync failed: %@", describe(error))
             statusMessage = LocalizedMessage("sync.status.error")
             lastErrorMessage = failureMessage(error, fallback: "sync.errors.syncFailed")

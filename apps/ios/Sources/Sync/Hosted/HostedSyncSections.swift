@@ -15,6 +15,9 @@ struct HostedSyncSections: View {
     /// not a screen — and it carries the one fact the wizard cannot learn on its
     /// own: whether the last completed cycle's writes were refused.
     @ObservedObject private var sync: SyncManager
+    /// Where this app is sold from decides how the subscribe step may sell;
+    /// Rust's rule reads it, this only passes it on.
+    @EnvironmentObject private var storefront: LicenseStorefront
     @Environment(\.localization) private var localization
 
     init(notesRoot: String, store: NotesStore, sync: SyncManager) {
@@ -39,18 +42,13 @@ struct HostedSyncSections: View {
 
             Section { stepContent }
 
-            if let waiting = model.waiting {
+            if model.checkingOut {
                 Section {
                     HStack {
                         ProgressView()
-                        Text(
-                            localization.localizedText(
-                                waiting == .signIn
-                                    ? "sync.hosted.signIn.waiting"
-                                    : "sync.hosted.subscribe.waiting")
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        Text(localization.localizedText("sync.hosted.subscribe.waiting"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     Button(localization.localizedText("sync.hosted.cancel")) {
                         model.cancelWaiting()
@@ -62,7 +60,7 @@ struct HostedSyncSections: View {
             // panel is literally the sections a flag-off build renders, not a
             // copy of them (parent spec user story 34). The offer goes away
             // once hosted sync is set up.
-            if model.screen != .account {
+            if model.settingUp {
                 Section {
                     Button {
                         model.selfHostedOpen.toggle()
@@ -96,6 +94,8 @@ struct HostedSyncSections: View {
         // may end again while it is open; both must reach the banner.
         .onAppear { model.writeRefusal = sync.lastWriteRefusal }
         .onReceive(sync.$lastWriteRefusal) { model.writeRefusal = $0 }
+        .onAppear { model.storefrontCountry = storefront.country }
+        .onReceive(storefront.$country) { model.storefrontCountry = $0 }
     }
 
     /// The section's own controls; each step's are verbs in its view. The banners'
@@ -105,27 +105,57 @@ struct HostedSyncSections: View {
         func unlessBusy() throws {
             if model.busy { throw PuppetVerbRefusal(409, "hosted sync is busy") }
         }
-        if model.screen == .signIn {
+        if model.screen == .signIn && !model.signingIn {
             verbs.append(
-                PuppetVerbs.Verb("SignInWithFuto", controls: ["sync.hosted.signIn.button"]) { _ in
+                PuppetVerbs.Verb("StartSignIn", controls: ["sync.hosted.signIn.button"]) { _ in
                     try unlessBusy()
                     return await PuppetVerbs.begin { await model.signIn() }
                 })
         }
-        if model.screen == .subscribe || model.banner == .syncPaused {
+        #if DEBUG
+            // The auth sheet is OS UI Puppet cannot reach, so a debug build
+            // finishes a sign-in — a re-authentication too — as a test user of
+            // the hosted test stack's mock identity provider.
+            if model.screen == .signIn || model.signingIn {
+                verbs.append(
+                    PuppetVerbs.Verb("DebugSignIn", required: ["sub"]) { args in
+                        let sub = args["sub"] as? String ?? ""
+                        if sub.isEmpty { throw PuppetVerbRefusal(400, "sub is required") }
+                        await model.debugSignIn(sub: sub)
+                        return ["screen": "\(model.screen)"]
+                    })
+            }
+        #endif
+        if model.purchaseSurface?.webCheckout == true
+            && (model.screen == .subscribe || model.banner == .syncPaused)
+        {
             verbs.append(
-                PuppetVerbs.Verb("Subscribe", controls: ["sync.hosted.subscribe.button"]) { _ in
+                PuppetVerbs.Verb(
+                    "Subscribe",
+                    controls: [
+                        "sync.hosted.subscribe.button", "sync.hosted.banner.syncPaused.action",
+                    ]
+                ) { _ in
                     try unlessBusy()
                     return await PuppetVerbs.begin { await model.subscribe() }
                 })
         }
-        if model.waiting != nil {
+        if model.screen == .subscribe {
+            verbs.append(
+                PuppetVerbs.Verb(
+                    "CheckSubscription", controls: ["sync.hosted.subscribe.checkAgain"]
+                ) {
+                    try unlessBusy()
+                    await model.checkSubscription()
+                })
+        }
+        if model.signingIn || model.checkingOut {
             verbs.append(
                 PuppetVerbs.Verb("CancelWaitingForBrowser", controls: ["sync.hosted.cancel"]) {
                     model.cancelWaiting()
                 })
         }
-        if model.screen != .account {
+        if model.settingUp {
             verbs.append(
                 PuppetVerbs.Verb("ToggleOwnServer", controls: ["sync.hosted.useMyOwnServer"]) { _ in
                     model.selfHostedOpen.toggle()
@@ -142,46 +172,32 @@ struct HostedSyncSections: View {
             EmptyView()
         case .syncPaused:
             Section {
-                banner(
-                    title: "sync.hosted.banner.syncPaused.title",
-                    explanation: "sync.hosted.banner.syncPaused.body",
-                    action: "sync.hosted.banner.syncPaused.action",
-                    identifier: "hosted-banner-sync-paused"
-                ) {
-                    Task { await model.subscribe() }
-                }
-            }
-        case .vaultFull:
-            Section {
-                banner(
-                    title: "sync.hosted.banner.vaultFull.title",
-                    explanation: "sync.hosted.banner.vaultFull.body",
-                    action: "sync.hosted.banner.vaultFull.action",
-                    identifier: "hosted-banner-vault-full"
-                ) {
-                    Task { await model.manageSubscription() }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(localization.localizedText("sync.hosted.banner.syncPaused.title"))
+                        .font(.headline)
+                        .accessibilityIdentifier("hosted-banner-sync-paused")
+                    Text(localization.localizedText("sync.hosted.banner.syncPaused.body"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if model.purchaseSurface?.webCheckout == true {
+                        Button(localization.localizedText("sync.hosted.banner.syncPaused.action")) {
+                            Task { await model.subscribe() }
+                        }
+                        .disabled(model.busy)
+                    } else {
+                        websiteLine("sync.hosted.subscribe.website")
+                    }
                 }
             }
         }
     }
 
-    private func banner(
-        title: String,
-        explanation: String,
-        action: String,
-        identifier: String,
-        onAction: @escaping () -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(localization.localizedText(title))
-                .font(.headline)
-                .accessibilityIdentifier(identifier)
-            Text(localization.localizedText(explanation))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Button(localization.localizedText(action), action: onAction)
-                .disabled(model.busy)
-        }
+    /// The website named in plain text, for a build that may not link to it.
+    private func websiteLine(_ key: String) -> some View {
+        Text(localization.localizedText(key, arguments: ["site": model.websiteName]))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
     }
 
     @ViewBuilder
@@ -213,14 +229,34 @@ struct HostedSyncSections: View {
             )
             .font(.caption2)
             .foregroundStyle(.secondary)
+        case .pendingDeletion:
+            PendingDeletionView(model: model, onSignOut: { await model.signOut() })
+        case .chooseRegion:
+            RegionStepView(model: model)
         case .subscribe:
             HostedStepHeader(
                 title: "sync.hosted.subscribe.title", explanation: "sync.hosted.subscribe.body")
-            Button(localization.localizedText("sync.hosted.subscribe.button")) {
-                Task { await model.subscribe() }
+            if model.purchaseSurface?.webCheckout == true {
+                Button(localization.localizedText("sync.hosted.subscribe.button")) {
+                    Task { await model.subscribe() }
+                }
+                .disabled(model.busy)
+                .accessibilityIdentifier("hosted-subscribe")
+            }
+            // M5: the App Store button goes here, behind `offersStorePurchase`.
+            if model.offersStorePurchase {
+                Button(localization.localizedText("sync.hosted.subscribe.button")) {
+                    Task { await model.purchaseInStore() }
+                }
+                .disabled(model.busy)
+            }
+            if model.purchaseSurface?.webCheckout != true && !model.offersStorePurchase {
+                websiteLine("sync.hosted.subscribe.website")
+            }
+            Button(localization.localizedText("sync.hosted.subscribe.checkAgain")) {
+                Task { await model.checkSubscription() }
             }
             .disabled(model.busy)
-            .accessibilityIdentifier("hosted-subscribe")
         case .createVault:
             VaultPasswordStepView(
                 purpose: .create,
@@ -266,16 +302,34 @@ struct HostedSyncSections: View {
         case .account:
             HostedAccountCardView(
                 email: model.email,
+                regionName: model.account?.region?.name,
                 billing: model.billing,
+                manageLine: manageLine,
                 syncStatus: sync.localizedStatus(localization),
                 busy: model.busy,
-                onManage: { await model.manageSubscription() },
+                onManage: model.mayOpenPortal ? { await model.manageSubscription() } : nil,
                 onChangeVaultPassword: { model.beginChangeVaultPassword() },
                 onNewRecoveryKey: { await model.newRecoveryKey() },
                 onScan: { model.openScanner() },
+                onDevices: { await model.openDevices() },
+                onDeleteAccount: { await model.deleteAccount() },
                 onSignOut: { await model.signOut() }
             )
+        case .devices:
+            DevicesView(model: model)
         }
+    }
+
+    /// What the card says about managing a subscription it may not link to.
+    private var manageLine: String? {
+        guard let billing = model.billing, billing.source != nil, !model.mayOpenPortal else {
+            return nil
+        }
+        if billing.source == .web {
+            return localization.localizedText(
+                "sync.hosted.account.manageOnWebsite", arguments: ["site": model.websiteName])
+        }
+        return localization.localizedText("sync.hosted.account.managedByStore")
     }
 }
 

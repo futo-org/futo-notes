@@ -58,12 +58,18 @@ enum Keychain {
         case syncPassword
         case vaultKey(notesRoot: String)
         case sessionToken(notesRoot: String)
+        case storageRefreshToken(notesRoot: String)
+        case pendingSignIn(notesRoot: String)
+        case vaultAccount(notesRoot: String)
 
         var account: String {
             switch self {
             case .syncPassword: return "syncPassword"
             case .vaultKey(let notesRoot): return "vaultKey:\(notesRoot)"
             case .sessionToken(let notesRoot): return "sessionToken:\(notesRoot)"
+            case .storageRefreshToken(let notesRoot): return "storageRefreshToken:\(notesRoot)"
+            case .pendingSignIn(let notesRoot): return "pendingSignIn:\(notesRoot)"
+            case .vaultAccount(let notesRoot): return "vaultAccount:\(notesRoot)"
             }
         }
     }
@@ -132,6 +138,72 @@ enum Keychain {
     static func deleteSessionToken(notesRoot: String) throws {
         try delete(.sessionToken(notesRoot: notesRoot))
     }
+
+    // ── Secrets kept in place ────────────────────────────────────────────
+
+    /// The rotating storage refresh token, the sign-in in progress (its PKCE
+    /// verifier and `state`) and the account the vault key belongs to.
+    ///
+    /// These three are written in place (`SecItemUpdate`, adding only when
+    /// there is nothing to update), never deleted and re-added: the refresh
+    /// token rotates on every exchange and the server has already spent the
+    /// old one, so a crash between a delete and an add would lose the only
+    /// token that still works. They are also `…ThisDeviceOnly`, so a restored
+    /// backup cannot carry one rotating token to a second phone, where the two
+    /// would spend it against each other.
+    ///
+    /// A read that fails for any reason other than "nothing stored" throws
+    /// rather than answering `nil`: Rust treats `nil` as "this device was
+    /// never set up", and a locked or refusing Keychain is not that.
+    static func kept(_ secret: Secret) throws -> String? {
+        var query = baseQuery(secret)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data else {
+            throw Failure(operation: "read", status: status)
+        }
+        guard let value = String(data: data, encoding: .utf8) else {
+            throw Failure(operation: "read", status: errSecDecode)
+        }
+        return value
+    }
+
+    static func keep(_ value: String, _ secret: Secret) throws {
+        let data = Data(value.utf8)
+        let update: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: keptAccessibility,
+        ]
+        let status = SecItemUpdate(baseQuery(secret) as CFDictionary, update as CFDictionary)
+        if status == errSecSuccess { return }
+        guard status == errSecItemNotFound else {
+            throw Failure(operation: "update", status: status)
+        }
+        var add = baseQuery(secret)
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = keptAccessibility
+        let added = SecItemAdd(add as CFDictionary, nil)
+        if added == errSecDuplicateItem {
+            // Another writer added it between our update and add: update it.
+            let retried = SecItemUpdate(baseQuery(secret) as CFDictionary, update as CFDictionary)
+            guard retried == errSecSuccess else {
+                throw Failure(operation: "update", status: retried)
+            }
+            return
+        }
+        guard added == errSecSuccess else { throw Failure(operation: "add", status: added) }
+    }
+
+    static func forget(_ secret: Secret) throws {
+        try delete(secret)
+    }
+
+    /// Readable once the phone has been unlocked since it booted, so a sync
+    /// woken in the background can still exchange a token; never in a backup.
+    private static let keptAccessibility = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 
     // ── Keychain plumbing ────────────────────────────────────────────────
 

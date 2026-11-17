@@ -49,7 +49,7 @@ private func pastDueMessage(
 
 /// The server sends RFC 3339, with or without fractional seconds. Anything
 /// else is treated as no date at all rather than rendered wrong.
-private func timestampMillis(_ iso8601: String) -> Double? {
+func timestampMillis(_ iso8601: String) -> Double? {
     for options in [
         ISO8601DateFormatter.Options([.withInternetDateTime, .withFractionalSeconds]),
         ISO8601DateFormatter.Options([.withInternetDateTime]),

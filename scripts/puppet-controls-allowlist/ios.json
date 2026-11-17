@@ -36,10 +36,6 @@
       "count": 1,
       "why": "the pair's two buttons, labelled by the title each caller's Choice carries: BuyLicense and BuyLicenseInAppStore"
     },
-    "apps/ios/Sources/Sync/Hosted/HostedSyncSections.swift": {
-      "count": 1,
-      "why": "the refused-write banner's button, labelled by the banner: Subscribe (Sync paused) or ManageSubscription (Vault full)"
-    },
     "apps/ios/Sources/Sync/Hosted/ShowPairingCodeView.swift": {
       "count": 1,
       "why": "the show-a-code button, labelled for the state (a code, or a new one): ShowPairingCode"
@@ -59,6 +55,10 @@
     "apps/ios/Sources/Settings/SettingsView.swift": {
       "count": 1,
       "why": "the app icon row, labelled with the chosen icon's name: OpenAppIcons"
+    },
+    "apps/ios/Sources/Sync/Hosted/HostedAccountScreens.swift": {
+      "count": 1,
+      "why": "the region rows, labelled by the server's region names (ChooseRegion, by region id)"
     }
   },
   "noControl": {
@@ -88,7 +88,9 @@
     "ios:OpenNativeInputRecorder": "DEBUG-only opt-in plain UIKit fixture, opened through Puppet for actual OS input capture; initialized through NativeEditorSession in a task-owned temporary vault, with no shipping catalog control",
     "ios:ReadNativeInputRecorder": "DEBUG-only read of the plain UIKit fixture callbacks and native text/selection/marked state; no visible control",
     "ios:SelectNativeInputRecorder": "DEBUG-only UTF-16 selection in the plain UIKit fixture, equivalent to selecting its native text; no catalog-labelled control",
-    "ios:CloseNativeInputRecorder": "DEBUG-only teardown of the opt-in plain UIKit fixture; no shipping catalog control"
+    "ios:CloseNativeInputRecorder": "DEBUG-only teardown of the opt-in plain UIKit fixture; no shipping catalog control",
+    "ios:ChooseRegion": "a region row, labelled by the server's region name (counted under computed); picks it for the permanent-choice confirmation",
+    "ios:DebugSignIn": "debug builds only: finishes a sign-in through the test stack's mock identity provider, which stands in for the system auth sheet Puppet cannot reach; no control exists"
   },
   "unclaimed": {
     "ios:notes.actions.share": "hands the note to the OS share sheet; the app does nothing more",

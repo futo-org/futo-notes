@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 
 @testable import FutoNotesNative
@@ -102,6 +103,57 @@ struct KeychainVaultSecretStoreTests {
         // Every launch's repeat connect clears it again; a device that never
         // had one must not fail.
         try store.deleteSyncPassword()
+    }
+
+    @Test("the refresh token, the sign-in in progress and the vault's account are kept in place")
+    func keptInPlace() throws {
+        let store = KeychainVaultSecretStore(notesRoot: uniqueRoot())
+        defer {
+            try? store.deleteStorageRefreshToken()
+            try? store.deletePendingSignIn()
+            try? store.deleteVaultAccount()
+        }
+        #expect(try store.storageRefreshToken() == nil)
+        #expect(try store.pendingSignIn() == nil)
+        #expect(try store.vaultAccount() == nil)
+
+        try store.setStorageRefreshToken(token: "refresh-1")
+        try store.setPendingSignIn(pending: #"{"state":"s"}"#)
+        try store.setVaultAccount(userId: "user-1")
+        // A rotation overwrites the one item rather than adding a second.
+        try store.setStorageRefreshToken(token: "refresh-2")
+
+        #expect(try store.storageRefreshToken() == "refresh-2")
+        #expect(try store.pendingSignIn() == #"{"state":"s"}"#)
+        #expect(try store.vaultAccount() == "user-1")
+
+        try store.deleteStorageRefreshToken()
+        try store.deletePendingSignIn()
+        try store.deleteVaultAccount()
+        #expect(try store.storageRefreshToken() == nil)
+        // Deleting what is gone still succeeds.
+        try store.deleteStorageRefreshToken()
+    }
+
+    @Test("the rotating refresh token never leaves this device in a backup")
+    func refreshTokenIsThisDeviceOnly() throws {
+        let root = uniqueRoot()
+        let store = KeychainVaultSecretStore(notesRoot: root)
+        defer { try? store.deleteStorageRefreshToken() }
+        try store.setStorageRefreshToken(token: "refresh")
+
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: Keychain.Secret.storageRefreshToken(notesRoot: root).account,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: AnyObject?
+        #expect(SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess)
+        let attributes = try #require(item as? [String: Any])
+        #expect(
+            attributes[kSecAttrAccessible as String] as? String
+                == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
     }
 
     @Test("a key that is not 32 bytes is refused rather than stored short")

@@ -21,25 +21,20 @@ fun hostedErrorMessage(error: Throwable): LocalizedMessage = when (error) {
     is HostedException.SignInAgain -> LocalizedMessage("sync.hosted.errors.signInAgain")
     is HostedException.NotSignedIn -> LocalizedMessage("sync.hosted.errors.notSignedIn")
     is HostedException.NotHosted -> LocalizedMessage("sync.hosted.errors.notHosted")
-    // The regional contract's own refusals. Their own sentences come with the
-    // screens that act on them (plan M4); until then the sign-in ones read as
-    // "sign in again" and the rest as a server refusal.
-    is HostedException.SignInMismatch,
-    is HostedException.SignInRefused,
-    is HostedException.SignInExpired,
-    is HostedException.SignInAccountChanged,
-    is HostedException.ReauthenticationRequired,
-    -> LocalizedMessage("sync.hosted.errors.signInAgain")
-    is HostedException.NoRegion,
-    is HostedException.PurgeStarted,
-    is HostedException.SessionNotFound,
-    is HostedException.AlreadySubscribed,
-    is HostedException.ManagedByStore,
-    is HostedException.BillingUnavailable,
-    is HostedException.StoreSubscriptionOwnedElsewhere,
-    is HostedException.InvalidPurchase,
-    is HostedException.AccountPendingDeletion,
-    -> LocalizedMessage("sync.hosted.errors.server")
+    is HostedException.SignInMismatch -> LocalizedMessage("sync.hosted.errors.signInMismatch")
+    is HostedException.SignInRefused -> LocalizedMessage("sync.hosted.errors.signInRefused")
+    is HostedException.SignInExpired -> LocalizedMessage("sync.hosted.errors.signInExpired")
+    is HostedException.SignInAccountChanged -> LocalizedMessage("sync.hosted.errors.signInAccountChanged")
+    is HostedException.ReauthenticationRequired -> LocalizedMessage("sync.hosted.errors.reauthenticationRequired")
+    is HostedException.NoRegion -> LocalizedMessage("sync.hosted.errors.noRegion")
+    is HostedException.PurgeStarted -> LocalizedMessage("sync.hosted.errors.purgeStarted")
+    is HostedException.SessionNotFound -> LocalizedMessage("sync.hosted.errors.sessionNotFound")
+    is HostedException.AlreadySubscribed -> LocalizedMessage("sync.hosted.errors.alreadySubscribed")
+    is HostedException.ManagedByStore -> LocalizedMessage("sync.hosted.errors.managedByStore")
+    is HostedException.BillingUnavailable -> LocalizedMessage("sync.hosted.errors.billingUnavailable")
+    is HostedException.StoreSubscriptionOwnedElsewhere -> LocalizedMessage("sync.hosted.errors.storeSubscriptionOwnedElsewhere")
+    is HostedException.InvalidPurchase -> LocalizedMessage("sync.hosted.errors.invalidPurchase")
+    is HostedException.AccountPendingDeletion -> LocalizedMessage("sync.hosted.errors.accountPendingDeletion")
     is HostedException.Server -> LocalizedMessage("sync.hosted.errors.server")
     is HostedException.Network -> LocalizedMessage("sync.hosted.errors.network")
     is HostedException.NotEntitled -> LocalizedMessage("sync.hosted.errors.notEntitled")

@@ -89,9 +89,7 @@ class HostedSyncErrorsTest {
     /**
      * Named individually rather than reflected over, so adding a variant to the
      * engine without a sentence here fails to compile rather than passing
-     * quietly. The regional contract's refusals (sign-in, region, account,
-     * store billing) share placeholder sentences until the screens that act on
-     * them land (plan M4), so they are not in this list yet.
+     * quietly.
      */
     private fun everyVariant(): List<HostedException> = listOf(
         HostedException.SignInAgain(),
@@ -117,5 +115,19 @@ class HostedSyncErrorsTest {
         HostedException.PairingExpired(),
         HostedException.PairingNotStarted(),
         HostedException.VaultLocked(),
+        HostedException.SignInMismatch(),
+        HostedException.SignInRefused("access_denied"),
+        HostedException.SignInExpired(),
+        HostedException.SignInAccountChanged(),
+        HostedException.ReauthenticationRequired(),
+        HostedException.NoRegion(),
+        HostedException.PurgeStarted(),
+        HostedException.SessionNotFound(),
+        HostedException.AlreadySubscribed(),
+        HostedException.ManagedByStore(),
+        HostedException.BillingUnavailable(),
+        HostedException.StoreSubscriptionOwnedElsewhere(),
+        HostedException.InvalidPurchase(),
+        HostedException.AccountPendingDeletion("2099-01-31T00:00:00Z"),
     )
 }

@@ -17,7 +17,7 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
     var deviceHoldsKey = false
 
     var signedInAs = HostedSession(
-        userId: "user-1", email: "person@futo.org", name: "Person", token: "token")
+        userId: "user-1", email: "person@futo.org", name: "Person")
     var checkoutURL = "https://pay.example/checkout"
     var entitlementOutcome: EntitlementOutcome?
     var status: String? = "active"
@@ -64,19 +64,50 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
         try record("cancelSignIn")
     }
 
-    // The account lifecycle and store purchases have no iOS screen yet (plan
-    // M4, M5); nothing here calls them.
-    func regions() async throws -> [Region] { fatalError("no region screen yet") }
-    func account() async throws -> Account { fatalError("no account screen yet") }
+    var region: Region? = Region(
+        id: "us-east", name: "United States", description: "", endpoint: "https://us.example")
+    var deletion: AccountDeletion?
+    var devices: [DeviceSession] = []
+
+    private var accountNow: Account {
+        Account(
+            userId: signedInAs.userId, email: signedInAs.email, name: signedInAs.name,
+            region: region, deletion: deletion,
+            usage: AccountUsage(collections: 0, blobs: 0, storedBytes: 0))
+    }
+
+    func regions() async throws -> [Region] {
+        try record("regions")
+        return [region].compactMap { $0 }
+    }
+    func account() async throws -> Account {
+        try record("account")
+        return accountNow
+    }
     func chooseRegion(regionId: String) async throws -> Account {
-        fatalError("no region screen yet")
+        try record("chooseRegion")
+        return accountNow
     }
-    func deleteAccount() async throws -> Account { fatalError("no delete screen yet") }
-    func restoreAccount() async throws -> Account { fatalError("no restore screen yet") }
-    func sessions() async throws -> [DeviceSession] { fatalError("no devices screen yet") }
+    func deleteAccount() async throws -> Account {
+        try record("deleteAccount")
+        deletion = AccountDeletion(
+            requestedAt: "2099-01-01T00:00:00Z", purgeAt: "2099-01-31T00:00:00Z")
+        return accountNow
+    }
+    func restoreAccount() async throws -> Account {
+        try record("restoreAccount")
+        deletion = nil
+        return accountNow
+    }
+    func sessions() async throws -> [DeviceSession] {
+        try record("sessions")
+        return devices
+    }
     func revokeSession(sync: SyncClient, sessionId: String) async throws -> RevokeOutcome {
-        fatalError("no devices screen yet")
+        try record("revokeSession")
+        return .revoked
     }
+    // Store purchases are M5's; nothing here calls them yet.
     func submitAppStoreTransaction(signedTransaction: String) async throws -> BillingStatus {
         fatalError("no store purchase yet")
     }

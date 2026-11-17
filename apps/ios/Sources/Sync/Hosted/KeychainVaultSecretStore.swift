@@ -1,9 +1,10 @@
 import Foundation
 
-/// Where this device keeps the vault key and the session token: the iOS
-/// Keychain, scoped to one notes root.
+/// Where this device keeps its hosted secrets — the vault key, the session
+/// token, the rotating storage refresh token, the sign-in in progress and the
+/// vault's account: the iOS Keychain, scoped to one notes root.
 ///
-/// The engine names the two secrets and decides when to read or write them
+/// The engine names the secrets and decides when to read or write them
 /// (ADR 0003, decision 4); this only says where they live. The vault password
 /// is never among them — a device set up by password and one set up by a
 /// recovery key are indistinguishable afterwards, and neither is asked for
@@ -51,37 +52,45 @@ final class KeychainVaultSecretStore: VaultSecretStore {
     }
 
     // The rotating storage refresh token, the sign-in in progress and the
-    // account the vault key belongs to need a
-    // Keychain item updated in place (`SecItemUpdate`), not the delete-then-add
-    // the two above use, which can lose a rotated token on a crash. That is the
-    // iOS secret-storage rework (plan M4); until then this device keeps none of
-    // them, so a hosted sign-in cannot begin here.
-    func storageRefreshToken() throws -> String? { nil }
+    // account the vault key belongs to are kept in place (`Keychain.keep`):
+    // updated, never deleted and re-added, so a crash mid-write cannot lose a
+    // token the server has already rotated past.
+
+    func storageRefreshToken() throws -> String? {
+        try refusal { try Keychain.kept(.storageRefreshToken(notesRoot: notesRoot)) }
+    }
 
     func setStorageRefreshToken(token: String) throws {
-        throw SecretStoreError.Refused(
-            reason: "this build cannot keep a storage refresh token yet")
+        try refusal { try Keychain.keep(token, .storageRefreshToken(notesRoot: notesRoot)) }
     }
 
-    func deleteStorageRefreshToken() throws {}
+    func deleteStorageRefreshToken() throws {
+        try refusal { try Keychain.forget(.storageRefreshToken(notesRoot: notesRoot)) }
+    }
 
-    func vaultAccount() throws -> String? { nil }
+    func vaultAccount() throws -> String? {
+        try refusal { try Keychain.kept(.vaultAccount(notesRoot: notesRoot)) }
+    }
 
     func setVaultAccount(userId: String) throws {
-        throw SecretStoreError.Refused(
-            reason: "this build cannot keep which account a vault key belongs to yet")
+        try refusal { try Keychain.keep(userId, .vaultAccount(notesRoot: notesRoot)) }
     }
 
-    func deleteVaultAccount() throws {}
+    func deleteVaultAccount() throws {
+        try refusal { try Keychain.forget(.vaultAccount(notesRoot: notesRoot)) }
+    }
 
-    func pendingSignIn() throws -> String? { nil }
+    func pendingSignIn() throws -> String? {
+        try refusal { try Keychain.kept(.pendingSignIn(notesRoot: notesRoot)) }
+    }
 
     func setPendingSignIn(pending: String) throws {
-        throw SecretStoreError.Refused(
-            reason: "this build cannot keep a sign-in in progress yet")
+        try refusal { try Keychain.keep(pending, .pendingSignIn(notesRoot: notesRoot)) }
     }
 
-    func deletePendingSignIn() throws {}
+    func deletePendingSignIn() throws {
+        try refusal { try Keychain.forget(.pendingSignIn(notesRoot: notesRoot)) }
+    }
 
     func deleteSyncPassword() throws {
         try refusal { try Keychain.deleteSyncPassword() }
@@ -89,9 +98,9 @@ final class KeychainVaultSecretStore: VaultSecretStore {
 
     /// The engine has one variant for every way a secret store can say no,
     /// because there is one thing to do about any of them.
-    private func refusal(_ work: () throws -> Void) throws {
+    private func refusal<T>(_ work: () throws -> T) throws -> T {
         do {
-            try work()
+            return try work()
         } catch {
             throw SecretStoreError.Refused(reason: "\(error)")
         }

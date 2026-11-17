@@ -5,20 +5,25 @@ import StoreKit
 /// answer is key-only until StoreKit supplies a country.
 @MainActor final class LicenseStorefront: ObservableObject {
     @Published private(set) var linkOut = false
+    /// The storefront's country (ISO 3166-1 alpha-3), nil while unknown. Hosted
+    /// sync's purchase rule reads it too (`hostedPurchaseSurface`).
+    @Published private(set) var country: String?
 
     func observe() async {
         #if FUTO_DEBUG_BUILD
             if let override = Self.debugCountryOverride(ProcessInfo.processInfo.arguments) {
+                country = override
                 linkOut = licenseLinkOut(
                     platform: .ios, storefrontCountry: override, buildAllows: true)
                 return
             }
         #endif
 
+        country = await Storefront.current?.countryCode
         linkOut = licenseLinkOut(
-            platform: .ios, storefrontCountry: await Storefront.current?.countryCode,
-            buildAllows: true)
+            platform: .ios, storefrontCountry: country, buildAllows: true)
         for await storefront in Storefront.updates {
+            country = storefront.countryCode
             linkOut = licenseLinkOut(
                 platform: .ios, storefrontCountry: storefront.countryCode, buildAllows: true)
         }

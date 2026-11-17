@@ -2,7 +2,7 @@ import Foundation
 
 /// Which hosted screen to render.
 ///
-/// Five of these are Rust's `SetupStep` verbatim. `recoveryKey` is not a step
+/// Seven of these are Rust's `SetupStep` verbatim. `recoveryKey` is not a step
 /// and deliberately has no Rust variant: it exists only for as long as this
 /// object holds the string `createVault` — or, from the account card,
 /// `newRecoveryKey` — handed back, and Rust keeps no copy to hand over twice
@@ -15,19 +15,22 @@ enum HostedScreen {
     case loading
     case unavailable
     case signIn
+    case pendingDeletion
+    case chooseRegion
     case subscribe
     case createVault
     case recoveryKey
     case unlock
     case account
     case changeVaultPassword
+    case devices
 }
 
-/// What the sync screen says when the server would refuse a write.
+/// What the sync screen says when the server would refuse a write. There is
+/// no storage quota on the regional service, so there is no "vault is full".
 enum HostedBanner {
     case none
     case syncPaused
-    case vaultFull
 }
 
 /// The three doors on the unlock screen.
@@ -37,12 +40,6 @@ enum UnlockDoor: String, CaseIterable, Identifiable {
     case recoveryKey
 
     var id: String { rawValue }
-}
-
-/// What the auth sheet is currently open for.
-enum HostedWait {
-    case signIn
-    case checkout
 }
 
 /// What the code THIS device is showing is doing, on the scan door of the

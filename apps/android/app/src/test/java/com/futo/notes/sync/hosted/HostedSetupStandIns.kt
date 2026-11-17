@@ -34,7 +34,7 @@ internal class StandInSetup : HostedSetupClientInterface {
     var vaultHasKeyMaterial = false
     var deviceHoldsKey = false
 
-    var signedInAs = HostedSession("user-1", "person@futo.org", "Person", "token")
+    var signedInAs = HostedSession("user-1", "person@futo.org", "Person")
     var checkoutUrl = "https://pay.example/checkout"
     var entitlementOutcome: EntitlementOutcome? = null
     var status: String? = "active"

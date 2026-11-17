@@ -23,32 +23,33 @@ export function hostedErrorMessage(error: unknown): LocalizedMessage {
     case 'notHosted':
       return { path: 'sync.hosted.errors.notHosted' };
     case 'signInMismatch':
-    case 'reauthenticationRequired':
-      return { path: 'sync.hosted.errors.signInAgain' };
+      return { path: 'sync.hosted.errors.signInMismatch' };
     case 'signInRefused':
       return { path: 'sync.hosted.errors.signInRefused' };
     case 'signInExpired':
       return { path: 'sync.hosted.errors.signInExpired' };
     case 'signInAccountChanged':
       return { path: 'sync.hosted.errors.signInAccountChanged' };
+    case 'reauthenticationRequired':
+      return { path: 'sync.hosted.errors.reauthenticationRequired' };
+    case 'noRegion':
+      return { path: 'sync.hosted.errors.noRegion' };
     case 'purgeStarted':
       return { path: 'sync.hosted.errors.purgeStarted' };
-    case 'accountPendingDeletion':
-      return { path: 'sync.hosted.errors.accountPendingDeletion' };
-    case 'billingUnavailable':
-      return { path: 'sync.hosted.errors.billingUnavailable' };
     case 'sessionNotFound':
       return { path: 'sync.hosted.errors.sessionNotFound' };
-    // Each of these is acted on before it can reach a person on desktop: a
-    // region is chosen by the step that asks for it, an existing subscription
-    // or a store-managed one re-reads the account, and store purchases are
-    // the phones' (plan M5).
-    case 'noRegion':
     case 'alreadySubscribed':
+      return { path: 'sync.hosted.errors.alreadySubscribed' };
     case 'managedByStore':
+      return { path: 'sync.hosted.errors.managedByStore' };
+    case 'billingUnavailable':
+      return { path: 'sync.hosted.errors.billingUnavailable' };
     case 'storeSubscriptionOwnedElsewhere':
+      return { path: 'sync.hosted.errors.storeSubscriptionOwnedElsewhere' };
     case 'invalidPurchase':
-      return { path: 'sync.hosted.errors.server' };
+      return { path: 'sync.hosted.errors.invalidPurchase' };
+    case 'accountPendingDeletion':
+      return { path: 'sync.hosted.errors.accountPendingDeletion' };
     case 'server':
       return { path: 'sync.hosted.errors.server' };
     case 'network':

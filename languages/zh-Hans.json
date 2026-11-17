@@ -672,7 +672,8 @@
         "hostedOffline": "目前无法连接到 FUTO。FUTO 笔记会继续重试。",
         "forgetPasswordFailed": "无法移除已保存的同步密码。",
         "dismissWithMessageAccessibilityLabel": "同步错误：{message}。点击可关闭。",
-        "dismissTitle": "{message} — 点击可关闭"
+        "dismissTitle": "{message} — 点击可关闭",
+        "accountPendingDeletion": "此 FUTO 账户已计划删除，因此同步已停止。请在同步页面恢复账户。"
       },
       "hosted": {
         "loading": "正在检查你的账户…",
@@ -695,6 +696,8 @@
           "body": "同步需要订阅。付款页面会在浏览器中打开，应用会自动获取结果。",
           "button": "订阅",
           "waiting": "请在浏览器中完成付款。",
+          "website": "请在网页浏览器中前往 {site} 订阅，然后回到这里。",
+          "checkAgain": "我已订阅",
           "unavailable": "此服务器不在网页上出售订阅，因此无法在这台电脑上订阅。"
         },
         "vaultPassword": {
@@ -841,6 +844,10 @@
             "incomplete": "付款未完成"
           },
           "region": "区域：{region}",
+          "manageOnWebsite": "请在网页浏览器中前往 {site} 管理您的订阅。",
+          "managedByStore": "此订阅由您购买时所用的应用商店管理。",
+          "devices": "设备",
+          "deleteAccount": "删除账户",
           "usage": "已存储 {size}",
           "source": {
             "web": "在网页上购买",
@@ -905,17 +912,29 @@
           "noBrowser": "此设备没有可用于登录的浏览器。",
           "unexpected": "出了点问题。请重试。",
           "vaultKeyChangedElsewhere": "你的笔记库密钥已在另一台设备上更改。请重试。",
+          "signInMismatch": "该登录并非在本设备上发起。请重新使用 FUTO 登录。",
           "signInTimedOut": "浏览器未及时返回。请重新使用 FUTO 登录。",
           "signInRefused": "登录已取消或被拒绝。请重试。",
           "signInAccountChanged": "这台电脑上的保险库属于另一个 FUTO 账户。请使用该账户登录，或先退出登录。",
+          "reauthenticationRequired": "请重新登录以确认是您本人。",
+          "noRegion": "请先选择笔记的存储位置。",
           "purgeStarted": "此账户已无法恢复。",
           "accountPendingDeletion": "此账户已安排删除。恢复账户后即可重新同步。",
           "billingUnavailable": "目前无法订阅。请稍后重试。",
-          "sessionNotFound": "该设备已退出登录。"
+          "storeSubscriptionOwnedElsewhere": "此应用商店订阅属于另一个 FUTO 账户。请使用该账户登录，或在网页上订阅。",
+          "invalidPurchase": "应用商店未确认此次购买。",
+          "sessionNotFound": "该设备已退出登录。",
+          "alreadySubscribed": "此账户已有订阅。",
+          "managedByStore": "此订阅由您购买时所用的应用商店管理。"
         },
         "region": {
           "title": "选择笔记的存储位置",
           "body": "FUTO 会将你的加密笔记保存在你选择的区域。",
+          "confirm": {
+            "title": "将笔记存储在{region}？",
+            "body": "此选择以后无法更改。",
+            "action": "存储在这里"
+          },
           "permanent": "此选择是永久的，之后无法更改。",
           "listAccessibilityLabel": "存储区域",
           "button": "使用此区域"
@@ -935,9 +954,17 @@
             "confirmationTitle": "让设备退出登录",
             "confirmationBody": "让 {device} 退出 FUTO 同步？在有人重新登录之前，它将停止同步。它上面的笔记会保留。"
           },
+          "done": "完成",
           "revokeThis": {
             "confirmationBody": "让这台电脑退出 FUTO 同步？你的笔记会保留在这台电脑上，在你重新登录之前同步将停止。"
-          }
+          },
+          "title": "已登录的设备",
+          "body": "退出某台设备的登录后，它将停止同步，直到重新登录。该设备上的笔记会保留。"
+        },
+        "deleteAccount": {
+          "confirmationTitle": "删除您的 FUTO 账户？",
+          "confirmationBody": "您的账户及其同步的笔记将在 30 天后删除，在此之前您可以恢复账户。本设备上的笔记会保留。",
+          "confirm": "删除账户"
         }
       }
     },

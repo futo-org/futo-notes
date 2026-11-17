@@ -82,12 +82,14 @@ pub async fn probe_sign_in_flow(server_url: String) -> Result<SignInFlow, Hosted
     off_caller(async move { Ok(sync::probe_sign_in_flow(&server_url).await?.into()) }).await
 }
 
+/// Who is signed in. Deliberately without the session token: tokens stay in
+/// Rust, and a shell only ever needs to say whose account this is (ADR 0014,
+/// Consequences).
 #[derive(uniffi::Record)]
 pub struct HostedSession {
     pub user_id: String,
     pub email: String,
     pub name: String,
-    pub token: String,
 }
 
 impl From<sync::HostedSession> for HostedSession {
@@ -96,7 +98,6 @@ impl From<sync::HostedSession> for HostedSession {
             user_id: session.user_id,
             email: session.email,
             name: session.name,
-            token: session.token,
         }
     }
 }
