@@ -254,6 +254,28 @@ pub(crate) struct BillingStatusOutput {
     /// `hosted_purchase_surface` for this build, so the frontend decides
     /// nothing about how to sell.
     pub(crate) web_checkout: bool,
+    /// How Manage subscription reaches the web portal for a web subscriber:
+    /// the engine's `hosted_portal_surface` for this build, beside the
+    /// purchase rule and never read from it.
+    pub(crate) portal: PortalSurfaceOutput,
+}
+
+/// `futo_notes_sync::HostedPortalSurface`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PortalSurfaceOutput {
+    LinkOut,
+    NameWebsite,
+}
+
+impl From<futo_notes_sync::HostedPortalSurface> for PortalSurfaceOutput {
+    fn from(surface: futo_notes_sync::HostedPortalSurface) -> Self {
+        match surface {
+            futo_notes_sync::HostedPortalSurface::LinkOut => Self::LinkOut,
+            futo_notes_sync::HostedPortalSurface::NameWebsite => Self::NameWebsite,
+        }
+    }
 }
 
 impl From<futo_notes_sync::BillingStatus> for BillingStatusOutput {
@@ -277,6 +299,11 @@ impl From<futo_notes_sync::BillingStatus> for BillingStatusOutput {
                 play: status.rails.play,
             },
             web_checkout: surface.web_checkout,
+            portal: futo_notes_sync::hosted_portal_surface(
+                futo_notes_sync::HostedDistribution::Desktop,
+                None,
+            )
+            .into(),
         }
     }
 }

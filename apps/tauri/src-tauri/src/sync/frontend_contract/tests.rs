@@ -34,6 +34,7 @@ fn render_typescript_contract() -> String {
         .register::<DeviceSessionOutput>()
         .register::<RevokeOutcomeOutput>()
         .register::<BillingStatusOutput>()
+        .register::<PortalSurfaceOutput>()
         .register::<EntitlementOutcomeOutput>()
         .register::<SetupStepOutput>()
         .register::<PairingCodeOutput>()

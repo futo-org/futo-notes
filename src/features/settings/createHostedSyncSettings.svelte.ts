@@ -14,6 +14,8 @@ import {
   hostedBillingPortal,
   hostedBillingStatus,
   hostedCurrentStep,
+  hostedForgetVault,
+  hostedHoldsVault,
   hostedRegions,
   hostedServerUrl,
   hostedSessions,
@@ -93,6 +95,7 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   devices = $state<DeviceSessionOutput[] | null>(null);
   regions = $state<RegionOutput[]>([]);
   purgeAt = $state<string | null>(null);
+  holdsVault = $state(false);
   minVaultPasswordLength = $state(12);
   recoveryKeySaved = $state(false);
   unlockDoor = $state<UnlockDoor>('vaultPassword');
@@ -420,6 +423,29 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     });
   }
 
+  /**
+   * "Forget this vault", from the sign-in screen, after asking. Rust forgets
+   * the vault key, the account it belongs to and every token in one sequence
+   * and demotes sync state; the notes on disk stay. It is how a device revoked
+   * from another one — which keeps its key, and so refuses any other account —
+   * signs in to a different account.
+   */
+  async forgetVault(): Promise<void> {
+    const confirmed = await confirmDialog(
+      localizedText('sync.hosted.signIn.forgetVault.confirmationBody'),
+      {
+        title: localizedText('sync.hosted.signIn.forgetVault.confirmationTitle'),
+        kind: 'warning',
+        confirmLabelKey: 'sync.hosted.signIn.forgetVault.confirmAction',
+      },
+    );
+    if (!confirmed) return;
+    await this.#step(async () => {
+      await hostedForgetVault();
+      await this.#signedOut();
+    });
+  }
+
   /** What this side forgets once Rust has signed this device out. */
   async #signedOut(): Promise<void> {
     await forgetHostedE2ee();
@@ -506,6 +532,7 @@ class HostedSyncSettingsState implements HostedSyncSettings {
       this.account = null;
       this.billing = null;
       this.devices = null;
+      this.holdsVault = await hostedHoldsVault();
       this.screen = 'signIn';
       return;
     }

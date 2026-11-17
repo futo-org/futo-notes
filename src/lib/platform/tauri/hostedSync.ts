@@ -289,3 +289,21 @@ export function hasHostedSavedVault(serverUrl?: string): Promise<boolean> {
 export function hostedSignOut(serverUrl?: string): Promise<void> {
   return invoke<void>('e2ee_hosted_sign_out', { serverUrl: serverUrl ?? null });
 }
+
+/**
+ * Whether this vault holds any part of a hosted vault — key, account, session
+ * or refresh token — read locally. The sign-in screen offers "Forget this
+ * vault" only when it does.
+ */
+export function hostedHoldsVault(serverUrl?: string): Promise<boolean> {
+  return invoke<boolean>('e2ee_hosted_holds_vault', { serverUrl: serverUrl ?? null });
+}
+
+/**
+ * "Forget this vault": Rust's one sequence that forgets this vault's hosted
+ * key, its account and every token, and demotes sync state. The notes stay.
+ * How a revoked device signs in to another account.
+ */
+export function hostedForgetVault(serverUrl?: string): Promise<void> {
+  return invoke<void>('e2ee_hosted_forget_vault', { serverUrl: serverUrl ?? null });
+}

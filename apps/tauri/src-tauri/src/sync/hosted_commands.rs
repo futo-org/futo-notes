@@ -490,6 +490,7 @@ pub async fn e2ee_hosted_sign_out(
 pub(crate) mod account;
 #[cfg(debug_assertions)]
 mod debug_sign_in;
+pub(crate) mod forget;
 mod loopback;
 pub(crate) mod sign_in;
 

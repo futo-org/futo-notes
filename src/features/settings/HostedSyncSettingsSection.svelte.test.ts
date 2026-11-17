@@ -29,6 +29,7 @@ function billing(overrides: Partial<BillingStatusOutput> = {}): BillingStatusOut
     willRenew: true,
     rails: { web: true, appStore: false, play: false },
     webCheckout: true,
+    portal: 'linkOut',
     ...overrides,
   };
 }
@@ -76,6 +77,7 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     devices: null,
     regions: [],
     purgeAt: null,
+    holdsVault: false,
     banner: 'none',
     recoveryKey: null,
     recoveryKeyReplaced: false,
@@ -109,6 +111,7 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     restoreAccount: vi.fn(async () => {}),
     revokeDevice: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
+    forgetVault: vi.fn(async () => {}),
     ...overrides,
   };
 }
@@ -176,6 +179,14 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
     expect(offered()).toEqual(['StartSignIn', 'ToggleOwnServer']);
     await run('StartSignIn');
     expect(hosted.signIn).toHaveBeenCalled();
+  });
+
+  it('sign-in on a device that still holds a vault: Forget this vault is offered too', async () => {
+    const hosted = render({ screen: 'signIn', holdsVault: true });
+    expect(offered()).toEqual(['StartSignIn', 'ForgetVault', 'ToggleOwnServer']);
+    expect(target.textContent).toContain('Forget this vault');
+    await run('ForgetVault');
+    expect(hosted.forgetVault).toHaveBeenCalled();
   });
 
   it('while the browser is open: the test sign-in stands in for it, and Cancel leaves', async () => {

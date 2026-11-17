@@ -968,8 +968,7 @@
             "confirmationBody": "Sign this device out of FUTO sync? Your notes stay on it, and syncing stops until you sign in again."
           },
           "title": "Signed-in devices",
-          "body": "Signing a device out stops it syncing until it signs in again. Its notes stay on it.",
-          "heading": "Signed-in devices"
+          "body": "Signing a device out stops it syncing until it signs in again. Its notes stay on it."
         }
       }
     },

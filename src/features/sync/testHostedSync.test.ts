@@ -196,6 +196,7 @@ function status() {
     willRenew: engine.entitled,
     rails: { web: true, appStore: false, play: false },
     webCheckout: true,
+    portal: 'linkOut',
   };
 }
 

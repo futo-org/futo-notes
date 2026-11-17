@@ -99,6 +99,9 @@ export interface HostedSyncSettings {
   readonly regions: RegionOutput[];
   /** RFC 3339: when a pending deletion purges the account. */
   readonly purgeAt: string | null;
+  /** On the sign-in screen: this device still holds part of a hosted vault
+      (a revoked one keeps its key), so "Forget this vault" is offered. */
+  readonly holdsVault: boolean;
   readonly banner: HostedBanner;
   /** Non-null only while the save-it-now screen is up. */
   readonly recoveryKey: string | null;
@@ -144,4 +147,6 @@ export interface HostedSyncSettings {
   /** Asks first. This device's own session signs this device out. */
   revokeDevice(sessionId: string): Promise<void>;
   signOut(): Promise<void>;
+  /** Asks first. Forgets this vault's key, account and tokens; notes stay. */
+  forgetVault(): Promise<void>;
 }

@@ -51,6 +51,12 @@ export type BillingStatusOutput = {
 	 *  nothing about how to sell.
 	 */
 	webCheckout: boolean,
+	/**
+	 *  How Manage subscription reaches the web portal for a web subscriber:
+	 *  the engine's `hosted_portal_surface` for this build, beside the
+	 *  purchase rule and never read from it.
+	 */
+	portal: PortalSurfaceOutput,
 };
 
 // One signed-in device. Show `deviceName`, or `userAgent` when it is null.
@@ -230,6 +236,9 @@ export type PairingOutcomeOutput =
 { kind: "paired" } | 
 // The pairing screen was left. Nothing was kept.
 { kind: "cancelled" };
+
+// `futo_notes_sync::HostedPortalSurface`.
+export type PortalSurfaceOutput = "linkOut" | "nameWebsite";
 
 // A storage region. The choice is permanent.
 export type RegionOutput = {

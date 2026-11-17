@@ -23,6 +23,8 @@
     /** `null` until read. */
     devices: DeviceSessionOutput[] | null;
     busy: boolean;
+    /** The hosted server, named in words where the portal may not be linked. */
+    serverUrl: string;
     onmanage: () => Promise<void>;
     onchangevaultpassword: () => void;
     onnewrecoverykey: () => Promise<void>;
@@ -37,6 +39,7 @@
     billing,
     devices,
     busy,
+    serverUrl,
     onmanage,
     onchangevaultpassword,
     onnewrecoverykey,
@@ -51,21 +54,25 @@
   }
 
   /**
-   * A web subscription is managed in the web portal, from here. One bought in
-   * an app store is managed in that store, which this computer cannot open, so
-   * the card says where instead of offering a button.
+   * A subscription bought in an app store is managed in that store, which this
+   * computer cannot open, so the card says where instead of offering a button.
+   * A web one is managed in the web portal, as far as Rust's
+   * `hosted_portal_surface` lets this build link to it (`billing.portal`);
+   * where it may not, the card would name the website instead.
    */
   const managedInStore = $derived(billing?.source === 'appStore' || billing?.source === 'play');
+  const portalLinked = $derived(!managedInStore && billing?.portal === 'linkOut');
+  const websiteName = $derived(URL.canParse(serverUrl) ? new URL(serverUrl).host : serverUrl);
 
   $effect(() =>
     registerPuppetVerbs(() => [
-      ...(managedInStore
-        ? []
-        : [
+      ...(portalLinked
+        ? [
             puppetVerb('ManageSubscription', {}, unlessBusy(onmanage), {
               controls: ['sync.hosted.account.manageSubscription'],
             }),
-          ]),
+          ]
+        : []),
       puppetVerb('OpenVaultPasswordChange', {}, unlessBusy(onchangevaultpassword), {
         controls: ['sync.hosted.account.changeVaultPassword'],
       }),
@@ -137,6 +144,10 @@
       ? localizedText('sync.hosted.account.managedInAppStore')
       : localizedText('sync.hosted.account.managedInPlay')}
   </p>
+{:else if billing && !portalLinked}
+  <p class="settings-btn-desc settings-hint">
+    {localizedText('sync.hosted.account.manageOnWebsite', { site: websiteName })}
+  </p>
 {:else}
   <div class="settings-actions">
     <button
@@ -165,7 +176,7 @@
   </button>
 </div>
 
-<p class="hosted-subheading">{localizedText('sync.hosted.devices.heading')}</p>
+<p class="hosted-subheading">{localizedText('sync.hosted.devices.title')}</p>
 {#if devices}
   <ul class="hosted-devices">
     {#each devices as device (device.id)}

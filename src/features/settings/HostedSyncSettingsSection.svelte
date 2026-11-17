@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ANSWER_PARAM, throughConfirmation } from '$app/puppet/puppetConfirm';
   import { puppetRefusal, puppetVerb, registerPuppetVerbs } from '$app/puppet/puppetRegistry';
   import { localizedText } from '$shared/localization';
 
@@ -66,6 +67,19 @@
               {},
               unlessBusy(() => hosted.signIn()),
               { controls: ['sync.hosted.signIn.button'] },
+            ),
+          ]
+        : []),
+      ...(hosted.screen === 'signIn' && hosted.holdsVault
+        ? [
+            puppetVerb(
+              'ForgetVault',
+              ANSWER_PARAM,
+              () =>
+                hosted.busy
+                  ? puppetRefusal(409, 'hosted sync is busy')
+                  : throughConfirmation(() => hosted.forgetVault()),
+              { controls: ['sync.hosted.signIn.forgetVault.button'] },
             ),
           ]
         : []),
@@ -165,6 +179,22 @@
       <p class="settings-btn-desc settings-hint">
         {localizedText('sync.hosted.signIn.serverLine', { server: hosted.serverUrl })}
       </p>
+      {#if hosted.holdsVault}
+        <!-- A device signed out from elsewhere still holds its vault key, which
+             pins it to that account. Forgetting it is how it changes accounts. -->
+        <p class="settings-btn-desc settings-hint">
+          {localizedText('sync.hosted.signIn.forgetVault.body')}
+        </p>
+        <div class="settings-actions">
+          <button
+            class="settings-btn settings-btn-inline"
+            onclick={() => void hosted.forgetVault()}
+            disabled={hosted.busy}
+          >
+            {localizedText('sync.hosted.signIn.forgetVault.button')}
+          </button>
+        </div>
+      {/if}
     {:else if hosted.screen === 'chooseRegion'}
       <RegionStep
         regions={hosted.regions}
@@ -243,6 +273,7 @@
         billing={hosted.billing}
         devices={hosted.devices}
         busy={hosted.busy}
+        serverUrl={hosted.serverUrl}
         onmanage={() => hosted.manageSubscription()}
         onchangevaultpassword={() => hosted.beginChangeVaultPassword()}
         onnewrecoverykey={() => hosted.newRecoveryKey()}
