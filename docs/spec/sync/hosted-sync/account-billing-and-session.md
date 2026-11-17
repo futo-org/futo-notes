@@ -55,8 +55,8 @@
   anywhere else there is no web button and no word of the web (ADR 0005).
   Android `play` shows Play's formatted price and the renewal terms beside its
   button. → HostedStoreOfferView.swift, HostedSubscribeStep.kt
-  > **Gap:** the Privacy Policy link is provisional (`notes.futo.org/privacy`,
-  > not yet published) and Terms of Use is Apple's standard EULA.
+  The Privacy Policy link is `https://docs.futo.cloud/legal/privacy`; Terms of Use is
+  Apple's standard EULA. → HostedStoreOfferView.swift
 - **A refused write is a banner, not an error, and only a refused write raises
   it.** Once a write is refused for want of a subscription (`402
   subscription_required`, or storage refusing a read-only token), the sync

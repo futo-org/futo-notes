@@ -58,6 +58,9 @@ each surface may have:
 - **Hosted sync is not covered.** Its checkout opens in `ASWebAuthenticationSession` on iOS
   (`apps/ios/Sources/Sync/Hosted/AuthSheet.swift`) and is behind `FUTO_HOSTED_SYNC`, off for
   the store. It must get the same treatment before that flag reaches a store build.
+  *Amended 2026-11-17:* it now has it. The hosted subscription is sold through the App Store
+  and Play, with the web offered only where these rules allow, decided by the Rust rules
+  `hosted_purchase_surface` and `hosted_portal_surface` (ADR 0014).
 - **The rules are a snapshot.** US link-out commission is 0% pending the *Epic v. Apple*
   district court's rate after the Ninth Circuit's December 2025 ruling; Google's US fees start
   October–December 2026. Re-read both before each store submission that touches this surface.

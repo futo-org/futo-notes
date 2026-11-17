@@ -99,7 +99,7 @@ struct HostedStoreOfferView: View {
 enum HostedStoreLegal {
     /// Provisional until FUTO publishes the hosted service's privacy policy:
     /// `docs/release/store-submission.md` proposes hosting it on notes.futo.org.
-    static let privacyPolicy = URL(string: "https://notes.futo.org/privacy")!
+    static let privacyPolicy = URL(string: "https://docs.futo.cloud/legal/privacy")!
     /// Apple's standard licensed application end user license agreement,
     /// which applies while App Store Connect names no custom EULA.
     static let termsOfUse = URL(
