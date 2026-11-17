@@ -65,6 +65,12 @@ pub fn app_redirect_uri(dev_build: bool) -> String {
     format!("{scheme}:{REDIRECT_PATH}")
 }
 
+/// The redirect URI desktop signs in with: a loopback listener on `port`,
+/// on the same path as the app schemes (RFC 8252 section 7.3).
+pub fn loopback_redirect_uri(port: u16) -> String {
+    format!("http://127.0.0.1:{port}{REDIRECT_PATH}")
+}
+
 /// The sign-in this device is waiting on, as kept in its secret store.
 ///
 /// No `Debug`: the verifier is in here.
@@ -219,6 +225,22 @@ impl HostedSetup {
         // The code is spent whether or not the session could be kept.
         self.forget_pending_sign_in(&state).await;
         kept
+    }
+
+    /// Where the sign-in in progress asked the browser to come back, if one is
+    /// still worth waiting for: begun against this server, and young enough
+    /// for the browser to finish it. A desktop that restarts while the browser
+    /// is open listens there again, because the redirect it is waiting for
+    /// carries that address and nothing else.
+    pub async fn pending_sign_in_redirect(&self) -> Result<Option<String>, HostedError> {
+        let secrets = self.secrets()?;
+        let pending = blocking_secrets(secrets, |store| store.pending_sign_in())
+            .await?
+            .and_then(|kept| serde_json::from_str::<PendingSignIn>(&kept).ok());
+        Ok(pending
+            .filter(|pending| pending.server_url == self.server_url())
+            .filter(|pending| now_secs() - pending.created_at <= PENDING_SIGN_IN_LIFETIME_SECS)
+            .map(|pending| pending.redirect_uri))
     }
 
     /// Forgets the sign-in in progress: the person closed the browser, or
@@ -376,6 +398,15 @@ mod tests {
         assert_eq!(app_redirect_uri(true), "tech.futo.notes.dev:/sign-in");
         assert!(allowed_redirect(&app_redirect_uri(false)).is_ok());
         assert!(allowed_redirect(&app_redirect_uri(true)).is_ok());
+    }
+
+    #[test]
+    fn the_loopback_redirect_is_allowed_and_uses_the_app_path() {
+        assert_eq!(
+            loopback_redirect_uri(49152),
+            "http://127.0.0.1:49152/sign-in"
+        );
+        assert!(allowed_redirect(&loopback_redirect_uri(49152)).is_ok());
     }
 
     #[test]

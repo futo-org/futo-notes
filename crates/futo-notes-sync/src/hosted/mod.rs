@@ -42,7 +42,9 @@ pub use error::HostedError;
 pub use pairing::{PairingCode, PairingOutcome, PairingRequest};
 pub use poll::PollSchedule;
 pub use secrets::VaultSecrets;
-pub use sign_in::{app_redirect_uri, DEV_REDIRECT_SCHEME, RELEASE_REDIRECT_SCHEME};
+pub use sign_in::{
+    app_redirect_uri, loopback_redirect_uri, DEV_REDIRECT_SCHEME, RELEASE_REDIRECT_SCHEME,
+};
 pub use vault::{SetupStep, MIN_VAULT_PASSWORD_CHARS};
 
 /// Who is signed in, and the token that proves it.

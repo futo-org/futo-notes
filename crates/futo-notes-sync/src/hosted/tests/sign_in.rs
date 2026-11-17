@@ -103,3 +103,33 @@ async fn beginning_again_leaves_only_the_newest_sign_in() {
         .unwrap()
         .contains(&state_of(&second)));
 }
+
+/// A desktop that restarts while the browser is open listens again where the
+/// sign-in asked to come back — but only for a sign-in this server began and
+/// the browser can still finish.
+#[tokio::test]
+async fn the_pending_redirect_is_offered_while_it_can_still_be_finished() {
+    let secrets = Arc::new(TestSecrets::default());
+    let setup = HostedSetup::at("http://127.0.0.1:9")
+        .unwrap()
+        .with_secrets(Arc::clone(&secrets) as Arc<dyn VaultSecrets>);
+    assert_eq!(setup.pending_sign_in_redirect().await.unwrap(), None);
+
+    let loopback = crate::hosted::loopback_redirect_uri(49152);
+    setup.begin_sign_in(&loopback, false).await.unwrap();
+    assert_eq!(
+        setup.pending_sign_in_redirect().await.unwrap(),
+        Some(loopback.clone())
+    );
+
+    let elsewhere = HostedSetup::at("http://127.0.0.1:10")
+        .unwrap()
+        .with_secrets(Arc::clone(&secrets) as Arc<dyn VaultSecrets>);
+    assert_eq!(elsewhere.pending_sign_in_redirect().await.unwrap(), None);
+
+    let mut kept: serde_json::Value =
+        serde_json::from_str(&secrets.pending_sign_in().unwrap().unwrap()).unwrap();
+    kept["created_at"] = serde_json::json!(kept["created_at"].as_i64().unwrap() - 16 * 60);
+    secrets.set_pending_sign_in(&kept.to_string()).unwrap();
+    assert_eq!(setup.pending_sign_in_redirect().await.unwrap(), None);
+}
