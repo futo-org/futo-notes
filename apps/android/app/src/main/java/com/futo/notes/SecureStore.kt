@@ -22,9 +22,10 @@ import javax.crypto.spec.GCMParameterSpec
  * every method off the main thread.
  *
  * The password keeps the unscoped pref keys it has always had, so an existing
- * install's saved password keeps loading. The vault key and session token are
- * scoped by notes root, because a device can hold a key for one vault while the
- * storage mode points the app at another.
+ * install's saved password keeps loading. The hosted secrets are scoped by the
+ * hosted server that issued them and the notes root ([hostedKey]), because a
+ * device can hold a key for one vault while the storage mode points the app at
+ * another, and a secret must only ever go back to the server that minted it.
  *
  * **Every write is durable or it throws.** Writes `commit()` and raise
  * [SecretWriteException] when the Keystore or the preferences file refuses,
@@ -59,101 +60,84 @@ class SecureStore(private val prefs: SharedPreferences) {
         clearSecret(Prefs.SYNC_PASSWORD_IV, Prefs.SYNC_PASSWORD_CT)
     }
 
-    // ── Vault key ────────────────────────────────────────────────────────
+    // ── Hosted secrets ───────────────────────────────────────────────────
 
-    fun storeVaultKey(notesRoot: String, key: ByteArray) {
-        if (key.size != VAULT_KEY_BYTES) {
-            throw SecretWriteException("refusing to store a ${key.size}-byte vault key")
+    /**
+     * One hosted secret, scoped to the hosted server that issued it and the
+     * notes root, under [hostedKey]. Every read is strict: only "nothing
+     * stored" and a Keystore key gone for good answer null, because the engine
+     * reads null as "this device was never set up".
+     */
+    fun storeHosted(slot: HostedSecret, server: String, notesRoot: String, value: ByteArray) {
+        if (slot == HostedSecret.VAULT_KEY && value.size != VAULT_KEY_BYTES) {
+            throw SecretWriteException("refusing to store a ${value.size}-byte vault key")
         }
         storeSecret(
-            "storeVaultKey",
-            scopedKey(Prefs.VAULT_KEY_IV, notesRoot),
-            scopedKey(Prefs.VAULT_KEY_CT, notesRoot),
-            key,
+            "store${slot.name}",
+            hostedKey(slot.ivKey, server, notesRoot),
+            hostedKey(slot.ctKey, server, notesRoot),
+            value,
         )
     }
 
-    /**
-     * The stored vault key for [notesRoot], or null when none is stored, the
-     * Keystore key was invalidated, or the stored value is not exactly
-     * [VAULT_KEY_BYTES] bytes.
-     */
-    fun loadVaultKey(notesRoot: String): ByteArray? {
-        val key = loadSecret(
-            "loadVaultKey",
-            scopedKey(Prefs.VAULT_KEY_IV, notesRoot),
-            scopedKey(Prefs.VAULT_KEY_CT, notesRoot),
+    fun loadHosted(slot: HostedSecret, server: String, notesRoot: String): ByteArray? {
+        val value = loadSecretStrictly(
+            "load${slot.name}",
+            hostedKey(slot.ivKey, server, notesRoot),
+            hostedKey(slot.ctKey, server, notesRoot),
         ) ?: return null
-        if (key.size != VAULT_KEY_BYTES) {
+        if (slot == HostedSecret.VAULT_KEY && value.size != VAULT_KEY_BYTES) {
             android.util.Log.e(
                 "SecureStore",
-                "stored vault key is ${key.size} bytes, expected $VAULT_KEY_BYTES",
+                "stored vault key is ${value.size} bytes, expected $VAULT_KEY_BYTES",
             )
             return null
         }
-        return key
+        return value
     }
 
-    fun clearVaultKey(notesRoot: String) {
-        clearSecret(
-            scopedKey(Prefs.VAULT_KEY_IV, notesRoot),
-            scopedKey(Prefs.VAULT_KEY_CT, notesRoot),
-        )
+    fun clearHosted(slot: HostedSecret, server: String, notesRoot: String) {
+        clearSecret(hostedKey(slot.ivKey, server, notesRoot), hostedKey(slot.ctKey, server, notesRoot))
     }
 
-    // ── Session token ────────────────────────────────────────────────────
-
-    fun storeSessionToken(notesRoot: String, token: String) {
-        storeSecret(
-            "storeSessionToken",
-            scopedKey(Prefs.SESSION_TOKEN_IV, notesRoot),
-            scopedKey(Prefs.SESSION_TOKEN_CT, notesRoot),
-            token.toByteArray(Charsets.UTF_8),
-        )
+    /**
+     * Moves what a dev build kept for [notesRoot] before secrets were scoped
+     * per server — [scopedKey], notes root only — onto [server]'s keys. The
+     * ciphertext moves as it is: the same Keystore key seals both. Debug
+     * builds only (see [com.futo.notes.sync.hosted.KeystoreVaultSecretStore]).
+     *
+     * All or nothing, in one `commit()`: if [server] already has any hosted
+     * secret for this root, the old pairs are only removed, never merged in
+     * slot by slot, so the result is always a set one sign-in produced; and a
+     * crash leaves either the old pairs or the new ones, never a mixture.
+     */
+    fun adoptLegacyHosted(server: String, notesRoot: String) {
+        val legacy = HostedSecret.entries.filter {
+            prefs.contains(scopedKey(it.ivKey, notesRoot)) || prefs.contains(scopedKey(it.ctKey, notesRoot))
+        }
+        if (legacy.isEmpty()) return
+        val hasCurrent = HostedSecret.entries.any { prefs.contains(hostedKey(it.ctKey, server, notesRoot)) }
+        val edit = prefs.edit()
+        for (slot in legacy) {
+            val oldIv = scopedKey(slot.ivKey, notesRoot)
+            val oldCt = scopedKey(slot.ctKey, notesRoot)
+            val iv = prefs.getString(oldIv, null)
+            val ct = prefs.getString(oldCt, null)
+            if (!hasCurrent && iv != null && ct != null) {
+                edit.putString(hostedKey(slot.ivKey, server, notesRoot), iv)
+                    .putString(hostedKey(slot.ctKey, server, notesRoot), ct)
+            }
+            edit.remove(oldIv).remove(oldCt)
+        }
+        if (!edit.commit()) {
+            throw SecretWriteException("adopting earlier secrets: the preferences file was not written")
+        }
     }
 
-    fun loadSessionToken(notesRoot: String): String? {
-        val plaintext = loadSecret(
-            "loadSessionToken",
-            scopedKey(Prefs.SESSION_TOKEN_IV, notesRoot),
-            scopedKey(Prefs.SESSION_TOKEN_CT, notesRoot),
-        ) ?: return null
-        return String(plaintext, Charsets.UTF_8)
-    }
-
-    fun clearSessionToken(notesRoot: String) {
-        clearSecret(
-            scopedKey(Prefs.SESSION_TOKEN_IV, notesRoot),
-            scopedKey(Prefs.SESSION_TOKEN_CT, notesRoot),
-        )
-    }
-
-    // ── Rotating refresh token, sign-in in progress, vault's account ─────
-
-    fun storeKept(slot: KeptSecret, notesRoot: String, value: String) {
-        storeSecret(
-            "store${slot.name}",
-            scopedKey(slot.ivKey, notesRoot),
-            scopedKey(slot.ctKey, notesRoot),
-            value.toByteArray(Charsets.UTF_8),
-        )
-    }
-
-    fun loadKept(slot: KeptSecret, notesRoot: String): String? {
-        val plaintext = loadSecretStrictly(
-            "load${slot.name}",
-            scopedKey(slot.ivKey, notesRoot),
-            scopedKey(slot.ctKey, notesRoot),
-        ) ?: return null
-        return String(plaintext, Charsets.UTF_8)
-    }
-
-    fun clearKept(slot: KeptSecret, notesRoot: String) {
-        clearSecret(scopedKey(slot.ivKey, notesRoot), scopedKey(slot.ctKey, notesRoot))
-    }
-
-    /** The hosted secrets ADR 0014 added, each a scoped pair of pref keys. */
-    enum class KeptSecret(val ivKey: String, val ctKey: String) {
+    /** The hosted secrets, each a pair of pref keys scoped by [hostedKey]. */
+    enum class HostedSecret(val ivKey: String, val ctKey: String) {
+        VAULT_KEY(Prefs.VAULT_KEY_IV, Prefs.VAULT_KEY_CT),
+        SESSION_TOKEN(Prefs.SESSION_TOKEN_IV, Prefs.SESSION_TOKEN_CT),
         STORAGE_REFRESH_TOKEN(Prefs.STORAGE_REFRESH_TOKEN_IV, Prefs.STORAGE_REFRESH_TOKEN_CT),
         PENDING_SIGN_IN(Prefs.PENDING_SIGN_IN_IV, Prefs.PENDING_SIGN_IN_CT),
         VAULT_ACCOUNT(Prefs.VAULT_ACCOUNT_IV, Prefs.VAULT_ACCOUNT_CT),
@@ -270,6 +254,15 @@ class SecureStore(private val prefs: SharedPreferences) {
          * compatibility, not cosmetics.
          */
         fun scopedKey(base: String, notesRoot: String): String = "$base:$notesRoot"
+
+        /**
+         * The pref key a hosted secret lives under: `<slot>|<server>|<root>`,
+         * the desktop keyring's and the iOS Keychain's own shape. Scoped to
+         * the server that issued it, so a setup pointed at any other server
+         * finds nothing to send there.
+         */
+        fun hostedKey(base: String, server: String, notesRoot: String): String =
+            "$base|$server|$notesRoot"
 
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "futo.sync"

@@ -155,6 +155,15 @@ extension SyncManager {
         try await setup.signOut(sync: target)
     }
 
+    /// "Forget this vault": Rust's sign-out sequence for a device that may no
+    /// longer be signed in. Like `signOutHosted`, through the session actually
+    /// running, and the manager forgets its own however it ends.
+    func forgetHosted(notesRoot: String, setup: HostedSetupClientProtocol) async throws {
+        let target = client ?? SyncClient(notesRoot: notesRoot, serverUrl: setup.serverUrl())
+        defer { forgetSession() }
+        try await setup.forgetVault(sync: target)
+    }
+
     /// Revokes one device's session through the session actually running, so
     /// that revoking this device's own one stops its live loop exactly as
     /// Sign out does. Any other device's revocation leaves this one alone.

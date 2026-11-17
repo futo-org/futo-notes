@@ -689,6 +689,13 @@
           "returnPage": {
             "title": "返回 FUTO Notes",
             "body": "你可以关闭此标签页。FUTO Notes 会完成登录。"
+          },
+          "forgetVault": {
+            "body": "此设备仍保存着之前登录时的保险库密钥。要使用其他 FUTO 账户登录，请先忘记它。",
+            "button": "忘记此保险库…",
+            "confirmationTitle": "忘记此保险库？",
+            "confirmationBody": "此设备将忘记该保险库的密钥及其登录信息。此设备上的笔记会保留，但不再与该账户同步。要重新同步，请登录该账户，并使用保险库密码、恢复密钥或另一台设备解锁。",
+            "confirmAction": "忘记保险库"
           }
         },
         "subscribe": {
@@ -845,9 +852,7 @@
           },
           "region": "区域：{region}",
           "manageOnWebsite": "请在网页浏览器中前往 {site} 管理您的订阅。",
-          "managedByStore": "此订阅由您购买时所用的应用商店管理。",
           "devices": "设备",
-          "deleteAccount": "删除账户",
           "usage": "已存储 {size}",
           "source": {
             "web": "在网页上购买",
@@ -861,7 +866,7 @@
             "body": "你的 FUTO 账户和存储在 FUTO 的笔记将在 30 天后删除。在此之前你可以恢复账户。",
             "button": "删除账户…",
             "confirmationTitle": "删除你的 FUTO 账户？",
-            "confirmationBody": "你的账户和存储在 FUTO 的加密笔记将在 30 天后删除，你的其他设备会立即退出登录。这台电脑上的笔记会保留。你可能需要重新登录以确认。在 App Store 购买的订阅需要在 App Store 中取消。",
+            "confirmationBody": "你的账户和存储在 FUTO 的加密笔记将在 30 天后删除，你的其他设备会立即退出登录。此设备上的笔记会保留。你可能需要重新登录以确认。在 App Store 购买的订阅需要在 App Store 中取消。",
             "confirmAction": "删除账户",
             "reauthenticating": "请在浏览器中重新登录以确认删除。"
           }
@@ -875,7 +880,7 @@
         },
         "signOut": {
           "confirmationTitle": "退出登录",
-          "confirmationBody": "在此设备上退出 FUTO 同步？你的笔记会保留在这台电脑上，同步将停止，直到你再次登录。",
+          "confirmationBody": "在此设备上退出 FUTO 同步？你的笔记会保留在此设备上，同步将停止，直到你再次登录。",
           "ios": {
             "confirmationBody": "在此设备上退出 FUTO 同步？你的笔记会保留在此设备上，同步将停止，直到你再次登录。"
           },
@@ -915,7 +920,7 @@
           "signInMismatch": "该登录并非在本设备上发起。请重新使用 FUTO 登录。",
           "signInTimedOut": "浏览器未及时返回。请重新使用 FUTO 登录。",
           "signInRefused": "登录已取消或被拒绝。请重试。",
-          "signInAccountChanged": "这台电脑上的保险库属于另一个 FUTO 账户。请使用该账户登录，或先退出登录。",
+          "signInAccountChanged": "此设备上的保险库属于另一个 FUTO 账户。请使用该账户登录，或先忘记此保险库。",
           "reauthenticationRequired": "请重新登录以确认是您本人。",
           "noRegion": "请先选择笔记的存储位置。",
           "purgeStarted": "此账户已无法恢复。",
@@ -941,12 +946,11 @@
         },
         "pendingDeletion": {
           "title": "你的账户已安排删除",
-          "body": "同步已停止。除非你恢复账户，否则你的账户和存储在 FUTO 的笔记将于 {date} 删除。这台电脑上的笔记会保留。",
-          "bodyNoDate": "同步已停止。除非你恢复账户，否则你的账户和存储在 FUTO 的笔记将被删除。这台电脑上的笔记会保留。",
+          "body": "同步已停止。除非你恢复账户，否则你的账户和存储在 FUTO 的笔记将于 {date} 删除。此设备上的笔记会保留。",
+          "bodyNoDate": "同步已停止。除非你恢复账户，否则你的账户和存储在 FUTO 的笔记将被删除。此设备上的笔记会保留。",
           "restore": "恢复账户"
         },
         "devices": {
-          "heading": "已登录的设备",
           "thisDevice": "此设备",
           "lastUsed": "上次使用：{when}",
           "revoke": {
@@ -956,15 +960,11 @@
           },
           "done": "完成",
           "revokeThis": {
-            "confirmationBody": "让这台电脑退出 FUTO 同步？你的笔记会保留在这台电脑上，在你重新登录之前同步将停止。"
+            "confirmationBody": "让此设备退出 FUTO 同步？你的笔记会保留在此设备上，在你重新登录之前同步将停止。"
           },
           "title": "已登录的设备",
-          "body": "退出某台设备的登录后，它将停止同步，直到重新登录。该设备上的笔记会保留。"
-        },
-        "deleteAccount": {
-          "confirmationTitle": "删除您的 FUTO 账户？",
-          "confirmationBody": "您的账户及其同步的笔记将在 30 天后删除，在此之前您可以恢复账户。本设备上的笔记会保留。",
-          "confirm": "删除账户"
+          "body": "退出某台设备的登录后，它将停止同步，直到重新登录。该设备上的笔记会保留。",
+          "heading": "已登录的设备"
         }
       }
     },

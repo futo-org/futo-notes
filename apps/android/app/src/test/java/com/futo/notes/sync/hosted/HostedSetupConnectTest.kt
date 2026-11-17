@@ -114,6 +114,7 @@ class HostedSetupConnectTest {
             makeSetup = { setup },
             shell = StandInShell(),
             signOutEffect = { setup.signOutHere() },
+            forgetEffect = { setup.forgetHere() },
             connectEffect = {
                 session.connects += 1
                 setup.status = "active"

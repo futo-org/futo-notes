@@ -59,7 +59,13 @@ struct HostedAccountCardView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("hosted-account-state")
-
+            // Where it was bought, which is also where it is managed.
+            if let source = subscriptionSourceMessage(billing.source) {
+                Text(localization.localizedText(source.path, arguments: source.arguments))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("hosted-account-source")
+            }
         }
 
         Text(syncStatus)
@@ -134,23 +140,24 @@ struct HostedAccountCardView: View {
         Button(role: .destructive) {
             confirmingDelete = true
         } label: {
-            Text(localization.localizedText("sync.hosted.account.deleteAccount"))
+            Text(localization.localizedText("sync.hosted.account.delete.button"))
         }
         .disabled(busy)
         .accessibilityIdentifier("hosted-delete-account")
         .confirmationDialog(
-            localization.localizedText("sync.hosted.deleteAccount.confirmationTitle"),
+            localization.localizedText("sync.hosted.account.delete.confirmationTitle"),
             isPresented: $confirmingDelete,
             titleVisibility: .visible
         ) {
             Button(
-                localization.localizedText("sync.hosted.deleteAccount.confirm"), role: .destructive
+                localization.localizedText("sync.hosted.account.delete.confirmAction"),
+                role: .destructive
             ) {
                 Task { await onDeleteAccount() }
             }
             Button(localization.localizedText("common.actions.cancel"), role: .cancel) {}
         } message: {
-            Text(localization.localizedText("sync.hosted.deleteAccount.confirmationBody"))
+            Text(localization.localizedText("sync.hosted.account.delete.confirmationBody"))
         }
     }
     /// The card's buttons. Sign out asks first: the confirmation's own ConfirmDialog or
@@ -162,7 +169,7 @@ struct HostedAccountCardView: View {
         if confirmingDelete {
             return [
                 PuppetVerbs.Verb(
-                    "ConfirmDialog", controls: ["sync.hosted.deleteAccount.confirm"]
+                    "ConfirmDialog", controls: ["sync.hosted.account.delete.confirmAction"]
                 ) {
                     confirmingDelete = false
                     await onDeleteAccount()
@@ -214,7 +221,7 @@ struct HostedAccountCardView: View {
                 await onDevices()
             },
             PuppetVerbs.Verb(
-                "DeleteAccount", controls: ["sync.hosted.account.deleteAccount"]
+                "DeleteAccount", controls: ["sync.hosted.account.delete.button"]
             ) {
                 try unlessBusy()
                 confirmingDelete = true

@@ -13,9 +13,9 @@ import com.futo.notes.puppet.recordPuppetCopy
 import com.futo.notes.localization.Localization
 import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.ui.showToast
-import uniffi.futo_notes_ffi.HostedSetupClient
 import com.futo.notes.connectHosted
 import com.futo.notes.revokeHosted
+import com.futo.notes.forgetHosted
 import com.futo.notes.signOutHosted
 import com.futo.notes.suspendHosted
 
@@ -40,7 +40,9 @@ class LiveHostedSetupShell(
      * `Settings.Global.DEVICE_NAME` is the name a person actually set (About
      * phone → Device name); it is unset on plenty of devices, and reading it is
      * best-effort — a locked-down ROM can refuse — so the model name is the
-     * fallback. Either is an honest answer, and neither is worth a crash.
+     * fallback. Either is an honest answer, and neither is worth a crash. The
+     * OS follows in brackets ("Pixel 9 (Android)"), as on every platform, so a
+     * devices list holding phones and laptops tells them apart.
      */
     override fun deviceName(): String {
         val chosen = try {
@@ -48,7 +50,7 @@ class LiveHostedSetupShell(
         } catch (_: SecurityException) {
             null
         }
-        return chosen?.takeIf { it.isNotBlank() } ?: Build.MODEL
+        return "${chosen?.takeIf { it.isNotBlank() } ?: Build.MODEL} (Android)"
     }
 
     override fun openAuthTab(url: String, onDismiss: () -> Unit) = tab.open(url, onDismiss)
@@ -102,12 +104,13 @@ fun liveHostedSetupModel(
     shell: LiveHostedSetupShell,
     sync: SyncManager,
 ): HostedSetupModel = HostedSetupModel(
-    makeSetup = { HostedSetupClient.hosted(KeystoreVaultSecretStore(secure, notesRoot)) },
+    makeSetup = { hostedSetupForVault(secure, notesRoot) },
     shell = shell,
     // Through the manager, so Rust revokes the session that is actually
     // running: handed a throwaway client, `stopLive` would leave the live loop
     // alive after the session it belongs to was gone.
     signOutEffect = { setup -> sync.signOutHosted(notesRoot, setup) },
+    forgetEffect = { setup -> sync.forgetHosted(notesRoot, setup) },
     connectEffect = { setup -> sync.connectHosted(notesRoot, setup) },
     revokeEffect = { setup, sessionId -> sync.revokeHosted(notesRoot, setup, sessionId) },
     suspendEffect = { sync.suspendHosted() },

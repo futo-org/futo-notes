@@ -2,7 +2,7 @@
   "concept": "hosted-sync-shell-presentation",
   "description": "Turning the hosted engine's answers into what a person reads: which catalog message each HostedError variant gets, which sentence each subscription state gets, and the vault-password strength estimate. Hand-written per shell because this is presentation — Rust owns the rules underneath (the 12-character minimum, the error variants themselves). Android is the third copy (futo-notes#179).",
   "lockStatus": "partial",
-  "note": "PARTIAL (test-reduction lever C, 2026-09-24): the TS (hostedSyncErrors.test.ts / subscriptionState.test.ts / vaultPasswordStrength.test.ts) and Swift (HostedSyncErrorsTests.swift / SubscriptionStateTests.swift / VaultPasswordStrengthTests.swift) copies were dropped as per-shell replays; Kotlin's HostedSyncErrorsTest.kt / SubscriptionStateTest.kt / VaultPasswordStrengthTest.kt are now the one asserted suite per rule. A new HostedError variant, a new subscription state, or a change to the strength thresholds must still land in every production copy in one commit — there is no shared fixture, only the test is consolidated. PLAN M3 (desktop, 2026-11-17): the TS copies gave the regional contract's own errors their own sentences (signInRefused, signInExpired, signInAccountChanged, purgeStarted, accountPendingDeletion, billingUnavailable, sessionNotFound; catalog sync.hosted.errors.*) and added `subscriptionSourceMessage` (sync.hosted.account.source.*); the Swift and Kotlin copies follow in plan M4.",
+  "note": "PARTIAL (test-reduction lever C, 2026-09-24): the TS (hostedSyncErrors.test.ts / subscriptionState.test.ts / vaultPasswordStrength.test.ts) and Swift (HostedSyncErrorsTests.swift / SubscriptionStateTests.swift / VaultPasswordStrengthTests.swift) copies were dropped as per-shell replays; Kotlin's HostedSyncErrorsTest.kt / SubscriptionStateTest.kt / VaultPasswordStrengthTest.kt are now the one asserted suite per rule. A new HostedError variant, a new subscription state, or a change to the strength thresholds must still land in every production copy in one commit — there is no shared fixture, only the test is consolidated. PLAN M3 and M4 (2026-11-17, merged): every HostedError variant has its own catalog sentence (sync.hosted.errors.<variant>, one shared set; no variant is collapsed onto another's sentence), and `subscriptionSourceMessage` (sync.hosted.account.source.*) exists in all three copies.",
   "copies": [
     {
       "location": "src/features/sync/hostedSyncErrors.ts",
@@ -11,6 +11,10 @@
     {
       "location": "src/features/sync/subscriptionState.ts",
       "pattern": "export function subscriptionStateMessage"
+    },
+    {
+      "location": "src/features/sync/subscriptionState.ts",
+      "pattern": "export function subscriptionSourceMessage"
     },
     {
       "location": "src/features/sync/vaultPasswordStrength.ts",
@@ -25,6 +29,10 @@
       "pattern": "func subscriptionStateMessage"
     },
     {
+      "location": "apps/ios/Sources/Sync/Hosted/SubscriptionState.swift",
+      "pattern": "func subscriptionSourceMessage"
+    },
+    {
       "location": "apps/ios/Sources/Sync/Hosted/VaultPasswordStrength.swift",
       "pattern": "func vaultPasswordStrength"
     },
@@ -35,6 +43,10 @@
     {
       "location": "apps/android/app/src/main/java/com/futo/notes/sync/hosted/SubscriptionState.kt",
       "pattern": "fun subscriptionStateMessage"
+    },
+    {
+      "location": "apps/android/app/src/main/java/com/futo/notes/sync/hosted/SubscriptionState.kt",
+      "pattern": "fun subscriptionSourceMessage"
     },
     {
       "location": "apps/android/app/src/main/java/com/futo/notes/sync/hosted/VaultPasswordStrength.kt",

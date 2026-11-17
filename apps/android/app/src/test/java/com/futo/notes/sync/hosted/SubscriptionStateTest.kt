@@ -75,4 +75,21 @@ class SubscriptionStateTest {
             subscriptionStateMessage(status("something_new", entitled = false), relativeTime).path,
         )
     }
+
+    @Test
+    fun `where it was bought is said, and nothing for an account that never subscribed`() {
+        assertEquals(
+            "sync.hosted.account.source.web",
+            subscriptionSourceMessage(uniffi.futo_notes_ffi.BillingSource.WEB)?.path,
+        )
+        assertEquals(
+            "sync.hosted.account.source.appStore",
+            subscriptionSourceMessage(uniffi.futo_notes_ffi.BillingSource.APP_STORE)?.path,
+        )
+        assertEquals(
+            "sync.hosted.account.source.play",
+            subscriptionSourceMessage(uniffi.futo_notes_ffi.BillingSource.PLAY)?.path,
+        )
+        assertEquals(null, subscriptionSourceMessage(null))
+    }
 }

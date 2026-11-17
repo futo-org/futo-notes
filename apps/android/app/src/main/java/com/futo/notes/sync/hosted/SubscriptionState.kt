@@ -3,6 +3,7 @@ package com.futo.notes.sync.hosted
 import com.futo.notes.localization.LocalizedMessage
 import java.time.Instant
 import java.time.format.DateTimeParseException
+import uniffi.futo_notes_ffi.BillingSource
 import uniffi.futo_notes_ffi.BillingStatus
 
 /**
@@ -38,6 +39,18 @@ fun subscriptionStateMessage(
         } else {
             LocalizedMessage("sync.hosted.account.state.none")
         }
+}
+
+/**
+ * Where the subscription was bought, which is also where it is managed; null
+ * for an account that never subscribed. The twin of `subscriptionSourceMessage`
+ * in `src/features/sync/subscriptionState.ts` and iOS `SubscriptionState.swift`.
+ */
+fun subscriptionSourceMessage(source: BillingSource?): LocalizedMessage? = when (source) {
+    BillingSource.WEB -> LocalizedMessage("sync.hosted.account.source.web")
+    BillingSource.APP_STORE -> LocalizedMessage("sync.hosted.account.source.appStore")
+    BillingSource.PLAY -> LocalizedMessage("sync.hosted.account.source.play")
+    null -> null
 }
 
 private fun pastDueMessage(

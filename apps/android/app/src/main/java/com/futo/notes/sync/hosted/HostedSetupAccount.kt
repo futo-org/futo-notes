@@ -4,6 +4,7 @@ import com.futo.notes.localization.LocalizedMessage
 import uniffi.futo_notes_ffi.BillingSource
 import uniffi.futo_notes_ffi.EntitlementOutcome
 import uniffi.futo_notes_ffi.HostedException
+import uniffi.futo_notes_ffi.HostedPortalSurface
 import uniffi.futo_notes_ffi.HostedPurchaseSurface
 import uniffi.futo_notes_ffi.Region
 import uniffi.futo_notes_ffi.RevokeOutcome
@@ -94,11 +95,12 @@ suspend fun HostedSetupModel.purchaseInStore() {
 suspend fun HostedSetupModel.checkSubscription() = step { setup -> readStep(setup) }
 
 /**
- * A web subscriber manages it in the web portal, where this build may
- * link to the web at all; anywhere else the card names the website.
+ * A web subscriber manages it in the web portal where Rust's portal rule lets
+ * this build link to it (`direct`, not `play`); anywhere else the card names
+ * the website. Its own rule, not the checkout flag.
  */
 val HostedSetupModel.mayOpenPortal: Boolean
-    get() = billing?.source == BillingSource.WEB && purchaseSurface?.webCheckout == true
+    get() = billing?.source == BillingSource.WEB && portalSurface() == HostedPortalSurface.LINK_OUT
 
 suspend fun HostedSetupModel.manageSubscription() {
     if (!mayOpenPortal) return

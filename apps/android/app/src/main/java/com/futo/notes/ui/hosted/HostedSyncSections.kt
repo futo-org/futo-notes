@@ -61,7 +61,9 @@ import com.futo.notes.sync.hosted.HostedScreen
 import com.futo.notes.sync.hosted.HostedSignInRedirects
 import com.futo.notes.sync.hosted.LiveHostedSetupShell
 import com.futo.notes.sync.hosted.ScanPhase
+import com.futo.notes.sync.hosted.completeSignIn
 import com.futo.notes.sync.hosted.liveHostedSetupModel
+import com.futo.notes.sync.hosted.signOut
 import com.futo.notes.ui.SelfHostedSyncSections
 import com.futo.notes.ui.theme.FutoRadius
 import com.futo.notes.ui.theme.FutoTheme
@@ -240,6 +242,7 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
                 style = FutoType.caption,
                 color = c.textSecondary,
             )
+            if (model.holdsVault) ForgetVaultRow(model, scope)
         }
         HostedScreen.PENDING_DELETION -> PendingDeletionStep(model, scope)
         HostedScreen.CHOOSE_REGION -> RegionStep(model, scope)

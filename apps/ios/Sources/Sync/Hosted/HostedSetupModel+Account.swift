@@ -74,10 +74,13 @@ extension HostedSetupModel {
         await step { setup in try await self.readStep(setup) }
     }
 
-    /// A web subscriber manages it in the web portal, where this build may
-    /// link to the web at all; anywhere else the card names the website.
+    /// A web subscriber manages it in the web portal where Rust's portal rule
+    /// lets this build link to it (US storefront only, ADR 0005); anywhere
+    /// else the card names the website. Its own rule, not the checkout flag.
     var mayOpenPortal: Bool {
-        billing?.source == .web && purchaseSurface?.webCheckout == true
+        billing?.source == .web
+            && hostedPortalSurface(
+                distribution: .iosAppStore, storefrontCountry: storefrontCountry) == .linkOut
     }
 
     func manageSubscription() async {

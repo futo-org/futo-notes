@@ -231,6 +231,17 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
         deviceHoldsKey = false
     }
 
+    func holdsVault() async throws -> Bool {
+        try record("holdsVault")
+        return deviceHoldsKey
+    }
+
+    func forgetVault(sync: SyncClient) async throws {
+        try record("forgetVault")
+        signedIn = false
+        deviceHoldsKey = false
+    }
+
     func connectSync(sync: SyncClient) async throws {
         try record("connectSync")
     }

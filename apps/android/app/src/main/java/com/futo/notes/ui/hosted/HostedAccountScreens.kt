@@ -1,5 +1,6 @@
 package com.futo.notes.ui.hosted
 
+import com.futo.notes.sync.hosted.signOut
 import com.futo.notes.sync.hosted.chooseRegion
 import com.futo.notes.sync.hosted.cancelRegion
 import com.futo.notes.sync.hosted.confirmRegion
@@ -74,6 +75,11 @@ fun ColumnScope.RegionStep(model: HostedSetupModel, scope: CoroutineScope) {
     }
 
     HostedStepHeader("sync.hosted.region.title", "sync.hosted.region.body")
+    Text(
+        localization.localizedText("sync.hosted.region.permanent"),
+        style = FutoType.small,
+        color = c.danger,
+    )
     model.regions.forEach { region ->
         Surface(
             color = c.surface,

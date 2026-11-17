@@ -19,6 +19,7 @@ struct HostedSyncSections: View {
     /// Rust's rule reads it, this only passes it on.
     @EnvironmentObject private var storefront: LicenseStorefront
     @Environment(\.localization) private var localization
+    @State private var confirmingForget = false
 
     init(notesRoot: String, store: NotesStore, sync: SyncManager) {
         _model = StateObject(
@@ -104,6 +105,30 @@ struct HostedSyncSections: View {
         var verbs: [PuppetVerbs.Verb] = []
         func unlessBusy() throws {
             if model.busy { throw PuppetVerbRefusal(409, "hosted sync is busy") }
+        }
+        if confirmingForget {
+            return [
+                PuppetVerbs.Verb(
+                    "ConfirmDialog", controls: ["sync.hosted.signIn.forgetVault.confirmAction"]
+                ) {
+                    confirmingForget = false
+                    await model.forgetVault()
+                },
+                PuppetVerbs.Verb("DismissDialog", controls: ["common.actions.cancel"]) {
+                    confirmingForget = false
+                },
+            ]
+        }
+        if model.screen == .signIn && model.holdsVault && !model.signingIn {
+            verbs.append(
+                PuppetVerbs.Verb(
+                    "ForgetVault", optional: ["answer"],
+                    controls: ["sync.hosted.signIn.forgetVault.button"]
+                ) { _ in
+                    try unlessBusy()
+                    confirmingForget = true
+                    return [:]
+                })
         }
         if model.screen == .signIn && !model.signingIn {
             verbs.append(
@@ -229,6 +254,9 @@ struct HostedSyncSections: View {
             )
             .font(.caption2)
             .foregroundStyle(.secondary)
+            if model.holdsVault {
+                forgetVaultRow
+            }
         case .pendingDeletion:
             PendingDeletionView(model: model, onSignOut: { await model.signOut() })
         case .chooseRegion:
@@ -320,16 +348,54 @@ struct HostedSyncSections: View {
         }
     }
 
-    /// What the card says about managing a subscription it may not link to.
+    /// What the card says about managing a subscription it may not link to:
+    /// the website by name where Rust's portal rule says so, or the store a
+    /// store subscription is managed in.
     private var manageLine: String? {
-        guard let billing = model.billing, billing.source != nil, !model.mayOpenPortal else {
-            return nil
-        }
-        if billing.source == .web {
+        guard let billing = model.billing, !model.mayOpenPortal else { return nil }
+        switch billing.source {
+        case .web:
             return localization.localizedText(
                 "sync.hosted.account.manageOnWebsite", arguments: ["site": model.websiteName])
+        case .appStore:
+            return localization.localizedText("sync.hosted.account.managedInAppStore")
+        case .play:
+            return localization.localizedText("sync.hosted.account.managedInPlay")
+        case nil:
+            return nil
         }
-        return localization.localizedText("sync.hosted.account.managedByStore")
+    }
+
+    /// "Forget this vault", for a device that still holds a vault but is no
+    /// longer signed in — one revoked from elsewhere keeps its key, which pins
+    /// it to that account. Asks first; the notes stay.
+    @ViewBuilder
+    private var forgetVaultRow: some View {
+        Text(localization.localizedText("sync.hosted.signIn.forgetVault.body"))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        Button(role: .destructive) {
+            confirmingForget = true
+        } label: {
+            Text(localization.localizedText("sync.hosted.signIn.forgetVault.button"))
+        }
+        .disabled(model.busy)
+        .accessibilityIdentifier("hosted-forget-vault")
+        .confirmationDialog(
+            localization.localizedText("sync.hosted.signIn.forgetVault.confirmationTitle"),
+            isPresented: $confirmingForget,
+            titleVisibility: .visible
+        ) {
+            Button(
+                localization.localizedText("sync.hosted.signIn.forgetVault.confirmAction"),
+                role: .destructive
+            ) {
+                Task { await model.forgetVault() }
+            }
+            Button(localization.localizedText("common.actions.cancel"), role: .cancel) {}
+        } message: {
+            Text(localization.localizedText("sync.hosted.signIn.forgetVault.confirmationBody"))
+        }
     }
 }
 

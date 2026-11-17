@@ -694,6 +694,13 @@
           "returnPage": {
             "title": "Return to FUTO Notes",
             "body": "You can close this tab. FUTO Notes finishes signing you in."
+          },
+          "forgetVault": {
+            "body": "This device still holds the key to a vault from an earlier sign-in. To sign in with a different FUTO account, forget it first.",
+            "button": "Forget this vault…",
+            "confirmationTitle": "Forget this vault?",
+            "confirmationBody": "This device forgets the vault's key and its sign-in. The notes on this device stay, but they stop syncing with that account. To sync them with it again, sign in and unlock with the vault password, the recovery key or another device.",
+            "confirmAction": "Forget vault"
           }
         },
         "subscribe": {
@@ -850,9 +857,7 @@
           },
           "region": "Region: {region}",
           "manageOnWebsite": "Manage your subscription at {site} in your web browser.",
-          "managedByStore": "This subscription is managed in the store you bought it from.",
           "devices": "Devices",
-          "deleteAccount": "Delete account",
           "usage": "{size} stored",
           "source": {
             "web": "Bought on the web",
@@ -866,7 +871,7 @@
             "body": "Your FUTO account and the notes stored with FUTO are deleted after 30 days. Until then you can restore it.",
             "button": "Delete account…",
             "confirmationTitle": "Delete your FUTO account?",
-            "confirmationBody": "Your account and the encrypted notes stored with FUTO will be deleted in 30 days, and your other devices are signed out now. The notes on this computer stay. You may be asked to sign in again to confirm. A subscription bought in the App Store has to be cancelled there.",
+            "confirmationBody": "Your account and the encrypted notes stored with FUTO will be deleted in 30 days, and your other devices are signed out now. The notes on this device stay. You may be asked to sign in again to confirm. A subscription bought in the App Store has to be cancelled there.",
             "confirmAction": "Delete account",
             "reauthenticating": "Sign in again in your browser to confirm the deletion."
           }
@@ -880,7 +885,7 @@
         },
         "signOut": {
           "confirmationTitle": "Sign out",
-          "confirmationBody": "Sign out of FUTO sync on this device? Your notes stay on this computer, and syncing stops until you sign in again.",
+          "confirmationBody": "Sign out of FUTO sync on this device? Your notes stay on it, and syncing stops until you sign in again.",
           "ios": {
             "confirmationBody": "Sign out of FUTO sync on this device? Your notes stay on this device, and syncing stops until you sign in again."
           },
@@ -920,7 +925,7 @@
           "signInMismatch": "That sign-in didn't start on this device. Log in with FUTO again.",
           "signInTimedOut": "The browser didn't come back in time. Log in with FUTO again.",
           "signInRefused": "Sign-in was cancelled or refused. Try again.",
-          "signInAccountChanged": "This computer's vault belongs to another FUTO account. Sign in with that account, or sign out first.",
+          "signInAccountChanged": "This device's vault belongs to another FUTO account. Sign in with that account, or forget this vault first.",
           "reauthenticationRequired": "Sign in again to confirm it's you.",
           "noRegion": "Choose where your notes are stored first.",
           "purgeStarted": "This account can no longer be restored.",
@@ -946,12 +951,11 @@
         },
         "pendingDeletion": {
           "title": "Your account is scheduled for deletion",
-          "body": "Sync is stopped. Your account and the notes stored with FUTO will be deleted on {date} unless you restore it. The notes on this computer stay.",
-          "bodyNoDate": "Sync is stopped. Your account and the notes stored with FUTO will be deleted unless you restore it. The notes on this computer stay.",
+          "body": "Sync is stopped. Your account and the notes stored with FUTO will be deleted on {date} unless you restore it. The notes on this device stay.",
+          "bodyNoDate": "Sync is stopped. Your account and the notes stored with FUTO will be deleted unless you restore it. The notes on this device stay.",
           "restore": "Restore account"
         },
         "devices": {
-          "heading": "Signed-in devices",
           "thisDevice": "This device",
           "lastUsed": "Last used {when}",
           "revoke": {
@@ -961,15 +965,11 @@
           },
           "done": "Done",
           "revokeThis": {
-            "confirmationBody": "Sign this computer out of FUTO sync? Your notes stay on this computer, and syncing stops until you sign in again."
+            "confirmationBody": "Sign this device out of FUTO sync? Your notes stay on it, and syncing stops until you sign in again."
           },
           "title": "Signed-in devices",
-          "body": "Signing a device out stops it syncing until it signs in again. Its notes stay on it."
-        },
-        "deleteAccount": {
-          "confirmationTitle": "Delete your FUTO account?",
-          "confirmationBody": "Your account and the notes synced to it are deleted after 30 days, and until then you can restore it. The notes on this device stay here.",
-          "confirm": "Delete account"
+          "body": "Signing a device out stops it syncing until it signs in again. Its notes stay on it.",
+          "heading": "Signed-in devices"
         }
       }
     },

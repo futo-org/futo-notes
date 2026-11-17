@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbScope
 import com.futo.notes.localization.LocalLocalization
+import com.futo.notes.sync.hosted.subscriptionSourceMessage
 import com.futo.notes.sync.hosted.subscriptionStateMessage
 import com.futo.notes.ui.theme.FutoRadius
 import com.futo.notes.ui.theme.FutoTheme
@@ -68,7 +69,7 @@ fun ColumnScope.HostedAccountCard(
     PuppetVerbScope {
         if (confirmingDelete) {
             listOf(
-                PuppetVerb("ConfirmDialog", controls = listOf("sync.hosted.deleteAccount.confirm")) {
+                PuppetVerb("ConfirmDialog", controls = listOf("sync.hosted.account.delete.confirmAction")) {
                     confirmingDelete = false
                     onDeleteAccount()
                 },
@@ -110,7 +111,7 @@ fun ColumnScope.HostedAccountCard(
                     refuseWhileBusy(busy)
                     onDevices()
                 },
-                PuppetVerb("DeleteAccount", controls = listOf("sync.hosted.account.deleteAccount")) {
+                PuppetVerb("DeleteAccount", controls = listOf("sync.hosted.account.delete.button")) {
                     refuseWhileBusy(busy)
                     confirmingDelete = true
                 },
@@ -147,6 +148,14 @@ fun ColumnScope.HostedAccountCard(
             style = FutoType.body,
             color = c.textSecondary,
         )
+        // Where it was bought, which is also where it is managed.
+        subscriptionSourceMessage(billing.source)?.let { source ->
+            Text(
+                localization.localizedText(source.path, source.arguments),
+                style = FutoType.small,
+                color = c.textSecondary,
+            )
+        }
     }
 
     Text(syncStatus, style = FutoType.small, color = c.textSecondary)
@@ -226,21 +235,21 @@ fun ColumnScope.HostedAccountCard(
             shape = RoundedCornerShape(FutoRadius.md),
             onClick = { confirmingDelete = true },
         ) {
-            Text(localization.localizedText("sync.hosted.account.deleteAccount"), color = c.danger)
+            Text(localization.localizedText("sync.hosted.account.delete.button"), color = c.danger)
         }
     }
 
     if (confirmingDelete) {
         AlertDialog(
             onDismissRequest = { confirmingDelete = false },
-            title = { Text(localization.localizedText("sync.hosted.deleteAccount.confirmationTitle")) },
-            text = { Text(localization.localizedText("sync.hosted.deleteAccount.confirmationBody")) },
+            title = { Text(localization.localizedText("sync.hosted.account.delete.confirmationTitle")) },
+            text = { Text(localization.localizedText("sync.hosted.account.delete.confirmationBody")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmingDelete = false
                     scope.launch { onDeleteAccount() }
                 }) {
-                    Text(localization.localizedText("sync.hosted.deleteAccount.confirm"), color = c.danger)
+                    Text(localization.localizedText("sync.hosted.account.delete.confirmAction"), color = c.danger)
                 }
             },
             dismissButton = {

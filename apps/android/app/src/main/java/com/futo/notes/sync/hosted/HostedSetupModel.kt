@@ -18,6 +18,7 @@ import uniffi.futo_notes_ffi.BillingStatus
 import uniffi.futo_notes_ffi.DeviceSession
 import uniffi.futo_notes_ffi.EntitlementOutcome
 import uniffi.futo_notes_ffi.HostedException
+import uniffi.futo_notes_ffi.HostedPortalSurface
 import uniffi.futo_notes_ffi.HostedPurchaseSurface
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.PairingOutcome
@@ -26,6 +27,7 @@ import uniffi.futo_notes_ffi.RevokeOutcome
 import uniffi.futo_notes_ffi.SetupStep
 import uniffi.futo_notes_ffi.SignInFlow
 import uniffi.futo_notes_ffi.WriteRefusal
+import uniffi.futo_notes_ffi.hostedPortalSurface
 import uniffi.futo_notes_ffi.hostedPurchaseSurface
 import uniffi.futo_notes_ffi.hostedRedirectUri
 import uniffi.futo_notes_ffi.minVaultPasswordLength
@@ -55,7 +57,13 @@ class HostedSetupModel(
      * exactly as disconnect does. Building that handle is shell work — the
      * engine is handed one, it does not make one.
      */
-    private val signOutEffect: suspend (HostedSetupClientInterface) -> Unit,
+    internal val signOutEffect: suspend (HostedSetupClientInterface) -> Unit,
+    /**
+     * "Forget this vault", through the same manager as signing out and for the
+     * same reason: Rust demotes this vault, and the manager must stop
+     * believing it holds a session.
+     */
+    internal val forgetEffect: suspend (HostedSetupClientInterface) -> Unit,
     /**
      * Started the moment this wizard reaches `READY`: the vault is unlocked, so
      * a sync can run. Every door ends here — a vault password, a recovery key,
@@ -91,6 +99,14 @@ class HostedSetupModel(
      */
     internal val purchaseSurfaceOf: (BillingRails) -> HostedPurchaseSurface = { rails ->
         hostedPurchaseSurface(HostedSyncBuild.distribution, null, rails)
+    },
+    /**
+     * Rust's portal rule: how Manage subscription may reach the web portal.
+     * Its own rule, never read from the checkout flag; a parameter for the
+     * same reason as [purchaseSurfaceOf].
+     */
+    internal val portalSurface: () -> HostedPortalSurface = {
+        hostedPortalSurface(HostedSyncBuild.distribution, null)
     },
     /**
      * Where the connect and the account re-read run. The screen's own scope in
@@ -163,6 +179,13 @@ class HostedSetupModel(
 
     /** When a scheduled deletion becomes final (RFC 3339). */
     var purgeAt by mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * On the sign-in screen: this device still holds part of a hosted vault (a
+     * revoked one keeps its key), so "Forget this vault" is offered.
+     */
+    var holdsVault by mutableStateOf(false)
         private set
 
     /** The devices list, read when it opens. */
@@ -253,14 +276,15 @@ class HostedSetupModel(
     internal var deleteAfterSignIn = false
 
     /**
-     * Two ways to learn the same thing, and a banner either of them earns.
+     * "Sync paused, subscribe" once a write has been refused for want of a
+     * subscription, and nothing before that.
      *
-     * [billing] is a reading of the account, taken when this screen opened.
      * [writeRefusal] is the last cycle's own answer — the 402 the server
-     * actually returned — which arrives the moment the refused cycle ends and
-     * needs no billing call at all. Neither is a latch. A lapsed account with a
-     * vault unlocks and reads first; this banner is where it is offered
-     * Subscribe (ADR 0014, decision 3).
+     * actually returned — which arrives the moment the refused cycle ends. It is
+     * the only input on purpose: a lapsed account with a vault unlocks and reads
+     * first, and is told about the subscription when it actually tries to write
+     * (ADR 0014, decision 3). It is not a latch either: the next cycle replaces
+     * it, so subscribing clears the banner on its own.
      *
      * Nothing shows before the wizard has finished — which is also what keeps
      * one account's refusal off the sign-in screen of the next.
@@ -269,13 +293,10 @@ class HostedSetupModel(
      * (`hosted-sync-banner-rule` in scripts/drift-registry.json).
      */
     val banner: HostedBanner
-        get() {
-            if (screen != HostedScreen.ACCOUNT) return HostedBanner.NONE
-            val status = billing
-            if (writeRefusal == WriteRefusal.SUBSCRIPTION_REQUIRED || status?.entitled == false) {
-                return HostedBanner.SYNC_PAUSED
-            }
-            return HostedBanner.NONE
+        get() = if (screen == HostedScreen.ACCOUNT && writeRefusal == WriteRefusal.SUBSCRIPTION_REQUIRED) {
+            HostedBanner.SYNC_PAUSED
+        } else {
+            HostedBanner.NONE
         }
 
     suspend fun load() = step { setup ->
@@ -329,46 +350,6 @@ class HostedSetupModel(
     }
 
     /**
-     * Hands the redirect to Rust, which checks it is this device's and swaps
-     * its code for a session. Then a delete waiting on this sign-in runs.
-     */
-    suspend fun completeSignIn(callbackUrl: String) {
-        signingIn = false
-        val deleting = takeDeleteAfterSignIn()
-        step { setup ->
-            setup.completeSignIn(callbackUrl, shell.deviceName())
-            afterSignIn(setup, deleting)
-        }
-    }
-
-    /**
-     * Whether the sign-in being completed is a delete's re-authentication,
-     * disarming it either way: whatever the redirect brings, it is spent.
-     */
-    internal fun takeDeleteAfterSignIn(): Boolean = deleteAfterSignIn.also { deleteAfterSignIn = false }
-
-    internal suspend fun afterSignIn(setup: HostedSetupClientInterface, deleting: Boolean) {
-        if (deleting) setup.deleteAccount()
-        readStep(setup)
-    }
-
-
-    /** Called only after the confirmation dialog the account card owns. */
-    suspend fun signOut() {
-        deleteAfterSignIn = false
-        cancelPairing()
-        closeScanner()
-        recoveryKey = null
-        recoveryKeyReplaced = false
-        signOutStep()
-    }
-
-    private suspend fun signOutStep() = step { setup ->
-        signOutEffect(setup)
-        readStep(setup)
-    }
-
-    /**
      * Asks Rust which screen we are on, and reads what that screen needs.
      *
      * This is the ONLY thing that decides the wizard's position. Nothing here
@@ -388,6 +369,7 @@ class HostedSetupModel(
                 billing = null
                 account = null
                 purgeAt = null
+                holdsVault = setup.holdsVault()
                 screen = HostedScreen.SIGN_IN
                 return
             }

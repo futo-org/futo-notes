@@ -13,9 +13,8 @@ import com.futo.notes.storage.StorageMigrationGate
 import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.localization.Localization
 import com.futo.notes.sync.hosted.HostedSyncBuild
-import com.futo.notes.sync.hosted.KeystoreVaultSecretStore
+import com.futo.notes.sync.hosted.hostedSetupForVault
 import uniffi.futo_notes_ffi.HostedException
-import uniffi.futo_notes_ffi.HostedSetupClient
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.SyncClient
 import uniffi.futo_notes_ffi.SyncEventListener
@@ -159,7 +158,7 @@ class SyncManager(
             null
         } else {
             runCatching {
-                HostedSetupClient.hosted(KeystoreVaultSecretStore(store, notesRoot))
+                hostedSetupForVault(store, notesRoot)
             }.getOrNull()
         }
     }

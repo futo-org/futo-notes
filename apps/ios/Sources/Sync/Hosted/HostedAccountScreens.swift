@@ -9,6 +9,9 @@ struct RegionStepView: View {
     var body: some View {
         HostedStepHeader(title: "sync.hosted.region.title", explanation: "sync.hosted.region.body")
             .puppetVerbs { puppetVerbs }
+        Text(localization.localizedText("sync.hosted.region.permanent"))
+            .font(.caption)
+            .foregroundStyle(.orange)
         ForEach(model.regions, id: \.id) { region in
             Button {
                 model.chooseRegion(region)
@@ -159,8 +162,10 @@ struct DevicesView: View {
                     }
                 }
                 Spacer()
-                Button(localization.localizedText("sync.hosted.devices.revoke.action"), role: .destructive)
-                {
+                Button(
+                    localization.localizedText("sync.hosted.devices.revoke.action"),
+                    role: .destructive
+                ) {
                     Task { await model.revokeDevice(device.id) }
                 }
                 .buttonStyle(.borderless)
@@ -177,7 +182,8 @@ struct DevicesView: View {
     private var puppetVerbs: [PuppetVerbs.Verb] {
         [
             PuppetVerbs.Verb(
-                "RevokeDevice", required: ["device"], controls: ["sync.hosted.devices.revoke.action"]
+                "RevokeDevice", required: ["device"],
+                controls: ["sync.hosted.devices.revoke.action"]
             ) { args in
                 if model.busy { throw PuppetVerbRefusal(409, "hosted sync is busy") }
                 // A session id, or a device name when exactly one device has it.

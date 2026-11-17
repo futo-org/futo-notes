@@ -210,6 +210,21 @@ suspend fun SyncManager.signOutHosted(notesRoot: String, setup: HostedSetupClien
 }
 
 /**
+ * "Forget this vault": Rust's sign-out sequence for a device that may no
+ * longer be signed in. Like [signOutHosted], through the session actually
+ * running, and the manager forgets its own however it ends. Mirrors iOS
+ * `SyncManager.forgetHosted`.
+ */
+suspend fun SyncManager.forgetHosted(notesRoot: String, setup: HostedSetupClientInterface) {
+    val target = client ?: SyncClient(notesRoot, setup.serverUrl())
+    try {
+        setup.forgetVault(target)
+    } finally {
+        forgetSession()
+    }
+}
+
+/**
  * Revokes one device's session through the session actually running, so that
  * revoking this device's own one stops its live loop exactly as sign out does.
  * Mirrors iOS `SyncManager.revokeHosted`.

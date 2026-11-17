@@ -31,6 +31,9 @@ final class HostedSetupModel: ObservableObject {
     /// When a scheduled deletion becomes final (RFC 3339), on the pending-
     /// deletion screen.
     @Published private(set) var purgeAt: String?
+    /// On the sign-in screen: this device still holds part of a hosted vault
+    /// (a revoked one keeps its key), so "Forget this vault" is offered.
+    @Published private(set) var holdsVault = false
     /// The devices list, read when it opens.
     @Published var devices: [DeviceSession] = []
     /// The App Store storefront (ISO 3166-1 alpha-3), nil while unknown. Fed
@@ -89,6 +92,10 @@ final class HostedSetupModel: ObservableObject {
     /// to. Building it is shell work: the engine is handed one, it does not
     /// make one.
     private let signOutEffect: (HostedSetupClientProtocol) async throws -> Void
+    /// "Forget this vault", through the same `SyncManager` as signing out and
+    /// for the same reason: Rust demotes this vault and the manager must stop
+    /// believing it holds a session.
+    private let forgetEffect: (HostedSetupClientProtocol) async throws -> Void
     /// Started the moment this wizard reaches `ready`: the vault is unlocked,
     /// so a sync can run. Every door ends here — a vault password, a recovery
     /// key, or a paired device — because all three end with the same two
@@ -131,6 +138,7 @@ final class HostedSetupModel: ObservableObject {
         makeSetup: @escaping () throws -> HostedSetupClientProtocol,
         shell: HostedSetupShell,
         signOutEffect: @escaping (HostedSetupClientProtocol) async throws -> Void,
+        forgetEffect: @escaping (HostedSetupClientProtocol) async throws -> Void,
         connectEffect: @escaping (HostedSetupClientProtocol) async -> Void,
         revokeEffect: @escaping (HostedSetupClientProtocol, String) async throws -> RevokeOutcome =
             { _, _ in .revoked },
@@ -147,6 +155,7 @@ final class HostedSetupModel: ObservableObject {
         self.makeSetup = makeSetup
         self.shell = shell
         self.signOutEffect = signOutEffect
+        self.forgetEffect = forgetEffect
         self.connectEffect = connectEffect
         self.revokeEffect = revokeEffect
         self.suspendEffect = suspendEffect
@@ -155,14 +164,15 @@ final class HostedSetupModel: ObservableObject {
         self.parseScanned = parseScanned
     }
 
-    /// Two ways to learn the same thing, and a banner either of them earns.
+    /// "Sync paused, subscribe" once a write has been refused for want of a
+    /// subscription, and nothing before that.
     ///
-    /// `billing` is a reading of the account, taken when this screen opened.
     /// `writeRefusal` is the last cycle's own answer — the 402 the server
-    /// actually returned — which arrives the moment the refused cycle ends and
-    /// needs no billing call at all. Neither is a latch. A lapsed account with
-    /// a vault unlocks and reads first; this banner is where it is offered
-    /// Subscribe (ADR 0014, decision 3).
+    /// actually returned — which arrives the moment the refused cycle ends. It
+    /// is the only input on purpose: a lapsed account with a vault unlocks and
+    /// reads first, and is told about the subscription when it actually tries
+    /// to write (ADR 0014, decision 3). It is not a latch either: the next
+    /// cycle replaces it, so subscribing clears the banner on its own.
     ///
     /// Nothing shows before the wizard has finished — which is also what keeps
     /// one account's refusal off the sign-in screen of the next.
@@ -170,11 +180,7 @@ final class HostedSetupModel: ObservableObject {
     /// The twin of `hostedBanner.ts` and Android's `HostedSetupModel.banner`
     /// (`hosted-sync-banner-rule` in scripts/drift-registry.json).
     var banner: HostedBanner {
-        guard screen == .account else { return .none }
-        if writeRefusal == .subscriptionRequired || billing?.entitled == false {
-            return .syncPaused
-        }
-        return .none
+        screen == .account && writeRefusal == .subscriptionRequired ? .syncPaused : .none
     }
 
     /// Whether hosted sync is still being set up, which is when "Use my own
@@ -224,6 +230,18 @@ final class HostedSetupModel: ObservableObject {
         }
     }
 
+    /// "Forget this vault", after the view's confirmation: Rust forgets this
+    /// vault's key, the account it belongs to and every token in one sequence
+    /// and demotes its sync state; the notes stay. How a device revoked from
+    /// another one — which keeps its key, and so refuses any other account —
+    /// signs in to a different account.
+    func forgetVault() async {
+        await step { setup in
+            try await self.forgetEffect(setup)
+            try await self.readStep(setup)
+        }
+    }
+
     /// Asks Rust which screen we are on, and reads what that screen needs.
     ///
     /// This is the ONLY thing that decides the wizard's position. Nothing here
@@ -242,6 +260,7 @@ final class HostedSetupModel: ObservableObject {
             billing = nil
             account = nil
             purgeAt = nil
+            holdsVault = try await setup.holdsVault()
             screen = .signIn
             return
         case .pendingDeletion(let purgeAt):

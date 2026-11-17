@@ -142,8 +142,7 @@ final class SyncManager: ObservableObject {
     /// then does nothing.
     var makeHostedSetup: (String) -> HostedSetupClientProtocol? = { notesRoot in
         guard HostedSyncBuild.isEnabled else { return nil }
-        return try? HostedSetupClient.hosted(
-            secrets: KeychainVaultSecretStore(notesRoot: notesRoot))
+        return try? HostedSetupClient.forVault(notesRoot: notesRoot)
     }
 
     func disconnectForReset() async {

@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.futo_notes_ffi.SignInFlow
+import uniffi.futo_notes_ffi.HostedPortalSurface
 import uniffi.futo_notes_ffi.WriteRefusal
 
 /**
@@ -248,7 +249,7 @@ class HostedSetupModelTest {
     // ── Banners ──────────────────────────────────────────────────────────
 
     @Test
-    fun `a lapsed subscription raises Sync paused, and only on the account screen`() =
+    fun `a lapsed subscription reads first and is told on its first refused write`() =
         runBlocking {
             val setup = StandInSetup().apply {
                 signedIn = true
@@ -261,6 +262,10 @@ class HostedSetupModelTest {
 
             wizard.load()
             assertEquals(HostedScreen.ACCOUNT, wizard.screen)
+            // A billing reading alone raises nothing (ADR 0014, decision 3).
+            assertEquals(HostedBanner.NONE, wizard.banner)
+
+            wizard.writeRefusal = WriteRefusal.SUBSCRIPTION_REQUIRED
             assertEquals(HostedBanner.SYNC_PAUSED, wizard.banner)
         }
 
@@ -277,9 +282,8 @@ class HostedSetupModelTest {
         assertEquals(HostedBanner.NONE, wizard.banner)
     }
 
-    // The second input: the last completed cycle's own 402, decided in
-    // Rust. It is what makes the banner appear the moment the refused cycle
-    // ends, instead of on the next billing read.
+    // The one input: the last completed cycle's own 402, decided in Rust. It
+    // is what makes the banner appear the moment the refused cycle ends.
 
     @Test
     fun `a refused cycle raises the banner with a healthy billing reading`() = runBlocking {
@@ -294,7 +298,7 @@ class HostedSetupModelTest {
     }
 
     @Test
-    fun `a cycle that was not refused leaves the billing reading in charge`() = runBlocking {
+    fun `a cycle that was not refused clears the banner`() = runBlocking {
         val setup = unlockedSetup()
         val wizard = model(setup)
 
@@ -426,7 +430,7 @@ class HostedSetupModelTest {
     fun `the play flavor never opens a web checkout or the web portal`() = runBlocking {
         val setup = StandInSetup()
         val shell = StandInShell()
-        val wizard = model(setup, shell, surface = playSurface)
+        val wizard = model(setup, shell, surface = playSurface, portal = { HostedPortalSurface.NAME_WEBSITE })
 
         wizard.load()
         wizard.signInThroughTheBrowser(setup)
@@ -445,5 +449,37 @@ class HostedSetupModelTest {
         assertFalse(wizard.mayOpenPortal)
         wizard.manageSubscription()
         assertEquals(listOf("https://accounts.example/authorize"), shell.openedUrls)
+    }
+
+    // ── Forget this vault ────────────────────────────────────────────────
+
+    @Test
+    fun `a revoked device offers to forget its vault and then signs in afresh`() = runBlocking {
+        // Signed out from another device: no session, but the key is still held.
+        val setup = StandInSetup().apply {
+            signedIn = false
+            vaultHasKeyMaterial = true
+            deviceHoldsKey = true
+        }
+        val session = StandInSession()
+        val wizard = model(setup, session = session)
+
+        wizard.load()
+        assertEquals(HostedScreen.SIGN_IN, wizard.screen)
+        assertTrue(wizard.holdsVault)
+
+        wizard.forgetVault()
+        assertEquals(1, session.forgets)
+        assertEquals(HostedScreen.SIGN_IN, wizard.screen)
+        assertFalse(wizard.holdsVault)
+    }
+
+    @Test
+    fun `a device that never held a vault has nothing to forget`() = runBlocking {
+        val wizard = model(StandInSetup())
+
+        wizard.load()
+        assertEquals(HostedScreen.SIGN_IN, wizard.screen)
+        assertFalse(wizard.holdsVault)
     }
 }

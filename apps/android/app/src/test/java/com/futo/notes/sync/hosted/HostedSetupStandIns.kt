@@ -13,6 +13,7 @@ import uniffi.futo_notes_ffi.EntitlementOutcome
 import uniffi.futo_notes_ffi.AccountDeletion
 import uniffi.futo_notes_ffi.AccountUsage
 import uniffi.futo_notes_ffi.HostedException
+import uniffi.futo_notes_ffi.HostedPortalSurface
 import uniffi.futo_notes_ffi.HostedPurchaseSurface
 import uniffi.futo_notes_ffi.HostedSession
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
@@ -261,8 +262,21 @@ internal class StandInSetup : HostedSetupClientInterface {
         return signedIn && deviceHoldsKey
     }
 
+    override suspend fun holdsVault(): Boolean {
+        record("holdsVault")
+        return deviceHoldsKey
+    }
+
+    override suspend fun forgetVault(sync: SyncClient) = error("the shell builds the target")
+
     fun signOutHere() {
         record("signOut")
+        signedIn = false
+        deviceHoldsKey = false
+    }
+
+    fun forgetHere() {
+        record("forgetVault")
         signedIn = false
         deviceHoldsKey = false
     }
@@ -348,6 +362,7 @@ internal class StandInScannedPairing(
 internal class StandInSession {
     var connects = 0
     var signOuts = 0
+    var forgets = 0
     var suspends = 0
 }
 
@@ -385,6 +400,7 @@ internal fun model(
     flow: SignInFlow = SignInFlow.Hosted(sellsSubscriptions = true),
     session: StandInSession = StandInSession(),
     surface: (BillingRails) -> HostedPurchaseSurface = directSurface,
+    portal: () -> HostedPortalSurface = { HostedPortalSurface.LINK_OUT },
 ) = HostedSetupModel(
     makeSetup = { setup },
     shell = shell,
@@ -392,6 +408,11 @@ internal fun model(
         session.signOuts += 1
         setup.signOutHere()
     },
+    forgetEffect = {
+        session.forgets += 1
+        setup.forgetHere()
+    },
+    portalSurface = portal,
     connectEffect = { session.connects += 1 },
     revokeEffect = { _, id -> setup.revokeHere(id) },
     suspendEffect = { session.suspends += 1 },
@@ -415,6 +436,10 @@ internal fun model(
     signOutEffect = {
         session.signOuts += 1
         setup.signOutHere()
+    },
+    forgetEffect = {
+        session.forgets += 1
+        setup.forgetHere()
     },
     connectEffect = { session.connects += 1 },
     purchaseSurfaceOf = directSurface,

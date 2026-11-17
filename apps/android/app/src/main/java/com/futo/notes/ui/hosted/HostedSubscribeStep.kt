@@ -173,13 +173,16 @@ internal fun manageLine(
     localization: com.futo.notes.localization.Localization,
 ): String? {
     val billing = model.billing ?: return null
-    if (billing.source == null || model.mayOpenPortal) return null
-    return if (billing.source == uniffi.futo_notes_ffi.BillingSource.WEB) {
-        localization.localizedText(
+    if (model.mayOpenPortal) return null
+    return when (billing.source) {
+        uniffi.futo_notes_ffi.BillingSource.WEB -> localization.localizedText(
             "sync.hosted.account.manageOnWebsite",
             mapOf("site" to model.websiteName),
         )
-    } else {
-        localization.localizedText("sync.hosted.account.managedByStore")
+        uniffi.futo_notes_ffi.BillingSource.APP_STORE ->
+            localization.localizedText("sync.hosted.account.managedInAppStore")
+        uniffi.futo_notes_ffi.BillingSource.PLAY ->
+            localization.localizedText("sync.hosted.account.managedInPlay")
+        null -> null
     }
 }

@@ -34,6 +34,18 @@ func subscriptionStateMessage(
     }
 }
 
+/// Where the subscription was bought, which is also where it is managed; `nil`
+/// for an account that never subscribed. The twin of `subscriptionSourceMessage`
+/// in `src/features/sync/subscriptionState.ts`.
+func subscriptionSourceMessage(_ source: BillingSource?) -> LocalizedMessage? {
+    switch source {
+    case .web: return LocalizedMessage("sync.hosted.account.source.web")
+    case .appStore: return LocalizedMessage("sync.hosted.account.source.appStore")
+    case .play: return LocalizedMessage("sync.hosted.account.source.play")
+    case nil: return nil
+    }
+}
+
 private func pastDueMessage(
     _ graceUntil: String?,
     _ localization: Localization
