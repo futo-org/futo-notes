@@ -39,6 +39,9 @@ final class HostedSetupModel: ObservableObject {
     /// The App Store storefront (ISO 3166-1 alpha-3), nil while unknown. Fed
     /// from `LicenseStorefront`; only Rust's purchase rule reads it.
     @Published var storefrontCountry: String?
+    /// The subscription as the App Store sells it, once its product loaded:
+    /// the store button stands only beside its price.
+    @Published var storeOffer: HostedStoreOffer?
     /// Non-nil only while the save-it-now screen is up. Nothing persists it,
     /// nothing else reads it, and `continueAfterRecoveryKey` is the only thing
     /// that clears it. Rust hands it over once and keeps no copy, so once this
@@ -112,9 +115,8 @@ final class HostedSetupModel: ObservableObject {
     /// Stops the running sync without demoting anything: a pending deletion
     /// refuses every sync request until it is restored, so retrying is noise.
     private let suspendEffect: () async -> Void
-    /// The store purchase sheet, when this build has one. **M5's hook:**
-    /// StoreKit's purchase lands here; until then it is nil and the subscribe
-    /// step offers only what needs no store SDK.
+    /// The App Store purchase, restore and subscription screen, when this
+    /// build has them; nil in tests that do not buy anything.
     let storePurchase: HostedStorePurchase?
     /// Reads the server's capability document. A parameter only because it is
     /// the one thing `load` does that talks to the network before there is a
@@ -286,6 +288,9 @@ final class HostedSetupModel: ObservableObject {
         }
         email = setup.session()?.email ?? ""
         billing = try await setup.billingStatus()
+        // The subscribe step and the paused-sync banner sell with the price
+        // beside the button.
+        await loadStoreOffer()
         if screen == .account {
             account = try? await setup.account()
             startConnect(setup)

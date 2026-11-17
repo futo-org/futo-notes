@@ -436,9 +436,9 @@ class HostedSetupModelTest {
         wizard.signInThroughTheBrowser(setup)
         assertEquals(HostedScreen.SUBSCRIBE, wizard.screen)
         assertFalse(wizard.purchaseSurface!!.webCheckout)
-        // No store sheet until M5, so the website is named instead.
+        // A deployment with Play sells through Play, and names no website.
         assertFalse(wizard.offersStorePurchase)
-        assertEquals("notes-sync.example", wizard.websiteName)
+        assertFalse(wizard.purchaseSurface!!.nameWebsite)
 
         wizard.subscribe()
         assertFalse(setup.calls.contains("beginCheckout"))

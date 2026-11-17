@@ -705,7 +705,21 @@
           "waiting": "请在浏览器中完成付款。",
           "website": "请在网页浏览器中前往 {site} 订阅，然后回到这里。",
           "checkAgain": "我已订阅",
-          "unavailable": "此服务器不在网页上出售订阅，因此无法在这台电脑上订阅。"
+          "unavailable": "此服务器不在网页上出售订阅，因此无法在这台电脑上订阅。",
+          "store": {
+            "body": "同步需要订阅，FUTO 才能为你保存加密的笔记。",
+            "appStoreButton": "在 App Store 中订阅",
+            "playButton": "在 Google Play 上订阅",
+            "webCaption": "在浏览器中打开",
+            "price": "每月 {price}",
+            "termsAppStore": "订阅会以此价格每月自动续订，直到你取消。费用从你的 Apple 账户扣除。如需避免下次扣费，请至少在续订前 24 小时在 App Store 账户设置中取消。",
+            "termsPlay": "订阅会以此价格每月自动续订，直到你取消。费用从你的 Google Play 账户扣除。你可以随时在 Google Play 的订阅中取消。",
+            "privacyPolicy": "隐私政策",
+            "termsOfUse": "使用条款",
+            "restore": "恢复购买",
+            "pending": "你的购买正在等待批准。商店确认后同步就会开始。",
+            "restoreNothing": "没有找到可恢复的订阅。"
+          }
         },
         "vaultPassword": {
           "label": "笔记库密码",
@@ -926,7 +940,7 @@
           "purgeStarted": "此账户已无法恢复。",
           "accountPendingDeletion": "此账户已安排删除。恢复账户后即可重新同步。",
           "billingUnavailable": "目前无法订阅。请稍后重试。",
-          "storeSubscriptionOwnedElsewhere": "此应用商店订阅属于另一个 FUTO 账户。请使用该账户登录，或在网页上订阅。",
+          "storeSubscriptionOwnedElsewhere": "此应用商店订阅属于另一个 FUTO 账户。请使用该账户登录以使用它。",
           "invalidPurchase": "应用商店未确认此次购买。",
           "sessionNotFound": "该设备已退出登录。",
           "alreadySubscribed": "此账户已有订阅。",

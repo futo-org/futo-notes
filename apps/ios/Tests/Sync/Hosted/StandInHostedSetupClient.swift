@@ -10,7 +10,7 @@ import Foundation
 /// survives because `SyncManagerRestoreTests.swift` still needs it to drive
 /// `SyncManager` — a second copy of it there would be the same stand-in
 /// written twice. Not itself a test.
-final class StandInHostedSetupClient: HostedSetupClientProtocol {
+class StandInHostedSetupClient: HostedSetupClientProtocol {
     var signedIn = false
     var entitled = false
     var vaultHasKeyMaterial = false
@@ -22,6 +22,9 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
     var entitlementOutcome: EntitlementOutcome?
     var status: String? = "active"
     var graceUntil: String?
+    /// Where the subscription was bought; the web unless a test says otherwise.
+    var source: BillingSource = .web
+    var storeAccountToken = "token"
     var portalURL = "https://pay.example/portal"
     var recoveryKey = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"
 
@@ -107,14 +110,20 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
         try record("revokeSession")
         return .revoked
     }
-    // Store purchases are M5's; nothing here calls them yet.
+    /// What the server answers an App Store submission with instead of 2xx.
+    var submitFailure: HostedError?
+    private(set) var submittedTransactions: [String] = []
     func submitAppStoreTransaction(signedTransaction: String) async throws -> BillingStatus {
-        fatalError("no store purchase yet")
+        try record("submitAppStoreTransaction")
+        submittedTransactions.append(signedTransaction)
+        if let submitFailure { throw submitFailure }
+        entitled = true
+        return try await billingStatus()
     }
     func submitPlayPurchase(productId: String, purchaseToken: String) async throws
         -> BillingStatus
     {
-        fatalError("no store purchase yet")
+        fatalError("Play is Android's")
     }
 
     func cancelWait() {
@@ -179,12 +188,12 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
         return BillingStatus(
             entitled: entitled,
             status: status,
-            source: status == nil ? nil : .web,
+            source: status == nil ? nil : source,
             productId: nil,
             expiresAt: nil,
             graceUntil: graceUntil,
             willRenew: entitled,
-            storeAccountToken: "token",
+            storeAccountToken: storeAccountToken,
             rails: BillingRails(web: true, appStore: true, play: false)
         )
     }

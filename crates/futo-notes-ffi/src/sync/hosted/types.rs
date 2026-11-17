@@ -329,6 +329,9 @@ pub struct HostedPurchaseSurface {
     pub app_store: bool,
     pub play: bool,
     pub web_checkout: bool,
+    /// Name the website in plain text, with no link: Android `play` on a
+    /// deployment without Play only.
+    pub name_website: bool,
 }
 
 /// The one rule for how this build sells the subscription
@@ -349,7 +352,15 @@ pub fn hosted_purchase_surface(
         app_store: surface.app_store,
         play: surface.play,
         web_checkout: surface.web_checkout,
+        name_website: surface.name_website,
     }
+}
+
+/// The store subscription both phone shells buy, restore and manage
+/// (`futo_notes_sync::HOSTED_SUBSCRIPTION_PRODUCT_ID`), so neither hardcodes it.
+#[uniffi::export]
+pub fn hosted_subscription_product_id() -> String {
+    sync::HOSTED_SUBSCRIPTION_PRODUCT_ID.to_string()
 }
 
 /// How Manage subscription reaches the web portal for a web subscriber.

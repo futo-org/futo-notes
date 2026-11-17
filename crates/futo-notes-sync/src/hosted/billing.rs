@@ -8,6 +8,13 @@
 
 use super::{HostedError, HostedSetup, WaitRequest, Waited};
 
+/// The one auto-renewable monthly subscription the stores sell: the App Store
+/// product and the Play subscription share this id, and both shells read it
+/// from here. Its own App Store subscription group and Play subscription,
+/// apart from the license's non-consumable; Family Sharing is off. Store
+/// product ids are permanent once created.
+pub const HOSTED_SUBSCRIPTION_PRODUCT_ID: &str = "com.futo.notes.sync.monthly";
+
 /// Where a subscription was bought, and so where it is managed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BillingSource {
@@ -86,6 +93,12 @@ pub struct HostedPurchaseSurface {
     /// Open [`HostedSetup::begin_checkout`]'s URL in the system browser (a
     /// Custom Tab on Android `direct`).
     pub web_checkout: bool,
+    /// Name the website as plain text, with no link or button, for a web
+    /// rail the build may not link to. Only Android `play` may, and only when
+    /// it cannot sell through Play: Play lets a consumption-only app say where
+    /// it is sold (ADR 0005, amendment), but beside its own purchase that is
+    /// steering. iOS outside the US may not even say it (Guideline 3.1.1(a)).
+    pub name_website: bool,
 }
 
 /// The one rule for how a build sells the subscription. No shell decides it.
@@ -94,11 +107,13 @@ pub struct HostedPurchaseSurface {
 ///   store policy applies (ADR 0005).
 /// - **Android `play`** sells through Play Billing only. Play's payments
 ///   policy forbids leading to another way to pay, and unlike the license
-///   there is now an in-app purchase to offer instead (ADR 0005, 0009).
+///   there is now an in-app purchase to offer instead (ADR 0005, 0009). Only
+///   on a deployment without Play does it name the website, in plain text.
 /// - **iOS** sells through the App Store, and also links to the web checkout
 ///   on the US storefront only (Guideline 3.1.1(a)); an unknown storefront
 ///   fails closed to no link (ADR 0005). Both buttons get equal weight in the
-///   US (ADR 0009, decision 4).
+///   US (ADR 0009, decision 4). Outside the US it does not name the website
+///   either: the guideline bans the call to action, not only the link.
 ///
 /// A rail the deployment has not configured is never offered, whatever the
 /// build may sell.
@@ -114,6 +129,7 @@ pub fn hosted_purchase_surface(
         },
         HostedDistribution::AndroidPlay => HostedPurchaseSurface {
             play: rails.play,
+            name_website: rails.web && !rails.play,
             ..HostedPurchaseSurface::default()
         },
         HostedDistribution::IosAppStore => HostedPurchaseSurface {
@@ -277,6 +293,7 @@ mod tests {
             app_store,
             play,
             web_checkout,
+            name_website: false,
         }
     }
 
@@ -300,6 +317,34 @@ mod tests {
         assert_eq!(
             hosted_purchase_surface(HostedDistribution::AndroidPlay, Some("USA"), ALL),
             surface(false, true, false)
+        );
+    }
+
+    /// Where a build may not link to the web it names it only on Play, and
+    /// only with no Play purchase to offer instead: iOS outside the US may not
+    /// point at another way to pay at all.
+    #[test]
+    fn only_android_play_without_play_names_the_website() {
+        for (distribution, country) in [
+            (HostedDistribution::Desktop, None),
+            (HostedDistribution::AndroidDirect, None),
+            (HostedDistribution::AndroidPlay, None),
+            (HostedDistribution::IosAppStore, Some("USA")),
+            (HostedDistribution::IosAppStore, Some("DEU")),
+            (HostedDistribution::IosAppStore, None),
+        ] {
+            assert!(
+                !hosted_purchase_surface(distribution, country, ALL).name_website,
+                "{distribution:?} {country:?}"
+            );
+        }
+        let no_web = BillingRails { web: false, ..ALL };
+        assert!(
+            !hosted_purchase_surface(HostedDistribution::AndroidPlay, None, no_web).name_website
+        );
+        let no_play = BillingRails { play: false, ..ALL };
+        assert!(
+            hosted_purchase_surface(HostedDistribution::AndroidPlay, None, no_play).name_website
         );
     }
 
@@ -330,7 +375,10 @@ mod tests {
         );
         assert_eq!(
             hosted_purchase_surface(HostedDistribution::AndroidPlay, None, web_only),
-            surface(false, false, false)
+            HostedPurchaseSurface {
+                name_website: true,
+                ..surface(false, false, false)
+            }
         );
         assert_eq!(
             hosted_purchase_surface(HostedDistribution::Desktop, None, BillingRails::default()),

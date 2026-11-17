@@ -88,9 +88,9 @@ class HostedSetupModel(
      */
     private val suspendEffect: () -> Unit = {},
     /**
-     * The store purchase sheet, when this build has one. **M5's hook:** Play
-     * Billing lands here; until then it is null and the subscribe step offers
-     * only what needs no store SDK.
+     * Play's purchase, restore and subscription screen: the `play` flavor's
+     * [HostedStoreBilling.purchase], null on `direct` and in tests that buy
+     * nothing.
      */
     internal val storePurchase: HostedStorePurchase? = null,
     /**
@@ -160,6 +160,13 @@ class HostedSetupModel(
     var email by mutableStateOf("")
         private set
     var billing by mutableStateOf<BillingStatus?>(null)
+        internal set
+
+    /**
+     * The subscription as Play sells it, once its product loaded: the store
+     * button stands only beside its price.
+     */
+    var storeOffer by mutableStateOf<HostedStoreOffer?>(null)
         internal set
 
     /** The account as `GET /api/account` last read it: its region, a scheduled deletion. */
@@ -398,6 +405,9 @@ class HostedSetupModel(
         }
         email = setup.session()?.email ?: ""
         billing = setup.billingStatus()
+        // The subscribe step and the paused-sync banner sell with the price
+        // beside the button.
+        loadStoreOffer()
         if (screen == HostedScreen.ACCOUNT) {
             account = runCatching { setup.account() }.getOrNull()
             startConnect(setup)

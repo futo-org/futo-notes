@@ -26,7 +26,7 @@ pub use hosted::{
     HostedDistribution, HostedError, HostedPortalSurface, HostedPurchaseSurface, HostedSession,
     HostedSetup, PairingCode, PairingOutcome, PairingRequest, PollSchedule, Region, RevokeOutcome,
     SetupStep, SignInFlow, VaultSecrets, WaitRequest, DEV_REDIRECT_SCHEME, HOSTED_SERVER,
-    MIN_VAULT_PASSWORD_CHARS, RELEASE_REDIRECT_SCHEME,
+    HOSTED_SUBSCRIPTION_PRODUCT_ID, MIN_VAULT_PASSWORD_CHARS, RELEASE_REDIRECT_SCHEME,
 };
 pub use journal::SyncTrigger;
 pub use open_note::{classify_open_note, KeepDraftReason, OpenNoteDisposition, OpenNoteFacts};

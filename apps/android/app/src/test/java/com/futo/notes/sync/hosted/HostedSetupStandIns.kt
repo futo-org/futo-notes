@@ -43,6 +43,8 @@ internal class StandInSetup : HostedSetupClientInterface {
     var entitlementOutcome: EntitlementOutcome? = null
     var status: String? = "active"
     var graceUntil: String? = null
+    /** Where the subscription was bought; the web unless a test says otherwise. */
+    var source: BillingSource = BillingSource.WEB
     var portalUrl = "https://pay.example/portal"
     var recoveryKey = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"
 
@@ -136,9 +138,19 @@ internal class StandInSetup : HostedSetupClientInterface {
     }
 
     override suspend fun submitAppStoreTransaction(signedTransaction: String): BillingStatus =
-        error("no store purchase yet")
-    override suspend fun submitPlayPurchase(productId: String, purchaseToken: String): BillingStatus =
-        error("no store purchase yet")
+        error("the App Store is iOS's")
+
+    /** What the server answers a Play submission with instead of 2xx. */
+    var submitFailure: HostedException? = null
+    val submittedPurchases = mutableListOf<Pair<String, String>>()
+    override suspend fun submitPlayPurchase(productId: String, purchaseToken: String): BillingStatus {
+        record("submitPlayPurchase")
+        submittedPurchases += productId to purchaseToken
+        submitFailure?.let { throw it }
+        entitled = true
+        source = BillingSource.PLAY
+        return billingStatus()
+    }
 
     override fun cancelWait() {
         cancelWaitCount += 1
@@ -157,7 +169,7 @@ internal class StandInSetup : HostedSetupClientInterface {
 
     override suspend fun billingStatus(): BillingStatus {
         record("billingStatus")
-        return billing(entitled, status, graceUntil)
+        return billing(entitled, status, graceUntil).copy(source = if (status == null) null else source)
     }
 
     override suspend fun billingPortal(): String {
@@ -388,11 +400,18 @@ internal const val REDIRECT = "tech.futo.notes.dev:/sign-in?code=c&state=s"
 
 /** Rust's purchase rule for the `direct` flavor: the web link, where the deployment has it. */
 internal val directSurface: (BillingRails) -> HostedPurchaseSurface =
-    { rails -> HostedPurchaseSurface(appStore = false, play = false, webCheckout = rails.web) }
+    { rails -> HostedPurchaseSurface(appStore = false, play = false, webCheckout = rails.web, nameWebsite = false) }
 
-/** Rust's purchase rule for the `play` flavor: Play only. */
+/** Rust's purchase rule for the `play` flavor: Play only, the website named without it. */
 internal val playSurface: (BillingRails) -> HostedPurchaseSurface =
-    { rails -> HostedPurchaseSurface(appStore = false, play = rails.play, webCheckout = false) }
+    { rails ->
+        HostedPurchaseSurface(
+            appStore = false,
+            play = rails.play,
+            webCheckout = false,
+            nameWebsite = rails.web && !rails.play,
+        )
+    }
 
 internal fun model(
     setup: StandInSetup,
@@ -401,9 +420,11 @@ internal fun model(
     session: StandInSession = StandInSession(),
     surface: (BillingRails) -> HostedPurchaseSurface = directSurface,
     portal: () -> HostedPortalSurface = { HostedPortalSurface.LINK_OUT },
+    storePurchase: HostedStorePurchase? = null,
 ) = HostedSetupModel(
     makeSetup = { setup },
     shell = shell,
+    storePurchase = storePurchase,
     signOutEffect = {
         session.signOuts += 1
         setup.signOutHere()

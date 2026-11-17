@@ -6,8 +6,10 @@
   pauses.", "Expired"), where it was bought, the signed-in devices, "Manage
   subscription", "Change vault password", "New recovery key", Sign out and
   Delete account. The app writes no billing state. One bought in the App Store
-  or on Play is managed in that store, which the card says in words instead of
-  offering a button. A web subscription is managed in the web portal — a fresh
+  or on Play is managed in that store: the build that sells through it opens the
+  store's own screen from "Manage subscription" (`AppStore.showManageSubscriptions`
+  on iOS, Play's subscriptions page on Android `play`), and any other build says
+  so in words instead of offering a button. A web subscription is managed in the web portal — a fresh
   one-shot URL minted per press and opened in the system browser — where Rust's
   `hosted_portal_surface` lets the build link to it (desktop, Android `direct`,
   iOS on the US storefront); elsewhere (Android `play`, iOS outside the US) the
@@ -17,13 +19,50 @@
   SubscriptionState.swift + HostedAccountCardView.swift _(iOS)_,
   SubscriptionState.kt + HostedAccountCard.kt _(Android)_, `hosted/billing.rs`
   `hosted_portal_surface`
-  > **Gap:** the iOS and Android cards show no usage yet, and an App Store
-  > subscription is not opened in `AppStore.showManageSubscriptions` (plan M5).
+  > **Gap:** the iOS and Android cards show no usage yet.
+- **A store subscription is bought in the store, and the app finishes or
+  acknowledges nothing the server has not taken** _(iOS, Android `play`)_. One
+  auto-renewable monthly subscription, `com.futo.notes.sync.monthly` in both
+  stores (Rust's `HOSTED_SUBSCRIPTION_PRODUCT_ID`), in its own App Store
+  subscription group and Play subscription, apart from the license; Family
+  Sharing is off. The purchase names the account with the billing's
+  `store_account_token` (StoreKit's `appAccountToken`, Play's
+  `obfuscatedAccountId`) and hands the server the transaction's
+  `jwsRepresentation` or the purchase token. StoreKit's `finish()` runs only
+  after the server answered 2xx, so a crash, a lost network or a refusal leaves
+  the transaction to StoreKit, which hands it to the launch listener again; Play
+  is never acknowledged by the app (the server does it), and every start hands
+  the server everything the Google account holds. A pending payment (Ask to Buy,
+  a payment that has not cleared) submits nothing and says it is waiting.
+  Restore Purchases _(iOS)_ syncs the App Store and resubmits the account's
+  current entitlement; "I've subscribed" does the same with Play _(Android
+  `play`)_. A subscription bound to another FUTO account (`409
+  store_subscription_owned_elsewhere`) says it belongs to another FUTO account,
+  never which, and is never moved. → AppStoreHostedPurchase.swift +
+  StoreKitHostedAppStore.swift + HostedStoreOfferView.swift _(iOS)_,
+  `app/src/play/…/PlayHostedPurchase.kt` + LivePlayBilling.kt +
+  HostedSubscribeStep.kt _(Android)_; AppStoreHostedPurchaseTests,
+  HostedAppStoreStoreKitTests, PlayHostedPurchaseTest,
+  HostedStorePurchaseModelTest
+  > **Gap:** no purchase has reached a real App Store or Play verifier yet; the
+  > sandbox and license-tester stories are in `docs/qa/hosted-sync-ios.md` and
+  > `docs/qa/hosted-sync-android.md`.
+- **The App Store purchase stands with its disclosures** _(iOS)_ (Guideline
+  3.1.2): the price and period as the App Store localizes them, how it renews
+  and how to cancel, the Privacy Policy and Terms of Use, and Restore
+  Purchases, on the subscribe step and on the Sync paused banner. On the US
+  storefront the web checkout stands beside it with equal weight (ADR 0009);
+  anywhere else there is no web button and no word of the web (ADR 0005).
+  Android `play` shows Play's formatted price and the renewal terms beside its
+  button. → HostedStoreOfferView.swift, HostedSubscribeStep.kt
+  > **Gap:** the Privacy Policy link is provisional (`notes.futo.org/privacy`,
+  > not yet published) and Terms of Use is Apple's standard EULA.
 - **A refused write is a banner, not an error, and only a refused write raises
   it.** Once a write is refused for want of a subscription (`402
   subscription_required`, or storage refusing a read-only token), the sync
-  screen shows **Sync paused** with a Subscribe button and says that notes from
-  other devices still arrive. Nothing says so before: a lapsed account with a
+  screen shows **Sync paused** with a way to subscribe (the store's purchase
+  where the build sells through one, else the web checkout where it may link)
+  and says that notes from other devices still arrive. Nothing says so before: a lapsed account with a
   vault unlocks and reads first (ADR 0014, decision 3). Reads are never gated,
   and there is no storage quota, so nothing is ever "full". → `hostedBanner.ts`
   _(desktop)_, HostedSetupModel.swift _(iOS)_, HostedSetupModel.kt _(Android)_;

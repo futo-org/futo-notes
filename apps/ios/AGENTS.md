@@ -67,9 +67,10 @@ simulator destination `just build-ios-native` uses and the single concrete simul
 Unit tests are Swift Testing in `apps/ios/Tests/`, run by `just test-ios-native`; UI tests are
 XCTest in `apps/ios/UITests/`, run by `just test-ios-native-ui`. Both need a booted simulator and
 honor `$SIM` from `just qa-claim ios`. The recipes skip the StoreKit suites
-(`LicenseAppStoreTests`, `AppStorePurchaseTests`) with a stated reason when the simulator's runtime
-does not match Xcode's SDK, since local StoreKit cannot run there; CI does not opt out, so there
-they fail instead. `ServerUrlConformanceTests.swift` reads the full
+(`LicenseAppStoreTests`, `AppStorePurchaseTests`, `HostedAppStoreStoreKitTests`) with a stated
+reason when the simulator's runtime does not match Xcode's SDK, since local StoreKit cannot run
+there; CI does not opt out, so there they fail instead. A freshly created simulator's StoreKit
+answers only from its second run. `ServerUrlConformanceTests.swift` reads the full
 shared `validateServerUrl` fixture — it is a lock, not a sample.
 
 The three local test recipes hold an OS lock for this worktree through the complete build,

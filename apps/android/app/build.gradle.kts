@@ -373,4 +373,5 @@ dependencies {
 }
 
 apply(from = "performance.gradle")
+apply(from = "store-billing.gradle")
 apply(from = "device-test-abis.gradle")

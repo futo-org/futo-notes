@@ -54,8 +54,22 @@ fn the_purchase_surface_is_the_engines_rule() {
     assert!(us.app_store && us.web_checkout && !us.play);
     let elsewhere = hosted_purchase_surface(HostedDistribution::IosAppStore, None, all());
     assert!(elsewhere.app_store && !elsewhere.web_checkout);
+    assert!(!elsewhere.name_website);
     let play = hosted_purchase_surface(HostedDistribution::AndroidPlay, None, all());
-    assert!(play.play && !play.web_checkout && !play.app_store);
+    assert!(play.play && !play.web_checkout && !play.app_store && !play.name_website);
+}
+
+/// Both phone shells buy one product, and it is not the license's.
+#[test]
+fn the_store_subscription_has_one_id_apart_from_the_license() {
+    assert_eq!(
+        hosted_subscription_product_id(),
+        "com.futo.notes.sync.monthly"
+    );
+    assert_ne!(
+        hosted_subscription_product_id(),
+        crate::license_app_store_product_id()
+    );
 }
 
 /// The pending deletion reaches a shell as its own variant, with its date.

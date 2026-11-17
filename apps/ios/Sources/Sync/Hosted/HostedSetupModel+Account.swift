@@ -69,9 +69,16 @@ extension HostedSetupModel {
     }
 
     /// Reads the account again, for someone who subscribed somewhere this
-    /// build cannot link to and came back.
+    /// build cannot link to and came back. A paid App Store purchase whose
+    /// submission failed goes to the server again first, so nobody who paid
+    /// waits for the next launch to be let in.
     func checkSubscription() async {
-        await step { setup in try await self.readStep(setup) }
+        await step { setup in
+            if let status = try await self.storePurchase?.submitUnfinished(setup: setup) {
+                self.billing = status
+            }
+            try await self.readStep(setup)
+        }
     }
 
     /// A web subscriber manages it in the web portal where Rust's portal rule
@@ -84,6 +91,10 @@ extension HostedSetupModel {
     }
 
     func manageSubscription() async {
+        if managesInStore, let storePurchase {
+            await storePurchase.manage()
+            return
+        }
         guard mayOpenPortal else { return }
         await step { setup in
             let portal = try await setup.billingPortal()

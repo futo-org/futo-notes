@@ -23,10 +23,11 @@ use secrets::ShellSecrets;
 pub use secrets::VaultSecretStore;
 pub use types::{
     hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri, hosted_server_url,
-    min_vault_password_length, probe_sign_in_flow, Account, AccountDeletion, AccountUsage,
-    BillingRails, BillingSource, BillingStatus, DeviceSession, EntitlementOutcome,
-    HostedDistribution, HostedPortalSurface, HostedPurchaseSurface, HostedSession, PairingCode,
-    PairingOutcome, PairingRequest, Region, RevokeOutcome, SetupStep, SignInFlow,
+    hosted_subscription_product_id, min_vault_password_length, probe_sign_in_flow, Account,
+    AccountDeletion, AccountUsage, BillingRails, BillingSource, BillingStatus, DeviceSession,
+    EntitlementOutcome, HostedDistribution, HostedPortalSurface, HostedPurchaseSurface,
+    HostedSession, PairingCode, PairingOutcome, PairingRequest, Region, RevokeOutcome, SetupStep,
+    SignInFlow,
 };
 
 /// One hosted setup attempt.

@@ -103,6 +103,7 @@ fun liveHostedSetupModel(
     secure: SecureStore,
     shell: LiveHostedSetupShell,
     sync: SyncManager,
+    storePurchase: HostedStorePurchase?,
 ): HostedSetupModel = HostedSetupModel(
     makeSetup = { hostedSetupForVault(secure, notesRoot) },
     shell = shell,
@@ -114,4 +115,5 @@ fun liveHostedSetupModel(
     connectEffect = { setup -> sync.connectHosted(notesRoot, setup) },
     revokeEffect = { setup, sessionId -> sync.revokeHosted(notesRoot, setup, sessionId) },
     suspendEffect = { sync.suspendHosted() },
+    storePurchase = storePurchase,
 )

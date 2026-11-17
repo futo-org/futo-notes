@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         if (::sync.isInitialized) sync.resumeLiveAsync()
+        restoreStorePurchases()
     }
 
     override fun onStop() {

@@ -25,7 +25,9 @@ import com.futo.notes.sync.hosted.checkSubscription
 import com.futo.notes.sync.hosted.offersStorePurchase
 import com.futo.notes.sync.hosted.purchaseInStore
 import com.futo.notes.sync.hosted.purchaseSurface
+import com.futo.notes.sync.hosted.storeOfferMissing
 import com.futo.notes.sync.hosted.subscribe
+import com.futo.notes.sync.hosted.managesInStore
 import com.futo.notes.sync.hosted.mayOpenPortal
 import com.futo.notes.sync.hosted.websiteName
 import com.futo.notes.ui.theme.FutoRadius
@@ -36,18 +38,20 @@ import kotlinx.coroutines.launch
 
 /**
  * The subscribe step, offering only what Rust's purchase rule allows this
- * build: the web checkout (`direct`), the store sheet once M5 supplies one
- * (`play`), and otherwise the website named in plain text (ADR 0005, 0007).
+ * build: the web checkout (`direct`), Play's purchase with its price and
+ * renewal terms beside it (`play`), and the website named in plain text only
+ * on a `play` build whose deployment has no Play rail (ADR 0005, 0007).
  */
 @Composable
 fun ColumnScope.SubscribeStep(model: HostedSetupModel, scope: CoroutineScope) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
+    val linksOut = model.purchaseSurface?.webCheckout == true
     // Checkout waits on a browser for minutes and the listener answers one verb
     // at a time, so Subscribe starts the wait and answers, leaving Cancel reachable.
     PuppetVerbScope {
         buildList {
-            if (model.purchaseSurface?.webCheckout == true) {
+            if (linksOut) {
                 add(
                     PuppetVerb("Subscribe", controls = listOf("sync.hosted.subscribe.button")) {
                         refuseWhileBusy(model.busy)
@@ -64,9 +68,13 @@ fun ColumnScope.SubscribeStep(model: HostedSetupModel, scope: CoroutineScope) {
             )
         }
     }
-    HostedStepHeader("sync.hosted.subscribe.title", "sync.hosted.subscribe.body")
-    if (model.purchaseSurface?.webCheckout == true) {
-        Button(
+    HostedStepHeader(
+        "sync.hosted.subscribe.title",
+        if (linksOut) "sync.hosted.subscribe.body" else "sync.hosted.subscribe.store.body",
+    )
+    when {
+        model.offersStorePurchase -> StoreOffer(model, scope)
+        linksOut -> Button(
             enabled = !model.busy,
             colors = ButtonDefaults.buttonColors(
                 containerColor = c.accent,
@@ -75,21 +83,11 @@ fun ColumnScope.SubscribeStep(model: HostedSetupModel, scope: CoroutineScope) {
             shape = RoundedCornerShape(FutoRadius.md),
             onClick = { scope.launch { model.subscribe() } },
         ) { Text(localization.localizedText("sync.hosted.subscribe.button")) }
+        model.purchaseSurface?.nameWebsite == true -> WebsiteLine(model)
     }
-    // M5: the Play button goes here, behind `offersStorePurchase`.
-    if (model.offersStorePurchase) {
-        Button(
-            enabled = !model.busy,
-            shape = RoundedCornerShape(FutoRadius.md),
-            onClick = { scope.launch { model.purchaseInStore() } },
-        ) { Text(localization.localizedText("sync.hosted.subscribe.button")) }
-    }
-    if (model.purchaseSurface?.webCheckout != true && !model.offersStorePurchase) {
+    if (model.storeOfferMissing) {
         Text(
-            localization.localizedText(
-                "sync.hosted.subscribe.website",
-                mapOf("site" to model.websiteName),
-            ),
+            localization.localizedText("sync.hosted.errors.billingUnavailable"),
             style = FutoType.small,
             color = c.textSecondary,
         )
@@ -98,20 +96,74 @@ fun ColumnScope.SubscribeStep(model: HostedSetupModel, scope: CoroutineScope) {
         enabled = !model.busy,
         onClick = { scope.launch { model.checkSubscription() } },
     ) { Text(localization.localizedText("sync.hosted.subscribe.checkAgain"), color = c.textAccent) }
+}
 
+/**
+ * Play's purchase, wherever the subscription is sold: the button, the price
+ * and period as Play formats them, and how it renews and is cancelled. The
+ * server acknowledges the purchase; Play's sheet is OS UI, so the verb starts
+ * it and answers.
+ */
+@Composable
+private fun ColumnScope.StoreOffer(model: HostedSetupModel, scope: CoroutineScope) {
+    val offer = model.storeOffer ?: return
+    val c = FutoTheme.colors
+    val localization = LocalLocalization.current
+    PuppetVerbScope {
+        listOf(
+            PuppetVerb("SubscribeInStore", controls = listOf("sync.hosted.subscribe.store.playButton")) {
+                refuseWhileBusy(model.busy)
+                scope.launch { model.purchaseInStore() }
+                mapOf("started" to true)
+            },
+        )
+    }
+    Button(
+        enabled = !model.busy,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = c.accent,
+            contentColor = Color.White,
+        ),
+        shape = RoundedCornerShape(FutoRadius.md),
+        onClick = { scope.launch { model.purchaseInStore() } },
+    ) { Text(localization.localizedText("sync.hosted.subscribe.store.playButton")) }
+    Text(
+        localization.localizedText("sync.hosted.subscribe.store.price", mapOf("price" to offer.formattedPrice)),
+        style = FutoType.body,
+        color = c.textPrimary,
+    )
+    Text(
+        localization.localizedText("sync.hosted.subscribe.store.termsPlay"),
+        style = FutoType.small,
+        color = c.textSecondary,
+    )
+}
+
+/** The website named in plain text, for a build that may not link to it. */
+@Composable
+private fun WebsiteLine(model: HostedSetupModel) {
+    Text(
+        LocalLocalization.current.localizedText(
+            "sync.hosted.subscribe.website",
+            mapOf("site" to model.websiteName),
+        ),
+        style = FutoType.small,
+        color = FutoTheme.colors.textSecondary,
+    )
 }
 
 /**
  * Sync paused: the last write was refused (402) or the account is not
  * entitled. A lapsed account with a vault reads and unlocks first, and this is
- * where it is offered Subscribe (ADR 0014, decision 3) — as a link only where
- * this build may link to the web, otherwise naming the website.
+ * where it is offered Subscribe (ADR 0014, decision 3): Play's purchase on
+ * `play`, the web checkout where this build may link to it, and the website
+ * named only where Rust's rule says so.
  */
 @Composable
 internal fun ColumnScope.SyncPausedBanner(model: HostedSetupModel, scope: CoroutineScope) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
-    val linksOut = model.purchaseSurface?.webCheckout == true
+    val linksOut = model.purchaseSurface?.webCheckout == true && !model.offersStorePurchase
     PuppetVerbScope {
         if (linksOut) {
             listOf(
@@ -145,23 +197,16 @@ internal fun ColumnScope.SyncPausedBanner(model: HostedSetupModel, scope: Corout
                 style = FutoType.small,
                 color = c.textSecondary,
             )
-            if (linksOut) {
-                OutlinedButton(
+            when {
+                model.offersStorePurchase -> StoreOffer(model, scope)
+                linksOut -> OutlinedButton(
                     enabled = !model.busy,
                     shape = RoundedCornerShape(FutoRadius.md),
                     onClick = { scope.launch { model.subscribe() } },
                 ) {
                     Text(localization.localizedText("sync.hosted.banner.syncPaused.action"), color = c.textAccent)
                 }
-            } else {
-                Text(
-                    localization.localizedText(
-                        "sync.hosted.subscribe.website",
-                        mapOf("site" to model.websiteName),
-                    ),
-                    style = FutoType.small,
-                    color = c.textSecondary,
-                )
+                model.purchaseSurface?.nameWebsite == true -> WebsiteLine(model)
             }
         }
     }
@@ -173,7 +218,7 @@ internal fun manageLine(
     localization: com.futo.notes.localization.Localization,
 ): String? {
     val billing = model.billing ?: return null
-    if (model.mayOpenPortal) return null
+    if (model.mayOpenPortal || model.managesInStore) return null
     return when (billing.source) {
         uniffi.futo_notes_ffi.BillingSource.WEB -> localization.localizedText(
             "sync.hosted.account.manageOnWebsite",

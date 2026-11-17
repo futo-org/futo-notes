@@ -45,13 +45,13 @@ pub use notes::{
 };
 pub use sync::{
     classify_open_note, hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri,
-    hosted_server_url, min_vault_password_length, probe_sign_in_flow, Account, AccountDeletion,
-    AccountUsage, BillingRails, BillingSource, BillingStatus, ConnectInfo, DeviceSession,
-    EntitlementOutcome, HostedDistribution, HostedError, HostedPortalSurface,
-    HostedPurchaseSurface, HostedSession, HostedSetupClient, KeepDraftReason, OpenNoteDisposition,
-    OpenNoteFacts, Region, RenamePair, RevokeOutcome, SecretStoreError, SetupStep, SignInFlow,
-    SyncClient, SyncError, SyncEventListener, SyncFailure, SyncStatus, SyncSummary,
-    VaultSecretStore, WriteRefusal,
+    hosted_server_url, hosted_subscription_product_id, min_vault_password_length,
+    probe_sign_in_flow, Account, AccountDeletion, AccountUsage, BillingRails, BillingSource,
+    BillingStatus, ConnectInfo, DeviceSession, EntitlementOutcome, HostedDistribution, HostedError,
+    HostedPortalSurface, HostedPurchaseSurface, HostedSession, HostedSetupClient, KeepDraftReason,
+    OpenNoteDisposition, OpenNoteFacts, Region, RenamePair, RevokeOutcome, SecretStoreError,
+    SetupStep, SignInFlow, SyncClient, SyncError, SyncEventListener, SyncFailure, SyncStatus,
+    SyncSummary, VaultSecretStore, WriteRefusal,
 };
 
 uniffi::setup_scaffolding!();

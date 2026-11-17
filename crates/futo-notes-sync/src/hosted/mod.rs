@@ -36,6 +36,7 @@ pub use address::{hosted_server, HOSTED_SERVER};
 pub use billing::{
     hosted_portal_surface, hosted_purchase_surface, BillingRails, BillingSource, BillingStatus,
     EntitlementOutcome, HostedDistribution, HostedPortalSurface, HostedPurchaseSurface,
+    HOSTED_SUBSCRIPTION_PRODUCT_ID,
 };
 pub use capability::{probe_sign_in_flow, SignInFlow};
 pub use error::HostedError;

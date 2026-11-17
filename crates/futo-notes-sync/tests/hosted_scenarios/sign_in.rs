@@ -237,7 +237,10 @@ pub async fn stub_store_purchases_bind_to_the_account(base: &str) {
     );
     assert_eq!(
         setup
-            .submit_play_purchase("futo.notes.sync.monthly", "owned-elsewhere")
+            .submit_play_purchase(
+                futo_notes_sync::HOSTED_SUBSCRIPTION_PRODUCT_ID,
+                "owned-elsewhere"
+            )
             .await
             .unwrap_err(),
         HostedError::StoreSubscriptionOwnedElsewhere

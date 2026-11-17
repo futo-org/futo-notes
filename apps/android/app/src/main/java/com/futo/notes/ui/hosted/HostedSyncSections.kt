@@ -3,8 +3,12 @@ package com.futo.notes.ui.hosted
 import com.futo.notes.sync.hosted.debugSignIn
 import com.futo.notes.sync.hosted.cancelWaiting
 import com.futo.notes.sync.hosted.subscribe
+import com.futo.notes.sync.hosted.HostedStoreBilling
+import com.futo.notes.sync.hosted.HostedStoreEvents
 import com.futo.notes.sync.hosted.mayOpenPortal
 import com.futo.notes.sync.hosted.manageSubscription
+import com.futo.notes.sync.hosted.rereadAccount
+import com.futo.notes.sync.hosted.managesInStore
 import com.futo.notes.sync.hosted.deleteAccount
 import com.futo.notes.sync.hosted.openDevices
 import android.app.Activity
@@ -36,6 +40,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -111,7 +117,7 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
         LiveHostedSetupShell(activity) { currentLocalization.value }
     }
     val model = remember(store.rootPath) {
-        liveHostedSetupModel(store.rootPath, secure, shell, sync)
+        liveHostedSetupModel(store.rootPath, secure, shell, sync, HostedStoreBilling.purchase(activity))
     }
 
     // A Custom Tab has no dismissal callback, so leaving and returning to the
@@ -131,6 +137,13 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
     }
 
     LaunchedEffect(model) { model.load() }
+
+    // A store purchase reached the server on start, or as Play reported it:
+    // read the account again.
+    val storeChanges by HostedStoreEvents.changed.collectAsState()
+    LaunchedEffect(model, storeChanges) {
+        if (storeChanges > 0) model.rereadAccount()
+    }
 
     // The sign-in redirect, whenever it arrives — over this screen, or into a
     // process the phone started fresh — and only once nothing else is
@@ -295,7 +308,7 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
             manageLine = manageLine(model, localization),
             syncStatus = sync.localizedStatus(localization),
             busy = model.busy,
-            onManage = if (model.mayOpenPortal) suspend { model.manageSubscription() } else null,
+            onManage = if (model.mayOpenPortal || model.managesInStore) suspend { model.manageSubscription() } else null,
             onChangeVaultPassword = { model.beginChangeVaultPassword() },
             onNewRecoveryKey = { model.newRecoveryKey() },
             onScanAnotherDevice = { model.openScanner() },

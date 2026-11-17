@@ -63,9 +63,14 @@
 - **Checkout and the customer portal open in the system browser through the
   app's existing opener** _(desktop)_, and the app waits for the account to be
   entitled (`GET /api/billing`) while a Cancel ends the wait. How a build may
-  sell is Rust's `hosted_purchase_surface`: desktop links out to the web
-  checkout, and a deployment with no web rail says it cannot sell here. →
-  `openExternalUrl.ts`, `e2ee_hosted_await_entitled`, `hosted/billing.rs`
+  sell is Rust's `hosted_purchase_surface`: desktop and Android `direct` link out
+  to the web checkout, and a deployment with no web rail says it cannot sell
+  here; iOS sells through the App Store and links to the web on the US
+  storefront only; Android `play` sells through Play only. The rule also says
+  where the website may be named in plain text (`name_website`): only on Android
+  `play` with no Play rail, never beside a store purchase and never on iOS
+  outside the US. → `openExternalUrl.ts`, `e2ee_hosted_await_entitled`,
+  `hosted/billing.rs`
 - **A phone signs in through the app's own redirect scheme** _(iOS, Android)_.
   `tech.futo.notes:/sign-in` in release builds and `tech.futo.notes.dev:/sign-in`
   in dev builds: an `ASWebAuthenticationSession` with that callback scheme on

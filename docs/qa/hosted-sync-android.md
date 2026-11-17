@@ -15,7 +15,9 @@ Five things in this flow only exist on a device:
   storage refresh token, the sign-in in progress and the vault's account, every write a
   `commit()` that raises when it did not reach disk;
 - the **flavor**: `direct` may link to the web checkout and portal, `play` may not
-  (Rust's `hosted_purchase_surface`, ADR 0005 and 0007);
+  (Rust's `hosted_purchase_surface`, ADR 0005 and 0007), and only `play` sells through
+  Play Billing, whose sheet and Google's verdict need a license tester and a server
+  with the Play provider (story 7);
 - the **camera** and the **rendered QR code**, for pairing.
 
 Everything downstream is automated: the engine in
@@ -135,6 +137,55 @@ Clean up: `adb reverse --remove` each port you added, stop the stack, `just qa-r
     the dev scheme too; a redirect landing in the wrong one is refused by its state.)
 16. **A recreated activity** (rotate a foldable, change font size) after a sign-in does
     not sign in again or show an error: the redirect it was started with is spent.
+
+### 7. Buying on Google Play (needs a license tester and staging)
+
+The local test stack has no Play provider (`rails.play` is false, so the button never
+shows), and an emulator without a Play-signed-in Google account cannot buy. What a JVM can
+prove is automated under the `play` flavor: `PlayHostedPurchaseTest` (the rules, over a
+fake `BillingClient`: the purchase names the account, its token goes to the server, a
+pending payment submits nothing, nothing is acknowledged here, and start and Restore
+hand everything held to the server again) and `HostedStorePurchaseModelTest` (what the
+step shows for each outcome). `DirectHasNoPlayBillingTest` proves `direct` carries no
+Play Billing, with `PlayCarriesPlayBillingTest` as its control. Everything below needs
+the real thing.
+
+**Needs:** a `play` build from an internal-testing track (Play Billing refuses
+side-loaded builds, so `just deploy-android play` is not enough on its own); the
+subscription `com.futo.notes.sync.monthly` with a one-month auto-renewing base plan at
+$5.75 in Play Console, for `com.futo.notes` (and for `com.futo.notes.dev` only if that
+is a Play app too); a Google account added as a **license tester** and signed in to the
+device's Play Store; and the staging server configured with the Play provider (package
+name, service account, the product id) and real-time developer notifications on Pub/Sub
+pointed at it. Test subscriptions renew every 5 minutes.
+
+17. **A new account.** On `play`, sign in as a new staging account and choose a region.
+    The subscribe step shows **Subscribe on Google Play**, Play's price _$5.75 a month_
+    and the renewal terms, and no website. Buy with the tester's test card
+    (`SubscribeInStore`). Expect: the wizard moves to **Choose a vault password**; on the
+    server the entitlement is `play`, `sandbox`, bound to this account and
+    **acknowledged by the server** — Play Console shows it acknowledged, and it is not
+    refunded after three days (5 minutes on a test track).
+18. **Killed between the purchase and the submit.** Kill the app the moment Play's
+    sheet confirms. Relaunch: on start the app hands the held purchase to the server
+    (`queryPurchasesAsync`), the account is entitled, and the wizard is past the step.
+19. **A pending payment.** Buy with the test card "Slow test card, approves after a few
+    minutes". Expect: _Your purchase is waiting for approval…_, nothing submitted;
+    when it clears, Play reports it, it is submitted, and the open Sync screen moves on.
+20. **The subscription belongs to another FUTO account.** Sign in as a second staging
+    account on the same Google account and tap **I've subscribed**. Expect: _This store
+    subscription belongs to another FUTO account. Sign in with that account to use it._
+    — no account named, nothing moved. Tapping **Subscribe on Google Play** gets Play's
+    "already subscribed", which hands the same purchase over and says the same.
+21. **Manage, renewal and lapse.** With a Play subscription, **Manage subscription**
+    opens Play's subscriptions page at this subscription. Cancel there and wait out the
+    period: renewals keep `expires_at` moving with the app closed (RTDN), and after the
+    lapse the next write raises **Sync paused**, whose Play button buys again.
+22. **`direct` never offers Play.** On `direct` the same account sees only the web
+    checkout; a Play-bought subscription is described in words, with no button.
+
+**Still open after this story:** Play's review of the subscription offer, and refund
+handling (a voided purchase → the account lapses) on a real refund.
 
 ## Last run — 2026-11-17 (branch `hosted-m4`, M4)
 

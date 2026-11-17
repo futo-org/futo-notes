@@ -37,7 +37,37 @@
     "_storeKitErrors" : [],
     "_storefront" : "USA"
   },
-  "subscriptionGroups" : [],
+  "subscriptionGroups" : [
+    {
+      "id" : "21500001",
+      "localizations" : [],
+      "name" : "FUTO sync",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "5.75",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6754000002",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "End-to-end encrypted sync for FUTO Notes on every device.",
+              "displayName" : "FUTO sync",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.futo.notes.sync.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "FUTO sync (monthly)",
+          "subscriptionGroupID" : "21500001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        }
+      ]
+    }
+  ],
   "version" : {
     "major" : 4,
     "minor" : 0

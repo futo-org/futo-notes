@@ -45,6 +45,21 @@ struct FutoNotesApp: App {
                     else { return }
                     await license.appStore.observe()
                 }
+                // The hosted subscription (plan M5): renewals, purchases made
+                // elsewhere and any transaction left unfinished go to the
+                // server from launch, whatever screen is open. Not under the
+                // unit tests, for the same reason as above.
+                .task {
+                    guard HostedSyncBuild.isEnabled,
+                        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+                    else { return }
+                    await AppStoreHostedPurchase.live.listen(
+                        makeSetup: { sync.makeHostedSetup(store.notesRoot.path) },
+                        submitted: {
+                            NotificationCenter.default.post(
+                                name: .hostedBillingChanged, object: nil)
+                        })
+                }
                 .environment(\.localization, localization)
                 .tint(Theme.primary)
                 .appearanceOverride(ThemeMode.resolve(themeMode))
