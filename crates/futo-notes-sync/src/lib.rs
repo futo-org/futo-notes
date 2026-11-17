@@ -20,12 +20,13 @@ use server::HttpClients;
 
 pub use checkpoint::{ConnectedState, ObjectState as E2eeObjectMapEntry};
 pub use hosted::{
-    app_redirect_uri, hosted_purchase_surface, hosted_server, loopback_redirect_uri,
-    probe_sign_in_flow, Account, AccountDeletion, AccountUsage, BillingRails, BillingSource,
-    BillingStatus, DeviceSession, EntitlementOutcome, HostedDistribution, HostedError,
-    HostedPurchaseSurface, HostedSession, HostedSetup, PairingCode, PairingOutcome, PairingRequest,
-    PollSchedule, Region, RevokeOutcome, SetupStep, SignInFlow, VaultSecrets, WaitRequest,
-    DEV_REDIRECT_SCHEME, HOSTED_SERVER, MIN_VAULT_PASSWORD_CHARS, RELEASE_REDIRECT_SCHEME,
+    app_redirect_uri, hosted_portal_surface, hosted_purchase_surface, hosted_server,
+    loopback_redirect_uri, probe_sign_in_flow, Account, AccountDeletion, AccountUsage,
+    BillingRails, BillingSource, BillingStatus, DeviceSession, EntitlementOutcome,
+    HostedDistribution, HostedError, HostedPortalSurface, HostedPurchaseSurface, HostedSession,
+    HostedSetup, PairingCode, PairingOutcome, PairingRequest, PollSchedule, Region, RevokeOutcome,
+    SetupStep, SignInFlow, VaultSecrets, WaitRequest, DEV_REDIRECT_SCHEME, HOSTED_SERVER,
+    MIN_VAULT_PASSWORD_CHARS, RELEASE_REDIRECT_SCHEME,
 };
 pub use journal::SyncTrigger;
 pub use open_note::{classify_open_note, KeepDraftReason, OpenNoteDisposition, OpenNoteFacts};

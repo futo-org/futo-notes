@@ -56,6 +56,7 @@ against_the_stack! {
     a_region_is_chosen_once,
     deleting_the_account_asks_to_sign_in_again_then_restores,
     revoking_a_device_signs_it_out,
+    a_revoked_device_forgets_its_vault_and_signs_in_to_another_account,
     a_sign_in_to_another_account_is_refused_while_the_vault_key_is_held,
     a_fresh_account_creates_a_vault,
     the_recovery_key_cannot_be_asked_for_twice,

@@ -22,10 +22,11 @@ use secrets::engine_secrets;
 use secrets::ShellSecrets;
 pub use secrets::VaultSecretStore;
 pub use types::{
-    hosted_purchase_surface, hosted_redirect_uri, min_vault_password_length, probe_sign_in_flow,
-    Account, AccountDeletion, AccountUsage, BillingRails, BillingSource, BillingStatus,
-    DeviceSession, EntitlementOutcome, HostedDistribution, HostedPurchaseSurface, HostedSession,
-    PairingCode, PairingOutcome, PairingRequest, Region, RevokeOutcome, SetupStep, SignInFlow,
+    hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri, hosted_server_url,
+    min_vault_password_length, probe_sign_in_flow, Account, AccountDeletion, AccountUsage,
+    BillingRails, BillingSource, BillingStatus, DeviceSession, EntitlementOutcome,
+    HostedDistribution, HostedPortalSurface, HostedPurchaseSurface, HostedSession, PairingCode,
+    PairingOutcome, PairingRequest, Region, RevokeOutcome, SetupStep, SignInFlow,
 };
 
 /// One hosted setup attempt.
@@ -319,6 +320,25 @@ impl HostedSetupClient {
         off_caller(async move {
             let (session, root) = sync.parts();
             Ok(self.setup.sign_out(session, root).await?)
+        })
+        .await
+    }
+
+    /// Whether this device holds any part of a hosted vault (its key, the
+    /// account it belongs to, a session or refresh token), read locally. The
+    /// sign-in screen offers `forget_vault` only when it does.
+    pub async fn holds_vault(self: Arc<Self>) -> Result<bool, HostedError> {
+        off_caller(async move { Ok(self.setup.holds_vault().await?) }).await
+    }
+
+    /// "Forget this vault": the sign-out sequence for a device that may no
+    /// longer be signed in — a revoked one, which keeps its vault key and so
+    /// refuses a sign-in to any other account. Forgets every hosted secret
+    /// and demotes this vault's sync state; the notes stay.
+    pub async fn forget_vault(self: Arc<Self>, sync: Arc<SyncClient>) -> Result<(), HostedError> {
+        off_caller(async move {
+            let (session, root) = sync.parts();
+            Ok(self.setup.forget_vault(session, root).await?)
         })
         .await
     }

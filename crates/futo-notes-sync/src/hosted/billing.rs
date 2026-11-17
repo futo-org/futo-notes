@@ -124,6 +124,47 @@ pub fn hosted_purchase_surface(
     }
 }
 
+/// How Manage subscription may reach the web provider's portal, for a
+/// subscription bought on the web. A store-bought one is managed in its store
+/// whatever this says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostedPortalSurface {
+    /// A button that opens [`HostedSetup::billing_portal`]'s URL.
+    LinkOut,
+    /// Plain text naming the website, which a person types in themselves;
+    /// no link, no button.
+    NameWebsite,
+}
+
+/// The one rule for how a build may point a web subscriber at the portal.
+/// Its own rule, beside [`hosted_purchase_surface`], because managing a
+/// subscription is not selling one and the stores may come to treat the two
+/// differently; today the answer is the same:
+///
+/// - **Desktop** and **Android `direct`** link out: no store policy applies.
+/// - **Android `play`** names the website: Play's payments policy forbids
+///   leading to another way to pay.
+/// - **iOS** links out on the US storefront only; elsewhere, and on an unknown
+///   storefront, it names the website (ADR 0005).
+///
+/// It does not read the deployment's rails: a web subscriber exists only where
+/// the web rail does.
+pub fn hosted_portal_surface(
+    distribution: HostedDistribution,
+    storefront_country: Option<&str>,
+) -> HostedPortalSurface {
+    match distribution {
+        HostedDistribution::Desktop | HostedDistribution::AndroidDirect => {
+            HostedPortalSurface::LinkOut
+        }
+        HostedDistribution::AndroidPlay => HostedPortalSurface::NameWebsite,
+        HostedDistribution::IosAppStore if storefront_country == Some("USA") => {
+            HostedPortalSurface::LinkOut
+        }
+        HostedDistribution::IosAppStore => HostedPortalSurface::NameWebsite,
+    }
+}
+
 impl HostedSetup {
     /// The account's subscription and the rails this deployment offers.
     pub async fn billing_status(&self) -> Result<BillingStatus, HostedError> {
@@ -295,5 +336,47 @@ mod tests {
             hosted_purchase_surface(HostedDistribution::Desktop, None, BillingRails::default()),
             surface(false, false, false)
         );
+    }
+
+    #[test]
+    fn the_portal_is_linked_wherever_web_checkout_may_be() {
+        use HostedPortalSurface::{LinkOut, NameWebsite};
+        assert_eq!(
+            hosted_portal_surface(HostedDistribution::Desktop, None),
+            LinkOut
+        );
+        assert_eq!(
+            hosted_portal_surface(HostedDistribution::AndroidDirect, None),
+            LinkOut
+        );
+        assert_eq!(
+            hosted_portal_surface(HostedDistribution::AndroidPlay, Some("USA")),
+            NameWebsite
+        );
+        assert_eq!(
+            hosted_portal_surface(HostedDistribution::IosAppStore, Some("USA")),
+            LinkOut
+        );
+        for elsewhere in [Some("DEU"), Some("JPN"), Some("usa"), None] {
+            assert_eq!(
+                hosted_portal_surface(HostedDistribution::IosAppStore, elsewhere),
+                NameWebsite,
+                "{elsewhere:?}"
+            );
+        }
+        // Today the two rules agree wherever the web rail exists.
+        for (distribution, country) in [
+            (HostedDistribution::Desktop, None),
+            (HostedDistribution::AndroidDirect, None),
+            (HostedDistribution::AndroidPlay, Some("USA")),
+            (HostedDistribution::IosAppStore, Some("USA")),
+            (HostedDistribution::IosAppStore, Some("FRA")),
+        ] {
+            assert_eq!(
+                hosted_portal_surface(distribution, country) == LinkOut,
+                hosted_purchase_surface(distribution, country, ALL).web_checkout,
+                "{distribution:?} {country:?}"
+            );
+        }
     }
 }

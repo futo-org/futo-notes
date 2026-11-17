@@ -40,6 +40,7 @@ against_the_stub! {
     deleting_the_account_asks_to_sign_in_again_then_restores,
     stub_a_purge_that_started_cannot_be_restored,
     revoking_a_device_signs_it_out,
+    a_revoked_device_forgets_its_vault_and_signs_in_to_another_account,
     a_sign_in_to_another_account_is_refused_while_the_vault_key_is_held,
     // The vault doors.
     a_fresh_account_creates_a_vault,

@@ -199,6 +199,49 @@ impl HostedSetup {
     /// is signed out of this device either way; the session ages out on its
     /// own.
     pub async fn sign_out(&self, sync: &SyncSession, root: &Path) -> Result<(), HostedError> {
+        self.forget_everything(sync, root).await
+    }
+
+    /// Whether this device holds anything of a hosted vault — its key, the
+    /// account the key belongs to, a session or a storage refresh token —
+    /// read locally with no request. What decides whether the sign-in screen
+    /// offers "Forget this vault": a device that holds none of them has
+    /// nothing to forget.
+    ///
+    /// A slot the store refuses to read counts as held: forgetting only
+    /// deletes, so it is the way out of a store that cannot read one of its
+    /// own entries, and hiding it then would leave no way out at all.
+    pub async fn holds_vault(&self) -> Result<bool, HostedError> {
+        let secrets = self.secrets()?;
+        blocking_secrets(secrets, |store| {
+            let held = |read: Result<bool, String>| read.unwrap_or(true);
+            Ok(held(store.vault_key().map(|key| key.is_some()))
+                || held(store.vault_account().map(|account| account.is_some()))
+                || held(store.session_token().map(|token| token.is_some()))
+                || held(store.storage_refresh_token().map(|token| token.is_some())))
+        })
+        .await
+    }
+
+    /// "Forget this vault", offered on the sign-in screen: the same sequence
+    /// as [`HostedSetup::sign_out`] — revoke whatever session this device
+    /// still holds (best-effort), forget the vault key, the account it belongs
+    /// to, the session and storage refresh tokens, the region endpoint and any
+    /// sign-in in progress, and demote this vault's sync state as disconnect
+    /// does. The notes on disk stay.
+    ///
+    /// It exists for a device that can no longer sign out because it is no
+    /// longer signed in: one revoked from another device keeps its vault key
+    /// and the account it belongs to, so a sign-in to any other account is
+    /// refused ([`HostedError::SignInAccountChanged`]). Forgetting is how that
+    /// device changes accounts. One Rust sequence so no shell stitches the
+    /// deletes together, and none can forget the key but keep the account
+    /// that pins it.
+    pub async fn forget_vault(&self, sync: &SyncSession, root: &Path) -> Result<(), HostedError> {
+        self.forget_everything(sync, root).await
+    }
+
+    async fn forget_everything(&self, sync: &SyncSession, root: &Path) -> Result<(), HostedError> {
         if let Ok(http) = self.authorized().await {
             let _ = http.logout().await;
         }
@@ -208,14 +251,19 @@ impl HostedSetup {
         let secrets = self.secrets()?;
         let forgotten = blocking_secrets(secrets, |store| {
             let _writes = crate::hosted::secrets::secret_writes();
-            let account = store.delete_vault_account();
+            // The key before the account that pins it, and the account only
+            // once the key is gone: a refused key delete must not leave a key
+            // with no owner, which any account's sign-in would then accept.
             let key = store.delete_vault_key();
+            let account = match key {
+                Ok(()) => store.delete_vault_account(),
+                Err(_) => Ok(()),
+            };
             let token = store.delete_session_token();
             let refresh = store.delete_storage_refresh_token();
             let endpoint = store.delete_region_endpoint();
             let pending = store.delete_pending_sign_in();
-            account
-                .and(key)
+            key.and(account)
                 .and(token)
                 .and(refresh)
                 .and(endpoint)

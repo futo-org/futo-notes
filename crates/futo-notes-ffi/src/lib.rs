@@ -44,9 +44,10 @@ pub use notes::{
     UpsertedNote,
 };
 pub use sync::{
-    classify_open_note, hosted_purchase_surface, hosted_redirect_uri, min_vault_password_length,
-    probe_sign_in_flow, Account, AccountDeletion, AccountUsage, BillingRails, BillingSource,
-    BillingStatus, ConnectInfo, DeviceSession, EntitlementOutcome, HostedDistribution, HostedError,
+    classify_open_note, hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri,
+    hosted_server_url, min_vault_password_length, probe_sign_in_flow, Account, AccountDeletion,
+    AccountUsage, BillingRails, BillingSource, BillingStatus, ConnectInfo, DeviceSession,
+    EntitlementOutcome, HostedDistribution, HostedError, HostedPortalSurface,
     HostedPurchaseSurface, HostedSession, HostedSetupClient, KeepDraftReason, OpenNoteDisposition,
     OpenNoteFacts, Region, RenamePair, RevokeOutcome, SecretStoreError, SetupStep, SignInFlow,
     SyncClient, SyncError, SyncEventListener, SyncFailure, SyncStatus, SyncSummary,

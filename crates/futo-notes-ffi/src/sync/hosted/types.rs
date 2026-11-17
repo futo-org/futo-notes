@@ -352,6 +352,43 @@ pub fn hosted_purchase_surface(
     }
 }
 
+/// How Manage subscription reaches the web portal for a web subscriber.
+#[derive(uniffi::Enum)]
+pub enum HostedPortalSurface {
+    /// A button that opens `billing_portal`'s URL.
+    LinkOut,
+    /// Plain text naming the website; no link.
+    NameWebsite,
+}
+
+/// The one rule for how this build may point a web subscriber at the portal
+/// (`futo_notes_sync::hosted_portal_surface`), beside
+/// `hosted_purchase_surface`. `storefront_country` as there.
+#[uniffi::export]
+pub fn hosted_portal_surface(
+    distribution: HostedDistribution,
+    storefront_country: Option<String>,
+) -> HostedPortalSurface {
+    match sync::hosted_portal_surface(distribution.into(), storefront_country.as_deref()) {
+        sync::HostedPortalSurface::LinkOut => HostedPortalSurface::LinkOut,
+        sync::HostedPortalSurface::NameWebsite => HostedPortalSurface::NameWebsite,
+    }
+}
+
+/// The hosted server this build signs in to: the baked address, or in a
+/// debug build the `FUTO_HOSTED_SERVER` override, normalized exactly as a
+/// setup normalizes it. A shell scopes its hosted secrets to it
+/// (`<slot>|<server>|<root>`) and builds its setup with
+/// `HostedSetupClient.at(hosted_server_url(), …)`, so a secret is only ever
+/// read back by the server that issued it.
+#[uniffi::export]
+pub fn hosted_server_url() -> String {
+    sync::hosted_server()
+        .trim()
+        .trim_end_matches('/')
+        .to_owned()
+}
+
 /// What the new device shows: the string to draw as a QR code, and when it
 /// stops being scannable.
 #[derive(uniffi::Record)]

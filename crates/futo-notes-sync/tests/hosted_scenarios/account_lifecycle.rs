@@ -202,3 +202,72 @@ pub async fn a_sign_in_to_another_account_is_refused_while_the_vault_key_is_held
         SetupStep::Ready
     );
 }
+
+/// A device revoked from another one keeps its vault key and the account it
+/// belongs to, so it refuses a sign-in to any other account. "Forget this
+/// vault" — the sign-in screen's way out — forgets the key, the account and
+/// every token, leaves the notes on disk, and lets the device sign in to a
+/// different account from scratch.
+pub async fn a_revoked_device_forgets_its_vault_and_signs_in_to_another_account(base: &str) {
+    let (phone_secrets, laptop, laptop_secrets) = a_vault_and_a_new_device(base).await;
+    laptop
+        .unlock_with_vault_password(VAULT_PASSWORD)
+        .await
+        .expect("the laptop unlocks");
+    let laptop_session = laptop
+        .sessions()
+        .await
+        .expect("sessions")
+        .into_iter()
+        .find(|session| session.current)
+        .expect("the laptop's own session");
+    let root = fresh_vault();
+    std::fs::write(root.join("grocery list.md"), "milk").expect("a note on disk");
+    reopened(base, &phone_secrets)
+        .revoke_session(&SyncSession::new(), &fresh_vault(), &laptop_session.id)
+        .await
+        .expect("revoke the laptop");
+
+    let revoked = reopened(base, &laptop_secrets);
+    assert_eq!(
+        revoked.current_step().await.expect("step"),
+        SetupStep::SignIn
+    );
+    assert!(
+        revoked.holds_vault().await.expect("holds"),
+        "a revoked device no longer reports the vault it still holds"
+    );
+    let other = format!("{}-other", this_account());
+    let url = revoked
+        .begin_sign_in(&redirect_uri(), false)
+        .await
+        .expect("begin sign in");
+    let back = browse_to_redirect(&url, &other, None).await;
+    assert_eq!(
+        revoked
+            .complete_sign_in(&back, DEVICE_NAME)
+            .await
+            .unwrap_err(),
+        HostedError::SignInAccountChanged
+    );
+
+    revoked
+        .forget_vault(&SyncSession::new(), &root)
+        .await
+        .expect("forget this vault");
+    assert!(!revoked.holds_vault().await.expect("holds"));
+    assert_eq!(laptop_secrets.held_vault_key(), None);
+    assert_eq!(laptop_secrets.held_token(), None);
+    assert_eq!(laptop_secrets.held_storage_refresh(), None);
+    assert_eq!(laptop_secrets.vault_account().unwrap(), None);
+    assert_eq!(
+        std::fs::read_to_string(root.join("grocery list.md")).expect("the note"),
+        "milk",
+        "forgetting the vault touched the notes on disk"
+    );
+
+    let fresh = reopened(base, &laptop_secrets);
+    sign_in_as(&fresh, &other, None).await;
+    assert_ne!(fresh.current_step().await.expect("step"), SetupStep::SignIn);
+    let _ = std::fs::remove_dir_all(&root);
+}
