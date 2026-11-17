@@ -30,6 +30,12 @@ pub enum HostedError {
     /// sign-in is over; start a new one.
     #[error("sign-in did not complete ({error})")]
     SignInRefused { error: String },
+    /// The deployment admits new accounts only from approved email domains
+    /// (`error=signup_not_allowed`), and this sign-in would have made one. No
+    /// account was made; trying again with the same identity is refused the
+    /// same way.
+    #[error("new accounts are limited to approved email domains")]
+    SignUpNotAllowed,
     /// The one-time code was unknown, used or expired, or the verifier did not
     /// match it (`invalid_code`, `code_verifier_mismatch`). Start a new
     /// sign-in.

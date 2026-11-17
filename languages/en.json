@@ -939,6 +939,7 @@
           "signInMismatch": "That sign-in didn't start on this device. Log in with FUTO again.",
           "signInTimedOut": "The browser didn't come back in time. Log in with FUTO again.",
           "signInRefused": "Sign-in was cancelled or refused. Try again.",
+          "signUpNotAllowed": "New FUTO accounts are limited to approved email addresses. Sign in with an approved address or an account that already exists.",
           "signInAccountChanged": "This device's vault belongs to another FUTO account. Sign in with that account, or forget this vault first.",
           "reauthenticationRequired": "Sign in again to confirm it's you.",
           "noRegion": "Choose where your notes are stored first.",

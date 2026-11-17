@@ -185,6 +185,7 @@ impl HostedSetup {
             self.forget_pending_sign_in(&state).await;
             return Err(match error.as_str() {
                 "reauthentication_required" => HostedError::ReauthenticationRequired,
+                "signup_not_allowed" => HostedError::SignUpNotAllowed,
                 _ => HostedError::SignInRefused {
                     error: oauth_error_code(&error),
                 },

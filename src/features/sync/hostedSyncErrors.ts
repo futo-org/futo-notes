@@ -26,6 +26,8 @@ export function hostedErrorMessage(error: unknown): LocalizedMessage {
       return { path: 'sync.hosted.errors.signInMismatch' };
     case 'signInRefused':
       return { path: 'sync.hosted.errors.signInRefused' };
+    case 'signUpNotAllowed':
+      return { path: 'sync.hosted.errors.signUpNotAllowed' };
     case 'signInExpired':
       return { path: 'sync.hosted.errors.signInExpired' };
     case 'signInAccountChanged':

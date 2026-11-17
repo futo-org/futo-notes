@@ -23,6 +23,7 @@ fun hostedErrorMessage(error: Throwable): LocalizedMessage = when (error) {
     is HostedException.NotHosted -> LocalizedMessage("sync.hosted.errors.notHosted")
     is HostedException.SignInMismatch -> LocalizedMessage("sync.hosted.errors.signInMismatch")
     is HostedException.SignInRefused -> LocalizedMessage("sync.hosted.errors.signInRefused")
+    is HostedException.SignUpNotAllowed -> LocalizedMessage("sync.hosted.errors.signUpNotAllowed")
     is HostedException.SignInExpired -> LocalizedMessage("sync.hosted.errors.signInExpired")
     is HostedException.SignInAccountChanged -> LocalizedMessage("sync.hosted.errors.signInAccountChanged")
     is HostedException.ReauthenticationRequired -> LocalizedMessage("sync.hosted.errors.reauthenticationRequired")

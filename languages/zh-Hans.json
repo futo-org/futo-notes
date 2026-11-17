@@ -934,6 +934,7 @@
           "signInMismatch": "该登录并非在本设备上发起。请重新使用 FUTO 登录。",
           "signInTimedOut": "浏览器未及时返回。请重新使用 FUTO 登录。",
           "signInRefused": "登录已取消或被拒绝。请重试。",
+          "signUpNotAllowed": "新的 FUTO 账户仅限已批准的电子邮件地址注册。请使用已批准的地址或已有账户登录。",
           "signInAccountChanged": "此设备上的保险库属于另一个 FUTO 账户。请使用该账户登录，或先忘记此保险库。",
           "reauthenticationRequired": "请重新登录以确认是您本人。",
           "noRegion": "请先选择笔记的存储位置。",

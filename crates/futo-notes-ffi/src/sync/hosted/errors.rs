@@ -30,6 +30,10 @@ pub enum HostedError {
     /// redirect). The sign-in is over; offer it again.
     #[error("sign-in did not complete ({error})")]
     SignInRefused { error: String },
+    /// New accounts are limited to approved email domains and this sign-in
+    /// would have made one. Nothing was made; another identity is needed.
+    #[error("new accounts are limited to approved email domains")]
+    SignUpNotAllowed,
     /// The one-time code was spent or expired. Offer the sign-in again.
     #[error("that sign-in expired; sign in again")]
     SignInExpired,
@@ -163,6 +167,7 @@ impl From<sync::HostedError> for HostedError {
             sync::HostedError::VaultLocked => Self::VaultLocked,
             sync::HostedError::SignInMismatch => Self::SignInMismatch,
             sync::HostedError::SignInRefused { error } => Self::SignInRefused { error },
+            sync::HostedError::SignUpNotAllowed => Self::SignUpNotAllowed,
             sync::HostedError::SignInExpired => Self::SignInExpired,
             sync::HostedError::SignInAccountChanged => Self::SignInAccountChanged,
             sync::HostedError::ReauthenticationRequired => Self::ReauthenticationRequired,

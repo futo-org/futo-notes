@@ -27,6 +27,9 @@ pub(crate) enum HostedErrorOutput {
     SignInRefused {
         error: String,
     },
+    /// New accounts are limited to approved email domains and this sign-in
+    /// would have made one; another identity is needed.
+    SignUpNotAllowed,
     /// The one-time code was spent or expired. Offer the sign-in again.
     SignInExpired,
     /// The sign-in was to another account than this vault's; nothing was kept.
@@ -134,6 +137,7 @@ impl From<futo_notes_sync::HostedError> for HostedErrorOutput {
             HostedError::VaultLocked => Self::VaultLocked,
             HostedError::SignInMismatch => Self::SignInMismatch,
             HostedError::SignInRefused { error } => Self::SignInRefused { error },
+            HostedError::SignUpNotAllowed => Self::SignUpNotAllowed,
             HostedError::SignInExpired => Self::SignInExpired,
             HostedError::SignInAccountChanged => Self::SignInAccountChanged,
             HostedError::ReauthenticationRequired => Self::ReauthenticationRequired,

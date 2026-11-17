@@ -33,6 +33,14 @@
   shape reaches a first sync`, `hosted vault exists unlocks by vault password`,
   `hosted vault exists unlocks by recovery key`), which drive the real desktop
   app against futo-notes-server's hosted test stack
+- **A deployment that limits sign-ups says so.** When the API admits new
+  accounts only from approved email domains (`ALLOWED_EMAIL_DOMAINS`), a sign-in
+  that would make a new account comes back with `error=signup_not_allowed`; the
+  sign-in screen says new accounts are limited to approved email addresses,
+  rather than that the sign-in was cancelled. Existing accounts sign in as
+  before. → `hosted/sign_in.rs` `complete_sign_in`,
+  `HostedError::SignUpNotAllowed`; `tests/hosted_scenarios/sign_in.rs`
+  (`a_refused_sign_in_ends_it`)
 - **The region is chosen once, and the screen says so.** It lists
   the deployment's regions by their own names and descriptions with none
   selected, states that the choice is permanent, and enables its button only

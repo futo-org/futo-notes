@@ -26,6 +26,8 @@ func hostedErrorMessage(_ error: Error) -> LocalizedMessage {
         return LocalizedMessage("sync.hosted.errors.signInMismatch")
     case .SignInRefused:
         return LocalizedMessage("sync.hosted.errors.signInRefused")
+    case .SignUpNotAllowed:
+        return LocalizedMessage("sync.hosted.errors.signUpNotAllowed")
     case .SignInExpired:
         return LocalizedMessage("sync.hosted.errors.signInExpired")
     case .SignInAccountChanged:

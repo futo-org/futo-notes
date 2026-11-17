@@ -64,6 +64,14 @@ class HostedSyncErrorsTest {
     }
 
     @Test
+    fun `a refused sign-up names the email-domain limit, not a cancelled sign-in`() {
+        assertEquals(
+            "sync.hosted.errors.signUpNotAllowed",
+            hostedErrorMessage(HostedException.SignUpNotAllowed()).path,
+        )
+    }
+
+    @Test
     fun `every variant maps to its own message`() {
         val errors = everyVariant()
         val paths = errors.map { hostedErrorMessage(it).path }
@@ -117,6 +125,7 @@ class HostedSyncErrorsTest {
         HostedException.VaultLocked(),
         HostedException.SignInMismatch(),
         HostedException.SignInRefused("access_denied"),
+        HostedException.SignUpNotAllowed(),
         HostedException.SignInExpired(),
         HostedException.SignInAccountChanged(),
         HostedException.ReauthenticationRequired(),

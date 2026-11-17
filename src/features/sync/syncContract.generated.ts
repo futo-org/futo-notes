@@ -123,6 +123,11 @@ export type HostedErrorOutput =
 { kind: "signInMismatch" } | 
 // The provider or the API refused the sign-in. Offer it again.
 { kind: "signInRefused"; error: string } | 
+/**
+ *  New accounts are limited to approved email domains and this sign-in
+ *  would have made one; another identity is needed.
+ */
+{ kind: "signUpNotAllowed" } | 
 // The one-time code was spent or expired. Offer the sign-in again.
 { kind: "signInExpired" } | 
 // The sign-in was to another account than this vault's; nothing was kept.

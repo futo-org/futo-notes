@@ -174,6 +174,32 @@ pub async fn a_refused_sign_in_ends_it(base: &str) {
         HostedError::SignInMismatch,
         "a refused sign-in is over"
     );
+
+    // A deployment that admits new accounts only from approved email domains
+    // says so on the redirect, and the app names it rather than offering the
+    // same sign-in again.
+    let url = setup
+        .begin_sign_in(&redirect_uri(), false)
+        .await
+        .expect("begin another sign in");
+    let state = url::Url::parse(&url)
+        .unwrap()
+        .query_pairs()
+        .find(|(name, _)| name == "state")
+        .map(|(_, value)| value.into_owned())
+        .expect("the sign-in URL carries a state");
+    let mut not_allowed = url::Url::parse(&redirect_uri()).unwrap();
+    not_allowed
+        .query_pairs_mut()
+        .append_pair("error", "signup_not_allowed")
+        .append_pair("state", &state);
+    assert_eq!(
+        setup
+            .complete_sign_in(not_allowed.as_str(), DEVICE_NAME)
+            .await
+            .unwrap_err(),
+        HostedError::SignUpNotAllowed
+    );
 }
 
 /// The name the app signs in with is what the devices list shows, and the
