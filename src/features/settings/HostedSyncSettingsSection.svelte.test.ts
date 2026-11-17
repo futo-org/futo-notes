@@ -32,7 +32,7 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     busy: false,
     waiting: null,
     error: '',
-    serverUrl: 'https://notes-sync.futo.org',
+    serverUrl: 'https://notes.futo.cloud',
     email: 'person@standin.test',
     billing: null,
     banner: 'none',

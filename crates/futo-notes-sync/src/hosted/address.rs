@@ -8,7 +8,7 @@
 /// the hostname.
 pub const HOSTED_SERVER: &str = match option_env!("FUTO_HOSTED_SERVER_BAKED") {
     Some(baked) => baked,
-    None => "https://notes-sync.futo.org",
+    None => "https://notes.futo.cloud",
 };
 
 /// Debug-build override, matching the shells' existing pattern of a dev-only
@@ -63,8 +63,8 @@ mod tests {
     #[test]
     fn the_baked_address_is_one_of_the_two_sanctioned_names() {
         assert!(
-            HOSTED_SERVER == "https://notes-sync.futo.org"
-                || HOSTED_SERVER == "https://staging-notes-sync.futo.org",
+            HOSTED_SERVER == "https://notes.futo.cloud"
+                || HOSTED_SERVER == "https://notes-staging.apps.futo.network",
             "unexpected baked hosted address: {HOSTED_SERVER}"
         );
     }

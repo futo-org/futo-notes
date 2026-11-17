@@ -99,7 +99,7 @@ release:internal:
         --released-at "2000-01-01T00:00:00Z" \
         --name "FUTO Notes ${CI_COMMIT_TAG} (INTERNAL — hosted sync, staging server)" \
         --tag-name "${CI_COMMIT_TAG}" \
-        --description "INTERNAL FUTO-only build. Hosted sync (\"Log in with FUTO\") is ON and points at the STAGING server (staging-notes-sync.futo.org), never production. Desktop builds are unsigned (Linux, Windows) or un-notarized (macOS) — bypass Gatekeeper/SmartScreen/right-click Open as needed. Not for external distribution, and not reachable from the in-app updater (no manifest exists for this release)." \
+        --description "INTERNAL FUTO-only build. Hosted sync (\"Log in with FUTO\") is ON and points at the STAGING server (notes-staging.apps.futo.network), never production. Desktop builds are unsigned (Linux, Windows) or un-notarized (macOS) — bypass Gatekeeper/SmartScreen/right-click Open as needed. Not for external distribution, and not reachable from the in-app updater (no manifest exists for this release)." \
         --assets-link "{\"name\":\"futo-notes-internal-${VERSION}.apk\",\"url\":\"${REGISTRY_URL}/futo-notes-internal-${VERSION}.apk\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"futo-notes-internal_${VERSION}_amd64.deb\",\"url\":\"${REGISTRY_URL}/futo-notes-internal_${VERSION}_amd64.deb\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"futo-notes-internal-${VERSION}-1.x86_64.rpm\",\"url\":\"${REGISTRY_URL}/futo-notes-internal-${VERSION}-1.x86_64.rpm\",\"link_type\":\"package\"}" \

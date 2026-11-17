@@ -34,9 +34,8 @@ and `docs/Hosted launch plan.md` ("the launch plan").
    - Supersedes ADR 0003 decisions 1 and 11's hand-off and polling.
 
 2. **The hosted address.** Production `https://notes.futo.cloud`, staging
-   `https://notes-staging.apps.futo.network` (launch plan, Decisions). The baked value and the
-   internal builds' `FUTO_HOSTED_SERVER_BAKED` still name `notes-sync.futo.org`; moving them is a
-   CI change left to the maintainer. Supersedes ADR 0003 decision 2's names.
+   `https://notes-staging.apps.futo.network` (launch plan, Decisions). The baked default and the
+   internal builds' `FUTO_HOSTED_SERVER_BAKED` name them. Supersedes ADR 0003 decision 2's names.
 
 3. **The step is derived from the account, billing and the vault, never remembered.** In order:
    no session → `SignIn`; a scheduled deletion → `PendingDeletion { purge_at }`; no region →
@@ -45,7 +44,8 @@ and `docs/Hosted launch plan.md` ("the launch plan").
    `Unlock`; otherwise `Ready`. The saved session is checked with `GET /api/account`, which, unlike
    the sync routes, answers during a pending deletion (contract `getAccount`). `Subscribe` exists
    only in the no-vault shape: reads, pairing and unlocking are not gated, so a lapsed account
-   with a vault unlocks and reads (launch plan C4; contract `createPairing`). Supersedes ADR 0003
+   with a vault unlocks and reads (launch plan C4; contract `createPairing`); its first refused
+   write shows the "Sync paused, subscribe" banner (product owner, 2026-11-17). Supersedes ADR 0003
    decision 3.
 
 4. **A region is chosen once.** `PUT /api/account/region`'s `409 region_already_chosen` is not a
@@ -136,6 +136,10 @@ ADR 0003 decision 13 (the build-time flag) stands.
 - The native secret stores need two more durable entries: the storage refresh token and the
   sign-in in progress (plan M4).
 - Store purchase sheets are shell work over the Rust calls above (plan M5).
-- Open for the maintainer: whether a web subscriber on iOS outside the US may be linked to the
-  web portal to manage it, and whether a lapsed account with a vault should be offered Subscribe
-  before it unlocks.
+- Decided by the product owner on 2026-11-17:
+  - A web subscriber on iOS outside the US is not linked to the web portal: no link or call to
+    action to a non-App-Store purchase surface there (ADR 0005); the app names the website as plain
+    text.
+  - A lapsed account with a vault is not offered Subscribe before it unlocks (decision 3).
+  - Session and storage tokens stay in Rust: shells and the desktop webview receive state and
+    results, never a raw session or refresh token (plan M3, M4).

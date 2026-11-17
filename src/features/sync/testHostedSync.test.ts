@@ -309,7 +309,7 @@ describe('testHostedSync', () => {
   });
 
   // Otherwise a reset on a build that never ran a hosted scenario would build
-  // an attempt against notes-sync.futo.org and put a request on the wire.
+  // an attempt against notes.futo.cloud and put a request on the wire.
   it('forgets nothing when no hosted server was ever named', async () => {
     const hook = await freshModule();
 

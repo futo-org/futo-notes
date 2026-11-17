@@ -31,7 +31,7 @@ fn temp_root() -> PathBuf {
 /// A vault mid-sync: one object in the map, a cursor, a max version.
 fn live_vault(root: &std::path::Path) {
     let mut state = ConnectedState::new(
-        "https://notes-sync.futo.org".into(),
+        "https://notes.futo.cloud".into(),
         "token".into(),
         "user".into(),
         "collection".into(),
@@ -129,7 +129,7 @@ async fn sign_in_again_leaves_every_byte_of_sync_state_alone() {
 /// request and reporting whatever the server says about it.
 #[tokio::test]
 async fn billing_and_checkout_refuse_before_sign_in() {
-    let setup = HostedSetup::at("https://notes-sync.futo.org").unwrap();
+    let setup = HostedSetup::at("https://notes.futo.cloud").unwrap();
 
     assert_eq!(
         setup.billing_status().await.unwrap_err(),
@@ -167,8 +167,8 @@ async fn a_server_without_the_hosted_routes_says_so() {
 /// trailing slash cannot produce `//api/billing`.
 #[test]
 fn the_server_address_is_normalised() {
-    let setup = HostedSetup::at("  https://notes-sync.futo.org/  ").unwrap();
-    assert_eq!(setup.server_url(), "https://notes-sync.futo.org");
+    let setup = HostedSetup::at("  https://notes.futo.cloud/  ").unwrap();
+    assert_eq!(setup.server_url(), "https://notes.futo.cloud");
 }
 
 // ── The vault doors ────────────────────────────────────────────────────────
@@ -395,7 +395,7 @@ async fn signing_out_with_no_server_still_forgets_this_device() {
 /// says so rather than appearing to succeed and forgetting on the next start.
 #[tokio::test]
 async fn a_setup_with_no_secret_store_will_not_pretend_to_keep_one() {
-    let setup = HostedSetup::at("https://notes-sync.futo.org").unwrap();
+    let setup = HostedSetup::at("https://notes.futo.cloud").unwrap();
     signed_in(&setup);
 
     assert!(matches!(

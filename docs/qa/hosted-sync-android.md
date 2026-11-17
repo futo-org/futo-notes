@@ -24,7 +24,7 @@ honors `FUTO_HOSTED_SERVER` only in a build with `debug_assertions` on, and the 
 honors `FUTO_HOSTED_SERVER` itself: when it is set, `apps/android/run.sh` switches to
 the `dev` profile and launches the app already pointed at that address, so neither needs
 doing by hand any more. A build with `FUTO_HOSTED_SERVER` unset (or a release APK, which
-ignores it regardless) silently probes `https://notes-sync.futo.org`, which on a machine
+ignores it regardless) silently probes `https://notes.futo.cloud`, which on a machine
 with no route to it reads as "Couldn't reach the server. Check your connection." — a
 message about the wrong server entirely.
 

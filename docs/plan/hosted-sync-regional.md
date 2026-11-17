@@ -49,8 +49,14 @@ ships (archive rule).
   - Prod: `https://notes.futo.cloud`
   - Staging: `https://notes-staging.apps.futo.network`
 
-  The baked default in `crates/futo-notes-sync/src/hosted/address.rs` changes from
-  `notes-sync.futo.org`.
+  The baked default in `crates/futo-notes-sync/src/hosted/address.rs` and the internal builds'
+  `FUTO_HOSTED_SERVER_BAKED` moved from `notes-sync.futo.org` and `staging-notes-sync.futo.org`
+  in M2.
+- **Lapsed accounts with a vault** unlock and read first; Subscribe is offered by the banner on the
+  first refused write, not as a setup step.
+- **iOS outside the US** never links a web subscriber to the web portal (ADR 0005).
+- **Tokens stay in Rust.** Shells and the desktop webview get state and results, never a raw
+  session or refresh token (M3, M4).
 - **Server contract additions before MR !34 merges:**
   - token rotation that survives a lost response;
   - a stable `code` on every error;
