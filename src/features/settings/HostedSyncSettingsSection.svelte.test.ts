@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 
 import HostedSyncSettingsSection from './HostedSyncSettingsSection.svelte';
-import type { HostedSyncSettings } from './createHostedSyncSettings.svelte';
+import type { HostedSyncSettings } from './hostedSyncScreens';
 import type { SyncSettings } from './createSyncSettings.svelte';
 import type {
   AccountOutput,
@@ -90,7 +90,7 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     pairingExpiresAt: null,
     load: vi.fn(async () => {}),
     signIn: vi.fn(async () => {}),
-    finishTestSignIn: vi.fn(async () => {}),
+    debugSignIn: vi.fn(async () => {}),
     cancelWaiting: vi.fn(async () => {}),
     chooseRegion: vi.fn(async () => {}),
     subscribe: vi.fn(async () => {}),
@@ -174,16 +174,18 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
       .find((verb) => verb.name === name)!
       .run(args);
 
-  it('sign-in: Log in with FUTO and Use my own server, and nothing from later steps', async () => {
+  it('sign-in: Log in with FUTO, the test sign-in and Use my own server, and nothing from later steps', async () => {
     const hosted = render({ screen: 'signIn' });
-    expect(offered()).toEqual(['StartSignIn', 'ToggleOwnServer']);
+    expect(offered()).toEqual(['StartSignIn', 'DebugSignIn', 'ToggleOwnServer']);
     await run('StartSignIn');
     expect(hosted.signIn).toHaveBeenCalled();
+    await run('DebugSignIn', { sub: 'puppet-1' });
+    expect(hosted.debugSignIn).toHaveBeenCalledWith('puppet-1', undefined);
   });
 
   it('sign-in on a device that still holds a vault: Forget this vault is offered too', async () => {
     const hosted = render({ screen: 'signIn', holdsVault: true });
-    expect(offered()).toEqual(['StartSignIn', 'ForgetVault', 'ToggleOwnServer']);
+    expect(offered()).toEqual(['StartSignIn', 'ForgetVault', 'DebugSignIn', 'ToggleOwnServer']);
     expect(target.textContent).toContain('Forget this vault');
     await run('ForgetVault');
     expect(hosted.forgetVault).toHaveBeenCalled();
@@ -191,11 +193,9 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
 
   it('while the browser is open: the test sign-in stands in for it, and Cancel leaves', async () => {
     const hosted = render({ screen: 'signIn', busy: true, waiting: 'signIn' });
-    expect(offered()).toEqual(
-      expect.arrayContaining(['FinishTestSignIn', 'CancelWaitingForBrowser']),
-    );
-    await run('FinishTestSignIn', { sub: 'puppet-1' });
-    expect(hosted.finishTestSignIn).toHaveBeenCalledWith('puppet-1', undefined);
+    expect(offered()).toEqual(expect.arrayContaining(['DebugSignIn', 'CancelWaitingForBrowser']));
+    await run('DebugSignIn', { sub: 'puppet-1' });
+    expect(hosted.debugSignIn).toHaveBeenCalledWith('puppet-1', undefined);
     await run('CancelWaitingForBrowser');
     expect(hosted.cancelWaiting).toHaveBeenCalled();
   });

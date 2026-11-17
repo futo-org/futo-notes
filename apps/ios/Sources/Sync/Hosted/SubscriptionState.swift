@@ -46,6 +46,18 @@ func subscriptionSourceMessage(_ source: BillingSource?) -> LocalizedMessage? {
     }
 }
 
+/// The hosted website as a person types it into a browser, for where a build
+/// names it rather than linking to it: the host, and its port when the address
+/// has one other than its scheme's default. The twin of `hostedWebsiteName` in
+/// `src/features/sync/subscriptionState.ts`.
+func hostedWebsiteName(_ serverURL: String) -> String {
+    guard let url = URLComponents(string: serverURL), let host = url.host, !host.isEmpty
+    else { return serverURL }
+    let defaultPort = ["http": 80, "https": 443][url.scheme ?? ""]
+    guard let port = url.port, port != defaultPort else { return host }
+    return "\(host):\(port)"
+}
+
 private func pastDueMessage(
     _ graceUntil: String?,
     _ localization: Localization

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PairingState } from '../createHostedSyncSettings.svelte';
+  import type { PairingState } from '../hostedSyncScreens';
   import { formatCountdown, secondsUntil } from '$features/sync/pairingCountdown';
   import { qrCodeDrawing } from '$features/sync/qrCode';
   import { puppetRefusal, puppetVerb, registerPuppetVerbs } from '$app/puppet/puppetRegistry';

@@ -62,9 +62,9 @@ struct RegionStepView: View {
             ]
         }
         return [
-            PuppetVerbs.Verb("ChooseRegion", required: ["region"]) { args in
+            PuppetVerbs.Verb("ChooseRegion", required: ["regionId"]) { args in
                 if model.busy { throw PuppetVerbRefusal(409, "hosted sync is busy") }
-                let id = args["region"] as? String ?? ""
+                let id = args["regionId"] as? String ?? ""
                 guard let region = model.regions.first(where: { $0.id == id }) else {
                     let ids = model.regions.map(\.id).joined(separator: ", ")
                     throw PuppetVerbRefusal(404, "no region \"\(id)\"; this server offers: \(ids)")

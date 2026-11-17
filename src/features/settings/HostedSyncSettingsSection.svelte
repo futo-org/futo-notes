@@ -3,7 +3,7 @@
   import { puppetRefusal, puppetVerb, registerPuppetVerbs } from '$app/puppet/puppetRegistry';
   import { localizedText } from '$shared/localization';
 
-  import type { HostedSyncSettings, UnlockDoor } from './createHostedSyncSettings.svelte';
+  import type { HostedSyncSettings, UnlockDoor } from './hostedSyncScreens';
   import type { SyncSettings } from './createSyncSettings.svelte';
   import SyncSettingsSection from './SyncSettingsSection.svelte';
   import HostedAccountCard from './hosted/HostedAccountCard.svelte';
@@ -83,17 +83,17 @@
             ),
           ]
         : []),
-      // Debug builds only, like every verb: the browser's half of a sign-in,
-      // which Puppet cannot drive, done against the hosted test stack's mock
-      // identity provider as the test user `sub`. Rust refuses it against
-      // anything but a local stack, and in a release build.
-      ...(waitingOnSignIn
+      // Debug builds only, like every verb: a whole sign-in as the hosted test
+      // stack's user `sub`, the browser's half done against its mock identity
+      // provider, which Puppet cannot drive. Begins one when none is waiting.
+      // Rust refuses it against anything but a local stack, and in a release
+      // build.
+      ...(hosted.screen === 'signIn' || waitingOnSignIn
         ? [
             puppetVerb(
-              'FinishTestSignIn',
+              'DebugSignIn',
               { sub: 'string', email: 'string?' },
-              (args) =>
-                hosted.finishTestSignIn(args.sub as string, args.email as string | undefined),
+              (args) => hosted.debugSignIn(args.sub as string, args.email as string | undefined),
               { convenience: true },
             ),
           ]

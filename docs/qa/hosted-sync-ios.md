@@ -97,7 +97,7 @@ Clean up: `hosted-stack.sh down` with the same variables, remove the server work
    simulator, `DebugSignIn {"sub": "…"}`. The sheet goes away by itself, with no waiting
    row and nothing to poll.
 3. **Choose where your notes are stored**, one row per region. Choosing one
-   (`ChooseRegion {region}`) asks first — _Store your notes in EU Central? This can't
+   (`ChooseRegion {regionId}`) asks first — _Store your notes in EU Central? This can't
    be changed later._ — and only **Store them here** (`ConfirmDialog`) sends it.
 4. **Subscribe to FUTO sync.** On the US storefront: **Subscribe** opens checkout in the
    sheet and the wizard moves on by itself once it is paid. Anywhere else: no button, the

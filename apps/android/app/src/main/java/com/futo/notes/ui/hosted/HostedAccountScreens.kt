@@ -58,9 +58,9 @@ fun ColumnScope.RegionStep(model: HostedSetupModel, scope: CoroutineScope) {
             )
         } else {
             listOf(
-                PuppetVerb("ChooseRegion", required = listOf("region")) { args ->
+                PuppetVerb("ChooseRegion", required = listOf("regionId")) { args ->
                     refuseWhileBusy(model.busy)
-                    val id = args.optString("region")
+                    val id = args.optString("regionId")
                     val region = model.regions.firstOrNull { it.id == id }
                         ?: throw PuppetVerbRefusal(
                             404,

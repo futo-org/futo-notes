@@ -26,14 +26,12 @@ import {
   restoreHostedAccount,
   resumeHostedSignIn,
   revokeHostedSession,
-  saveTextFile,
   unlockWithRecoveryKey,
   unlockWithVaultPassword,
   type AccountOutput,
   type BillingStatusOutput,
   type DeviceSessionOutput,
   type RegionOutput,
-  type ReturnPageInput,
 } from '$lib/platform/tauri';
 import { recordPuppetCopy } from '$app/puppet/puppetRegistry';
 import { getPlatformFS } from '$lib/platform';
@@ -46,13 +44,14 @@ import { connectHostedE2ee, forgetHostedE2ee } from '$features/sync/syncServiceE
 import { confirmDialog } from '$shared/dialogs/confirmDialog';
 import { showGlobalToast } from '$shared/notifications/toastBus.svelte';
 import {
-  desktopLocalization,
   localizedText,
   resolveLocalizedMessage,
   type LocalizedMessage,
 } from '$shared/localization';
 
 import { HostedPairing } from './hostedPairing.svelte';
+import { saveRecoveryKeyFile } from './hostedRecoveryKeyFile';
+import { returnPage } from './hostedReturnPage';
 import {
   SCREEN_FOR_STEP,
   type HostedBanner,
@@ -62,27 +61,6 @@ import {
   type PairingState,
   type UnlockDoor,
 } from './hostedSyncScreens';
-
-export type {
-  HostedBanner,
-  HostedScreen,
-  HostedSyncSettings,
-  HostedWait,
-  PairingState,
-  UnlockDoor,
-} from './hostedSyncScreens';
-
-/** The file a person saves their recovery key into. */
-const RECOVERY_KEY_FILENAME = 'futo-notes-recovery-key.txt';
-
-/** What the browser shows when it comes back to this app, in its language. */
-function returnPage(): ReturnPageInput {
-  return {
-    lang: desktopLocalization.effectiveLanguage.tag,
-    title: localizedText('sync.hosted.signIn.returnPage.title'),
-    body: localizedText('sync.hosted.signIn.returnPage.body'),
-  };
-}
 
 class HostedSyncSettingsState implements HostedSyncSettings {
   screen = $state<HostedScreen>('loading');
@@ -171,15 +149,25 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     // A sign-in begun before the app last quit, its browser maybe still open:
     // listen where it will come back, rather than make the person start over.
     if (this.screen === 'signIn' && (await resumeHostedSignIn(returnPage()).catch(() => false))) {
-      await this.#settleSignIn('signIn', false);
+      await this.#settleSignIn('resumed');
     }
   }
 
   async signIn(): Promise<void> {
-    await this.#settleSignIn('signIn', true);
+    await this.#settleSignIn('browser');
   }
 
-  async finishTestSignIn(sub: string, email?: string): Promise<void> {
+  async debugSignIn(sub: string, email?: string): Promise<void> {
+    if (!this.#signingIn) {
+      // Nothing is waiting on the browser: begin a sign-in without opening
+      // one, since this stands in for it.
+      let listening!: () => void;
+      const ready = new Promise<void>((resolve) => (listening = resolve));
+      void this.#settleSignIn('noBrowser', listening);
+      await Promise.race([ready, this.#signingIn]);
+      // The begin failed, and said so on screen.
+      if (this.waiting !== 'signIn') return;
+    }
     const settling = this.#signingIn;
     await debugFinishHostedSignIn(sub, email);
     await settling;
@@ -247,16 +235,9 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     const key = this.#recoveryKey;
     if (!key) return;
     await this.#step(async () => {
-      // The key alone, so the saved file pastes straight back into the unlock
-      // field. The filename carries the explanation instead.
-      const written = await saveTextFile({
-        suggestedName: RECOVERY_KEY_FILENAME,
-        filterName: localizedText('sync.hosted.recoveryKey.fileFilterName'),
-        extensions: ['txt'],
-        contents: `${key}\n`,
-        ...(path === undefined ? {} : { path }),
-      });
-      if (written) showGlobalToast({ path: 'sync.hosted.recoveryKey.saved' });
+      if (await saveRecoveryKeyFile(key, path)) {
+        showGlobalToast({ path: 'sync.hosted.recoveryKey.saved' });
+      }
     });
   }
 
@@ -457,14 +438,22 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   }
 
   /**
-   * Opens the browser on a sign-in and waits for it to come back, as one
-   * step. `open` is false for a sign-in resumed after a restart, whose browser
-   * is already open.
+   * Begins a sign-in, opens the browser on it and waits for it to come back,
+   * as one step. `resumed` is a sign-in begun before a restart, whose browser
+   * is already open; `noBrowser` begins one for `debugSignIn` to finish.
+   * `listening` is told once the app waits on the redirect.
    */
-  async #settleSignIn(wait: 'signIn', open: boolean): Promise<void> {
+  async #settleSignIn(
+    start: 'browser' | 'noBrowser' | 'resumed',
+    listening?: () => void,
+  ): Promise<void> {
     const settling = this.#step(async () => {
-      if (open) openExternalUrl(await beginHostedSignIn(returnPage()));
-      this.waiting = wait;
+      if (start !== 'resumed') {
+        const url = await beginHostedSignIn(returnPage());
+        if (start === 'browser') openExternalUrl(url);
+      }
+      this.waiting = 'signIn';
+      listening?.();
       const outcome = await awaitHostedSignIn();
       this.waiting = null;
       if (outcome.kind === 'timedOut') {

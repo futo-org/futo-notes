@@ -35,7 +35,7 @@ extension HostedSetupModel {
 
     /// The hosted website, by name, for the places this build may not link to
     /// it: a person types it into a browser themselves (ADR 0005).
-    var websiteName: String { URL(string: serverURL)?.host ?? serverURL }
+    var websiteName: String { hostedWebsiteName(serverURL) }
 
     func subscribe() async {
         guard purchaseSurface?.webCheckout == true else { return }

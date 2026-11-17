@@ -78,11 +78,11 @@ Sidebar: `OpenLicenseSettings`, the license label at its foot.
 
 **Sync settings, every platform.** Each step of hosted sync offers its own controls, and
 only while it is up. Signing in: `StartSignIn`, then `CancelWaitingForBrowser` while the
-app waits on the browser; a debug build finishes it as a test-stack user with
-`FinishTestSignIn {sub}` (desktop, once the browser is open) or `DebugSignIn {sub}` (phones,
-which also begins it). A device that still holds a vault offers `ForgetVault {answer?}` on
-the sign-in screen. Then `ChooseRegion {regionId}` (desktop) or `ChooseRegion {region}`
-(phones, then `ConfirmDialog`), and `Subscribe`. A new vault: `CreateVault
+app waits on the browser; a debug build signs in as a test-stack user with
+`DebugSignIn {sub}`, which begins a sign-in when none is waiting and finishes it without a
+browser. A device that still holds a vault offers `ForgetVault {answer?}` on
+the sign-in screen. Then `ChooseRegion {regionId}` (phones, then `ConfirmDialog`), and
+`Subscribe`. A new vault: `CreateVault
 {vaultPassword, repeat?}`, then the recovery key — `CopyRecoveryKey`, `SaveRecoveryKey
 {path}` (desktop: the save dialog's file, never over an existing one), `ShareRecoveryKey`
 (phones), `SetRecoveryKeySaved {saved}`, `ContinueRecoveryKey`. An existing vault:

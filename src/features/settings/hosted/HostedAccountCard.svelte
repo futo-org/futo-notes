@@ -2,6 +2,7 @@
   import { ANSWER_PARAM, throughConfirmation } from '$app/puppet/puppetConfirm';
   import { puppetRefusal, puppetVerb, registerPuppetVerbs } from '$app/puppet/puppetRegistry';
   import {
+    hostedWebsiteName,
     subscriptionSourceMessage,
     subscriptionStateMessage,
   } from '$features/sync/subscriptionState';
@@ -62,7 +63,7 @@
    */
   const managedInStore = $derived(billing?.source === 'appStore' || billing?.source === 'play');
   const portalLinked = $derived(!managedInStore && billing?.portal === 'linkOut');
-  const websiteName = $derived(URL.canParse(serverUrl) ? new URL(serverUrl).host : serverUrl);
+  const websiteName = $derived(hostedWebsiteName(serverUrl));
 
   $effect(() =>
     registerPuppetVerbs(() => [

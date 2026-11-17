@@ -45,7 +45,7 @@ val HostedSetupModel.purchaseSurface: HostedPurchaseSurface?
  * person types it into a browser themselves (ADR 0005, 0007).
  */
 val HostedSetupModel.websiteName: String
-    get() = runCatching { java.net.URI(serverUrl).host }.getOrNull() ?: serverUrl
+    get() = hostedWebsiteName(serverUrl)
 
 suspend fun HostedSetupModel.subscribe() {
     if (purchaseSurface?.webCheckout != true) return

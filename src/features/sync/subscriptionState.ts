@@ -52,6 +52,15 @@ export function subscriptionSourceMessage(
   }
 }
 
+/**
+ * The hosted website as a person types it into a browser, for where a build
+ * names it rather than linking to it: the host, and its port when the address
+ * has one other than its scheme's default.
+ */
+export function hostedWebsiteName(serverUrl: string): string {
+  return URL.canParse(serverUrl) ? new URL(serverUrl).host || serverUrl : serverUrl;
+}
+
 function pastDue(graceUntil: string | null): LocalizedMessage {
   const when = graceUntil ? Date.parse(graceUntil) : Number.NaN;
   if (Number.isNaN(when)) return { path: 'sync.hosted.account.state.pastDueNoDate' };

@@ -121,9 +121,9 @@ export interface HostedSyncSettings {
 
   load(): Promise<void>;
   signIn(): Promise<void>;
-  /** Debug builds: finishes the browser's part of the sign-in waiting now
-      as the hosted test stack's user `sub`, then settles with it. */
-  finishTestSignIn(sub: string, email?: string): Promise<void>;
+  /** Debug builds: signs in as the hosted test stack's user `sub` with no
+      browser — finishing the sign-in waiting now, or beginning one first. */
+  debugSignIn(sub: string, email?: string): Promise<void>;
   cancelWaiting(): Promise<void>;
   chooseRegion(regionId: string): Promise<void>;
   subscribe(): Promise<void>;

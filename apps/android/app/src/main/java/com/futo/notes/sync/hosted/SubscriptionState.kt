@@ -74,3 +74,20 @@ internal fun timestampMillis(iso8601: String): Long? = try {
 } catch (_: DateTimeParseException) {
     null
 }
+
+/**
+ * The hosted website as a person types it into a browser, for where a build
+ * names it rather than linking to it: the host, and its port when the address
+ * has one other than its scheme's default. The twin of `hostedWebsiteName` in
+ * `src/features/sync/subscriptionState.ts`.
+ */
+fun hostedWebsiteName(serverUrl: String): String {
+    val uri = runCatching { java.net.URI(serverUrl) }.getOrNull() ?: return serverUrl
+    val host = uri.host?.takeIf { it.isNotEmpty() } ?: return serverUrl
+    val defaultPort = when (uri.scheme) {
+        "http" -> 80
+        "https" -> 443
+        else -> null
+    }
+    return if (uri.port == -1 || uri.port == defaultPort) host else "$host:${uri.port}"
+}

@@ -102,10 +102,11 @@ Notes:
   and waits, so the caller follows it (`tests/lib/hosted-stack-browser.mjs` does, as a
   test user through mock-oidc's `/test/authorize`, ending at the app's loopback listener).
   `serverUrl` is required — the compiled-in hosted address is the real service.
-- Puppet signs in the same way with `FinishTestSignIn {sub}` after `StartSignIn`: the
-  debug-only `e2ee_hosted_debug_finish_sign_in` follows the sign-in URL through a local
-  hosted test stack and delivers the redirect to the listener. It refuses anything but
-  loopback hops, and a release build compiles none of it.
+- Puppet signs in the same way with `DebugSignIn {sub}`, which begins a sign-in without
+  opening the browser when none is waiting: the debug-only
+  `e2ee_hosted_debug_finish_sign_in` follows the sign-in URL through a local hosted test
+  stack and delivers the redirect to the listener. It refuses anything but loopback hops,
+  and a release build compiles none of it.
 
 ## Building & Testing
 
