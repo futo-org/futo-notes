@@ -251,15 +251,18 @@ export async function hostedPendingDeletionThenRestore(a, _b, server) {
   await a.writeNote(noteId, body);
   await a.syncNow();
 
+  // The wizard already opened the browser (sign-in, checkout); only what the
+  // deletion opens counts here.
+  const openedBefore = (await a.hostedProgress()).opened.length;
   const pending = await a.deleteHostedAccount({ sub: server.sub });
-  const progress = await a.hostedProgress();
+  const opened = (await a.hostedProgress()).opened.slice(openedBefore);
   assertEqual(
-    progress.opened.length,
+    opened.length,
     1,
-    `the deletion should have asked to sign in again (opened ${JSON.stringify(progress.opened)})`,
+    `the deletion should have asked to sign in again (opened ${JSON.stringify(opened)})`,
   );
   assertEqual(
-    new URL(progress.opened[0]).searchParams.get('reauthenticate'),
+    new URL(opened[0]).searchParams.get('reauthenticate'),
     'true',
     'the second sign-in asks the provider for credentials again',
   );
@@ -271,7 +274,13 @@ export async function hostedPendingDeletionThenRestore(a, _b, server) {
 
   const stopped = await syncRefusal(a);
   assert(stopped.refused, `sync stops while the deletion is pending: ${stopped.detail}`);
-  assert(stopped.statuses.includes(403), `the refusal is the 403: ${stopped.detail}`);
+  // The engine reads the 403 `account_pending_deletion` as its own error
+  // (SyncErrorKind::AccountPendingDeletion), so the cycle fails with it
+  // rather than reporting a per-note failure.
+  assert(
+    /scheduled for deletion/.test(stopped.detail),
+    `the refusal is the pending deletion: ${stopped.detail}`,
+  );
   assertEqual(await a.readNote(noteId), body, 'a pending deletion leaves the notes on disk');
 
   const restored = await a.restoreHostedAccount();
