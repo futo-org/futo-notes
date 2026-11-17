@@ -1,6 +1,7 @@
 package com.futo.notes.ui.hosted
 
 import com.futo.notes.sync.hosted.debugSignIn
+import com.futo.notes.sync.hosted.signIn
 import com.futo.notes.sync.hosted.cancelWaiting
 import com.futo.notes.sync.hosted.subscribe
 import com.futo.notes.sync.hosted.HostedStoreBilling

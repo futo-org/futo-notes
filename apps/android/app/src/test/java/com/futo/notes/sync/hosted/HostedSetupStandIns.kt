@@ -376,6 +376,7 @@ internal class StandInSession {
     var signOuts = 0
     var forgets = 0
     var suspends = 0
+    var sessionEnds = 0
 }
 
 /**
@@ -437,6 +438,7 @@ internal fun model(
     connectEffect = { session.connects += 1 },
     revokeEffect = { _, id -> setup.revokeHere(id) },
     suspendEffect = { session.suspends += 1 },
+    sessionEndedEffect = { session.sessionEnds += 1 },
     purchaseSurfaceOf = surface,
     effectScope = effectScope(),
     probe = { flow },

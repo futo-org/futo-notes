@@ -188,6 +188,17 @@ extension SyncManager {
         lastErrorMessage = LocalizedMessage("sync.errors.accountPendingDeletion")
     }
 
+    /// A hosted session that ended without this device asking — revoked from
+    /// another device, or its account deleted there: stop it and forget it,
+    /// so the next sign-in's connect starts a fresh one instead of skipping
+    /// for a session that is gone. Nothing on disk is demoted; the vault key
+    /// stays. Mirrors Android `SyncManager.endHostedSession`.
+    func endHostedSession() async {
+        guard sessionMode == .hosted, let c = client else { return }
+        await c.stopLiveAndWait()
+        forgetSession()
+    }
+
     /// Auto-reconnect on a cold launch. No-op if already connected/busy or this
     /// device has nothing saved. Drives the full connect → initial sync → live
     /// path, so a force-quit and relaunch resumes sync **without Settings ever

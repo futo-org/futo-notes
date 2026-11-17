@@ -17,6 +17,7 @@ import com.futo.notes.connectHosted
 import com.futo.notes.revokeHosted
 import com.futo.notes.forgetHosted
 import com.futo.notes.signOutHosted
+import com.futo.notes.endHostedSession
 import com.futo.notes.suspendHosted
 
 /**
@@ -115,5 +116,6 @@ fun liveHostedSetupModel(
     connectEffect = { setup -> sync.connectHosted(notesRoot, setup) },
     revokeEffect = { setup, sessionId -> sync.revokeHosted(notesRoot, setup, sessionId) },
     suspendEffect = { sync.suspendHosted() },
+    sessionEndedEffect = { sync.endHostedSession() },
     storePurchase = storePurchase,
 )

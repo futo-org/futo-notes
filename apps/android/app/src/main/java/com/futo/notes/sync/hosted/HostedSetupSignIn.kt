@@ -3,8 +3,34 @@ package com.futo.notes.sync.hosted
 import kotlinx.coroutines.launch
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
 
-// Finishing a sign-in from its redirect, leaving one, and the debug-only way to
-// finish one without a browser. Starting it — the tab — is in [HostedSetupModel].
+// Starting a sign-in in a browser tab, finishing it from its redirect, leaving
+// one, and the debug-only way to finish one without a browser.
+
+suspend fun HostedSetupModel.signIn() = beginSignIn(reauthenticate = false)
+
+/**
+ * Starts a sign-in and opens it in a browser tab. Rust keeps the sign-in
+ * in progress in the Keystore before it answers, so the redirect can land
+ * in this process or a later one ([HostedSignInRedirects]).
+ */
+internal suspend fun HostedSetupModel.beginSignIn(reauthenticate: Boolean) {
+    // A re-authentication is only ever asked for by a delete, and the
+    // delete belongs to that one tab: armed once the tab is open, taken by
+    // the redirect that answers it, so no later sign-in can run it.
+    deleteAfterSignIn = false
+    step { setup ->
+        val url = setup.beginSignIn(redirectUri(), reauthenticate)
+        signingIn = true
+        deleteAfterSignIn = reauthenticate
+        // Leaving the tab without a redirect is the person closing it:
+        // nothing will finish this sign-in, so Rust forgets it.
+        shell.openAuthTab(url) {
+            signingIn = false
+            deleteAfterSignIn = false
+            effectScope.launch { runCatching { setup.cancelSignIn() } }
+        }
+    }
+}
 
 /**
  * Finishes a sign-in as a test user without a browser — debug builds

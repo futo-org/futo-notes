@@ -102,6 +102,7 @@ extension HostedSetupModel {
                     notesRoot: notesRoot, setup: setup, sessionId: sessionId)
             },
             suspendEffect: { await sync.suspendHosted() },
+            sessionEndedEffect: { await sync.endHostedSession() },
             storePurchase: AppStoreHostedPurchase.live
         )
     }

@@ -115,6 +115,13 @@ final class HostedSetupModel: ObservableObject {
     /// Stops the running sync without demoting anything: a pending deletion
     /// refuses every sync request until it is restored, so retrying is noise.
     private let suspendEffect: () async -> Void
+    /// Ends the session the app still runs once Rust says this device is
+    /// signed out — revoked from another device, or its account deleted
+    /// there. Left running, the manager still counts itself connected to it,
+    /// so the next `ready` skipped its connect: a phone signed out elsewhere
+    /// and signed back in to the same account sat on "Not connected" until it
+    /// was relaunched.
+    private let sessionEndedEffect: () async -> Void
     /// The App Store purchase, restore and subscription screen, when this
     /// build has them; nil in tests that do not buy anything.
     let storePurchase: HostedStorePurchase?
@@ -145,6 +152,7 @@ final class HostedSetupModel: ObservableObject {
         revokeEffect: @escaping (HostedSetupClientProtocol, String) async throws -> RevokeOutcome =
             { _, _ in .revoked },
         suspendEffect: @escaping () async -> Void = {},
+        sessionEndedEffect: @escaping () async -> Void = {},
         storePurchase: HostedStorePurchase? = nil,
         probe: @escaping (String) async throws -> SignInFlow = { serverUrl in
             try await probeSignInFlow(serverUrl: serverUrl)
@@ -161,6 +169,7 @@ final class HostedSetupModel: ObservableObject {
         self.connectEffect = connectEffect
         self.revokeEffect = revokeEffect
         self.suspendEffect = suspendEffect
+        self.sessionEndedEffect = sessionEndedEffect
         self.storePurchase = storePurchase
         self.probe = probe
         self.parseScanned = parseScanned
@@ -258,6 +267,7 @@ final class HostedSetupModel: ObservableObject {
             // out device also has no session to sync: the next one that reaches
             // `ready` is a new one and starts its own.
             connectStarted = false
+            await sessionEndedEffect()
             email = ""
             billing = nil
             account = nil

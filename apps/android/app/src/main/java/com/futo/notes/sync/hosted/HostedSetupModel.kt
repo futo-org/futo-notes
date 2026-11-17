@@ -88,6 +88,14 @@ class HostedSetupModel(
      */
     private val suspendEffect: () -> Unit = {},
     /**
+     * Ends the session the app still runs once Rust says this device is signed
+     * out — revoked from another device, or its account deleted there. Left
+     * running, the manager still counts itself connected to it, so the next
+     * `READY` skipped its connect: a phone signed out elsewhere and signed back
+     * in to the same account sat on "Not connected" until it was relaunched.
+     */
+    private val sessionEndedEffect: () -> Unit = {},
+    /**
      * Play's purchase, restore and subscription screen: the `play` flavor's
      * [HostedStoreBilling.purchase], null on `direct` and in tests that buy
      * nothing.
@@ -330,32 +338,6 @@ class HostedSetupModel(
             else -> true
         }
 
-    suspend fun signIn() = beginSignIn(reauthenticate = false)
-
-    /**
-     * Starts a sign-in and opens it in a browser tab. Rust keeps the sign-in
-     * in progress in the Keystore before it answers, so the redirect can land
-     * in this process or a later one ([HostedSignInRedirects]).
-     */
-    internal suspend fun beginSignIn(reauthenticate: Boolean) {
-        // A re-authentication is only ever asked for by a delete, and the
-        // delete belongs to that one tab: armed once the tab is open, taken by
-        // the redirect that answers it, so no later sign-in can run it.
-        deleteAfterSignIn = false
-        step { setup ->
-            val url = setup.beginSignIn(redirectUri(), reauthenticate)
-            signingIn = true
-            deleteAfterSignIn = reauthenticate
-            // Leaving the tab without a redirect is the person closing it:
-            // nothing will finish this sign-in, so Rust forgets it.
-            shell.openAuthTab(url) {
-                signingIn = false
-                deleteAfterSignIn = false
-                effectScope.launch { runCatching { setup.cancelSignIn() } }
-            }
-        }
-    }
-
     /**
      * Asks Rust which screen we are on, and reads what that screen needs.
      *
@@ -372,6 +354,7 @@ class HostedSetupModel(
                 // signed-out device also has no session to sync: the next one
                 // that reaches READY is a new one and starts its own.
                 connectStarted = false
+                sessionEndedEffect()
                 email = ""
                 billing = null
                 account = null

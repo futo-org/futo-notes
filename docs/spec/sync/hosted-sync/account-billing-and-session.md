@@ -108,6 +108,22 @@
   the deletion and sync starts again; past the grace period it says the account
   can no longer be restored. → PendingDeletionStep.svelte, `hosted/account.rs`
   `restore_account`
+- **A refusal only the person can end stops background sync until they act.**
+  An account pending deletion, a session signed out from another device, and an
+  account with no region are refused on every cycle, and the server ends the
+  event stream the moment the first two happen. The live loop stops on them, and
+  _(desktop)_ so does the poll: nothing more reaches the server until a cycle
+  the person starts (Sync now, Restore, signing in again) gets through. The
+  status line says which: scheduled for deletion, or log in with FUTO again. →
+  `session/live/connected_stream.rs` `classify_cycle_error`, `autoSync.ts`,
+  `syncErrorClassification.ts` `syncStopReason`
+- **Signed out elsewhere, signing back in syncs again.** When the Sync screen
+  finds this device signed out by another one (revoked, or the account deleted
+  there), the session it was running is ended, so signing in again to the same
+  account starts a fresh one rather than leaving the account card on "Not
+  connected" until a relaunch. → `createHostedSyncSettings.svelte.ts`
+  _(desktop)_, `HostedSetupModel` `sessionEndedEffect` _(iOS, Android)_;
+  `HostedSetupModelTest.kt`
 - **The devices list names every signed-in session and can sign any of them
   out.** Each row is the name the device signed in with, or its
   User-Agent when it gave none, with "This device" or when it was last used.

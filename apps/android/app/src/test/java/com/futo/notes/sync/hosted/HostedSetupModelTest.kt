@@ -371,6 +371,28 @@ class HostedSetupModelTest {
     }
 
     @Test
+    fun `signed out elsewhere, the running session ends so signing back in connects again`() = runBlocking {
+        val setup = unlockedSetup()
+        val session = StandInSession()
+        val wizard = model(setup, session = session)
+
+        wizard.load()
+        assertEquals(HostedScreen.ACCOUNT, wizard.screen)
+        assertEquals(1, session.connects)
+
+        // Revoked from another device, or the account deleted there.
+        setup.signedIn = false
+        wizard.load()
+        assertEquals(HostedScreen.SIGN_IN, wizard.screen)
+        assertEquals(1, session.sessionEnds)
+
+        setup.signedIn = true
+        wizard.load()
+        assertEquals(HostedScreen.ACCOUNT, wizard.screen)
+        assertEquals(2, session.connects)
+    }
+
+    @Test
     fun `a re-authentication that fails never deletes on a later sign-in`() = runBlocking {
         val setup = unlockedSetup().apply { deleteNeedsReauth = true }
         val wizard = model(setup)

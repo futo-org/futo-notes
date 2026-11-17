@@ -256,6 +256,20 @@ fun SyncManager.suspendHosted() {
 }
 
 /**
+ * A hosted session that ended without this device asking — revoked from
+ * another device, or its account deleted there: stop it and forget it, so the
+ * next sign-in's connect starts a fresh one instead of skipping for a session
+ * that is gone. Nothing on disk is demoted; the vault key stays. Mirrors iOS
+ * `SyncManager.endHostedSession`.
+ */
+fun SyncManager.endHostedSession() {
+    if (sessionMode != SessionMode.HOSTED) return
+    val c = client ?: return
+    c.stopLive()
+    forgetSession()
+}
+
+/**
  * Does this vault have hosted secrets to resume? A local Keystore read in
  * Rust, never a request — which is what lets boot restore ask it before it
  * has a network, and treat a refusal to answer as "not hosted".
