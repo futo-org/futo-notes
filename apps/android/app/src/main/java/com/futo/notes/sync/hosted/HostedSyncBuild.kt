@@ -1,6 +1,8 @@
 package com.futo.notes.sync.hosted
 
 import com.futo.notes.BuildConfig
+import uniffi.futo_notes_ffi.HostedDistribution
+import uniffi.futo_notes_ffi.LicenseDistribution
 
 /**
  * Whether this build shows hosted sync ("Log in with FUTO").
@@ -18,4 +20,19 @@ import com.futo.notes.BuildConfig
 object HostedSyncBuild {
     val isEnabled: Boolean
         get() = BuildConfig.HOSTED_SYNC
+
+    /**
+     * Where this build is installed from, for Rust's `hostedPurchaseSurface`:
+     * the flavor's own `LICENSE_DISTRIBUTION`, named in hosted sync's terms.
+     * The flavor reports where it ships from; Rust decides what that allows.
+     */
+    val distribution: HostedDistribution
+        get() = hostedDistributionOf(BuildConfig.LICENSE_DISTRIBUTION)
 }
+
+internal fun hostedDistributionOf(license: LicenseDistribution): HostedDistribution =
+    if (license == LicenseDistribution.ANDROID_PLAY) {
+        HostedDistribution.ANDROID_PLAY
+    } else {
+        HostedDistribution.ANDROID_DIRECT
+    }

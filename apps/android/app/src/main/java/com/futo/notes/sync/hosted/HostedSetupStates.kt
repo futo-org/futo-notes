@@ -5,13 +5,13 @@ import uniffi.futo_notes_ffi.SetupStep
 /**
  * Which hosted screen to render.
  *
- * Five of these are Rust's `SetupStep` verbatim. `RECOVERY_KEY` is not a step
+ * Seven of these are Rust's `SetupStep` verbatim. `RECOVERY_KEY` is not a step
  * and deliberately has no Rust variant: it exists only for as long as this
  * object holds the string `createVault` — or, from the account card,
  * `newRecoveryKey` — handed back, and Rust keeps no copy to hand over twice
- * (ADR 0003, decision 3). `CHANGE_VAULT_PASSWORD` is the account card's other
- * detour and is likewise not a step: the wizard is finished and Rust answers
- * `READY` throughout. `LOADING` and `UNAVAILABLE` are this shell's own — the
+ * (ADR 0003, decision 3). `CHANGE_VAULT_PASSWORD` and `DEVICES` are the
+ * account card's other detours and are likewise not steps: the wizard is
+ * finished and Rust answers `READY` throughout. `LOADING` and `UNAVAILABLE` are this shell's own — the
  * moment before Rust has answered, and a server that does not offer hosted sync
  * at all.
  */
@@ -19,19 +19,24 @@ enum class HostedScreen {
     LOADING,
     UNAVAILABLE,
     SIGN_IN,
+    PENDING_DELETION,
+    CHOOSE_REGION,
     SUBSCRIBE,
     CREATE_VAULT,
     RECOVERY_KEY,
     UNLOCK,
     ACCOUNT,
     CHANGE_VAULT_PASSWORD,
+    DEVICES,
 }
 
-/** What the sync screen says when the server would refuse a write. */
+/**
+ * What the sync screen says when the server would refuse a write. There is no
+ * storage quota on the regional service, so there is no "vault is full".
+ */
 enum class HostedBanner {
     NONE,
     SYNC_PAUSED,
-    VAULT_FULL,
 }
 
 /** The three doors on the unlock screen. */
@@ -39,12 +44,6 @@ enum class UnlockDoor(val catalogSuffix: String) {
     VAULT_PASSWORD("vaultPassword"),
     SCAN("scan"),
     RECOVERY_KEY("recoveryKey"),
-}
-
-/** What the browser tab is currently open for. */
-enum class HostedWait {
-    SIGN_IN,
-    CHECKOUT,
 }
 
 /**

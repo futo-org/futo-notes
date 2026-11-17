@@ -1,5 +1,12 @@
 package com.futo.notes.ui.hosted
 
+import com.futo.notes.sync.hosted.debugSignIn
+import com.futo.notes.sync.hosted.cancelWaiting
+import com.futo.notes.sync.hosted.subscribe
+import com.futo.notes.sync.hosted.mayOpenPortal
+import com.futo.notes.sync.hosted.manageSubscription
+import com.futo.notes.sync.hosted.deleteAccount
+import com.futo.notes.sync.hosted.openDevices
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -51,7 +58,7 @@ import com.futo.notes.puppet.PuppetVerbScope
 import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.sync.hosted.HostedBanner
 import com.futo.notes.sync.hosted.HostedScreen
-import com.futo.notes.sync.hosted.HostedWait
+import com.futo.notes.sync.hosted.HostedSignInRedirects
 import com.futo.notes.sync.hosted.LiveHostedSetupShell
 import com.futo.notes.sync.hosted.ScanPhase
 import com.futo.notes.sync.hosted.liveHostedSetupModel
@@ -60,6 +67,7 @@ import com.futo.notes.ui.theme.FutoRadius
 import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
 import kotlinx.coroutines.launch
+import com.futo.notes.testhook.DebugSignIn
 import com.futo.notes.sync.hosted.backToAccount
 import com.futo.notes.sync.hosted.beginChangeVaultPassword
 import com.futo.notes.sync.hosted.cancelPairing
@@ -77,8 +85,9 @@ import com.futo.notes.sync.hosted.unlockWithPassword
 import com.futo.notes.sync.hosted.unlockWithRecoveryKey
 
 /**
- * The hosted sync surface on the Sync screen: the wizard, the account card, the
- * two refused-write banners, and the "Use my own server" disclosure.
+ * The hosted sync surface on the Sync screen: the wizard, the account card and
+ * its detours, the refused-write banner, and the "Use my own server"
+ * disclosure.
  *
  * Which screen this shows comes from Rust's `currentStep` every time it loads.
  * Nothing here remembers a position, which is what makes quitting halfway
@@ -121,33 +130,52 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
 
     LaunchedEffect(model) { model.load() }
 
+    // The sign-in redirect, whenever it arrives — over this screen, or into a
+    // process the phone started fresh — and only once nothing else is
+    // running, so the step that completes it is never skipped as busy.
+    // The completion runs in the screen's scope, not this effect's: the step
+    // sets `busy`, which restarts the effect, and a restart must not cancel
+    // the exchange of a redirect already taken.
+    val redirect = HostedSignInRedirects.pending
+    LaunchedEffect(model, redirect, model.busy) {
+        if (redirect == null || model.busy) return@LaunchedEffect
+        HostedSignInRedirects.take()?.let { url ->
+            scope.launch {
+                // Another step may have started since: put it back for the next turn.
+                if (model.busy) HostedSignInRedirects.deliver(url) else model.completeSignIn(url)
+            }
+        }
+    }
+
     // The section's own controls; each step's are verbs in its composable. Signing in
     // and checkout wait on a browser for minutes and the listener answers one verb at a
     // time, so those two start the wait and answer, leaving Cancel reachable.
-    val settingUp = model.screen != HostedScreen.ACCOUNT &&
-        model.screen != HostedScreen.CHANGE_VAULT_PASSWORD &&
-        !(model.screen == HostedScreen.RECOVERY_KEY && model.recoveryKeyReplaced)
+    val settingUp = model.settingUp
     PuppetVerbScope {
         buildList {
-            if (model.screen == HostedScreen.SIGN_IN) {
+            if (model.screen == HostedScreen.SIGN_IN && !model.signingIn) {
                 add(
-                    PuppetVerb("SignInWithFuto", controls = listOf("sync.hosted.signIn.button")) {
+                    PuppetVerb("StartSignIn", controls = listOf("sync.hosted.signIn.button")) {
                         refuseWhileBusy(model.busy)
                         scope.launch { model.signIn() }
                         mapOf("started" to true)
                     },
                 )
             }
-            if (model.screen == HostedScreen.SUBSCRIBE || model.banner == HostedBanner.SYNC_PAUSED) {
+            // A Custom Tab is outside anything Puppet can drive, so a debug
+            // build finishes a sign-in — a re-authentication too — as a test
+            // user of the hosted test stack's mock identity provider.
+            if (DebugSignIn.AVAILABLE && (model.screen == HostedScreen.SIGN_IN || model.signingIn)) {
                 add(
-                    PuppetVerb("Subscribe", controls = listOf("sync.hosted.subscribe.button")) {
-                        refuseWhileBusy(model.busy)
-                        scope.launch { model.subscribe() }
-                        mapOf("started" to true)
+                    PuppetVerb("DebugSignIn", required = listOf("sub")) { args ->
+                        val sub = args.optString("sub")
+                        if (sub.isEmpty()) throw PuppetVerbRefusal(400, "sub is required")
+                        model.debugSignIn { start -> DebugSignIn.redirect(start, sub) }
+                        mapOf("screen" to model.screen.name)
                     },
                 )
             }
-            if (model.waiting != null) {
+            if (model.signingIn || model.checkingOut) {
                 add(
                     PuppetVerb("CancelWaitingForBrowser", controls = listOf("sync.hosted.cancel")) {
                         model.cancelWaiting()
@@ -180,21 +208,7 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
         )
     }
 
-    when (model.banner) {
-        HostedBanner.NONE -> Unit
-        HostedBanner.SYNC_PAUSED -> HostedBannerCard(
-            title = "sync.hosted.banner.syncPaused.title",
-            explanation = "sync.hosted.banner.syncPaused.body",
-            action = "sync.hosted.banner.syncPaused.action",
-            busy = model.busy,
-        ) { scope.launch { model.subscribe() } }
-        HostedBanner.VAULT_FULL -> HostedBannerCard(
-            title = "sync.hosted.banner.vaultFull.title",
-            explanation = "sync.hosted.banner.vaultFull.body",
-            action = "sync.hosted.banner.vaultFull.action",
-            busy = model.busy,
-        ) { scope.launch { model.manageSubscription() } }
-    }
+    if (model.banner == HostedBanner.SYNC_PAUSED) SyncPausedBanner(model, scope)
 
     when (model.screen) {
         HostedScreen.LOADING -> Text(
@@ -227,18 +241,9 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
                 color = c.textSecondary,
             )
         }
-        HostedScreen.SUBSCRIBE -> {
-            HostedStepHeader("sync.hosted.subscribe.title", "sync.hosted.subscribe.body")
-            Button(
-                enabled = !model.busy,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = c.accent,
-                    contentColor = Color.White,
-                ),
-                shape = RoundedCornerShape(FutoRadius.md),
-                onClick = { scope.launch { model.subscribe() } },
-            ) { Text(localization.localizedText("sync.hosted.subscribe.button")) }
-        }
+        HostedScreen.PENDING_DELETION -> PendingDeletionStep(model, scope)
+        HostedScreen.CHOOSE_REGION -> RegionStep(model, scope)
+        HostedScreen.SUBSCRIBE -> SubscribeStep(model, scope)
         HostedScreen.CREATE_VAULT -> VaultPasswordStep(
             purpose = VaultPasswordPurpose.CREATE,
             minimumLength = model.minimumVaultPasswordLength,
@@ -282,15 +287,20 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
         )
         HostedScreen.ACCOUNT -> HostedAccountCard(
             email = model.email,
+            regionName = model.account?.region?.name,
             billing = model.billing,
+            manageLine = manageLine(model, localization),
             syncStatus = sync.localizedStatus(localization),
             busy = model.busy,
-            onManage = { model.manageSubscription() },
+            onManage = if (model.mayOpenPortal) suspend { model.manageSubscription() } else null,
             onChangeVaultPassword = { model.beginChangeVaultPassword() },
             onNewRecoveryKey = { model.newRecoveryKey() },
             onScanAnotherDevice = { model.openScanner() },
+            onDevices = { model.openDevices() },
+            onDeleteAccount = { model.deleteAccount() },
             onSignOut = { model.signOut() },
         )
+        HostedScreen.DEVICES -> DevicesStep(model, scope)
     }
 
     // The scanner fills the screen rather than sitting in this scrolling form:
@@ -310,18 +320,12 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
         }
     }
 
-    model.waiting?.let { waiting ->
+    if (model.checkingOut) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), color = c.accent, strokeWidth = 2.dp)
             Spacer(Modifier.width(12.dp))
             Text(
-                localization.localizedText(
-                    if (waiting == HostedWait.SIGN_IN) {
-                        "sync.hosted.signIn.waiting"
-                    } else {
-                        "sync.hosted.subscribe.waiting"
-                    },
-                ),
+                localization.localizedText("sync.hosted.subscribe.waiting"),
                 style = FutoType.caption,
                 color = c.textSecondary,
             )
@@ -391,43 +395,6 @@ fun ColumnScope.HostedStepHeader(title: String, explanation: String) {
         style = FutoType.small,
         color = c.textSecondary,
     )
-}
-
-@Composable
-private fun ColumnScope.HostedBannerCard(
-    title: String,
-    explanation: String,
-    action: String,
-    busy: Boolean,
-    onAction: () -> Unit,
-) {
-    val c = FutoTheme.colors
-    val localization = LocalLocalization.current
-    Surface(
-        color = c.surfaceSunken,
-        shape = RoundedCornerShape(FutoRadius.md),
-        border = BorderStroke(1.dp, c.border),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(localization.localizedText(title), style = FutoType.title, color = c.textPrimary)
-            Text(
-                localization.localizedText(explanation),
-                style = FutoType.small,
-                color = c.textSecondary,
-            )
-            OutlinedButton(
-                enabled = !busy,
-                shape = RoundedCornerShape(FutoRadius.md),
-                onClick = onAction,
-            ) {
-                Text(localization.localizedText(action), color = c.textAccent)
-            }
-        }
-    }
 }
 
 /** A hosted-sync verb refused while the model is working, as its disabled control is. */

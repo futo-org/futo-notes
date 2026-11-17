@@ -28,6 +28,14 @@ suspend fun SyncManager.syncNow() {
             // token expiry does not trigger a full reconcile.
             if (isRecoverableSessionError(e)) {
                 healSession(describe(e))
+            } else if (e is SyncException.AccountPendingDeletion) {
+                // A 403 reconnecting cannot fix: say so, stop live sync, and
+                // wait for the account to be restored.
+                lastErrorDiagnostic = describe(e)
+                c.stopLive()
+                live = false
+                statusMessage = LocalizedMessage("sync.status.error")
+                errorMessage = LocalizedMessage("sync.errors.accountPendingDeletion")
             } else {
                 lastErrorDiagnostic = describe(e)
                 statusMessage = LocalizedMessage("sync.status.error")

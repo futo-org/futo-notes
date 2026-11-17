@@ -10,7 +10,10 @@ import uniffi.futo_notes_ffi.BillingSource
 import uniffi.futo_notes_ffi.BillingStatus
 import uniffi.futo_notes_ffi.DeviceSession
 import uniffi.futo_notes_ffi.EntitlementOutcome
+import uniffi.futo_notes_ffi.AccountDeletion
+import uniffi.futo_notes_ffi.AccountUsage
 import uniffi.futo_notes_ffi.HostedException
+import uniffi.futo_notes_ffi.HostedPurchaseSurface
 import uniffi.futo_notes_ffi.HostedSession
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.PairingCode
@@ -52,12 +55,14 @@ internal class StandInSetup : HostedSetupClientInterface {
 
     override suspend fun beginSignIn(redirectUri: String, reauthenticate: Boolean): String {
         record("beginSignIn")
+        reauthenticated.add(reauthenticate)
         return "https://accounts.example/authorize"
     }
 
     override suspend fun completeSignIn(callbackUrl: String, deviceName: String): HostedSession {
         record("completeSignIn")
         signedIn = true
+        deleteNeedsReauth = false
         return signedInAs
     }
 
@@ -65,15 +70,70 @@ internal class StandInSetup : HostedSetupClientInterface {
         record("cancelSignIn")
     }
 
-    // The account lifecycle has no screen in this shell yet (plan M4).
-    override suspend fun regions(): List<Region> = error("no region screen yet")
-    override suspend fun account(): Account = error("no account screen yet")
-    override suspend fun chooseRegion(regionId: String): Account = error("no region screen yet")
-    override suspend fun deleteAccount(): Account = error("no delete screen yet")
-    override suspend fun restoreAccount(): Account = error("no restore screen yet")
-    override suspend fun sessions(): List<DeviceSession> = error("no devices screen yet")
+    // The account lifecycle, as the engine answers it.
+    var regionList = listOf(Region("us-east", "US East", "", "https://us.example"))
+    var region: Region? = regionList.first()
+    var deletion: AccountDeletion? = null
+    /** The server wants a recent sign-in before it deletes. */
+    var deleteNeedsReauth = false
+    val reauthenticated = mutableListOf<Boolean>()
+    var devices = mutableListOf(
+        DeviceSession("this", "", "", "", "ua", "Pixel 8", true),
+        DeviceSession("other", "", "", "", "ua", "iPhone", false),
+    )
+
+    private fun accountNow() = Account(
+        signedInAs.userId, signedInAs.email, signedInAs.name, region, deletion,
+        AccountUsage(0u, 0u, 0u),
+    )
+
+    override suspend fun regions(): List<Region> {
+        record("regions")
+        return regionList
+    }
+
+    override suspend fun account(): Account {
+        record("account")
+        return accountNow()
+    }
+
+    override suspend fun chooseRegion(regionId: String): Account {
+        record("chooseRegion:$regionId")
+        if (region == null) region = regionList.first { it.id == regionId }
+        return accountNow()
+    }
+
+    override suspend fun deleteAccount(): Account {
+        record("deleteAccount")
+        if (deleteNeedsReauth) throw HostedException.ReauthenticationRequired()
+        deletion = AccountDeletion("2099-01-01T00:00:00Z", "2099-01-31T00:00:00Z")
+        return accountNow()
+    }
+
+    override suspend fun restoreAccount(): Account {
+        record("restoreAccount")
+        deletion = null
+        return accountNow()
+    }
+
+    override suspend fun sessions(): List<DeviceSession> {
+        record("sessions")
+        return devices.toList()
+    }
+
     override suspend fun revokeSession(sync: SyncClient, sessionId: String): RevokeOutcome =
-        error("no devices screen yet")
+        error("the wizard revokes through its revokeEffect")
+
+    /** What `revoke_session` does, through the app's manager in the real shell. */
+    fun revokeHere(sessionId: String): RevokeOutcome {
+        record("revokeSession:$sessionId")
+        val current = devices.first { it.id == sessionId }.current
+        devices.removeAll { it.id == sessionId }
+        if (!current) return RevokeOutcome.REVOKED
+        signOutHere()
+        return RevokeOutcome.SIGNED_OUT
+    }
+
     override suspend fun submitAppStoreTransaction(signedTransaction: String): BillingStatus =
         error("no store purchase yet")
     override suspend fun submitPlayPurchase(productId: String, purchaseToken: String): BillingStatus =
@@ -86,6 +146,8 @@ internal class StandInSetup : HostedSetupClientInterface {
     override suspend fun currentStep(): SetupStep {
         record("currentStep")
         if (!signedIn) return SetupStep.SignIn
+        deletion?.let { return SetupStep.PendingDeletion(it.purgeAt) }
+        if (region == null) return SetupStep.ChooseRegion
         if (vaultHasKeyMaterial) {
             return if (deviceHoldsKey) SetupStep.Ready else SetupStep.Unlock
         }
@@ -286,6 +348,7 @@ internal class StandInScannedPairing(
 internal class StandInSession {
     var connects = 0
     var signOuts = 0
+    var suspends = 0
 }
 
 /**
@@ -297,21 +360,31 @@ internal class StandInSession {
 internal fun effectScope() = CoroutineScope(Dispatchers.Unconfined)
 
 /**
- * Signs in the way the app will once the redirect is wired (plan M4): the tab
- * opens on `beginSignIn`, the person finishes in the browser, and the wizard
- * reads the step the engine reports.
+ * Signs in the way the app does: the tab opens on `beginSignIn`, the person
+ * finishes in the browser, and the redirect the OS hands back goes to
+ * `completeSignIn`, after which the wizard reads the step the engine reports.
  */
-internal suspend fun HostedSetupModel.signInThroughTheBrowser(setup: StandInSetup) {
+internal suspend fun HostedSetupModel.signInThroughTheBrowser(@Suppress("UNUSED_PARAMETER") setup: StandInSetup) {
     signIn()
-    setup.signedIn = true
-    load()
+    completeSignIn(REDIRECT)
 }
+
+internal const val REDIRECT = "tech.futo.notes.dev:/sign-in?code=c&state=s"
+
+/** Rust's purchase rule for the `direct` flavor: the web link, where the deployment has it. */
+internal val directSurface: (BillingRails) -> HostedPurchaseSurface =
+    { rails -> HostedPurchaseSurface(appStore = false, play = false, webCheckout = rails.web) }
+
+/** Rust's purchase rule for the `play` flavor: Play only. */
+internal val playSurface: (BillingRails) -> HostedPurchaseSurface =
+    { rails -> HostedPurchaseSurface(appStore = false, play = rails.play, webCheckout = false) }
 
 internal fun model(
     setup: StandInSetup,
     shell: StandInShell = StandInShell(),
     flow: SignInFlow = SignInFlow.Hosted(sellsSubscriptions = true),
     session: StandInSession = StandInSession(),
+    surface: (BillingRails) -> HostedPurchaseSurface = directSurface,
 ) = HostedSetupModel(
     makeSetup = { setup },
     shell = shell,
@@ -320,6 +393,9 @@ internal fun model(
         setup.signOutHere()
     },
     connectEffect = { session.connects += 1 },
+    revokeEffect = { _, id -> setup.revokeHere(id) },
+    suspendEffect = { session.suspends += 1 },
+    purchaseSurfaceOf = surface,
     effectScope = effectScope(),
     probe = { flow },
     readMinimumVaultPasswordLength = { 12 },
@@ -341,6 +417,7 @@ internal fun model(
         setup.signOutHere()
     },
     connectEffect = { session.connects += 1 },
+    purchaseSurfaceOf = directSurface,
     effectScope = effectScope(),
     probe = { SignInFlow.Hosted(sellsSubscriptions = true) },
     parseScanned = { _, code -> parse(code) },

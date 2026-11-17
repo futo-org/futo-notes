@@ -36,6 +36,9 @@ import com.futo.notes.storage.StorageRecoveryFailure
 import com.futo.notes.storage.recoverStorageStartup
 import com.futo.notes.storage.storageRecoveryMessage
 import com.futo.notes.testhook.DebugHostedServer
+import com.futo.notes.sync.hosted.HostedSyncBuild
+import com.futo.notes.sync.hosted.SignInRedirectGate
+import uniffi.futo_notes_ffi.hostedRedirectUri
 import com.futo.notes.testhook.TestHooks
 import com.futo.notes.ui.components.ClearFocusOnImeDismiss
 import com.futo.notes.ui.components.imeTargetVisible
@@ -171,7 +174,17 @@ class MainActivity : ComponentActivity() {
         // already has for a second time. `savedInstanceState != null` is what
         // distinguishes the two; nothing is lost if a link was still pending
         // when the process died, because nothing had been stored yet.
-        if (savedInstanceState == null) pendingLicenseLink.value = licenseLinkOf(intent)
+        //
+        // A hosted sign-in redirect is routed whatever savedInstanceState says:
+        // it can be what starts a process the phone killed while the browser
+        // was in front, and Rust kept that sign-in to finish (ADR 0014). The
+        // gate keeps a recreation from handing the same one over again.
+        redirects.handled = savedInstanceState?.getString(HANDLED_REDIRECT)
+        when (val route = routeOf(intent)) {
+            is IntentRoute.HostedSignIn -> redirects.offer(route.url)
+            is IntentRoute.License -> if (savedInstanceState == null) pendingLicenseLink.value = route.url
+            IntentRoute.None -> Unit
+        }
         appLanguage = AppLanguageController(this, prefs)
         CrashlogEndpoint.attach(prefs)
 
@@ -341,18 +354,39 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        licenseLinkOf(intent)?.let { pendingLicenseLink.value = it }
+        // Before onResume, which is when the Custom Tab's return would
+        // otherwise read as the person closing it.
+        when (val route = routeOf(intent)) {
+            is IntentRoute.HostedSignIn -> redirects.offer(route.url)
+            is IntentRoute.License -> pendingLicenseLink.value = route.url
+            IntentRoute.None -> Unit
+        }
     }
 
-    /** The URL of a VIEW intent, or null for the launcher's MAIN intent. */
-    private fun licenseLinkOf(intent: Intent?): String? =
-        intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.toString()
+    private val redirects = SignInRedirectGate(HostedSyncBuild.isEnabled)
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        redirects.handled?.let { outState.putString(HANDLED_REDIRECT, it) }
+    }
+
+    private fun routeOf(intent: Intent?): IntentRoute =
+        intentRouteOf(intent?.action, intent?.data?.toString(), hostedRedirectScheme)
+
+    /** This build's sign-in redirect scheme, from the engine's rule. */
+    private val hostedRedirectScheme: String by lazy {
+        hostedRedirectUri(BuildConfig.HOSTED_DEV_REDIRECT).substringBefore(':')
+    }
 
     override fun onDestroy() {
         TestHooks.uninstall(this)
         super.onDestroy()
     }
 
+
+    private companion object {
+        const val HANDLED_REDIRECT = "hosted_sign_in_redirect_handled"
+    }
 }
 
 @Composable

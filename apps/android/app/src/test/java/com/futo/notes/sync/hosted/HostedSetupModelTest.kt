@@ -139,7 +139,7 @@ class HostedSetupModelTest {
     // ── The browser tab ──────────────────────────────────────────────────
 
     @Test
-    fun `coming back from the sign-in tab clears the wait and keeps the sign-in`() =
+    fun `leaving the sign-in tab without a redirect forgets the sign-in`() =
         runBlocking {
             val setup = StandInSetup()
             val shell = StandInShell().apply { dismissImmediately = true }
@@ -150,10 +150,26 @@ class HostedSetupModelTest {
 
             assertEquals(HostedScreen.SIGN_IN, wizard.screen)
             assertNull(wizard.errorMessage)
-            assertNull(wizard.waiting)
-            // The redirect resumes the app too, so a return is not a cancel.
-            assertFalse(setup.calls.contains("cancelSignIn"))
+            assertFalse(wizard.signingIn)
+            // No redirect came back, so nothing will finish it: Rust forgets it.
+            assertTrue(setup.calls.contains("cancelSignIn"))
         }
+
+    @Test
+    fun `the redirect finishes the sign-in it started`() = runBlocking {
+        val setup = StandInSetup()
+        val wizard = model(setup)
+
+        wizard.load()
+        wizard.signIn()
+        assertTrue(wizard.signingIn)
+
+        wizard.completeSignIn(REDIRECT)
+
+        assertFalse(wizard.signingIn)
+        assertEquals(HostedScreen.SUBSCRIBE, wizard.screen)
+        assertFalse(setup.calls.contains("cancelSignIn"))
+    }
 
     @Test
     fun `pressing Cancel on the screen takes the tab down too`() = runBlocking {
@@ -166,7 +182,8 @@ class HostedSetupModelTest {
 
         assertEquals(1, setup.cancelWaitCount)
         assertTrue(shell.closes >= 1)
-        assertNull(wizard.waiting)
+        assertFalse(wizard.signingIn)
+        assertFalse(wizard.checkingOut)
     }
 
     @Test
@@ -302,5 +319,131 @@ class HostedSetupModelTest {
 
         wizard.writeRefusal = WriteRefusal.SUBSCRIPTION_REQUIRED
         assertEquals(HostedBanner.NONE, wizard.banner)
+    }
+
+    // ── Region, deletion, devices (ADR 0014, decisions 4, 9, 10) ─────────
+
+    @Test
+    fun `the region is chosen once, and only after it is confirmed`() = runBlocking {
+        val setup = StandInSetup().apply { region = null }
+        val wizard = model(setup)
+
+        wizard.load()
+        wizard.signInThroughTheBrowser(setup)
+        assertEquals(HostedScreen.CHOOSE_REGION, wizard.screen)
+        assertEquals(setup.regionList, wizard.regions)
+
+        wizard.chooseRegion(setup.regionList.first())
+        assertFalse(setup.calls.any { it.startsWith("chooseRegion") })
+        wizard.cancelRegion()
+        assertNull(wizard.proposedRegion)
+
+        wizard.chooseRegion(setup.regionList.first())
+        wizard.confirmRegion()
+        assertTrue(setup.calls.contains("chooseRegion:us-east"))
+        assertEquals(HostedScreen.SUBSCRIBE, wizard.screen)
+    }
+
+    @Test
+    fun `deleting asks for a fresh sign-in, then deletes, and stops sync`() = runBlocking {
+        val setup = unlockedSetup().apply { deleteNeedsReauth = true }
+        val shell = StandInShell()
+        val session = StandInSession()
+        val wizard = model(setup, shell, session = session)
+
+        wizard.load()
+        wizard.deleteAccount()
+        // Refused for want of a recent sign-in: the sign-in opens with reauthenticate.
+        assertEquals(listOf(true), setup.reauthenticated)
+        assertTrue(wizard.signingIn)
+        assertEquals(HostedScreen.ACCOUNT, wizard.screen)
+
+        wizard.completeSignIn(REDIRECT)
+
+        assertEquals(2, setup.calls.count { it == "deleteAccount" })
+        assertEquals(HostedScreen.PENDING_DELETION, wizard.screen)
+        assertEquals("2099-01-31T00:00:00Z", wizard.purgeAt)
+        assertEquals(1, session.suspends)
+    }
+
+    @Test
+    fun `a re-authentication that fails never deletes on a later sign-in`() = runBlocking {
+        val setup = unlockedSetup().apply { deleteNeedsReauth = true }
+        val wizard = model(setup)
+
+        wizard.load()
+        wizard.deleteAccount()
+        setup.nextFailure = uniffi.futo_notes_ffi.HostedException.SignInAccountChanged()
+        wizard.completeSignIn(REDIRECT)
+        assertEquals(1, setup.calls.count { it == "deleteAccount" })
+
+        // Signed out and back in on the same screen: an ordinary sign-in.
+        wizard.signOut()
+        wizard.signInThroughTheBrowser(setup)
+
+        assertEquals(1, setup.calls.count { it == "deleteAccount" })
+        assertTrue(setup.deletion == null)
+    }
+
+    @Test
+    fun `a pending deletion offers restore, and restoring syncs again`() = runBlocking {
+        val setup = unlockedSetup().apply {
+            deletion = uniffi.futo_notes_ffi.AccountDeletion("2099-01-01T00:00:00Z", "2099-01-31T00:00:00Z")
+        }
+        val session = StandInSession()
+        val wizard = model(setup, session = session)
+
+        wizard.load()
+        assertEquals(HostedScreen.PENDING_DELETION, wizard.screen)
+        assertEquals(0, session.connects)
+
+        wizard.restoreAccount()
+
+        assertEquals(HostedScreen.ACCOUNT, wizard.screen)
+        assertEquals(1, session.connects)
+    }
+
+    @Test
+    fun `revoking another device keeps this one, revoking this one signs out`() = runBlocking {
+        val setup = unlockedSetup()
+        val wizard = model(setup)
+
+        wizard.load()
+        wizard.openDevices()
+        assertEquals(HostedScreen.DEVICES, wizard.screen)
+
+        wizard.revokeDevice("other")
+        assertEquals(listOf("this"), wizard.devices.map { it.id })
+        assertEquals(HostedScreen.DEVICES, wizard.screen)
+
+        wizard.revokeDevice("this")
+        assertEquals(HostedScreen.SIGN_IN, wizard.screen)
+    }
+
+    // ── How the subscribe step may sell (ADR 0005, 0007, 0014) ───────────
+
+    @Test
+    fun `the play flavor never opens a web checkout or the web portal`() = runBlocking {
+        val setup = StandInSetup()
+        val shell = StandInShell()
+        val wizard = model(setup, shell, surface = playSurface)
+
+        wizard.load()
+        wizard.signInThroughTheBrowser(setup)
+        assertEquals(HostedScreen.SUBSCRIBE, wizard.screen)
+        assertFalse(wizard.purchaseSurface!!.webCheckout)
+        // No store sheet until M5, so the website is named instead.
+        assertFalse(wizard.offersStorePurchase)
+        assertEquals("notes-sync.example", wizard.websiteName)
+
+        wizard.subscribe()
+        assertFalse(setup.calls.contains("beginCheckout"))
+
+        setup.entitled = true
+        wizard.checkSubscription()
+        assertEquals(HostedScreen.CREATE_VAULT, wizard.screen)
+        assertFalse(wizard.mayOpenPortal)
+        wizard.manageSubscription()
+        assertEquals(listOf("https://accounts.example/authorize"), shell.openedUrls)
     }
 }

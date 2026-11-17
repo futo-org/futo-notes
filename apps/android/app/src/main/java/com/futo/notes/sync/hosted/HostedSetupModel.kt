@@ -11,14 +11,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import uniffi.futo_notes_ffi.Account
+import uniffi.futo_notes_ffi.BillingRails
+import uniffi.futo_notes_ffi.BillingSource
 import uniffi.futo_notes_ffi.BillingStatus
+import uniffi.futo_notes_ffi.DeviceSession
 import uniffi.futo_notes_ffi.EntitlementOutcome
 import uniffi.futo_notes_ffi.HostedException
+import uniffi.futo_notes_ffi.HostedPurchaseSurface
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.PairingOutcome
+import uniffi.futo_notes_ffi.Region
+import uniffi.futo_notes_ffi.RevokeOutcome
 import uniffi.futo_notes_ffi.SetupStep
 import uniffi.futo_notes_ffi.SignInFlow
 import uniffi.futo_notes_ffi.WriteRefusal
+import uniffi.futo_notes_ffi.hostedPurchaseSurface
 import uniffi.futo_notes_ffi.hostedRedirectUri
 import uniffi.futo_notes_ffi.minVaultPasswordLength
 import uniffi.futo_notes_ffi.probeSignInFlow
@@ -61,10 +69,34 @@ class HostedSetupModel(
      */
     private val connectEffect: suspend (HostedSetupClientInterface) -> Unit,
     /**
+     * Revokes one device's session through the app's [com.futo.notes.SyncManager],
+     * which must forget its own session when the device revoked is this one.
+     */
+    internal val revokeEffect: suspend (HostedSetupClientInterface, String) -> RevokeOutcome =
+        { _, _ -> RevokeOutcome.REVOKED },
+    /**
+     * Stops the running sync without demoting anything: a pending deletion
+     * refuses every sync request until it is restored, so retrying is noise.
+     */
+    private val suspendEffect: () -> Unit = {},
+    /**
+     * The store purchase sheet, when this build has one. **M5's hook:** Play
+     * Billing lands here; until then it is null and the subscribe step offers
+     * only what needs no store SDK.
+     */
+    internal val storePurchase: HostedStorePurchase? = null,
+    /**
+     * Rust's purchase rule. A parameter only because a JVM test has no native
+     * library; the build's own distribution is [HostedSyncBuild.distribution].
+     */
+    internal val purchaseSurfaceOf: (BillingRails) -> HostedPurchaseSurface = { rails ->
+        hostedPurchaseSurface(HostedSyncBuild.distribution, null, rails)
+    },
+    /**
      * Where the connect and the account re-read run. The screen's own scope in
      * the app; a test hands it one it can drain.
      */
-    private val effectScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    internal val effectScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     /**
      * Reads the server's capability document. A parameter only because it is
      * the one thing [load] does that talks to the network before there is a
@@ -89,15 +121,20 @@ class HostedSetupModel(
      * parameter for the same reason as the password length: a JVM test has no
      * native library to ask.
      */
-    private val redirectUri: () -> String = { hostedRedirectUri(BuildConfig.DEBUG) },
+    internal val redirectUri: () -> String = { hostedRedirectUri(BuildConfig.HOSTED_DEV_REDIRECT) },
     private val log: (String) -> Unit = { android.util.Log.e("FutoHosted", it) },
 ) {
     var screen by mutableStateOf(HostedScreen.LOADING)
         internal set
     var busy by mutableStateOf(false)
         private set
-    var waiting by mutableStateOf<HostedWait?>(null)
-        private set
+    /** A browser tab is open on a sign-in; its redirect finishes it. */
+    var signingIn by mutableStateOf(false)
+        internal set
+
+    /** The web checkout is open and `awaitEntitled` is waiting on it. */
+    var checkingOut by mutableStateOf(false)
+        internal set
     var errorMessage by mutableStateOf<LocalizedMessage?>(null)
         internal set
 
@@ -107,7 +144,30 @@ class HostedSetupModel(
     var email by mutableStateOf("")
         private set
     var billing by mutableStateOf<BillingStatus?>(null)
+        internal set
+
+    /** The account as `GET /api/account` last read it: its region, a scheduled deletion. */
+    var account by mutableStateOf<Account?>(null)
+        internal set
+
+    /** The regions this deployment offers, read when the region step opens. */
+    var regions by mutableStateOf<List<Region>>(emptyList())
+        internal set
+
+    /**
+     * The region picked and not yet confirmed. The choice is permanent, so it
+     * is never sent without the confirmation.
+     */
+    var proposedRegion by mutableStateOf<Region?>(null)
+        internal set
+
+    /** When a scheduled deletion becomes final (RFC 3339). */
+    var purgeAt by mutableStateOf<String?>(null)
         private set
+
+    /** The devices list, read when it opens. */
+    var devices by mutableStateOf<List<DeviceSession>>(emptyList())
+        internal set
 
     /**
      * Non-null only while the save-it-now screen is up. Nothing persists it,
@@ -187,16 +247,20 @@ class HostedSetupModel(
     private var connectStarted = false
 
     /**
+     * A delete that answered `ReauthenticationRequired` and is waiting for the
+     * sign-in it asked for; the delete runs again once that completes.
+     */
+    internal var deleteAfterSignIn = false
+
+    /**
      * Two ways to learn the same thing, and a banner either of them earns.
      *
      * [billing] is a reading of the account, taken when this screen opened.
-     * [writeRefusal] is the last cycle's own answer — the 402 or 507 the server
+     * [writeRefusal] is the last cycle's own answer — the 402 the server
      * actually returned — which arrives the moment the refused cycle ends and
-     * needs no billing call at all. Neither is a latch.
-     *
-     * Sync paused wins over a full vault, whichever input says so: a lapsed
-     * subscription refuses the write whatever the quota says, so telling
-     * someone to buy more storage would be the wrong instruction.
+     * needs no billing call at all. Neither is a latch. A lapsed account with a
+     * vault unlocks and reads first; this banner is where it is offered
+     * Subscribe (ADR 0014, decision 3).
      *
      * Nothing shows before the wizard has finished — which is also what keeps
      * one account's refusal off the sign-in screen of the next.
@@ -226,56 +290,72 @@ class HostedSetupModel(
         readStep(setup)
     }
 
-    suspend fun signIn() = step { setup ->
-        // The redirect back into the app, which hands the URL to
-        // `completeSignIn`, is the Android sign-in rework (plan M4).
-        val url = setup.beginSignIn(redirectUri(), false)
-        waiting = HostedWait.SIGN_IN
-        // A return to the app clears the wait but does not cancel the sign-in:
-        // the redirect itself resumes the activity, and a cancel then would
-        // race it. The next `beginSignIn` replaces it anyway.
-        shell.openAuthTab(url) { waiting = null }
-    }
-
-    /** The person pressed Cancel on the screen rather than leaving the tab. */
-    fun cancelWaiting() {
-        val current = setup
-        if (waiting == HostedWait.SIGN_IN && current != null) {
-            effectScope.launch { runCatching { current.cancelSignIn() } }
+    /**
+     * Whether hosted sync is still being set up, which is when "Use my own
+     * server" is offered. The account card and its detours are past that.
+     */
+    val settingUp: Boolean
+        get() = when (screen) {
+            HostedScreen.ACCOUNT, HostedScreen.CHANGE_VAULT_PASSWORD, HostedScreen.DEVICES,
+            HostedScreen.PENDING_DELETION -> false
+            HostedScreen.RECOVERY_KEY -> !recoveryKeyReplaced
+            else -> true
         }
-        current?.cancelWait()
-        shell.closeAuthTab()
-        waiting = null
-    }
 
-    suspend fun subscribe() = step { setup ->
-        val checkout = try {
-            setup.beginCheckout()
-        } catch (alreadySubscribed: HostedException.AlreadySubscribed) {
-            readStep(setup)
-            return@step
-        }
-        waiting = HostedWait.CHECKOUT
-        shell.openAuthTab(checkout) { setup.cancelWait() }
-        val outcome = setup.awaitEntitled()
-        waiting = null
-        shell.closeAuthTab()
-        when (outcome) {
-            is EntitlementOutcome.Cancelled -> Unit
-            is EntitlementOutcome.GaveUp -> {
-                billing = outcome.status
-                errorMessage = LocalizedMessage("sync.hosted.errors.checkoutGaveUp")
+    suspend fun signIn() = beginSignIn(reauthenticate = false)
+
+    /**
+     * Starts a sign-in and opens it in a browser tab. Rust keeps the sign-in
+     * in progress in the Keystore before it answers, so the redirect can land
+     * in this process or a later one ([HostedSignInRedirects]).
+     */
+    internal suspend fun beginSignIn(reauthenticate: Boolean) {
+        // A re-authentication is only ever asked for by a delete, and the
+        // delete belongs to that one tab: armed once the tab is open, taken by
+        // the redirect that answers it, so no later sign-in can run it.
+        deleteAfterSignIn = false
+        step { setup ->
+            val url = setup.beginSignIn(redirectUri(), reauthenticate)
+            signingIn = true
+            deleteAfterSignIn = reauthenticate
+            // Leaving the tab without a redirect is the person closing it:
+            // nothing will finish this sign-in, so Rust forgets it.
+            shell.openAuthTab(url) {
+                signingIn = false
+                deleteAfterSignIn = false
+                effectScope.launch { runCatching { setup.cancelSignIn() } }
             }
-            is EntitlementOutcome.Entitled -> readStep(setup)
         }
     }
 
-    suspend fun manageSubscription() = step { setup ->
-        shell.openAuthTab(setup.billingPortal()) {}
+    /**
+     * Hands the redirect to Rust, which checks it is this device's and swaps
+     * its code for a session. Then a delete waiting on this sign-in runs.
+     */
+    suspend fun completeSignIn(callbackUrl: String) {
+        signingIn = false
+        val deleting = takeDeleteAfterSignIn()
+        step { setup ->
+            setup.completeSignIn(callbackUrl, shell.deviceName())
+            afterSignIn(setup, deleting)
+        }
     }
+
+    /**
+     * Whether the sign-in being completed is a delete's re-authentication,
+     * disarming it either way: whatever the redirect brings, it is spent.
+     */
+    internal fun takeDeleteAfterSignIn(): Boolean = deleteAfterSignIn.also { deleteAfterSignIn = false }
+
+    internal suspend fun afterSignIn(setup: HostedSetupClientInterface, deleting: Boolean) {
+        if (deleting) setup.deleteAccount()
+        readStep(setup)
+    }
+
 
     /** Called only after the confirmation dialog the account card owns. */
     suspend fun signOut() {
+        deleteAfterSignIn = false
         cancelPairing()
         closeScanner()
         recoveryKey = null
@@ -297,7 +377,7 @@ class HostedSetupModel(
      * the server (ADR 0003, decision 3).
      */
     internal suspend fun readStep(setup: HostedSetupClientInterface) {
-        when (setup.currentStep()) {
+        when (val current = setup.currentStep()) {
             is SetupStep.SignIn -> {
                 // Nothing below applies before there is a session, and asking
                 // for it would be a round trip that answers "not signed in". A
@@ -306,14 +386,29 @@ class HostedSetupModel(
                 connectStarted = false
                 email = ""
                 billing = null
+                account = null
+                purgeAt = null
                 screen = HostedScreen.SIGN_IN
                 return
             }
-            // The region picker and the pending-deletion screen are the
-            // Android wizard's rework (plan M4); until then these land where
-            // a wait or the account would.
-            is SetupStep.ChooseRegion -> screen = HostedScreen.LOADING
-            is SetupStep.PendingDeletion -> screen = HostedScreen.ACCOUNT
+            is SetupStep.PendingDeletion -> {
+                // Every sync request is refused until the account is restored,
+                // so the running session stops rather than retrying into a
+                // 403. The next READY starts a fresh one.
+                purgeAt = current.purgeAt
+                email = setup.session()?.email ?: ""
+                billing = null
+                screen = HostedScreen.PENDING_DELETION
+                connectStarted = false
+                suspendEffect()
+                return
+            }
+            is SetupStep.ChooseRegion -> {
+                email = setup.session()?.email ?: ""
+                regions = setup.regions()
+                screen = HostedScreen.CHOOSE_REGION
+                return
+            }
             is SetupStep.Subscribe -> screen = HostedScreen.SUBSCRIBE
             is SetupStep.CreateVault -> screen = HostedScreen.CREATE_VAULT
             is SetupStep.Unlock -> screen = HostedScreen.UNLOCK
@@ -321,7 +416,10 @@ class HostedSetupModel(
         }
         email = setup.session()?.email ?: ""
         billing = setup.billingStatus()
-        if (screen == HostedScreen.ACCOUNT) startConnect(setup)
+        if (screen == HostedScreen.ACCOUNT) {
+            account = runCatching { setup.account() }.getOrNull()
+            startConnect(setup)
+        }
     }
 
     /**
@@ -377,7 +475,6 @@ class HostedSetupModel(
             errorMessage = hostedErrorMessage(e)
         } finally {
             busy = false
-            waiting = null
         }
     }
 }

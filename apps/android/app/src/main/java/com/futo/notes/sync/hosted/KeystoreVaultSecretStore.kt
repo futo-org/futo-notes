@@ -1,14 +1,16 @@
 package com.futo.notes.sync.hosted
 
+import com.futo.notes.SecretWriteException
 import com.futo.notes.SecureStore
 import uniffi.futo_notes_ffi.SecretStoreException
 import uniffi.futo_notes_ffi.VaultSecretStore
 
 /**
- * Where this device keeps the vault key and the session token: the Keystore-
- * backed [SecureStore], scoped to one notes root.
+ * Where this device keeps its hosted secrets — the vault key, the session
+ * token, the rotating storage refresh token, the sign-in in progress and the
+ * vault's account: the Keystore-backed [SecureStore], scoped to one notes root.
  *
- * The engine names the two secrets and decides when to read or write them (ADR
+ * The engine names the secrets and decides when to read or write them (ADR
  * 0003, decision 4); this only says where they live. The vault password is
  * never among them — a device set up by password and one set up by a recovery
  * key are indistinguishable afterwards, and neither is asked for anything
@@ -16,8 +18,8 @@ import uniffi.futo_notes_ffi.VaultSecretStore
  *
  * A missing entry is `null`, never an error, because a device that has not been
  * set up is the ordinary case. A refusal to *keep* a secret is an error,
- * because the alternative is a device that looks set up and is not — so writes
- * read back what they stored and say so when it did not land. UniFFI calls
+ * because the alternative is a device that looks set up and is not — so every
+ * write is a `commit()` that raises when it did not reach disk. UniFFI calls
  * these on Tokio workers, so nothing here touches UI.
  *
  * [deleteSyncPassword] is the odd one out, and the one entry here that is not
@@ -34,67 +36,71 @@ class KeystoreVaultSecretStore(
 
     override fun vaultKey(): ByteArray? = secure.loadVaultKey(notesRoot)
 
-    override fun setVaultKey(key: ByteArray) {
+    override fun setVaultKey(key: ByteArray) = refusal {
         secure.storeVaultKey(notesRoot, key)
         if (secure.loadVaultKey(notesRoot) == null) {
-            throw SecretStoreException.Refused("the Keystore did not keep the vault key")
+            throw SecretWriteException("the Keystore did not keep the vault key")
         }
     }
 
-    override fun deleteVaultKey() {
-        secure.clearVaultKey(notesRoot)
-    }
+    override fun deleteVaultKey() = refusal { secure.clearVaultKey(notesRoot) }
 
     override fun sessionToken(): String? = secure.loadSessionToken(notesRoot)
 
-    override fun setSessionToken(token: String) {
+    override fun setSessionToken(token: String) = refusal {
         secure.storeSessionToken(notesRoot, token)
-        if (secure.loadSessionToken(notesRoot) == null) {
-            throw SecretStoreException.Refused("the Keystore did not keep the session token")
+    }
+
+    override fun deleteSessionToken() = refusal { secure.clearSessionToken(notesRoot) }
+
+    // The storage refresh token rotates on every exchange, and the engine
+    // writes the new one before it uses the access token that came with it, so
+    // this write returning is the promise that it reached disk (`commit()`).
+
+    override fun storageRefreshToken(): String? = read { secure.loadKept(REFRESH, notesRoot) }
+
+    override fun setStorageRefreshToken(token: String) = refusal {
+        secure.storeKept(REFRESH, notesRoot, token)
+    }
+
+    override fun deleteStorageRefreshToken() = refusal { secure.clearKept(REFRESH, notesRoot) }
+
+    override fun vaultAccount(): String? = read { secure.loadKept(ACCOUNT, notesRoot) }
+
+    override fun setVaultAccount(userId: String) = refusal {
+        secure.storeKept(ACCOUNT, notesRoot, userId)
+    }
+
+    override fun deleteVaultAccount() = refusal { secure.clearKept(ACCOUNT, notesRoot) }
+
+    override fun pendingSignIn(): String? = read { secure.loadKept(PENDING, notesRoot) }
+
+    override fun setPendingSignIn(pending: String) = refusal {
+        secure.storeKept(PENDING, notesRoot, pending)
+    }
+
+    override fun deletePendingSignIn() = refusal { secure.clearKept(PENDING, notesRoot) }
+
+    override fun deleteSyncPassword() = refusal { secure.clearPassword() }
+
+    /** One variant for every way the store can say no: there is one thing to do about any of them. */
+    private inline fun refusal(work: () -> Unit) {
+        try {
+            work()
+        } catch (e: SecretWriteException) {
+            throw SecretStoreException.Refused(e.message ?: "the Keystore refused")
         }
     }
 
-    override fun deleteSessionToken() {
-        secure.clearSessionToken(notesRoot)
+    private inline fun read(work: () -> String?): String? = try {
+        work()
+    } catch (e: SecretWriteException) {
+        throw SecretStoreException.Refused(e.message ?: "the Keystore refused")
     }
 
-    // The rotating storage refresh token, the sign-in in progress and the
-    // account the vault key belongs to need a
-    // write that provably reached disk (`commit()`, errors surfaced), not the
-    // `apply()` the two above use. That is the Android secret-storage rework
-    // (plan M4); until then this device keeps none of them, so a hosted
-    // sign-in cannot begin here.
-    override fun storageRefreshToken(): String? = null
-
-    override fun setStorageRefreshToken(token: String) {
-        throw SecretStoreException.Refused(
-            "this build cannot keep a storage refresh token yet",
-        )
-    }
-
-    override fun deleteStorageRefreshToken() {}
-
-    override fun vaultAccount(): String? = null
-
-    override fun setVaultAccount(userId: String) {
-        throw SecretStoreException.Refused(
-            "this build cannot keep which account a vault key belongs to yet",
-        )
-    }
-
-    override fun deleteVaultAccount() {}
-
-    override fun pendingSignIn(): String? = null
-
-    override fun setPendingSignIn(pending: String) {
-        throw SecretStoreException.Refused(
-            "this build cannot keep a sign-in in progress yet",
-        )
-    }
-
-    override fun deletePendingSignIn() {}
-
-    override fun deleteSyncPassword() {
-        secure.clearPassword()
+    private companion object {
+        val REFRESH = SecureStore.KeptSecret.STORAGE_REFRESH_TOKEN
+        val ACCOUNT = SecureStore.KeptSecret.VAULT_ACCOUNT
+        val PENDING = SecureStore.KeptSecret.PENDING_SIGN_IN
     }
 }

@@ -74,6 +74,10 @@ android {
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
         manifestPlaceholders["appLabel"] = "@string/app_name"
+        // Hosted sign-in redirect scheme (ADR 0014); debug overrides both. Not
+        // BuildConfig.DEBUG: the perf variant is a non-debuggable dev build.
+        manifestPlaceholders["hostedRedirectScheme"] = "tech.futo.notes"
+        buildConfigField("boolean", "HOSTED_DEV_REDIRECT", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("int", "DEV_CRASHLOG_PORT", devCrashlogPort.toString())
     }
@@ -150,6 +154,8 @@ android {
             }
             if (project.findProperty("futoDebuggable") == "false") isDebuggable = false
             manifestPlaceholders["appLabel"] = "@string/app_name_debug"
+            manifestPlaceholders["hostedRedirectScheme"] = "tech.futo.notes.dev"
+            buildConfigField("boolean", "HOSTED_DEV_REDIRECT", "true")
             // Hosted sync ("Log in with FUTO") is always compiled into a debug
             // build — this is the dogfooding surface (ADR 0003 decision 13).
             buildConfigField("boolean", "HOSTED_SYNC", "true")

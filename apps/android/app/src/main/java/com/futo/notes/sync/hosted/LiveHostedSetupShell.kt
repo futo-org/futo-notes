@@ -15,7 +15,9 @@ import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.ui.showToast
 import uniffi.futo_notes_ffi.HostedSetupClient
 import com.futo.notes.connectHosted
+import com.futo.notes.revokeHosted
 import com.futo.notes.signOutHosted
+import com.futo.notes.suspendHosted
 
 /**
  * The live wiring behind the hosted wizard: the Custom Tab, the clipboard, the
@@ -107,4 +109,6 @@ fun liveHostedSetupModel(
     // alive after the session it belongs to was gone.
     signOutEffect = { setup -> sync.signOutHosted(notesRoot, setup) },
     connectEffect = { setup -> sync.connectHosted(notesRoot, setup) },
+    revokeEffect = { setup, sessionId -> sync.revokeHosted(notesRoot, setup, sessionId) },
+    suspendEffect = { sync.suspendHosted() },
 )

@@ -46,6 +46,13 @@ internal fun MainActivity.AppShell(
                 }
             }
             LicenseLandingEffect(license, navigator, modalUp = pendingCrashJson.value != null)
+            // A hosted sign-in redirect lands on the Sync screen, whose wizard
+            // finishes it — including one that started this process because
+            // the phone killed the app while the browser was in front.
+            val signInRedirect = com.futo.notes.sync.hosted.HostedSignInRedirects.pending
+            LaunchedEffect(signInRedirect) {
+                if (signInRedirect != null && navigator.currentScreen != Screen.Sync) navigator.openSync()
+            }
             // Debug builds only — compiles to nothing in release (puppet/PuppetServer.kt).
             PuppetServerStart(navigator, s, sync, prefs)
         },

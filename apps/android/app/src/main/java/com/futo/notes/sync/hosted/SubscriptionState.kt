@@ -56,7 +56,7 @@ private fun pastDueMessage(
  * The server sends RFC 3339, with or without fractional seconds. Anything else
  * is treated as no date at all rather than rendered wrong.
  */
-private fun timestampMillis(iso8601: String): Long? = try {
+internal fun timestampMillis(iso8601: String): Long? = try {
     Instant.parse(iso8601).toEpochMilli()
 } catch (_: DateTimeParseException) {
     null
