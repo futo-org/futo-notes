@@ -27,6 +27,8 @@ fn render_typescript_contract() -> String {
         .register::<OpenNoteDispositionOutput>()
         .register::<SignInFlowOutput>()
         .register::<HostedSessionOutput>()
+        .register::<SignInOutcomeOutput>()
+        .register::<ReturnPageInput>()
         .register::<RegionOutput>()
         .register::<AccountOutput>()
         .register::<DeviceSessionOutput>()

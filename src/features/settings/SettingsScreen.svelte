@@ -43,8 +43,9 @@
   interface Props {
     onclose: () => void;
     /** Which section to reveal on open. The ambient "Unlicensed" label opens
-     *  Settings at the License row rather than at the top. */
-    initialSection?: 'license' | null;
+     *  Settings at the License row rather than at the top, and the status
+     *  bar's "Sync paused" opens it at Sync, where the banner and Subscribe are. */
+    initialSection?: 'license' | 'sync' | null;
     backgroundSyncError: boolean;
     backgroundSyncErrorMessage: string;
     syncReconnecting: boolean;
@@ -79,14 +80,20 @@
   // self-hosted user (ADR 0003, decision 13).
   const hostedSync = hostedSyncEnabled() ? createHostedSyncSettings() : null;
 
-  // Opening Settings *at* a section: the ambient license label is the only
-  // caller today. Scrolled after mount, so the dialog still opens at its top and
-  // the reveal reads as a scroll rather than a jump-cut.
+  // Opening Settings *at* a section: the ambient license label and the status
+  // bar's "Sync paused". Scrolled after mount, so the dialog still opens at its
+  // top and the reveal reads as a scroll rather than a jump-cut.
   let licenseSection: HTMLDivElement | null = $state(null);
+  let syncSection: HTMLDivElement | null = $state(null);
 
   $effect(() => {
-    if (initialSection !== 'license' || licenseSection === null) return;
-    licenseSection.scrollIntoView({ block: 'center' });
+    const section =
+      initialSection === 'license'
+        ? licenseSection
+        : initialSection === 'sync'
+          ? syncSection
+          : null;
+    section?.scrollIntoView({ block: 'center' });
   });
 
   const notesDirectory = $derived.by(() => {
@@ -288,22 +295,24 @@
         languages={desktopLocalization.availableLanguages}
         onchange={(selectedLanguageTag) => void changeLanguage(selectedLanguageTag)}
       />
-      {#if hostedSync}
-        <HostedSyncSettingsSection
-          hosted={hostedSync}
-          {sync}
-          backgroundError={backgroundSyncError}
-          backgroundErrorMessage={backgroundSyncErrorMessage}
-          reconnecting={syncReconnecting}
-        />
-      {:else}
-        <SyncSettingsSection
-          {sync}
-          backgroundError={backgroundSyncError}
-          backgroundErrorMessage={backgroundSyncErrorMessage}
-          reconnecting={syncReconnecting}
-        />
-      {/if}
+      <div bind:this={syncSection}>
+        {#if hostedSync}
+          <HostedSyncSettingsSection
+            hosted={hostedSync}
+            {sync}
+            backgroundError={backgroundSyncError}
+            backgroundErrorMessage={backgroundSyncErrorMessage}
+            reconnecting={syncReconnecting}
+          />
+        {:else}
+          <SyncSettingsSection
+            {sync}
+            backgroundError={backgroundSyncError}
+            backgroundErrorMessage={backgroundSyncErrorMessage}
+            reconnecting={syncReconnecting}
+          />
+        {/if}
+      </div>
       <IssueReportingSettingsSection
         enabled={preferences.crashReporting.enabled}
         alwaysSend={preferences.crashReporting.alwaysSend}

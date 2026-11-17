@@ -2,9 +2,11 @@
 //!
 //! The engine owns the sequence (`futo_notes_sync::HostedSetup`). These
 //! commands hold the one attempt in progress and forward to it, so the
-//! frontend's whole job is to open a URL in the system browser, hand back the
-//! redirect it returns to, and render what comes back — there is no ordering
-//! rule on this side to get wrong.
+//! frontend's whole job is to open a URL in the system browser and render what
+//! comes back — there is no ordering rule on this side to get wrong. The
+//! browser's return reaches Rust directly, on a loopback listener
+//! (`loopback.rs`), and no command hands the webview a session or storage
+//! token (ADR 0014; plan M3).
 
 use std::sync::{Arc, Mutex};
 
@@ -12,9 +14,8 @@ use futo_notes_sync::HostedSetup;
 use tauri::{AppHandle, State};
 
 use super::frontend_contract::{
-    BillingStatusOutput, EntitlementOutcomeOutput, HostedErrorOutput, HostedSessionOutput,
-    PairingCodeOutput, PairingOutcomeOutput, ScannedPairingOutput, SetupStepOutput,
-    SignInFlowOutput,
+    BillingStatusOutput, EntitlementOutcomeOutput, HostedErrorOutput, PairingCodeOutput,
+    PairingOutcomeOutput, ScannedPairingOutput, SetupStepOutput, SignInFlowOutput,
 };
 use super::password_store::KeyringVaultSecrets;
 use crate::application_state::AppState;
@@ -30,11 +31,41 @@ use crate::application_state::AppState;
 pub(crate) struct HostedSetupState {
     setup: Mutex<Option<Arc<HostedSetup>>>,
     scanned: Mutex<Option<futo_notes_sync::PairingRequest>>,
+    /// The sign-in waiting on the browser, if any. At most one: beginning
+    /// another closes this one's listener.
+    sign_in: Mutex<Option<loopback::LoopbackSignIn>>,
+    /// Held across binding a listener, keeping the sign-in in progress and
+    /// installing the listener, so two begins (or a begin and a resume) cannot
+    /// interleave into a listener waiting on the other one's `state`.
+    beginning: tokio::sync::Mutex<()>,
 }
 
 impl HostedSetupState {
     fn replace(&self, setup: Arc<HostedSetup>) {
         *self.setup.lock().expect("hosted setup lock") = Some(setup);
+    }
+
+    /// Makes `next` the sign-in waiting on the browser, closing whichever
+    /// one was. A sign-in whose redirect is already being completed is not cut
+    /// off halfway — its code may be spent and its session half kept — so this
+    /// waits for it to finish instead.
+    async fn replace_sign_in(&self, next: Option<loopback::LoopbackSignIn>) {
+        let previous = std::mem::replace(&mut *self.sign_in.lock().expect("sign-in lock"), next);
+        if let Some(mut finishing) = previous.and_then(loopback::LoopbackSignIn::stop) {
+            let _ = finishing
+                .wait_for(|state| *state != loopback::SignInState::Waiting)
+                .await;
+        }
+    }
+
+    /// Whether a sign-in is still waiting on the browser — not one that ended
+    /// and is only kept for whoever awaits its outcome.
+    fn waiting_sign_in(&self) -> bool {
+        self.sign_in
+            .lock()
+            .expect("sign-in lock")
+            .as_ref()
+            .is_some_and(|sign_in| *sign_in.subscribe().borrow() == loopback::SignInState::Waiting)
     }
 
     /// The running attempt. The guard is released before the caller awaits
@@ -96,15 +127,38 @@ fn vault_root(app: &AppHandle) -> Result<std::path::PathBuf, HostedErrorOutput> 
     })
 }
 
-/// A setup over this vault's keyring entries, so what it keeps survives a
-/// restart and stays scoped to one notes root (M3).
+/// A setup over this vault's keyring entries for its server, so what it keeps
+/// survives a restart, stays scoped to one notes root (M3), and is only ever
+/// sent back to the server that issued it.
 fn build(app: &AppHandle, server_url: Option<&str>) -> Result<HostedSetup, HostedErrorOutput> {
     let root = vault_root(app)?;
-    let setup = match server_url {
-        Some(url) => HostedSetup::at(url)?,
-        None => HostedSetup::hosted()?,
-    };
-    Ok(setup.with_secrets(Arc::new(KeyringVaultSecrets::for_vault(root))))
+    let setup = HostedSetup::at(&chosen_server(
+        cfg!(debug_assertions),
+        &futo_notes_sync::hosted_server(),
+        server_url,
+    )?)?;
+    let secrets = KeyringVaultSecrets::for_vault(root, setup.server_url())
+        .map_err(|reason| HostedErrorOutput::SecretStore { reason })?;
+    Ok(setup.with_secrets(Arc::new(secrets)))
+}
+
+/// The server a setup is for. The webview may name one in a debug build, which
+/// is how the test harness reaches a local stack; a release build syncs with
+/// its baked-in address and nothing else, so no script in the webview can
+/// point this vault's secrets at another server.
+fn chosen_server(
+    debug: bool,
+    baked: &str,
+    asked: Option<&str>,
+) -> Result<String, HostedErrorOutput> {
+    let normalized = |url: &str| url.trim().trim_end_matches('/').to_owned();
+    match asked {
+        None => Ok(baked.to_owned()),
+        Some(url) if debug || normalized(url) == normalized(baked) => Ok(url.to_owned()),
+        Some(_) => Err(HostedErrorOutput::NotHosted {
+            reason: format!("this build syncs with {baked} only"),
+        }),
+    }
 }
 
 /// Where hosted sync lives. Compiled in; a debug build can point elsewhere.
@@ -122,61 +176,6 @@ pub async fn e2ee_hosted_probe(server_url: String) -> Result<SignInFlowOutput, H
         .map_err(Into::into)
 }
 
-/// Starts an attempt and a sign-in, and answers with the URL to open in the
-/// system browser. `redirect_uri` is the loopback address the desktop listens
-/// on; `reauthenticate` makes the provider ask for credentials again, which
-/// deleting the account needs.
-///
-/// Calling this again abandons the previous attempt, which is what a person
-/// pressing the button a second time means.
-#[tauri::command]
-pub async fn e2ee_hosted_begin_sign_in(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    server_url: Option<String>,
-    redirect_uri: String,
-    reauthenticate: bool,
-) -> Result<String, HostedErrorOutput> {
-    let setup = Arc::new(build(&app, server_url.as_deref())?);
-    state.hosted.replace(Arc::clone(&setup));
-    setup
-        .begin_sign_in(&redirect_uri, reauthenticate)
-        .await
-        .map_err(Into::into)
-}
-
-/// Finishes the sign-in from the redirect the browser came back to, and keeps
-/// the session. `device_name` defaults to this computer's own name.
-#[tauri::command]
-pub async fn e2ee_hosted_complete_sign_in(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    server_url: Option<String>,
-    callback_url: String,
-    device_name: Option<String>,
-) -> Result<HostedSessionOutput, HostedErrorOutput> {
-    let setup = state.hosted.adopt_or_build(&app, server_url.as_deref())?;
-    let device_name = named_or_this_computer(device_name);
-    setup
-        .complete_sign_in(&callback_url, &device_name)
-        .await
-        .map(Into::into)
-        .map_err(Into::into)
-}
-
-/// Forgets the sign-in in progress: the browser was abandoned.
-#[tauri::command]
-pub async fn e2ee_hosted_cancel_sign_in(
-    state: State<'_, AppState>,
-) -> Result<(), HostedErrorOutput> {
-    state
-        .hosted
-        .current()?
-        .cancel_sign_in()
-        .await
-        .map_err(Into::into)
-}
-
 /// Stops every wait asked for so far; see `HostedSetup::cancel_wait`.
 #[tauri::command]
 pub async fn e2ee_hosted_cancel_wait(state: State<'_, AppState>) -> Result<(), HostedErrorOutput> {
@@ -184,14 +183,6 @@ pub async fn e2ee_hosted_cancel_wait(state: State<'_, AppState>) -> Result<(), H
         setup.cancel_wait();
     }
     Ok(())
-}
-
-/// Who is signed in on this attempt.
-#[tauri::command]
-pub async fn e2ee_hosted_session(
-    state: State<'_, AppState>,
-) -> Result<Option<HostedSessionOutput>, HostedErrorOutput> {
-    Ok(state.hosted.current()?.session().map(Into::into))
 }
 
 #[tauri::command]
@@ -336,19 +327,32 @@ pub async fn e2ee_hosted_new_recovery_key(
     setup.new_recovery_key().await.map_err(Into::into)
 }
 
-/// What this computer calls itself on the other device's confirmation sheet.
+/// What this computer calls itself: on the other device's pairing
+/// confirmation sheet, and in the account's devices list.
 ///
 /// The shell's job, not the engine's: iOS and Android read a name a person set
-/// in Settings, and a desktop's equivalent is its hostname. A machine with no
-/// readable hostname still has to say something, because the sheet names the
-/// device it is about to hand a vault key to.
-fn this_computer() -> String {
-    gethostname::gethostname()
+/// in Settings, and a desktop's equivalent is its hostname, without the local
+/// domain a network appends (`giantmac.localdomain` reads as `giantmac`). The
+/// OS follows, since one person's laptop often runs two. A machine with no
+/// readable hostname still says something, because both places name the
+/// device a vault key or a session belongs to.
+fn desktop_device_name() -> String {
+    let host = gethostname::gethostname()
         .into_string()
         .ok()
-        .map(|name| name.trim().to_owned())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "Desktop".to_owned())
+        .and_then(|name| name.trim().split('.').next().map(str::to_owned))
+        .filter(|name| !name.is_empty());
+    let os = if cfg!(target_os = "macos") {
+        "macOS"
+    } else if cfg!(target_os = "windows") {
+        "Windows"
+    } else {
+        "Linux"
+    };
+    match host {
+        Some(host) => format!("{host} ({os})"),
+        None => format!("Desktop ({os})"),
+    }
 }
 
 /// The name a person gave, or this computer's own.
@@ -356,7 +360,7 @@ fn named_or_this_computer(device_name: Option<String>) -> String {
     device_name
         .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(this_computer)
+        .unwrap_or_else(desktop_device_name)
 }
 
 /// Opens a pairing and returns the code for this device to show as a QR.
@@ -478,11 +482,16 @@ pub async fn e2ee_hosted_sign_out(
     server_url: Option<String>,
 ) -> Result<(), HostedErrorOutput> {
     let root = vault_root(&app)?;
+    state.hosted.replace_sign_in(None).await;
     let setup = state.hosted.adopt_or_build(&app, server_url.as_deref())?;
     setup.sign_out(&state.sync, &root).await.map_err(Into::into)
 }
 
 pub(crate) mod account;
+#[cfg(debug_assertions)]
+mod debug_sign_in;
+mod loopback;
+pub(crate) mod sign_in;
 
 #[cfg(test)]
 mod tests;

@@ -23,10 +23,12 @@ import type {
   PairingCodeOutput,
   PairingOutcomeOutput,
   RegionOutput,
+  ReturnPageInput,
   RevokeOutcomeOutput,
   ScannedPairingOutput,
   SetupStepOutput,
   SignInFlowOutput,
+  SignInOutcomeOutput,
 } from '$features/sync/syncContract.generated';
 
 export type {
@@ -38,10 +40,12 @@ export type {
   PairingCodeOutput,
   PairingOutcomeOutput,
   RegionOutput,
+  ReturnPageInput,
   RevokeOutcomeOutput,
   ScannedPairingOutput,
   SetupStepOutput,
   SignInFlowOutput,
+  SignInOutcomeOutput,
 };
 
 /** Where hosted sync lives. Compiled into Rust; a debug build may differ. */
@@ -56,37 +60,56 @@ export function probeSignInFlow(serverUrl: string): Promise<SignInFlowOutput> {
 
 /**
  * Starts a sign-in and answers with the URL to open in the system browser.
- * `redirectUri` is the loopback address the desktop listens on for the
- * browser's return; `reauthenticate` makes the provider ask for credentials
- * again, which deleting the account needs.
+ * Rust listens on a loopback port for the browser's return and completes the
+ * sign-in itself; `awaitHostedSignIn` says how it ended. Nothing about the
+ * return — its code, the session, a token — ever reaches this side.
+ * `reauthenticate` makes the provider ask for credentials again, which
+ * deleting the account needs. `returnPage` is what the browser shows when it
+ * comes back.
  */
 export function beginHostedSignIn(
-  redirectUri: string,
+  returnPage: ReturnPageInput,
   reauthenticate = false,
   serverUrl?: string,
 ): Promise<string> {
   return invoke<string>('e2ee_hosted_begin_sign_in', {
     serverUrl: serverUrl ?? null,
-    redirectUri,
     reauthenticate,
+    returnPage,
   });
 }
 
-/** Finishes the sign-in from the redirect the browser came back to. */
-export function completeHostedSignIn(
-  callbackUrl: string,
+/**
+ * Listens again for a sign-in begun before the app last quit, while the
+ * browser can still finish it. `false` when there is none to resume.
+ */
+export function resumeHostedSignIn(
+  returnPage: ReturnPageInput,
   serverUrl?: string,
-): Promise<HostedSessionOutput> {
-  return invoke<HostedSessionOutput>('e2ee_hosted_complete_sign_in', {
+): Promise<boolean> {
+  return invoke<boolean>('e2ee_hosted_resume_sign_in', {
     serverUrl: serverUrl ?? null,
-    callbackUrl,
-    deviceName: null,
+    returnPage,
   });
 }
 
-/** Forgets the sign-in in progress: the browser was abandoned. */
-export function cancelHostedSignIn(): Promise<void> {
-  return invoke<void>('e2ee_hosted_cancel_sign_in');
+/** Waits for the browser to come back; rejects with what the person can act on. */
+export function awaitHostedSignIn(): Promise<SignInOutcomeOutput> {
+  return invoke<SignInOutcomeOutput>('e2ee_hosted_await_sign_in');
+}
+
+/** Forgets the sign-in in progress and stops listening: the browser was abandoned. */
+export function cancelHostedSignIn(serverUrl?: string): Promise<void> {
+  return invoke<void>('e2ee_hosted_cancel_sign_in', { serverUrl: serverUrl ?? null });
+}
+
+/**
+ * Debug builds only: finishes the sign-in waiting on the browser as the hosted
+ * test stack's user `sub`, the way a browser would, so Puppet can sign in.
+ * Rust refuses it in a release build and against anything but a local stack.
+ */
+export function debugFinishHostedSignIn(sub: string, email?: string): Promise<void> {
+  return invoke<void>('e2ee_hosted_debug_finish_sign_in', { sub, email: email ?? null });
 }
 
 /** The regions this deployment offers. */
@@ -125,10 +148,6 @@ export function revokeHostedSession(sessionId: string): Promise<RevokeOutcomeOut
 /** Stops every wait asked for so far; see `HostedSetup::cancel_wait`. */
 export function cancelHostedWait(): Promise<void> {
   return invoke<void>('e2ee_hosted_cancel_wait');
-}
-
-export function hostedSession(): Promise<HostedSessionOutput | null> {
-  return invoke<HostedSessionOutput | null>('e2ee_hosted_session');
 }
 
 export function hostedBillingStatus(): Promise<BillingStatusOutput> {

@@ -22,24 +22,32 @@ export function hostedErrorMessage(error: unknown): LocalizedMessage {
       return { path: 'sync.hosted.errors.notSignedIn' };
     case 'notHosted':
       return { path: 'sync.hosted.errors.notHosted' };
-    // The regional contract's own refusals. Their own sentences come with
-    // the desktop screens that act on them (plan M3); until then the sign-in
-    // ones read as "sign in again" and the rest as a server refusal.
     case 'signInMismatch':
-    case 'signInRefused':
-    case 'signInExpired':
-    case 'signInAccountChanged':
     case 'reauthenticationRequired':
       return { path: 'sync.hosted.errors.signInAgain' };
-    case 'noRegion':
+    case 'signInRefused':
+      return { path: 'sync.hosted.errors.signInRefused' };
+    case 'signInExpired':
+      return { path: 'sync.hosted.errors.signInExpired' };
+    case 'signInAccountChanged':
+      return { path: 'sync.hosted.errors.signInAccountChanged' };
     case 'purgeStarted':
+      return { path: 'sync.hosted.errors.purgeStarted' };
+    case 'accountPendingDeletion':
+      return { path: 'sync.hosted.errors.accountPendingDeletion' };
+    case 'billingUnavailable':
+      return { path: 'sync.hosted.errors.billingUnavailable' };
     case 'sessionNotFound':
+      return { path: 'sync.hosted.errors.sessionNotFound' };
+    // Each of these is acted on before it can reach a person on desktop: a
+    // region is chosen by the step that asks for it, an existing subscription
+    // or a store-managed one re-reads the account, and store purchases are
+    // the phones' (plan M5).
+    case 'noRegion':
     case 'alreadySubscribed':
     case 'managedByStore':
-    case 'billingUnavailable':
     case 'storeSubscriptionOwnedElsewhere':
     case 'invalidPurchase':
-    case 'accountPendingDeletion':
       return { path: 'sync.hosted.errors.server' };
     case 'server':
       return { path: 'sync.hosted.errors.server' };

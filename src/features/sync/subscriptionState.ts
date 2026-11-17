@@ -1,6 +1,6 @@
 import { localizedRelativeTime, type LocalizedMessage } from '$shared/localization';
 
-import type { BillingStatusOutput } from './syncContract.generated';
+import type { BillingSourceOutput, BillingStatusOutput } from './syncContract.generated';
 
 /**
  * The subscription, in words.
@@ -30,6 +30,25 @@ export function subscriptionStateMessage(billing: BillingStatusOutput): Localize
       return billing.entitled
         ? { path: 'sync.hosted.account.state.active' }
         : { path: 'sync.hosted.account.state.none' };
+  }
+}
+
+/**
+ * Where the subscription was bought, which is also where it is managed; `null`
+ * for an account that never subscribed.
+ */
+export function subscriptionSourceMessage(
+  source: BillingSourceOutput | null,
+): LocalizedMessage | null {
+  switch (source) {
+    case 'web':
+      return { path: 'sync.hosted.account.source.web' };
+    case 'appStore':
+      return { path: 'sync.hosted.account.source.appStore' };
+    case 'play':
+      return { path: 'sync.hosted.account.source.play' };
+    case null:
+      return null;
   }
 }
 

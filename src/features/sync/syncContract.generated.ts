@@ -182,11 +182,15 @@ export type HostedErrorOutput =
 // A locked device cannot hand the vault key to another one.
 { kind: "vaultLocked" };
 
+/**
+ *  Who is signed in. **Never the token**: session and storage tokens stay in
+ *  Rust, in debug builds too (ADR 0014; plan M3), so nothing the webview runs
+ *  can read one.
+ */
 export type HostedSessionOutput = {
 	userId: string,
 	email: string,
 	name: string,
-	token: string,
 };
 
 export type KeepDraftReasonOutput = "peerDeleted" | "diverged" | "converged";
@@ -240,6 +244,17 @@ export type RenamePair = {
 	toId: string,
 };
 
+/**
+ *  What the browser shows when it returns to the desktop's loopback address:
+ *  catalog text the webview resolved, since the page is served from Rust.
+ */
+export type ReturnPageInput = {
+	// The page's language, a BCP 47 tag.
+	lang: string,
+	title: string,
+	body: string,
+};
+
 // How revoking a device ended: `signedOut` means it was this device.
 export type RevokeOutcomeOutput = { kind: "revoked" } | { kind: "signedOut" };
 
@@ -274,6 +289,18 @@ export type SignInFlowOutput = { kind: "hosted";
  *  the wizard has a subscribe step.
  */
 sellsSubscriptions: boolean } | { kind: "password" } | { kind: "dev" };
+
+/**
+ *  How the sign-in the browser was sent to ended, when it did not fail. A
+ *  failure is a [`HostedErrorOutput`] instead.
+ */
+export type SignInOutcomeOutput = 
+// The browser came back and the session is kept.
+{ kind: "signedIn"; session: HostedSessionOutput } | 
+// The wait was left, or a newer sign-in replaced this one.
+{ kind: "cancelled" } | 
+// The browser never came back within the API's login window.
+{ kind: "timedOut" };
 
 export type SyncFailure = {
 	filename: string,

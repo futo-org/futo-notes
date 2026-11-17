@@ -11,20 +11,57 @@ import { flushSync, mount, unmount } from 'svelte';
 import HostedSyncSettingsSection from './HostedSyncSettingsSection.svelte';
 import type { HostedSyncSettings } from './createHostedSyncSettings.svelte';
 import type { SyncSettings } from './createSyncSettings.svelte';
-import type { BillingStatusOutput } from '$features/sync/syncContract.generated';
+import type {
+  AccountOutput,
+  BillingStatusOutput,
+  DeviceSessionOutput,
+} from '$features/sync/syncContract.generated';
 import { registeredVerbs } from '$app/puppet/puppetRegistry';
 
 function billing(overrides: Partial<BillingStatusOutput> = {}): BillingStatusOutput {
   return {
     entitled: true,
-    state: 'active',
+    status: 'active',
+    source: 'web',
+    productId: 'notes-monthly',
+    expiresAt: null,
     graceUntil: null,
-    storageQuotaBytes: 10_000_000_000,
-    blobMaxBytes: 104_857_600,
-    bytesUsed: 1_500_000_000,
+    willRenew: true,
+    rails: { web: true, appStore: false, play: false },
+    webCheckout: true,
     ...overrides,
   };
 }
+
+const ACCOUNT: AccountOutput = {
+  userId: 'u1',
+  email: 'person@example.test',
+  name: 'Test Person',
+  region: { id: 'us-east', name: 'US East', description: 'Virginia', endpoint: 'https://s' },
+  deletion: null,
+  usage: { collections: 1, blobs: 3, storedBytes: 4096 },
+};
+
+const DEVICES: DeviceSessionOutput[] = [
+  {
+    id: 'this-one',
+    createdAt: '2026-11-17T00:00:00Z',
+    lastUsedAt: '2026-11-17T00:00:00Z',
+    expiresAt: '2027-02-15T00:00:00Z',
+    userAgent: 'reqwest',
+    deviceName: 'giantmac (macOS)',
+    current: true,
+  },
+  {
+    id: 'the-phone',
+    createdAt: '2026-11-16T00:00:00Z',
+    lastUsedAt: '2026-11-16T00:00:00Z',
+    expiresAt: '2027-02-14T00:00:00Z',
+    userAgent: 'okhttp',
+    deviceName: null,
+    current: false,
+  },
+];
 
 function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSettings {
   return {
@@ -33,8 +70,12 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     waiting: null,
     error: '',
     serverUrl: 'https://notes.futo.cloud',
-    email: 'person@standin.test',
+    email: 'person@example.test',
     billing: null,
+    account: null,
+    devices: null,
+    regions: [],
+    purgeAt: null,
     banner: 'none',
     recoveryKey: null,
     recoveryKeyReplaced: false,
@@ -47,7 +88,9 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     pairingExpiresAt: null,
     load: vi.fn(async () => {}),
     signIn: vi.fn(async () => {}),
+    finishTestSignIn: vi.fn(async () => {}),
     cancelWaiting: vi.fn(async () => {}),
+    chooseRegion: vi.fn(async () => {}),
     subscribe: vi.fn(async () => {}),
     createVault: vi.fn(async () => {}),
     copyRecoveryKey: vi.fn(async () => {}),
@@ -62,6 +105,9 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     changeVaultPassword: vi.fn(async () => {}),
     newRecoveryKey: vi.fn(async () => {}),
     backToAccount: vi.fn(async () => {}),
+    deleteAccount: vi.fn(async () => {}),
+    restoreAccount: vi.fn(async () => {}),
+    revokeDevice: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
     ...overrides,
   };
@@ -127,13 +173,44 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
 
   it('sign-in: Log in with FUTO and Use my own server, and nothing from later steps', async () => {
     const hosted = render({ screen: 'signIn' });
-    expect(offered()).toEqual(['SignInWithFuto', 'ToggleOwnServer']);
-    await run('SignInWithFuto');
+    expect(offered()).toEqual(['StartSignIn', 'ToggleOwnServer']);
+    await run('StartSignIn');
     expect(hosted.signIn).toHaveBeenCalled();
   });
 
+  it('while the browser is open: the test sign-in stands in for it, and Cancel leaves', async () => {
+    const hosted = render({ screen: 'signIn', busy: true, waiting: 'signIn' });
+    expect(offered()).toEqual(
+      expect.arrayContaining(['FinishTestSignIn', 'CancelWaitingForBrowser']),
+    );
+    await run('FinishTestSignIn', { sub: 'puppet-1' });
+    expect(hosted.finishTestSignIn).toHaveBeenCalledWith('puppet-1', undefined);
+    await run('CancelWaitingForBrowser');
+    expect(hosted.cancelWaiting).toHaveBeenCalled();
+  });
+
+  it('the region: one of the offered ids, never anything else', async () => {
+    const hosted = render({
+      screen: 'chooseRegion',
+      regions: [ACCOUNT.region!, { ...ACCOUNT.region!, id: 'eu-central', name: 'EU Central' }],
+    });
+    offered();
+    expect((await run('ChooseRegion', { regionId: 'mars' })).status).toBe(404);
+    await run('ChooseRegion', { regionId: 'eu-central' });
+    expect(hosted.chooseRegion).toHaveBeenCalledWith('eu-central');
+  });
+
+  it('subscribe: offered only where this build may sell on the web', () => {
+    render({ screen: 'subscribe', billing: billing({ entitled: false, webCheckout: false }) });
+    expect(offered()).not.toContain('Subscribe');
+  });
+
   it('a disabled button refuses rather than doing nothing', async () => {
-    const hosted = render({ screen: 'subscribe', busy: true });
+    const hosted = render({
+      screen: 'subscribe',
+      busy: true,
+      billing: billing({ entitled: false, status: null, source: null }),
+    });
     offered();
     expect((await run('Subscribe')).status).toBe(409);
     expect(hosted.subscribe).not.toHaveBeenCalled();
@@ -174,11 +251,60 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
   });
 
   it('the account card: Sign out goes through its confirmation', async () => {
-    const hosted = render({ screen: 'account', billing: billing() });
+    const hosted = render({
+      screen: 'account',
+      billing: billing(),
+      account: ACCOUNT,
+      devices: DEVICES,
+    });
     expect(offered()).toEqual(
-      expect.arrayContaining(['ManageSubscription', 'ReplaceRecoveryKey', 'SignOutOfFuto']),
+      expect.arrayContaining([
+        'ManageSubscription',
+        'ReplaceRecoveryKey',
+        'RevokeDevice',
+        'DeleteAccount',
+        'SignOutOfFuto',
+      ]),
     );
     await run('SignOutOfFuto', {});
     expect(hosted.signOut).toHaveBeenCalled();
+  });
+
+  it('the account card: a device is revoked by its id, and the account deleted by asking', async () => {
+    const hosted = render({
+      screen: 'account',
+      billing: billing(),
+      account: ACCOUNT,
+      devices: DEVICES,
+    });
+    offered();
+    expect((await run('RevokeDevice', { sessionId: 'nobody' })).status).toBe(404);
+    await run('RevokeDevice', { sessionId: 'the-phone' });
+    expect(hosted.revokeDevice).toHaveBeenCalledWith('the-phone');
+    await run('DeleteAccount', {});
+    expect(hosted.deleteAccount).toHaveBeenCalled();
+  });
+
+  it('a store subscription is managed in its store, so there is no Manage button', () => {
+    render({ screen: 'account', billing: billing({ source: 'appStore' }), account: ACCOUNT });
+    expect(offered()).not.toContain('ManageSubscription');
+    expect(target.textContent).toContain('App Store');
+  });
+
+  it('pending deletion: Restore, and no wizard or own-server choice', async () => {
+    const hosted = render({
+      screen: 'pendingDeletion',
+      purgeAt: '2026-12-17T00:00:00Z',
+      account: ACCOUNT,
+    });
+    expect(offered()).toEqual(['RestoreAccount']);
+    await run('RestoreAccount');
+    expect(hosted.restoreAccount).toHaveBeenCalled();
+  });
+
+  it('the paused-sync banner offers Subscribe on the account card', () => {
+    render({ screen: 'account', banner: 'syncPaused', billing: billing(), account: ACCOUNT });
+    expect(offered()).toContain('Subscribe');
+    expect(target.textContent).not.toContain('Vault is full');
   });
 });

@@ -22,6 +22,7 @@
   import { clampSidebarWidth } from '$features/sidebar/sidebarWidth';
   import { createSyncManager } from '$features/sync/syncManager.svelte';
   import SyncStatusBar from '$features/sync/SyncStatusBar.svelte';
+  import { currentWriteRefusal } from '$features/sync/hostedWriteRefusal.svelte';
   import { tabsStore, type OpenMode } from '$features/tabs/tabsStore.svelte';
   import { keyboard } from '$features/editor/keyboard.svelte';
   import { showGlobalToast, currentToastMessage } from '$shared/notifications/toastBus.svelte';
@@ -58,7 +59,7 @@
   let settingsOpen = $state(false);
   // Which section Settings should reveal on open; the ambient license label is
   // the only caller that asks for one.
-  let settingsSection = $state<'license' | null>(null);
+  let settingsSection = $state<'license' | 'sync' | null>(null);
   let searchOpen = $state(false);
   let lastWikilinkEditor: EditorApi | undefined;
   let lastWikilinkNoteIds = '';
@@ -511,6 +512,11 @@
   reconnecting={sync.reconnecting}
   connected={sync.live}
   onclear={sync.clearSyncError}
+  syncPaused={currentWriteRefusal() === 'subscriptionRequired'}
+  onopensyncpaused={() => {
+    settingsSection = 'sync';
+    settingsOpen = true;
+  }}
 />
 
 {#if searchOpen}

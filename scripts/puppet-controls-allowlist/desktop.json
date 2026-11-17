@@ -83,6 +83,10 @@
     "src/features/editor/desktop/FormatToolbar.svelte": {
       "count": 2,
       "why": "the selection toolbar's block and mark buttons, labelled from the toolbar manifest (blockButtons.ts) and its BUTTONS table; each is a verb the toolbar registers while it shows (Heading1, Heading2, Heading3, Quote, Bold, Italic, Strikethrough, Code)"
+    },
+    "src/features/settings/hosted/RegionStep.svelte": {
+      "count": 1,
+      "why": "the region radio rows, each labelled with the server's own region name (GET /api/regions): ChooseRegion"
     }
   },
   "noControl": {

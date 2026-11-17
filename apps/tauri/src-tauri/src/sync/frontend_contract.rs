@@ -7,11 +7,13 @@
 use serde::{Deserialize, Serialize};
 
 mod hosted;
+mod hosted_error;
 mod open_note;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use hosted::*;
+pub(crate) use hosted_error::*;
 pub(crate) use open_note::*;
 
 #[derive(Debug, Deserialize)]

@@ -6,7 +6,9 @@
   import type { SyncSettings } from './createSyncSettings.svelte';
   import SyncSettingsSection from './SyncSettingsSection.svelte';
   import HostedAccountCard from './hosted/HostedAccountCard.svelte';
+  import PendingDeletionStep from './hosted/PendingDeletionStep.svelte';
   import RecoveryKeyStep from './hosted/RecoveryKeyStep.svelte';
+  import RegionStep from './hosted/RegionStep.svelte';
   import UnlockStep from './hosted/UnlockStep.svelte';
   import VaultPasswordStep from './hosted/VaultPasswordStep.svelte';
 
@@ -29,6 +31,7 @@
    */
   const settingUp = $derived(
     hosted.screen !== 'account' &&
+      hosted.screen !== 'pendingDeletion' &&
       hosted.screen !== 'changeVaultPassword' &&
       !(hosted.screen === 'recoveryKey' && hosted.recoveryKeyReplaced),
   );
@@ -47,20 +50,42 @@
   const unlessBusy = (act: () => Promise<void>) => () =>
     hosted.busy ? puppetRefusal(409, 'hosted sync is busy') : act();
 
+  /** The browser is open on a sign-in: the first one, or the one that
+      confirms an account deletion. */
+  const waitingOnSignIn = $derived(
+    hosted.waiting === 'signIn' || hosted.waiting === 'reauthenticate',
+  );
+
   // The steps' own controls are verbs in their components; these are the section's.
   $effect(() =>
     registerPuppetVerbs(() => [
       ...(hosted.screen === 'signIn'
         ? [
             puppetVerb(
-              'SignInWithFuto',
+              'StartSignIn',
               {},
               unlessBusy(() => hosted.signIn()),
               { controls: ['sync.hosted.signIn.button'] },
             ),
           ]
         : []),
-      ...(hosted.screen === 'subscribe' || hosted.banner === 'syncPaused'
+      // Debug builds only, like every verb: the browser's half of a sign-in,
+      // which Puppet cannot drive, done against the hosted test stack's mock
+      // identity provider as the test user `sub`. Rust refuses it against
+      // anything but a local stack, and in a release build.
+      ...(waitingOnSignIn
+        ? [
+            puppetVerb(
+              'FinishTestSignIn',
+              { sub: 'string', email: 'string?' },
+              (args) =>
+                hosted.finishTestSignIn(args.sub as string, args.email as string | undefined),
+              { convenience: true },
+            ),
+          ]
+        : []),
+      ...((hosted.screen === 'subscribe' && hosted.billing?.webCheckout) ||
+      hosted.banner === 'syncPaused'
         ? [
             puppetVerb(
               'Subscribe',
@@ -116,20 +141,6 @@
           </button>
         </div>
       </div>
-    {:else if hosted.banner === 'vaultFull'}
-      <div class="hosted-banner">
-        <p class="hosted-banner-title">{localizedText('sync.hosted.banner.vaultFull.title')}</p>
-        <p class="hosted-banner-body">{localizedText('sync.hosted.banner.vaultFull.body')}</p>
-        <div class="settings-actions">
-          <button
-            class="settings-btn settings-btn-inline"
-            onclick={() => void hosted.manageSubscription()}
-            disabled={hosted.busy}
-          >
-            {localizedText('sync.hosted.banner.vaultFull.action')}
-          </button>
-        </div>
-      </div>
     {/if}
 
     <!-- Which screen this is comes from Rust's `current_step`, never from a
@@ -154,18 +165,37 @@
       <p class="settings-btn-desc settings-hint">
         {localizedText('sync.hosted.signIn.serverLine', { server: hosted.serverUrl })}
       </p>
+    {:else if hosted.screen === 'chooseRegion'}
+      <RegionStep
+        regions={hosted.regions}
+        busy={hosted.busy}
+        onchoose={(regionId) => hosted.chooseRegion(regionId)}
+      />
+    {:else if hosted.screen === 'pendingDeletion'}
+      <PendingDeletionStep
+        email={hosted.email}
+        purgeAt={hosted.purgeAt}
+        busy={hosted.busy}
+        onrestore={() => hosted.restoreAccount()}
+      />
     {:else if hosted.screen === 'subscribe'}
       <p class="hosted-title">{localizedText('sync.hosted.subscribe.title')}</p>
-      <p class="hosted-body">{localizedText('sync.hosted.subscribe.body')}</p>
-      <div class="settings-actions">
-        <button
-          class="settings-btn settings-btn-inline"
-          onclick={() => void hosted.subscribe()}
-          disabled={hosted.busy}
-        >
-          {localizedText('sync.hosted.subscribe.button')}
-        </button>
-      </div>
+      <!-- How this build may sell is Rust's `hosted_purchase_surface`: desktop
+           links out to the web checkout, when the deployment has one. -->
+      {#if hosted.billing?.webCheckout}
+        <p class="hosted-body">{localizedText('sync.hosted.subscribe.body')}</p>
+        <div class="settings-actions">
+          <button
+            class="settings-btn settings-btn-inline"
+            onclick={() => void hosted.subscribe()}
+            disabled={hosted.busy}
+          >
+            {localizedText('sync.hosted.subscribe.button')}
+          </button>
+        </div>
+      {:else}
+        <p class="hosted-body">{localizedText('sync.hosted.subscribe.unavailable')}</p>
+      {/if}
     {:else if hosted.screen === 'createVault'}
       <VaultPasswordStep
         purpose="create"
@@ -209,22 +239,27 @@
       />
     {:else if hosted.screen === 'account'}
       <HostedAccountCard
-        email={hosted.email}
+        account={hosted.account}
         billing={hosted.billing}
+        devices={hosted.devices}
         busy={hosted.busy}
         onmanage={() => hosted.manageSubscription()}
         onchangevaultpassword={() => hosted.beginChangeVaultPassword()}
         onnewrecoverykey={() => hosted.newRecoveryKey()}
+        onrevokedevice={(sessionId) => hosted.revokeDevice(sessionId)}
+        ondeleteaccount={() => hosted.deleteAccount()}
         onsignout={() => hosted.signOut()}
       />
     {/if}
 
-    <!-- A browser window is open and Rust is polling for its outcome. -->
+    <!-- A browser window is open and Rust is waiting for its outcome. -->
     {#if hosted.waiting}
       <p class="settings-btn-desc settings-hint" role="status">
         {hosted.waiting === 'signIn'
           ? localizedText('sync.hosted.signIn.waiting')
-          : localizedText('sync.hosted.subscribe.waiting')}
+          : hosted.waiting === 'reauthenticate'
+            ? localizedText('sync.hosted.account.delete.reauthenticating')
+            : localizedText('sync.hosted.subscribe.waiting')}
       </p>
       <button class="settings-link-btn" onclick={() => void hosted.cancelWaiting()}>
         {localizedText('sync.hosted.cancel')}

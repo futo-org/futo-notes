@@ -1,6 +1,6 @@
 //! Hosted setup wire shapes: every outcome is a tagged union, never a bare string.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 // ── Hosted sync setup ─────────────────────────────────────────────────────
 //
@@ -39,6 +39,9 @@ impl From<futo_notes_sync::SignInFlow> for SignInFlowOutput {
     }
 }
 
+/// Who is signed in. **Never the token**: session and storage tokens stay in
+/// Rust, in debug builds too (ADR 0014; plan M3), so nothing the webview runs
+/// can read one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -46,7 +49,6 @@ pub(crate) struct HostedSessionOutput {
     pub(crate) user_id: String,
     pub(crate) email: String,
     pub(crate) name: String,
-    pub(crate) token: String,
 }
 
 impl From<futo_notes_sync::HostedSession> for HostedSessionOutput {
@@ -55,9 +57,34 @@ impl From<futo_notes_sync::HostedSession> for HostedSessionOutput {
             user_id: session.user_id,
             email: session.email,
             name: session.name,
-            token: session.token,
         }
     }
+}
+
+/// How the sign-in the browser was sent to ended, when it did not fail. A
+/// failure is a [`HostedErrorOutput`] instead.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum SignInOutcomeOutput {
+    /// The browser came back and the session is kept.
+    SignedIn { session: HostedSessionOutput },
+    /// The wait was left, or a newer sign-in replaced this one.
+    Cancelled,
+    /// The browser never came back within the API's login window.
+    TimedOut,
+}
+
+/// What the browser shows when it returns to the desktop's loopback address:
+/// catalog text the webview resolved, since the page is served from Rust.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReturnPageInput {
+    /// The page's language, a BCP 47 tag.
+    pub(crate) lang: String,
+    pub(crate) title: String,
+    pub(crate) body: String,
 }
 
 /// A storage region. The choice is permanent.
@@ -339,106 +366,6 @@ impl From<futo_notes_sync::PairingOutcome> for PairingOutcomeOutput {
     }
 }
 
-/// Why a hosted step failed, as a variant rather than a sentence: each one is
-/// a different thing for a person to do about it, and `signInAgain` in
-/// particular must never be rendered as a broken vault. The sentence-carrying
-/// field is `reason`, matching the name the native contract is forced into (a
-/// `message` on a UniFFI error collides with `Throwable.message` in Kotlin), so
-/// all three shells read one vocabulary.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(specta::Type))]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub(crate) enum HostedErrorOutput {
-    /// The session is gone. Sign in again; sync state is untouched.
-    SignInAgain,
-    NotSignedIn,
-    /// This server does not offer hosted sync.
-    NotHosted {
-        reason: String,
-    },
-    /// A redirect no sign-in on this device is waiting for. Nothing was
-    /// sent; the sign-in in progress, if any, is kept.
-    SignInMismatch,
-    /// The provider or the API refused the sign-in. Offer it again.
-    SignInRefused {
-        error: String,
-    },
-    /// The one-time code was spent or expired. Offer the sign-in again.
-    SignInExpired,
-    /// The sign-in was to another account than this vault's; nothing was kept.
-    SignInAccountChanged,
-    /// Deleting the account needs a recent sign-in: sign in again with
-    /// `reauthenticate`, then retry.
-    ReauthenticationRequired,
-    NoRegion,
-    /// The grace period is over; the account cannot be restored.
-    PurgeStarted,
-    SessionNotFound,
-    /// A subscription already entitles the account; nothing to buy.
-    AlreadySubscribed,
-    /// Manage this subscription in its app store, not the web portal.
-    ManagedByStore,
-    BillingUnavailable,
-    /// The store subscription belongs to another FUTO account; never name it.
-    StoreSubscriptionOwnedElsewhere,
-    InvalidPurchase,
-    /// The account is scheduled for deletion; offer restore.
-    #[serde(rename_all = "camelCase")]
-    AccountPendingDeletion {
-        purge_at: Option<String>,
-    },
-    Server {
-        reason: String,
-    },
-    Network {
-        reason: String,
-    },
-    /// Creating a vault is an entitlement-gated write: subscribe first.
-    NotEntitled,
-    /// This account already has a vault. Unlock it rather than replacing it.
-    VaultAlreadyExists,
-    NoVault,
-    VaultPasswordTooShort {
-        minimum: u32,
-    },
-    /// The one failure a person fixes by typing again.
-    WrongVaultPassword,
-    /// Not a recovery key at all; caught on the device.
-    RecoveryKeyFormat,
-    /// A mistyped or transposed character, caught by the check character
-    /// before anything is sent.
-    RecoveryKeyTypo,
-    WrongRecoveryKey,
-    NoRecoveryKey,
-    /// Another device re-wrapped this vault's key material in between. Read
-    /// again and retry; nothing was overwritten and nothing is half-written.
-    VaultKeyChangedElsewhere,
-    /// The OS secret store refused; nothing was kept.
-    SecretStore {
-        reason: String,
-    },
-    Crypto {
-        reason: String,
-    },
-    /// What was scanned is not a FUTO Notes pairing code. Caught on the
-    /// device, with nothing sent.
-    PairingCodeInvalid,
-    /// The relay will not serve this pairing — unknown, expired, already
-    /// collected, or another account's. The server answers all four alike, so
-    /// neither does this.
-    PairingRefused,
-    /// A key has already been posted to this pairing. Not retryable; show a
-    /// new code.
-    PairingAlreadyKeyed,
-    /// The pairing window closed with no key delivered.
-    PairingExpired,
-    /// No pairing in flight: no code being shown, and no scanned code waiting
-    /// on a confirmation. A step ran out of order; nothing was sent.
-    PairingNotStarted,
-    /// A locked device cannot hand the vault key to another one.
-    VaultLocked,
-}
-
 /// Which screen the hosted wizard is on, derived from server facts and this
 /// device's secret store — never from a stored position.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -470,55 +397,6 @@ impl From<futo_notes_sync::SetupStep> for SetupStepOutput {
             SetupStep::CreateVault => Self::CreateVault,
             SetupStep::Unlock => Self::Unlock,
             SetupStep::Ready => Self::Ready,
-        }
-    }
-}
-
-impl From<futo_notes_sync::HostedError> for HostedErrorOutput {
-    fn from(error: futo_notes_sync::HostedError) -> Self {
-        use futo_notes_sync::HostedError;
-        match error {
-            HostedError::SignInAgain => Self::SignInAgain,
-            HostedError::NotSignedIn => Self::NotSignedIn,
-            HostedError::NotHosted(reason) => Self::NotHosted { reason },
-            HostedError::Server(reason) => Self::Server { reason },
-            HostedError::Network(reason) => Self::Network { reason },
-            HostedError::NotEntitled => Self::NotEntitled,
-            HostedError::VaultAlreadyExists => Self::VaultAlreadyExists,
-            HostedError::NoVault => Self::NoVault,
-            HostedError::VaultPasswordTooShort { minimum } => {
-                Self::VaultPasswordTooShort { minimum }
-            }
-            HostedError::WrongVaultPassword => Self::WrongVaultPassword,
-            HostedError::RecoveryKeyFormat => Self::RecoveryKeyFormat,
-            HostedError::RecoveryKeyTypo => Self::RecoveryKeyTypo,
-            HostedError::WrongRecoveryKey => Self::WrongRecoveryKey,
-            HostedError::NoRecoveryKey => Self::NoRecoveryKey,
-            HostedError::VaultKeyChangedElsewhere => Self::VaultKeyChangedElsewhere,
-            HostedError::SecretStore(reason) => Self::SecretStore { reason },
-            HostedError::Crypto(reason) => Self::Crypto { reason },
-            HostedError::PairingCodeInvalid => Self::PairingCodeInvalid,
-            HostedError::PairingRefused => Self::PairingRefused,
-            HostedError::PairingAlreadyKeyed => Self::PairingAlreadyKeyed,
-            HostedError::PairingExpired => Self::PairingExpired,
-            HostedError::PairingNotStarted => Self::PairingNotStarted,
-            HostedError::VaultLocked => Self::VaultLocked,
-            HostedError::SignInMismatch => Self::SignInMismatch,
-            HostedError::SignInRefused { error } => Self::SignInRefused { error },
-            HostedError::SignInExpired => Self::SignInExpired,
-            HostedError::SignInAccountChanged => Self::SignInAccountChanged,
-            HostedError::ReauthenticationRequired => Self::ReauthenticationRequired,
-            HostedError::NoRegion => Self::NoRegion,
-            HostedError::PurgeStarted => Self::PurgeStarted,
-            HostedError::SessionNotFound => Self::SessionNotFound,
-            HostedError::AlreadySubscribed => Self::AlreadySubscribed,
-            HostedError::ManagedByStore => Self::ManagedByStore,
-            HostedError::BillingUnavailable => Self::BillingUnavailable,
-            HostedError::StoreSubscriptionOwnedElsewhere => Self::StoreSubscriptionOwnedElsewhere,
-            HostedError::InvalidPurchase => Self::InvalidPurchase,
-            HostedError::AccountPendingDeletion { purge_at } => {
-                Self::AccountPendingDeletion { purge_at }
-            }
         }
     }
 }

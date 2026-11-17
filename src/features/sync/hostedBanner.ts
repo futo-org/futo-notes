@@ -1,52 +1,41 @@
 /**
- * What the sync screen says when the server would refuse a write.
+ * What the sync screen says when the server refused a write.
  *
- * One function because three things read it: the settings section a person
- * looks at, `window.__testSync.hostedAccount()`, which is how the
- * cross-platform suite asserts on the banner a scenario produced, and
- * `window.__testSync.hostedRefusalBanner()`, which asks the same question of
- * a refused cycle alone. Written more than once it would be more than one rule,
- * and the one the tests proved would not be the one that shipped.
+ * One function because two things read it: the settings section a person
+ * looks at, and `window.__testSync`, which is how the cross-platform suite
+ * asserts on the banner a scenario produced. Written more than once it would
+ * be more than one rule, and the one the tests proved would not be the one
+ * that shipped.
  *
- * The same rule exists in Swift and Kotlin — the shells each read their own
- * billing status — and the three are registered together in
+ * The same rule exists in Swift and Kotlin — the shells each keep their own
+ * last refusal — and the three are registered together in
  * `scripts/drift-registry.json` as `hosted-sync-banner-rule`.
  */
 
-import type { BillingStatusOutput } from '$lib/platform/tauri/hostedSync';
 import type { WriteRefusalOutput } from './syncContract.generated';
 
-export type HostedBanner = 'none' | 'syncPaused' | 'vaultFull';
+export type HostedBanner = 'none' | 'syncPaused';
 
 /**
- * Two ways to learn the same thing, and a banner either of them earns.
+ * "Sync paused, subscribe" once a write has been refused for want of a
+ * subscription, and nothing before that.
  *
- * `billing` is a reading of the account, taken when the sync screen opens.
- * `writeRefusal` is the last cycle's own answer — Rust's reading of the 402 or
- * 507 the server actually returned (`futo_notes_sync::WriteRefusal`), which
- * arrives the moment the refused cycle ends and needs no billing call at all.
- * Neither is a latch: the next cycle replaces the refusal and the next Settings
- * open replaces the reading, so buying room clears the banner on its own.
- *
- * Sync paused wins over a full vault, whichever input says so: a lapsed
- * subscription refuses the write whatever the quota says, so telling someone to
- * buy more storage would be the wrong instruction.
+ * `writeRefusal` is the last cycle's own answer — Rust's reading of the
+ * `402 subscription_required` the server returned (`futo_notes_sync::
+ * WriteRefusal`), which arrives the moment the refused cycle ends. It is the
+ * only input on purpose: a lapsed account with a vault unlocks and reads
+ * first, and is told about the subscription when it actually tries to write
+ * (ADR 0014, decision 3). It is not a latch either: the next cycle replaces
+ * it, so subscribing clears the banner on its own.
  *
  * `onAccountScreen` is false anywhere before the wizard has finished: a banner
  * about refused writes on the screen where a person is still choosing a vault
  * password would be answering a question nobody has asked yet — and it is what
  * keeps a refusal from one account's cycle off the sign-in screen of the next.
- *
- * A quota of zero means "unknown", not "full" — the number is the plan's
- * ceiling, and a reading that has not arrived must not be rendered as a vault
- * that cannot take another byte.
  */
 export function hostedBanner(
-  billing: BillingStatusOutput | null,
   onAccountScreen: boolean,
-  writeRefusal: WriteRefusalOutput | null = null,
+  writeRefusal: WriteRefusalOutput | null,
 ): HostedBanner {
-  if (!onAccountScreen) return 'none';
-  if (writeRefusal === 'subscriptionRequired' || billing?.entitled === false) return 'syncPaused';
-  return 'none';
+  return onAccountScreen && writeRefusal === 'subscriptionRequired' ? 'syncPaused' : 'none';
 }

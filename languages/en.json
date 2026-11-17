@@ -148,8 +148,7 @@
             "deleteHttp500": "Delete 500",
             "networkWithoutStatus": "Network (no status)",
             "threeFailures": "3 failures",
-            "subscriptionRequired": "Refused 402 (sync paused)",
-            "quotaExceeded": "Refused 507 (vault full)"
+            "subscriptionRequired": "Refused 402 (sync paused)"
           },
           "successfulSync": "Successful sync"
         }
@@ -645,7 +644,8 @@
         "syncing": "Syncing…",
         "complete": "Sync complete",
         "error": "Error",
-        "upToDateAccessibilityLabel": "Sync up to date"
+        "upToDateAccessibilityLabel": "Sync up to date",
+        "pausedAccessibilityLabel": "Sync paused. Subscribe to sync again."
       },
       "confirmations": {
         "forgetPasswordTitle": "Forget password",
@@ -673,7 +673,6 @@
         "uploadsTooLargeAndUnsupported": "Some files were too large for the server or proxy: {oversized}. Other files have unsupported paths or names: {unsupported}.",
         "unsupportedPaths": "These files could not sync because their paths or names are unsupported: {filenames}",
         "writePausedSubscription": "Sync paused. Your subscription has lapsed, so changes made here are not uploaded. Notes from your other devices still arrive.",
-        "writePausedQuota": "Vault is full. You have used all of your storage, so changes made here are not uploaded.",
         "liveUnavailable": "Live sync is temporarily unavailable. FUTO Notes will keep retrying.",
         "hostedOffline": "Can't reach FUTO right now. FUTO Notes will keep retrying.",
         "forgetPasswordFailed": "Couldn't remove the saved sync password.",
@@ -690,13 +689,18 @@
           "body": "Sign in with your FUTO account to sync your notes between devices. Your notes are encrypted on this device before they are uploaded.",
           "button": "Log in with FUTO",
           "serverLine": "You will sign in at {server}.",
-          "waiting": "Finish signing in in your browser."
+          "waiting": "Finish signing in in your browser.",
+          "returnPage": {
+            "title": "Return to FUTO Notes",
+            "body": "You can close this tab. FUTO Notes finishes signing you in."
+          }
         },
         "subscribe": {
           "title": "Subscribe to FUTO sync",
           "body": "Sync needs a subscription. Checkout opens in your browser and the app picks up the result on its own.",
           "button": "Subscribe",
-          "waiting": "Finish checkout in your browser."
+          "waiting": "Finish checkout in your browser.",
+          "unavailable": "This server doesn't sell subscriptions on the web, so you can't subscribe from this computer."
         },
         "vaultPassword": {
           "label": "Vault password",
@@ -827,7 +831,6 @@
         },
         "account": {
           "heading": "FUTO account",
-          "storage": "{used} of {quota} used",
           "manageSubscription": "Manage subscription",
           "changeVaultPassword": "Change vault password",
           "newRecoveryKey": "New recovery key",
@@ -841,6 +844,24 @@
             "none": "No subscription",
             "paused": "Paused",
             "incomplete": "Payment not finished"
+          },
+          "region": "Region: {region}",
+          "usage": "{size} stored",
+          "source": {
+            "web": "Bought on the web",
+            "appStore": "Bought in the App Store",
+            "play": "Bought on Google Play"
+          },
+          "managedInAppStore": "Manage this subscription in the App Store, on the device you bought it with.",
+          "managedInPlay": "Manage this subscription in Google Play, on the device you bought it with.",
+          "delete": {
+            "heading": "Delete account",
+            "body": "Your FUTO account and the notes stored with FUTO are deleted after 30 days. Until then you can restore it.",
+            "button": "Delete account…",
+            "confirmationTitle": "Delete your FUTO account?",
+            "confirmationBody": "Your account and the encrypted notes stored with FUTO will be deleted in 30 days, and your other devices are signed out now. The notes on this computer stay. You may be asked to sign in again to confirm. A subscription bought in the App Store has to be cancelled there.",
+            "confirmAction": "Delete account",
+            "reauthenticating": "Sign in again in your browser to confirm the deletion."
           }
         },
         "banner": {
@@ -848,11 +869,6 @@
             "title": "Sync paused",
             "body": "Your subscription has lapsed, so changes made here are not uploaded. Notes from your other devices still arrive.",
             "action": "Subscribe"
-          },
-          "vaultFull": {
-            "title": "Vault is full",
-            "body": "You have used all of your storage, so changes made here are not uploaded.",
-            "action": "Manage subscription"
           }
         },
         "signOut": {
@@ -893,7 +909,40 @@
           "checkoutGaveUp": "Checkout hasn't come through yet. Try again in a moment.",
           "noBrowser": "This device has no browser to sign in with.",
           "unexpected": "Something went wrong. Try again.",
-          "vaultKeyChangedElsewhere": "Your vault's key was changed on another device. Try again."
+          "vaultKeyChangedElsewhere": "Your vault's key was changed on another device. Try again.",
+          "signInTimedOut": "The browser didn't come back in time. Log in with FUTO again.",
+          "signInRefused": "Sign-in was cancelled or refused. Try again.",
+          "signInAccountChanged": "This computer's vault belongs to another FUTO account. Sign in with that account, or sign out first.",
+          "purgeStarted": "This account can no longer be restored.",
+          "accountPendingDeletion": "This account is scheduled for deletion. Restore it to sync again.",
+          "billingUnavailable": "Subscriptions aren't available right now. Try again later.",
+          "sessionNotFound": "That device is already signed out."
+        },
+        "region": {
+          "title": "Choose where your notes are stored",
+          "body": "FUTO keeps your encrypted notes in the region you choose.",
+          "permanent": "This choice is permanent. It cannot be changed later.",
+          "listAccessibilityLabel": "Storage regions",
+          "button": "Use this region"
+        },
+        "pendingDeletion": {
+          "title": "Your account is scheduled for deletion",
+          "body": "Sync is stopped. Your account and the notes stored with FUTO will be deleted on {date} unless you restore it. The notes on this computer stay.",
+          "bodyNoDate": "Sync is stopped. Your account and the notes stored with FUTO will be deleted unless you restore it. The notes on this computer stay.",
+          "restore": "Restore account"
+        },
+        "devices": {
+          "heading": "Signed-in devices",
+          "thisDevice": "This device",
+          "lastUsed": "Last used {when}",
+          "revoke": {
+            "action": "Revoke",
+            "confirmationTitle": "Sign out a device",
+            "confirmationBody": "Sign {device} out of FUTO sync? It stops syncing until someone signs in on it again. Its notes stay on it."
+          },
+          "revokeThis": {
+            "confirmationBody": "Sign this computer out of FUTO sync? Your notes stay on this computer, and syncing stops until you sign in again."
+          }
         }
       }
     },
