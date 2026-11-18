@@ -2,8 +2,6 @@ package com.futo.notes.ui.hosted
 
 import com.futo.notes.sync.hosted.signOut
 import com.futo.notes.sync.hosted.chooseRegion
-import com.futo.notes.sync.hosted.cancelRegion
-import com.futo.notes.sync.hosted.confirmRegion
 import com.futo.notes.sync.hosted.restoreAccount
 import com.futo.notes.sync.hosted.revokeDevice
 import androidx.compose.foundation.BorderStroke
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,8 +35,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * The region step. Each region is a row; choosing one asks first, because the
- * choice is permanent (ADR 0014, decision 4).
+ * The region step. Each region is a row; tapping one chooses it, for good
+ * (ADR 0014, decision 4), which the step's caption says.
  */
 @Composable
 fun ColumnScope.RegionStep(model: HostedSetupModel, scope: CoroutineScope) {
@@ -47,31 +44,20 @@ fun ColumnScope.RegionStep(model: HostedSetupModel, scope: CoroutineScope) {
     val localization = LocalLocalization.current
 
     PuppetVerbScope {
-        if (model.proposedRegion != null) {
-            listOf(
-                PuppetVerb("ConfirmDialog", controls = listOf("sync.hosted.region.confirm.action")) {
-                    model.confirmRegion()
-                },
-                PuppetVerb("DismissDialog", controls = listOf("common.actions.cancel")) {
-                    model.cancelRegion()
-                },
-            )
-        } else {
-            listOf(
-                PuppetVerb("ChooseRegion", required = listOf("regionId")) { args ->
-                    refuseWhileBusy(model.busy)
-                    val id = args.optString("regionId")
-                    val region = model.regions.firstOrNull { it.id == id }
-                        ?: throw PuppetVerbRefusal(
-                            404,
-                            "no region \"$id\"; this server offers: " +
-                                model.regions.joinToString(", ") { it.id },
-                        )
-                    model.chooseRegion(region)
-                    mapOf("confirming" to region.id)
-                },
-            )
-        }
+        listOf(
+            PuppetVerb("ChooseRegion", required = listOf("regionId")) { args ->
+                refuseWhileBusy(model.busy)
+                val id = args.optString("regionId")
+                val region = model.regions.firstOrNull { it.id == id }
+                    ?: throw PuppetVerbRefusal(
+                        404,
+                        "no region \"$id\"; this server offers: " +
+                            model.regions.joinToString(", ") { it.id },
+                    )
+                model.chooseRegion(region)
+                mapOf("chose" to region.id)
+            },
+        )
     }
 
     HostedStepHeader("sync.hosted.region.title", "sync.hosted.region.body")
@@ -86,7 +72,7 @@ fun ColumnScope.RegionStep(model: HostedSetupModel, scope: CoroutineScope) {
             shape = RoundedCornerShape(FutoRadius.md),
             border = BorderStroke(1.dp, c.border),
             modifier = Modifier.fillMaxWidth().clickable(enabled = !model.busy) {
-                model.chooseRegion(region)
+                scope.launch { model.chooseRegion(region) }
             },
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -96,31 +82,6 @@ fun ColumnScope.RegionStep(model: HostedSetupModel, scope: CoroutineScope) {
                 }
             }
         }
-    }
-
-    model.proposedRegion?.let { region ->
-        AlertDialog(
-            onDismissRequest = { model.cancelRegion() },
-            title = {
-                Text(
-                    localization.localizedText(
-                        "sync.hosted.region.confirm.title",
-                        mapOf("region" to region.name),
-                    ),
-                )
-            },
-            text = { Text(localization.localizedText("sync.hosted.region.confirm.body")) },
-            confirmButton = {
-                TextButton(onClick = { scope.launch { model.confirmRegion() } }) {
-                    Text(localization.localizedText("sync.hosted.region.confirm.action"))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { model.cancelRegion() }) {
-                    Text(localization.localizedText("common.actions.cancel"))
-                }
-            },
-        )
     }
 }
 

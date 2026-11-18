@@ -108,7 +108,6 @@ extension HostedSetupModel {
         setup?.cancelWait()
         shell.closeAuthSheet()
         signingIn = false
-        checkingOut = false
         deleteAfterSignIn = false
     }
 }

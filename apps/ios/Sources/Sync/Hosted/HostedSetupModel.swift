@@ -13,8 +13,6 @@ final class HostedSetupModel: ObservableObject {
     /// The auth sheet is open on a sign-in. Nothing polls: the sheet hands
     /// the redirect back itself.
     @Published var signingIn = false
-    /// The web checkout is open and `awaitEntitled` is waiting on it.
-    @Published var checkingOut = false
     @Published var errorMessage: LocalizedMessage?
     /// Where sign-in will happen, so a debug override is never invisible.
     @Published private(set) var serverURL = ""
@@ -25,9 +23,6 @@ final class HostedSetupModel: ObservableObject {
     @Published var account: Account?
     /// The regions this deployment offers, read when the region step opens.
     @Published var regions: [Region] = []
-    /// The region a person picked and has not yet confirmed. The choice is
-    /// permanent, so it is never sent without the confirmation.
-    @Published var proposedRegion: Region?
     /// When a scheduled deletion becomes final (RFC 3339), on the pending-
     /// deletion screen.
     @Published private(set) var purgeAt: String?
@@ -36,9 +31,6 @@ final class HostedSetupModel: ObservableObject {
     @Published private(set) var holdsVault = false
     /// The devices list, read when it opens.
     @Published var devices: [DeviceSession] = []
-    /// The App Store storefront (ISO 3166-1 alpha-3), nil while unknown. Fed
-    /// from `LicenseStorefront`; only Rust's purchase rule reads it.
-    @Published var storefrontCountry: String?
     /// The subscription as the App Store sells it, once its product loaded:
     /// the store button stands only beside its price.
     @Published var storeOffer: HostedStoreOffer?

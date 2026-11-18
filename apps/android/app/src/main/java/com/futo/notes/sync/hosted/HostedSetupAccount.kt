@@ -14,22 +14,12 @@ import uniffi.futo_notes_ffi.RevokeOutcome
 // restore, and the devices list (ADR 0014, decisions 4, 8, 9 and 10). The
 // twin of iOS `HostedSetupModel+Account.swift`.
 
-fun HostedSetupModel.chooseRegion(region: Region) {
-    errorMessage = null
-    proposedRegion = region
-}
-
-fun HostedSetupModel.cancelRegion() {
-    proposedRegion = null
-}
-
 /**
- * Sends the region, once confirmed. A region already chosen (by another
+ * Sends the region the person tapped. A region already chosen (by another
  * device, say) is not a failure: Rust answers with the account as it is.
  */
-suspend fun HostedSetupModel.confirmRegion() {
-    val region = proposedRegion ?: return
-    proposedRegion = null
+suspend fun HostedSetupModel.chooseRegion(region: Region) {
+    errorMessage = null
     step { setup ->
         account = setup.chooseRegion(region.id)
         readStep(setup)

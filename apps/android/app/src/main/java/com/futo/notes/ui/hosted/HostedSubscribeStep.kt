@@ -38,9 +38,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The subscribe step, offering only what Rust's purchase rule allows this
- * build: the web checkout (`direct`), Play's purchase with its price and
- * renewal terms beside it (`play`), and the website named in plain text only
- * on a `play` build whose deployment has no Play rail (ADR 0005, 0007).
+ * build: the web checkout (`direct`), or Play's purchase with its price and
+ * renewal terms beside it, always and only (`play`; ADR 0005, 0007).
  */
 @Composable
 fun ColumnScope.SubscribeStep(model: HostedSetupModel, scope: CoroutineScope) {
@@ -83,7 +82,6 @@ fun ColumnScope.SubscribeStep(model: HostedSetupModel, scope: CoroutineScope) {
             shape = RoundedCornerShape(FutoRadius.md),
             onClick = { scope.launch { model.subscribe() } },
         ) { Text(localization.localizedText("sync.hosted.subscribe.button")) }
-        model.purchaseSurface?.nameWebsite == true -> WebsiteLine(model)
     }
     if (model.storeOfferMissing) {
         Text(
@@ -139,25 +137,11 @@ private fun ColumnScope.StoreOffer(model: HostedSetupModel, scope: CoroutineScop
     )
 }
 
-/** The website named in plain text, for a build that may not link to it. */
-@Composable
-private fun WebsiteLine(model: HostedSetupModel) {
-    Text(
-        LocalLocalization.current.localizedText(
-            "sync.hosted.subscribe.website",
-            mapOf("site" to model.websiteName),
-        ),
-        style = FutoType.small,
-        color = FutoTheme.colors.textSecondary,
-    )
-}
-
 /**
  * Sync paused: the last write was refused (402) or the account is not
  * entitled. A lapsed account with a vault reads and unlocks first, and this is
  * where it is offered Subscribe (ADR 0014, decision 3): Play's purchase on
- * `play`, the web checkout where this build may link to it, and the website
- * named only where Rust's rule says so.
+ * `play`, the web checkout on `direct`.
  */
 @Composable
 internal fun ColumnScope.SyncPausedBanner(model: HostedSetupModel, scope: CoroutineScope) {
@@ -206,7 +190,6 @@ internal fun ColumnScope.SyncPausedBanner(model: HostedSetupModel, scope: Corout
                 ) {
                     Text(localization.localizedText("sync.hosted.banner.syncPaused.action"), color = c.textAccent)
                 }
-                model.purchaseSurface?.nameWebsite == true -> WebsiteLine(model)
             }
         }
     }

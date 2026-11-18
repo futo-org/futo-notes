@@ -703,14 +703,12 @@
           "body": "同步需要订阅。付款页面会在浏览器中打开，应用会自动获取结果。",
           "button": "订阅",
           "waiting": "请在浏览器中完成付款。",
-          "website": "请在网页浏览器中前往 {site} 订阅，然后回到这里。",
           "checkAgain": "我已订阅",
           "unavailable": "此服务器不在网页上出售订阅，因此无法在这台电脑上订阅。",
           "store": {
             "body": "同步需要订阅，FUTO 才能为你保存加密的笔记。",
             "appStoreButton": "在 App Store 中订阅",
             "playButton": "在 Google Play 上订阅",
-            "webCaption": "在浏览器中打开",
             "price": "每月 {price}",
             "termsAppStore": "订阅会以此价格每月自动续订，直到你取消。费用从你的 Apple 账户扣除。如需避免下次扣费，请至少在续订前 24 小时在 App Store 账户设置中取消。",
             "termsPlay": "订阅会以此价格每月自动续订，直到你取消。费用从你的 Google Play 账户扣除。你可以随时在 Google Play 的订阅中取消。",
@@ -950,11 +948,6 @@
         "region": {
           "title": "选择笔记的存储位置",
           "body": "FUTO 会将你的加密笔记保存在你选择的区域。",
-          "confirm": {
-            "title": "将笔记存储在{region}？",
-            "body": "此选择以后无法更改。",
-            "action": "存储在这里"
-          },
           "permanent": "此选择是永久的，之后无法更改。",
           "listAccessibilityLabel": "存储区域",
           "button": "使用此区域"

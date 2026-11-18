@@ -1,24 +1,14 @@
 import Foundation
 
-/// The account's lifecycle and how it pays: the region, subscribing within
-/// what Rust's purchase rule allows, the portal, deletion with its
+/// The account's lifecycle and how it pays: the region, the App Store
+/// subscription Rust's purchase rule allows, managing it, deletion with its
 /// re-authentication, restore, and the devices list (ADR 0014, decisions 4,
 /// 8, 9 and 10).
 extension HostedSetupModel {
-    func chooseRegion(_ region: Region) {
-        errorMessage = nil
-        proposedRegion = region
-    }
-
-    func cancelRegion() {
-        proposedRegion = nil
-    }
-
-    /// Sends the region, once confirmed. A region already chosen (by another
+    /// Sends the region the person tapped. A region already chosen (by another
     /// device, say) is not a failure: Rust answers with the account as it is.
-    func confirmRegion() async {
-        guard let region = proposedRegion else { return }
-        proposedRegion = nil
+    func chooseRegion(_ region: Region) async {
+        errorMessage = nil
         await step { setup in
             self.account = try await setup.chooseRegion(regionId: region.id)
             try await self.readStep(setup)
@@ -28,45 +18,12 @@ extension HostedSetupModel {
     /// What this build may offer on the subscribe step, from Rust's one rule.
     var purchaseSurface: HostedPurchaseSurface? {
         guard let billing else { return nil }
-        return hostedPurchaseSurface(
-            distribution: .iosAppStore, storefrontCountry: storefrontCountry,
-            rails: billing.rails)
+        return hostedPurchaseSurface(distribution: .iosAppStore, rails: billing.rails)
     }
 
-    /// The hosted website, by name, for the places this build may not link to
-    /// it: a person types it into a browser themselves (ADR 0005).
+    /// The hosted website, by name, for a web subscriber: this build never
+    /// links to it, so a person types it into a browser themselves (ADR 0005).
     var websiteName: String { hostedWebsiteName(serverURL) }
-
-    func subscribe() async {
-        guard purchaseSurface?.webCheckout == true else { return }
-        await step { setup in
-            let checkout: String
-            do {
-                checkout = try await setup.beginCheckout()
-            } catch HostedError.AlreadySubscribed {
-                try await self.readStep(setup)
-                return
-            }
-            guard let url = URL(string: checkout) else {
-                self.errorMessage = LocalizedMessage("sync.hosted.errors.server")
-                return
-            }
-            self.shell.openAuthSheet(url) { setup.cancelWait() }
-            self.checkingOut = true
-            let outcome = try await setup.awaitEntitled()
-            self.checkingOut = false
-            self.shell.closeAuthSheet()
-            switch outcome {
-            case .cancelled:
-                return
-            case .gaveUp(let status):
-                self.billing = status
-                self.errorMessage = LocalizedMessage("sync.hosted.errors.checkoutGaveUp")
-            case .entitled:
-                try await self.readStep(setup)
-            }
-        }
-    }
 
     /// Reads the account again, for someone who subscribed somewhere this
     /// build cannot link to and came back. A paid App Store purchase whose
@@ -81,29 +38,12 @@ extension HostedSetupModel {
         }
     }
 
-    /// A web subscriber manages it in the web portal where Rust's portal rule
-    /// lets this build link to it (US storefront only, ADR 0005); anywhere
-    /// else the card names the website. Its own rule, not the checkout flag.
-    var mayOpenPortal: Bool {
-        billing?.source == .web
-            && hostedPortalSurface(
-                distribution: .iosAppStore, storefrontCountry: storefrontCountry) == .linkOut
-    }
-
+    /// A subscription bought in the App Store opens the App Store's own
+    /// screen. A web one is managed on the website, which the account card
+    /// names: Rust's portal rule never lets this build link to it.
     func manageSubscription() async {
-        if managesInStore, let storePurchase {
-            await storePurchase.manage()
-            return
-        }
-        guard mayOpenPortal else { return }
-        await step { setup in
-            let portal = try await setup.billingPortal()
-            guard let url = URL(string: portal) else {
-                self.errorMessage = LocalizedMessage("sync.hosted.errors.server")
-                return
-            }
-            self.shell.openAuthSheet(url) {}
-        }
+        guard managesInStore, let storePurchase else { return }
+        await storePurchase.manage()
     }
 
     /// Schedules the account's deletion, after the view's confirmation. The

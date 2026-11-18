@@ -77,11 +77,12 @@ and `docs/Hosted launch plan.md` ("the launch plan").
    - Store purchases go to `submit_app_store_transaction` and `submit_play_purchase`; a
      subscription bound to another FUTO account is `409 store_subscription_owned_elsewhere` and is
      never named or moved (launch plan C1).
-   - **How a build may sell is one Rust rule**, `hosted_purchase_surface(distribution, storefront,
-     rails)`, modelled on the license's `license_purchase_surface` (ADR 0005, 0009): desktop and
-     Android `direct` link out to the web; Android `play` sells through Play only; iOS sells
-     through the App Store and links to the web on the US storefront only, failing closed when the
-     storefront is unknown. A rail the deployment lacks is never offered.
+   - **How a build may sell is one Rust rule**, `hosted_purchase_surface(distribution, rails)`,
+     modelled on the license's `license_purchase_surface` (ADR 0005, 0009): desktop and Android
+     `direct` link out to the web where the deployment has it; iOS sells through the App Store and
+     Android `play` through Play, always and only, with no web checkout on any storefront and
+     whether or not the deployment configured that store (amended by the product owner,
+     2026-11-18; it was a US-only web link on iOS and store buttons only on a configured rail).
    - A refused write is `402 subscription_required`, one verdict per cycle. Storage refusing an
      upload with a read-only token (`403 write_not_allowed`) is the same verdict, and a cycle that
      meets it exchanges once for a new token in case the account has subscribed since
@@ -164,10 +165,11 @@ and `docs/Hosted launch plan.md` ("the launch plan").
     refused delete never leaves an ownerless key. A slot the store cannot read counts as held, so
     the way out stays offered. The notes on disk stay. Puppet drives it as `ForgetVault` on every platform.
 
-19. **Managing a web subscription is its own Rust rule**, `hosted_portal_surface(distribution,
-    storefront)`, beside `hosted_purchase_surface` (product owner, 2026-11-17). Today its answer
-    matches where web checkout is allowed: desktop and Android `direct` link to the web portal;
-    Android `play` and iOS outside the US name the website as plain text. The shells read it for
+19. **Managing a web subscription is its own Rust rule**, `hosted_portal_surface(distribution)`,
+    beside `hosted_purchase_surface` (product owner, 2026-11-17). Today its answer matches where
+    web checkout is allowed: desktop and Android `direct` link to the web portal; Android `play`
+    and iOS, on every storefront, name the website as plain text (amended 2026-11-18: iOS no
+    longer links to the portal on the US storefront). The shells read it for
     Manage subscription and never the checkout flag, so the two can diverge without a shell change.
     A store subscription is managed in its store whatever it says.
 
@@ -186,9 +188,10 @@ ADR 0003 decision 13 (the build-time flag) stands.
   sign-in in progress (plan M4).
 - Store purchase sheets are shell work over the Rust calls above (plan M5).
 - Decided by the product owner on 2026-11-17:
-  - A web subscriber on iOS outside the US is not linked to the web portal: no link or call to
-    action to a non-App-Store purchase surface there (ADR 0005); the app names the website as plain
-    text.
+  - A web subscriber on iOS is not linked to the web portal: no link or call to action to a
+    non-App-Store purchase surface (ADR 0005); the app names the website as plain text. On
+    2026-11-18 this was extended from outside the US to every storefront, and iOS lost its web
+    checkout entirely.
   - A lapsed account with a vault is not offered Subscribe before it unlocks (decision 3).
   - Session and storage tokens stay in Rust: shells and the desktop webview receive state and
     results, never a raw session or refresh token (plan M3, M4).

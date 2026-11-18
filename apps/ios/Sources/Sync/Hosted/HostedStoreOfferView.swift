@@ -4,12 +4,8 @@ import SwiftUI
 /// subscribe step and the paused-sync banner — with what App Review asks to
 /// stand beside it (Guideline 3.1.2): the price and period as the App Store
 /// localizes them, how it renews and how to cancel, the Privacy Policy and
-/// Terms of Use, and Restore Purchases.
-///
-/// On the US storefront the web checkout stands beside it with equal weight
-/// (ADR 0009, decision 4); anywhere else there is no web at all (ADR 0005).
-/// Which of the two show is Rust's `hostedPurchaseSurface`; this only lays out
-/// its answer.
+/// Terms of Use, and Restore Purchases. It is the only way this build sells:
+/// Rust's `hostedPurchaseSurface` never offers the web on iOS.
 struct HostedStoreOfferView: View {
     @ObservedObject var model: HostedSetupModel
     let offer: HostedStoreOffer
@@ -17,18 +13,14 @@ struct HostedStoreOfferView: View {
 
     var body: some View {
         Group {
-            if model.purchaseSurface?.webCheckout == true {
-                LicenseBuyPair(web: webChoice, appStore: storeChoice, appStoreBusy: model.busy)
-            } else {
-                Button(localization.localizedText("sync.hosted.subscribe.store.appStoreButton")) {
-                    Task { await model.purchaseInStore() }
-                }
-                .disabled(model.busy)
-                .accessibilityIdentifier("hosted-subscribe-app-store")
-                Text(price)
-                    .font(.subheadline)
-                    .accessibilityIdentifier("hosted-subscribe-price")
+            Button(localization.localizedText("sync.hosted.subscribe.store.appStoreButton")) {
+                Task { await model.purchaseInStore() }
             }
+            .disabled(model.busy)
+            .accessibilityIdentifier("hosted-subscribe-app-store")
+            Text(price)
+                .font(.subheadline)
+                .accessibilityIdentifier("hosted-subscribe-price")
             Text(localization.localizedText("sync.hosted.subscribe.store.termsAppStore"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -48,22 +40,6 @@ struct HostedStoreOfferView: View {
             .accessibilityIdentifier("hosted-restore-purchases")
         }
         .puppetVerbs { puppetVerbs }
-    }
-
-    private var webChoice: LicenseBuyPair.Choice {
-        LicenseBuyPair.Choice(
-            title: localization.localizedText("sync.hosted.subscribe.button"),
-            caption: localization.localizedText("sync.hosted.subscribe.store.webCaption"),
-            leavesApp: true, id: "hosted-subscribe", captionID: "hosted-subscribe-caption",
-            action: { Task { await model.subscribe() } })
-    }
-
-    private var storeChoice: LicenseBuyPair.Choice {
-        LicenseBuyPair.Choice(
-            title: localization.localizedText("sync.hosted.subscribe.store.appStoreButton"),
-            caption: price, leavesApp: false, id: "hosted-subscribe-app-store",
-            captionID: "hosted-subscribe-price",
-            action: { Task { await model.purchaseInStore() } })
     }
 
     private var price: String {

@@ -72,8 +72,7 @@ pub struct BillingStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostedDistribution {
     Desktop,
-    /// The App Store; the storefront country decides whether the web may be
-    /// offered too.
+    /// The App Store.
     IosAppStore,
     /// GitLab releases, Obtainium, F-Droid: no store policy applies, and no
     /// Play services (ADR 0007).
@@ -82,8 +81,8 @@ pub enum HostedDistribution {
     AndroidPlay,
 }
 
-/// What the subscribe step may offer on this build, today, on this
-/// deployment. Every `false` is a control the shell does not draw.
+/// What the subscribe step may offer on this build, on this deployment.
+/// Every `false` is a control the shell does not draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct HostedPurchaseSurface {
     /// Buy through StoreKit, then [`HostedSetup::submit_app_store_transaction`].
@@ -93,33 +92,20 @@ pub struct HostedPurchaseSurface {
     /// Open [`HostedSetup::begin_checkout`]'s URL in the system browser (a
     /// Custom Tab on Android `direct`).
     pub web_checkout: bool,
-    /// Name the website as plain text, with no link or button, for a web
-    /// rail the build may not link to. Only Android `play` may, and only when
-    /// it cannot sell through Play: Play lets a consumption-only app say where
-    /// it is sold (ADR 0005, amendment), but beside its own purchase that is
-    /// steering. iOS outside the US may not even say it (Guideline 3.1.1(a)).
-    pub name_website: bool,
 }
 
 /// The one rule for how a build sells the subscription. No shell decides it.
 ///
-/// - **Desktop** and **Android `direct`** link out to the web checkout: no
-///   store policy applies (ADR 0005).
-/// - **Android `play`** sells through Play Billing only. Play's payments
-///   policy forbids leading to another way to pay, and unlike the license
-///   there is now an in-app purchase to offer instead (ADR 0005, 0009). Only
-///   on a deployment without Play does it name the website, in plain text.
-/// - **iOS** sells through the App Store, and also links to the web checkout
-///   on the US storefront only (Guideline 3.1.1(a)); an unknown storefront
-///   fails closed to no link (ADR 0005). Both buttons get equal weight in the
-///   US (ADR 0009, decision 4). Outside the US it does not name the website
-///   either: the guideline bans the call to action, not only the link.
-///
-/// A rail the deployment has not configured is never offered, whatever the
-/// build may sell.
+/// - **iOS** sells through the App Store and **Android `play`** through Play
+///   Billing, always and only: the in-app purchase is shown whether or not
+///   this deployment has that store configured (a purchase it cannot take
+///   ends in the server's billing-unavailable answer), and neither ever
+///   links to, or names, the web checkout.
+/// - **Desktop** and **Android `direct`** link out to the web checkout where
+///   the deployment has one: they have no store, and no store policy applies
+///   (ADR 0005).
 pub fn hosted_purchase_surface(
     distribution: HostedDistribution,
-    storefront_country: Option<&str>,
     rails: BillingRails,
 ) -> HostedPurchaseSurface {
     match distribution {
@@ -128,13 +114,11 @@ pub fn hosted_purchase_surface(
             ..HostedPurchaseSurface::default()
         },
         HostedDistribution::AndroidPlay => HostedPurchaseSurface {
-            play: rails.play,
-            name_website: rails.web && !rails.play,
+            play: true,
             ..HostedPurchaseSurface::default()
         },
         HostedDistribution::IosAppStore => HostedPurchaseSurface {
-            app_store: rails.app_store,
-            web_checkout: rails.web && storefront_country == Some("USA"),
+            app_store: true,
             ..HostedPurchaseSurface::default()
         },
     }
@@ -154,30 +138,22 @@ pub enum HostedPortalSurface {
 
 /// The one rule for how a build may point a web subscriber at the portal.
 /// Its own rule, beside [`hosted_purchase_surface`], because managing a
-/// subscription is not selling one and the stores may come to treat the two
-/// differently; today the answer is the same:
+/// subscription is not selling one:
 ///
 /// - **Desktop** and **Android `direct`** link out: no store policy applies.
-/// - **Android `play`** names the website: Play's payments policy forbids
-///   leading to another way to pay.
-/// - **iOS** links out on the US storefront only; elsewhere, and on an unknown
-///   storefront, it names the website (ADR 0005).
+/// - **iOS** and **Android `play`** name the website, with no link: neither
+///   opens a browser for billing (ADR 0005).
 ///
 /// It does not read the deployment's rails: a web subscriber exists only where
 /// the web rail does.
-pub fn hosted_portal_surface(
-    distribution: HostedDistribution,
-    storefront_country: Option<&str>,
-) -> HostedPortalSurface {
+pub fn hosted_portal_surface(distribution: HostedDistribution) -> HostedPortalSurface {
     match distribution {
         HostedDistribution::Desktop | HostedDistribution::AndroidDirect => {
             HostedPortalSurface::LinkOut
         }
-        HostedDistribution::AndroidPlay => HostedPortalSurface::NameWebsite,
-        HostedDistribution::IosAppStore if storefront_country == Some("USA") => {
-            HostedPortalSurface::LinkOut
+        HostedDistribution::AndroidPlay | HostedDistribution::IosAppStore => {
+            HostedPortalSurface::NameWebsite
         }
-        HostedDistribution::IosAppStore => HostedPortalSurface::NameWebsite,
     }
 }
 
@@ -288,12 +264,17 @@ mod tests {
         play: true,
     };
 
+    const NONE: BillingRails = BillingRails {
+        web: false,
+        app_store: false,
+        play: false,
+    };
+
     fn surface(app_store: bool, play: bool, web_checkout: bool) -> HostedPurchaseSurface {
         HostedPurchaseSurface {
             app_store,
             play,
             web_checkout,
-            name_website: false,
         }
     }
 
@@ -304,126 +285,61 @@ mod tests {
             HostedDistribution::AndroidDirect,
         ] {
             assert_eq!(
-                hosted_purchase_surface(distribution, None, ALL),
+                hosted_purchase_surface(distribution, ALL),
                 surface(false, false, true)
             );
-        }
-    }
-
-    /// Play's payments policy: the Play build sells through Play alone,
-    /// worldwide, so it takes no country.
-    #[test]
-    fn android_play_sells_through_play_only() {
-        assert_eq!(
-            hosted_purchase_surface(HostedDistribution::AndroidPlay, Some("USA"), ALL),
-            surface(false, true, false)
-        );
-    }
-
-    /// Where a build may not link to the web it names it only on Play, and
-    /// only with no Play purchase to offer instead: iOS outside the US may not
-    /// point at another way to pay at all.
-    #[test]
-    fn only_android_play_without_play_names_the_website() {
-        for (distribution, country) in [
-            (HostedDistribution::Desktop, None),
-            (HostedDistribution::AndroidDirect, None),
-            (HostedDistribution::AndroidPlay, None),
-            (HostedDistribution::IosAppStore, Some("USA")),
-            (HostedDistribution::IosAppStore, Some("DEU")),
-            (HostedDistribution::IosAppStore, None),
-        ] {
-            assert!(
-                !hosted_purchase_surface(distribution, country, ALL).name_website,
-                "{distribution:?} {country:?}"
-            );
-        }
-        let no_web = BillingRails { web: false, ..ALL };
-        assert!(
-            !hosted_purchase_surface(HostedDistribution::AndroidPlay, None, no_web).name_website
-        );
-        let no_play = BillingRails { play: false, ..ALL };
-        assert!(
-            hosted_purchase_surface(HostedDistribution::AndroidPlay, None, no_play).name_website
-        );
-    }
-
-    #[test]
-    fn ios_links_to_the_web_on_the_us_storefront_only() {
-        assert_eq!(
-            hosted_purchase_surface(HostedDistribution::IosAppStore, Some("USA"), ALL),
-            surface(true, false, true)
-        );
-        for elsewhere in [Some("DEU"), Some("JPN"), Some("usa"), None] {
             assert_eq!(
-                hosted_purchase_surface(HostedDistribution::IosAppStore, elsewhere, ALL),
+                hosted_purchase_surface(distribution, NONE),
+                surface(false, false, false)
+            );
+        }
+    }
+
+    /// The phones sell in-app, always and only: whatever the deployment
+    /// configured, there is no web checkout on iOS or the Play build.
+    #[test]
+    fn the_phones_always_sell_in_app_and_never_on_the_web() {
+        for rails in [ALL, NONE, BillingRails { web: true, ..NONE }] {
+            assert_eq!(
+                hosted_purchase_surface(HostedDistribution::IosAppStore, rails),
                 surface(true, false, false),
-                "{elsewhere:?}"
+                "{rails:?}"
+            );
+            assert_eq!(
+                hosted_purchase_surface(HostedDistribution::AndroidPlay, rails),
+                surface(false, true, false),
+                "{rails:?}"
             );
         }
     }
 
     #[test]
-    fn a_rail_the_deployment_lacks_is_never_offered() {
-        let web_only = BillingRails {
-            web: true,
-            ..BillingRails::default()
-        };
-        assert_eq!(
-            hosted_purchase_surface(HostedDistribution::IosAppStore, Some("USA"), web_only),
-            surface(false, false, true)
-        );
-        assert_eq!(
-            hosted_purchase_surface(HostedDistribution::AndroidPlay, None, web_only),
-            HostedPurchaseSurface {
-                name_website: true,
-                ..surface(false, false, false)
-            }
-        );
-        assert_eq!(
-            hosted_purchase_surface(HostedDistribution::Desktop, None, BillingRails::default()),
-            surface(false, false, false)
-        );
-    }
-
-    #[test]
-    fn the_portal_is_linked_wherever_web_checkout_may_be() {
+    fn the_portal_is_linked_only_by_builds_without_a_store() {
         use HostedPortalSurface::{LinkOut, NameWebsite};
+        assert_eq!(hosted_portal_surface(HostedDistribution::Desktop), LinkOut);
         assert_eq!(
-            hosted_portal_surface(HostedDistribution::Desktop, None),
+            hosted_portal_surface(HostedDistribution::AndroidDirect),
             LinkOut
         );
         assert_eq!(
-            hosted_portal_surface(HostedDistribution::AndroidDirect, None),
-            LinkOut
-        );
-        assert_eq!(
-            hosted_portal_surface(HostedDistribution::AndroidPlay, Some("USA")),
+            hosted_portal_surface(HostedDistribution::AndroidPlay),
             NameWebsite
         );
         assert_eq!(
-            hosted_portal_surface(HostedDistribution::IosAppStore, Some("USA")),
-            LinkOut
+            hosted_portal_surface(HostedDistribution::IosAppStore),
+            NameWebsite
         );
-        for elsewhere in [Some("DEU"), Some("JPN"), Some("usa"), None] {
-            assert_eq!(
-                hosted_portal_surface(HostedDistribution::IosAppStore, elsewhere),
-                NameWebsite,
-                "{elsewhere:?}"
-            );
-        }
-        // Today the two rules agree wherever the web rail exists.
-        for (distribution, country) in [
-            (HostedDistribution::Desktop, None),
-            (HostedDistribution::AndroidDirect, None),
-            (HostedDistribution::AndroidPlay, Some("USA")),
-            (HostedDistribution::IosAppStore, Some("USA")),
-            (HostedDistribution::IosAppStore, Some("FRA")),
+        // The portal is linked exactly where the web checkout may be.
+        for distribution in [
+            HostedDistribution::Desktop,
+            HostedDistribution::AndroidDirect,
+            HostedDistribution::AndroidPlay,
+            HostedDistribution::IosAppStore,
         ] {
             assert_eq!(
-                hosted_portal_surface(distribution, country) == LinkOut,
-                hosted_purchase_surface(distribution, country, ALL).web_checkout,
-                "{distribution:?} {country:?}"
+                hosted_portal_surface(distribution) == LinkOut,
+                hosted_purchase_surface(distribution, ALL).web_checkout,
+                "{distribution:?}"
             );
         }
     }

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The region step. Each region is a row; choosing one asks first, because
-/// the choice is permanent (ADR 0014, decision 4).
+/// The region step. Each region is a row; tapping one chooses it, for good
+/// (ADR 0014, decision 4), which the step's caption says.
 struct RegionStepView: View {
     @ObservedObject var model: HostedSetupModel
     @Environment(\.localization) private var localization
@@ -14,7 +14,7 @@ struct RegionStepView: View {
             .foregroundStyle(.orange)
         ForEach(model.regions, id: \.id) { region in
             Button {
-                model.chooseRegion(region)
+                Task { await model.chooseRegion(region) }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(region.name)
@@ -28,40 +28,10 @@ struct RegionStepView: View {
             .disabled(model.busy)
             .accessibilityIdentifier("hosted-region-\(region.id)")
         }
-        .confirmationDialog(
-            localization.localizedText(
-                "sync.hosted.region.confirm.title",
-                arguments: ["region": model.proposedRegion?.name ?? ""]),
-            isPresented: Binding(
-                get: { model.proposedRegion != nil },
-                set: { shown in if !shown { model.cancelRegion() } }),
-            titleVisibility: .visible
-        ) {
-            Button(localization.localizedText("sync.hosted.region.confirm.action")) {
-                Task { await model.confirmRegion() }
-            }
-            Button(localization.localizedText("common.actions.cancel"), role: .cancel) {
-                model.cancelRegion()
-            }
-        } message: {
-            Text(localization.localizedText("sync.hosted.region.confirm.body"))
-        }
     }
 
     private var puppetVerbs: [PuppetVerbs.Verb] {
-        if model.proposedRegion != nil {
-            return [
-                PuppetVerbs.Verb(
-                    "ConfirmDialog", controls: ["sync.hosted.region.confirm.action"]
-                ) {
-                    await model.confirmRegion()
-                },
-                PuppetVerbs.Verb("DismissDialog", controls: ["common.actions.cancel"]) {
-                    model.cancelRegion()
-                },
-            ]
-        }
-        return [
+        [
             PuppetVerbs.Verb("ChooseRegion", required: ["regionId"]) { args in
                 if model.busy { throw PuppetVerbRefusal(409, "hosted sync is busy") }
                 let id = args["regionId"] as? String ?? ""
@@ -69,8 +39,8 @@ struct RegionStepView: View {
                     let ids = model.regions.map(\.id).joined(separator: ", ")
                     throw PuppetVerbRefusal(404, "no region \"\(id)\"; this server offers: \(ids)")
                 }
-                model.chooseRegion(region)
-                return ["confirming": region.id]
+                await model.chooseRegion(region)
+                return ["chose": region.id]
             }
         ]
     }

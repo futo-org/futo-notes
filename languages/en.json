@@ -708,14 +708,12 @@
           "body": "Sync needs a subscription. Checkout opens in your browser and the app picks up the result on its own.",
           "button": "Subscribe",
           "waiting": "Finish checkout in your browser.",
-          "website": "Subscribe at {site} in your web browser, then come back here.",
           "checkAgain": "I've subscribed",
           "unavailable": "This server doesn't sell subscriptions on the web, so you can't subscribe from this computer.",
           "store": {
             "body": "Sync needs a subscription to keep your encrypted notes with FUTO.",
             "appStoreButton": "Subscribe in the App Store",
             "playButton": "Subscribe on Google Play",
-            "webCaption": "Opens in your browser",
             "price": "{price} a month",
             "termsAppStore": "Renews automatically every month at this price until you cancel. Payment is charged to your Apple Account. Cancel at least 24 hours before it renews to avoid the next charge, in your App Store account settings.",
             "termsPlay": "Renews automatically every month at this price until you cancel. Payment is charged to your Google Play account. Cancel any time in Google Play's subscriptions.",
@@ -955,11 +953,6 @@
         "region": {
           "title": "Choose where your notes are stored",
           "body": "FUTO keeps your encrypted notes in the region you choose.",
-          "confirm": {
-            "title": "Store your notes in {region}?",
-            "body": "This can't be changed later.",
-            "action": "Store them here"
-          },
           "permanent": "This choice is permanent. It cannot be changed later.",
           "listAccessibilityLabel": "Storage regions",
           "button": "Use this region"

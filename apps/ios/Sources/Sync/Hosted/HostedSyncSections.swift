@@ -15,9 +15,6 @@ struct HostedSyncSections: View {
     /// not a screen — and it carries the one fact the wizard cannot learn on its
     /// own: whether the last completed cycle's writes were refused.
     @ObservedObject private var sync: SyncManager
-    /// Where this app is sold from decides how the subscribe step may sell;
-    /// Rust's rule reads it, this only passes it on.
-    @EnvironmentObject private var storefront: LicenseStorefront
     @Environment(\.localization) private var localization
     @State private var confirmingForget = false
 
@@ -42,20 +39,6 @@ struct HostedSyncSections: View {
             bannerSection
 
             Section { stepContent }
-
-            if model.checkingOut {
-                Section {
-                    HStack {
-                        ProgressView()
-                        Text(localization.localizedText("sync.hosted.subscribe.waiting"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button(localization.localizedText("sync.hosted.cancel")) {
-                        model.cancelWaiting()
-                    }
-                }
-            }
 
             // Self-hosting is unchanged and stays available. The disclosed
             // panel is literally the sections a flag-off build renders, not a
@@ -95,8 +78,6 @@ struct HostedSyncSections: View {
         // may end again while it is open; both must reach the banner.
         .onAppear { model.writeRefusal = sync.lastWriteRefusal }
         .onReceive(sync.$lastWriteRefusal) { model.writeRefusal = $0 }
-        .onAppear { model.storefrontCountry = storefront.country }
-        .onReceive(storefront.$country) { model.storefrontCountry = $0 }
         // A renewal or a purchase approved elsewhere reached the server from
         // the launch listener: read the account again.
         .onReceive(NotificationCenter.default.publisher(for: .hostedBillingChanged)) { _ in
@@ -156,20 +137,6 @@ struct HostedSyncSections: View {
                     })
             }
         #endif
-        if model.purchaseSurface?.webCheckout == true
-            && (model.screen == .subscribe || model.banner == .syncPaused)
-        {
-            verbs.append(
-                PuppetVerbs.Verb(
-                    "Subscribe",
-                    controls: [
-                        "sync.hosted.subscribe.button", "sync.hosted.banner.syncPaused.action",
-                    ]
-                ) { _ in
-                    try unlessBusy()
-                    return await PuppetVerbs.begin { await model.subscribe() }
-                })
-        }
         if model.screen == .subscribe {
             verbs.append(
                 PuppetVerbs.Verb(
@@ -179,7 +146,7 @@ struct HostedSyncSections: View {
                     await model.checkSubscription()
                 })
         }
-        if model.signingIn || model.checkingOut {
+        if model.signingIn {
             verbs.append(
                 PuppetVerbs.Verb("CancelWaitingForBrowser", controls: ["sync.hosted.cancel"]) {
                     model.cancelWaiting()
@@ -211,25 +178,10 @@ struct HostedSyncSections: View {
                         .foregroundStyle(.secondary)
                     if model.offersStorePurchase, let offer = model.storeOffer {
                         HostedStoreOfferView(model: model, offer: offer)
-                    } else if model.purchaseSurface?.webCheckout == true {
-                        Button(localization.localizedText("sync.hosted.banner.syncPaused.action")) {
-                            Task { await model.subscribe() }
-                        }
-                        .disabled(model.busy)
-                    } else if model.purchaseSurface?.nameWebsite == true {
-                        websiteLine("sync.hosted.subscribe.website")
                     }
                 }
             }
         }
-    }
-
-    /// The website named in plain text, for a build that may not link to it.
-    private func websiteLine(_ key: String) -> some View {
-        Text(localization.localizedText(key, arguments: ["site": model.websiteName]))
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .textSelection(.enabled)
     }
 
     @ViewBuilder
@@ -271,22 +223,10 @@ struct HostedSyncSections: View {
         case .subscribe:
             HostedStepHeader(
                 title: "sync.hosted.subscribe.title",
-                explanation: model.purchaseSurface?.webCheckout == true
-                    && !model.offersStorePurchase
-                    ? "sync.hosted.subscribe.body" : "sync.hosted.subscribe.store.body")
-            // What may be offered is Rust's rule: the App Store everywhere, the
-            // web beside it on the US storefront only, and outside the US no
-            // word of the web at all (ADR 0005, 0009).
+                explanation: "sync.hosted.subscribe.store.body")
+            // Rust's rule: the App Store, always and only; no word of the web.
             if model.offersStorePurchase, let offer = model.storeOffer {
                 HostedStoreOfferView(model: model, offer: offer)
-            } else if model.purchaseSurface?.webCheckout == true {
-                Button(localization.localizedText("sync.hosted.subscribe.button")) {
-                    Task { await model.subscribe() }
-                }
-                .disabled(model.busy)
-                .accessibilityIdentifier("hosted-subscribe")
-            } else if model.purchaseSurface?.nameWebsite == true {
-                websiteLine("sync.hosted.subscribe.website")
             }
             if model.storeOfferMissing {
                 Text(localization.localizedText("sync.hosted.errors.billingUnavailable"))
@@ -347,8 +287,7 @@ struct HostedSyncSections: View {
                 manageLine: manageLine,
                 syncStatus: sync.localizedStatus(localization),
                 busy: model.busy,
-                onManage: model.mayOpenPortal || model.managesInStore
-                    ? { await model.manageSubscription() } : nil,
+                onManage: model.managesInStore ? { await model.manageSubscription() } : nil,
                 onChangeVaultPassword: { model.beginChangeVaultPassword() },
                 onNewRecoveryKey: { await model.newRecoveryKey() },
                 onScan: { model.openScanner() },
@@ -361,11 +300,10 @@ struct HostedSyncSections: View {
         }
     }
 
-    /// What the card says about managing a subscription it may not link to:
-    /// the website by name where Rust's portal rule says so, or the store a
-    /// store subscription is managed in.
+    /// What the card says about managing a subscription it may not open: the
+    /// website by name for a web one, or the store a store one is managed in.
     private var manageLine: String? {
-        guard let billing = model.billing, !model.mayOpenPortal, !model.managesInStore else {
+        guard let billing = model.billing, !model.managesInStore else {
             return nil
         }
         switch billing.source {

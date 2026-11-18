@@ -106,7 +106,7 @@ class HostedSetupModel(
      * library; the build's own distribution is [HostedSyncBuild.distribution].
      */
     internal val purchaseSurfaceOf: (BillingRails) -> HostedPurchaseSurface = { rails ->
-        hostedPurchaseSurface(HostedSyncBuild.distribution, null, rails)
+        hostedPurchaseSurface(HostedSyncBuild.distribution, rails)
     },
     /**
      * Rust's portal rule: how Manage subscription may reach the web portal.
@@ -114,7 +114,7 @@ class HostedSetupModel(
      * same reason as [purchaseSurfaceOf].
      */
     internal val portalSurface: () -> HostedPortalSurface = {
-        hostedPortalSurface(HostedSyncBuild.distribution, null)
+        hostedPortalSurface(HostedSyncBuild.distribution)
     },
     /**
      * Where the connect and the account re-read run. The screen's own scope in
@@ -183,13 +183,6 @@ class HostedSetupModel(
 
     /** The regions this deployment offers, read when the region step opens. */
     var regions by mutableStateOf<List<Region>>(emptyList())
-        internal set
-
-    /**
-     * The region picked and not yet confirmed. The choice is permanent, so it
-     * is never sent without the confirmation.
-     */
-    var proposedRegion by mutableStateOf<Region?>(null)
         internal set
 
     /** When a scheduled deletion becomes final (RFC 3339). */

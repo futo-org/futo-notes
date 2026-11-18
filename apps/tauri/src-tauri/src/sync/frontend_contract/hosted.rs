@@ -282,7 +282,6 @@ impl From<futo_notes_sync::BillingStatus> for BillingStatusOutput {
     fn from(status: futo_notes_sync::BillingStatus) -> Self {
         let surface = futo_notes_sync::hosted_purchase_surface(
             futo_notes_sync::HostedDistribution::Desktop,
-            None,
             status.rails,
         );
         Self {
@@ -301,7 +300,6 @@ impl From<futo_notes_sync::BillingStatus> for BillingStatusOutput {
             web_checkout: surface.web_checkout,
             portal: futo_notes_sync::hosted_portal_surface(
                 futo_notes_sync::HostedDistribution::Desktop,
-                None,
             )
             .into(),
         }

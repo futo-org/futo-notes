@@ -81,7 +81,7 @@ only while it is up. Signing in: `StartSignIn`, then `CancelWaitingForBrowser` w
 app waits on the browser; a debug build signs in as a test-stack user with
 `DebugSignIn {sub}`, which begins a sign-in when none is waiting and finishes it without a
 browser. A device that still holds a vault offers `ForgetVault {answer?}` on
-the sign-in screen. Then `ChooseRegion {regionId}` (phones, then `ConfirmDialog`), and
+the sign-in screen. Then `ChooseRegion {regionId}`, and
 `Subscribe` (the web checkout, where the build may link to it) or `SubscribeInStore` (the
 App Store or Play sheet, OS UI: it starts the purchase and answers), with
 `RestorePurchases` (iOS) and `CheckSubscription` beside them. A new vault: `CreateVault

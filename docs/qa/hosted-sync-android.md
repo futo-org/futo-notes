@@ -14,10 +14,10 @@ Five things in this flow only exist on a device:
 - the **Keystore-backed `SecureStore`**: the vault key, the session token, the rotating
   storage refresh token, the sign-in in progress and the vault's account, every write a
   `commit()` that raises when it did not reach disk;
-- the **flavor**: `direct` may link to the web checkout and portal, `play` may not
-  (Rust's `hosted_purchase_surface`, ADR 0005 and 0007), and only `play` sells through
-  Play Billing, whose sheet and Google's verdict need a license tester and a server
-  with the Play provider (story 7);
+- the **flavor**: `direct` links to the web checkout and portal, `play` never does and
+  always sells through Play Billing (Rust's `hosted_purchase_surface`, ADR 0005 and
+  0007), whose sheet and Google's verdict need a license tester and a server with the
+  Play provider (story 7);
 - the **camera** and the **rendered QR code**, for pairing.
 
 Everything downstream is automated: the engine in
@@ -76,8 +76,8 @@ Clean up: `adb reverse --remove` each port you added, stop the stack, `just qa-r
 1. Settings → **Sync** → "Sync with FUTO", **Log in with FUTO**, the address line.
 2. **Log in with FUTO** (`StartSignIn`): a Custom Tab. Finish signing in. The tab goes
    away and the app moves on by itself, with no Back and no waiting row.
-3. **Choose where your notes are stored**; a row asks first, _This can't be changed
-   later_, and only **Store them here** sends it.
+3. **Choose where your notes are stored**; tapping a row sends it at once (the step
+   already says the choice is permanent).
 4. **Subscribe**: on `direct`, the button opens checkout in a tab; on `play` (until M5's
    Play Billing), the website is named in plain text with **I've subscribed**.
 5. Vault password, recovery key, **Continue** → the account card: email, _Stored in

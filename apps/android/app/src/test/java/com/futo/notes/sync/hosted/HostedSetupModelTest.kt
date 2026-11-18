@@ -328,7 +328,7 @@ class HostedSetupModelTest {
     // ── Region, deletion, devices (ADR 0014, decisions 4, 9, 10) ─────────
 
     @Test
-    fun `the region is chosen once, and only after it is confirmed`() = runBlocking {
+    fun `tapping a region chooses it`() = runBlocking {
         val setup = StandInSetup().apply { region = null }
         val wizard = model(setup)
 
@@ -338,12 +338,6 @@ class HostedSetupModelTest {
         assertEquals(setup.regionList, wizard.regions)
 
         wizard.chooseRegion(setup.regionList.first())
-        assertFalse(setup.calls.any { it.startsWith("chooseRegion") })
-        wizard.cancelRegion()
-        assertNull(wizard.proposedRegion)
-
-        wizard.chooseRegion(setup.regionList.first())
-        wizard.confirmRegion()
         assertTrue(setup.calls.contains("chooseRegion:us-east"))
         assertEquals(HostedScreen.SUBSCRIBE, wizard.screen)
     }
@@ -458,9 +452,8 @@ class HostedSetupModelTest {
         wizard.signInThroughTheBrowser(setup)
         assertEquals(HostedScreen.SUBSCRIBE, wizard.screen)
         assertFalse(wizard.purchaseSurface!!.webCheckout)
-        // A deployment with Play sells through Play, and names no website.
+        // The Play purchase is offered once its product loads; never the web.
         assertFalse(wizard.offersStorePurchase)
-        assertFalse(wizard.purchaseSurface!!.nameWebsite)
 
         wizard.subscribe()
         assertFalse(setup.calls.contains("beginCheckout"))

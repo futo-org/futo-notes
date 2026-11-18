@@ -401,18 +401,11 @@ internal const val REDIRECT = "tech.futo.notes.dev:/sign-in?code=c&state=s"
 
 /** Rust's purchase rule for the `direct` flavor: the web link, where the deployment has it. */
 internal val directSurface: (BillingRails) -> HostedPurchaseSurface =
-    { rails -> HostedPurchaseSurface(appStore = false, play = false, webCheckout = rails.web, nameWebsite = false) }
+    { rails -> HostedPurchaseSurface(appStore = false, play = false, webCheckout = rails.web) }
 
-/** Rust's purchase rule for the `play` flavor: Play only, the website named without it. */
+/** Rust's purchase rule for the `play` flavor: Play, always and only. */
 internal val playSurface: (BillingRails) -> HostedPurchaseSurface =
-    { rails ->
-        HostedPurchaseSurface(
-            appStore = false,
-            play = rails.play,
-            webCheckout = false,
-            nameWebsite = rails.web && !rails.play,
-        )
-    }
+    { _ -> HostedPurchaseSurface(appStore = false, play = true, webCheckout = false) }
 
 internal fun model(
     setup: StandInSetup,

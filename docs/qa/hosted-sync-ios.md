@@ -13,10 +13,6 @@ Six things in this flow only exist on a device:
   `<slot>|<server>|<root>`. All are written in place (`SecItemUpdate`, adding only when
   absent), `kSecAttrAccessibleAfterFirstUnlock` and never synchronizable, so they come
   back from an encrypted backup (ADR 0014, decision 17);
-- the **App Store storefront**, which decides whether the subscribe step may link to the
-  web at all (Rust's `hosted_purchase_surface`: US only, ADR 0005) and whether Manage
-  subscription links to the web portal (Rust's `hosted_portal_surface`, the same answer
-  today);
 - the **App Store purchase sheet** and Apple's verdict on its transaction, which only a
   sandbox Apple Account and a server with the App Store provider can give (story 7);
 - the **camera**, for the scanning half of pairing, and the **rendered QR code**, for the
@@ -69,10 +65,7 @@ SIMCTL_CHILD_FUTO_HOSTED_SERVER=http://127.0.0.1:3325 just ios-native
 Keep `SIMCTL_CHILD_FUTO_HOSTED_SERVER` exported for every relaunch, `just puppet
 relaunch` included; without it the app silently goes back to the baked address. The
 sign-in screen names the address it will use: if it does not say `127.0.0.1:3325`, the
-run proves nothing. To play another storefront, launch with the debug argument
-`-FUTOLicenseStorefront USA|FRA|none` (`xcrun simctl launch "$SIM" com.futo.notes.dev
--FUTOLicenseStorefront FRA`, with `SIMCTL_CHILD_FUTO_PUPPET_PORT` and the server
-override exported).
+run proves nothing.
 
 **Signing in without the sheet.** The auth sheet is OS UI that Puppet cannot reach. A
 debug build has `DebugSignIn {sub}`, offered on the sign-in screen and while a sign-in
@@ -80,11 +73,14 @@ sheet is open: it begins a sign-in, walks the API → mock-oidc `/test/authorize
 API callback hops itself, and completes with the redirect, exactly as the sheet would
 hand it over. Every new `sub` is a new account. It does not exist in a release build.
 
-**Billing.** The stack sells through the mock web provider. Where Rust allows the link
-(US storefront), `Subscribe` opens the mock checkout; `POST` the URL the receipt's
-`opened` names to complete it. Elsewhere, grant from a dashboard session of the same
-`sub` with `POST /dev/billing/events/grant` (`lapse`, `expire`, `refund` too); the app
-then reads it on **I've subscribed** (`CheckSubscription`).
+**Billing.** iOS sells through the App Store only (Rust's `hosted_purchase_surface`), and
+the App Store button stands only beside a product StoreKit loaded: launched with `simctl`
+StoreKit asks the real sandbox, so the step says subscriptions aren't available. To buy,
+run the app from Xcode, whose scheme loads `apps/ios/StoreKit/FutoNotes.storekit` (set
+`FUTO_HOSTED_SERVER` in the scheme's environment), against a server that accepts Xcode's
+test transactions (the server's dev-only StoreKit mode). Otherwise grant from a dashboard
+session of the same `sub` with `POST /dev/billing/events/grant` (`lapse`, `expire`,
+`refund` too); the app then reads it on **I've subscribed** (`CheckSubscription`).
 
 Clean up: `hosted-stack.sh down` with the same variables, remove the server worktree and
 `/tmp/futo-*` directories you made, and `just qa-release`.
@@ -98,19 +94,18 @@ Clean up: `hosted-stack.sh down` with the same variables, remove the server work
    Wants to Use "127.0.0.1" to Sign In_ — then the sheet. On a device, sign in; on a
    simulator, `DebugSignIn {"sub": "…"}`. The sheet goes away by itself, with no waiting
    row and nothing to poll.
-3. **Choose where your notes are stored**, one row per region. Choosing one
-   (`ChooseRegion {regionId}`) asks first — _Store your notes in EU Central? This can't
-   be changed later._ — and only **Store them here** (`ConfirmDialog`) sends it.
-4. **Subscribe to FUTO sync.** On the US storefront: **Subscribe** opens checkout in the
-   sheet and the wizard moves on by itself once it is paid. Anywhere else: no button, the
-   website named in plain text (_Subscribe at … in your web browser_), and **I've
-   subscribed** to re-read.
+3. **Choose where your notes are stored**, one row per region. Tapping one
+   (`ChooseRegion {regionId}`) sends it at once; the step already says the choice is
+   permanent.
+4. **Subscribe to FUTO sync.** **Subscribe in the App Store** with its price, the renewal
+   terms and **Restore Purchases**, on every storefront; no web checkout and no word of
+   the website. **I've subscribed** re-reads.
 5. **Choose a vault password**, **Create vault**, the recovery key once, the saved
    toggle, **Continue** → the account card: email, _Stored in <region>_, the
    subscription in words, the sync status, then Change vault password, New recovery key,
    Scan another device, Devices, Sign out, Delete account. **Manage subscription** only
-   where this build may link to the portal; otherwise a line naming the website, or that
-   the subscription is managed in its store.
+   for an App Store subscription (Apple's sheet); a web one gets a line naming the
+   website.
 
 ### 2. Another device, then this one again
 
@@ -123,8 +118,8 @@ Clean up: `hosted-stack.sh down` with the same variables, remove the server work
 ### 3. A lapsed subscription
 
 8. Lapse the subscription. Write a note. Expect the status line _Sync paused_, and on
-   the Sync screen the **Sync paused** banner: **Subscribe** on the US storefront, the
-   website named in plain text elsewhere. Notes from other devices still arrive.
+   the Sync screen the **Sync paused** banner with the App Store purchase. Notes from
+   other devices still arrive.
 
 ### 4. Deleting, then restoring
 
@@ -205,17 +200,16 @@ accepted) and App Store Server Notifications v2 pointed at it. Sandbox renews mo
 every 5 minutes.
 
 19. **US storefront, a new account.** Sign in as a new staging account and choose a
-    region. The subscribe step shows **Subscribe** (web, with its arrow) and **Subscribe
-    in the App Store** side by side at equal size, the store's caption _$5.75 a month_
-    under it, the renewal terms, **Privacy Policy**, **Terms of Use** and **Restore
-    Purchases**. Tap the App Store button (`SubscribeInStore`), buy with the US sandbox
+    region. The subscribe step shows **Subscribe in the App Store** alone (no web button),
+    the store's caption _$5.75 a month_ under it, the renewal terms, **Privacy Policy**,
+    **Terms of Use** and **Restore Purchases**. Tap the App Store button (`SubscribeInStore`), buy with the US sandbox
     account. The wizard moves to **Choose a vault password** with no **I've subscribed**
     tap; on the server the entitlement row is `app_store`, `sandbox`, bound to this
     account. Expect: the account card says _Bought in the App Store_ and **Manage
     subscription** opens Apple's subscriptions sheet.
 20. **Another storefront.** Same with the non-US sandbox account (Settings → App Store →
-    Sandbox Account). Expect: the App Store button alone, no web button, and no word of
-    the website anywhere on the step or the banner (ADR 0005).
+    Sandbox Account). Expect: the same step as in the US, and no word of the website
+    anywhere on the step or the banner (ADR 0005).
 21. **Killed between the purchase and the submit.** Turn on airplane mode after the
     StoreKit sheet's confirmation and before the server answers (or kill the app the
     moment the sheet closes). Expect: an error on the step, the account still not

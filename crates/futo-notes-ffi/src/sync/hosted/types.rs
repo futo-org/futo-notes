@@ -329,30 +329,20 @@ pub struct HostedPurchaseSurface {
     pub app_store: bool,
     pub play: bool,
     pub web_checkout: bool,
-    /// Name the website in plain text, with no link: Android `play` on a
-    /// deployment without Play only.
-    pub name_website: bool,
 }
 
 /// The one rule for how this build sells the subscription
-/// (`futo_notes_sync::hosted_purchase_surface`). `storefront_country` is the
-/// iOS App Store storefront (ISO 3166-1 alpha-3), `None` when unknown.
+/// (`futo_notes_sync::hosted_purchase_surface`).
 #[uniffi::export]
 pub fn hosted_purchase_surface(
     distribution: HostedDistribution,
-    storefront_country: Option<String>,
     rails: BillingRails,
 ) -> HostedPurchaseSurface {
-    let surface = sync::hosted_purchase_surface(
-        distribution.into(),
-        storefront_country.as_deref(),
-        rails.into(),
-    );
+    let surface = sync::hosted_purchase_surface(distribution.into(), rails.into());
     HostedPurchaseSurface {
         app_store: surface.app_store,
         play: surface.play,
         web_checkout: surface.web_checkout,
-        name_website: surface.name_website,
     }
 }
 
@@ -374,13 +364,10 @@ pub enum HostedPortalSurface {
 
 /// The one rule for how this build may point a web subscriber at the portal
 /// (`futo_notes_sync::hosted_portal_surface`), beside
-/// `hosted_purchase_surface`. `storefront_country` as there.
+/// `hosted_purchase_surface`.
 #[uniffi::export]
-pub fn hosted_portal_surface(
-    distribution: HostedDistribution,
-    storefront_country: Option<String>,
-) -> HostedPortalSurface {
-    match sync::hosted_portal_surface(distribution.into(), storefront_country.as_deref()) {
+pub fn hosted_portal_surface(distribution: HostedDistribution) -> HostedPortalSurface {
+    match sync::hosted_portal_surface(distribution.into()) {
         sync::HostedPortalSurface::LinkOut => HostedPortalSurface::LinkOut,
         sync::HostedPortalSurface::NameWebsite => HostedPortalSurface::NameWebsite,
     }

@@ -50,13 +50,12 @@ fn the_purchase_surface_is_the_engines_rule() {
         app_store: true,
         play: true,
     };
-    let us = hosted_purchase_surface(HostedDistribution::IosAppStore, Some("USA".into()), all());
-    assert!(us.app_store && us.web_checkout && !us.play);
-    let elsewhere = hosted_purchase_surface(HostedDistribution::IosAppStore, None, all());
-    assert!(elsewhere.app_store && !elsewhere.web_checkout);
-    assert!(!elsewhere.name_website);
-    let play = hosted_purchase_surface(HostedDistribution::AndroidPlay, None, all());
-    assert!(play.play && !play.web_checkout && !play.app_store && !play.name_website);
+    let ios = hosted_purchase_surface(HostedDistribution::IosAppStore, all());
+    assert!(ios.app_store && !ios.web_checkout && !ios.play);
+    let play = hosted_purchase_surface(HostedDistribution::AndroidPlay, all());
+    assert!(play.play && !play.web_checkout && !play.app_store);
+    let direct = hosted_purchase_surface(HostedDistribution::AndroidDirect, all());
+    assert!(direct.web_checkout && !direct.play && !direct.app_store);
 }
 
 /// Both phone shells buy one product, and it is not the license's.

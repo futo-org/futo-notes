@@ -60,7 +60,8 @@ each surface may have:
   the store. It must get the same treatment before that flag reaches a store build.
   *Amended 2026-11-17:* it now has it. The hosted subscription is sold through the App Store
   and Play, with the web offered only where these rules allow, decided by the Rust rules
-  `hosted_purchase_surface` and `hosted_portal_surface` (ADR 0014).
+  `hosted_purchase_surface` and `hosted_portal_surface` (ADR 0014). *Amended 2026-11-18:* on
+  iOS and Play it is sold in-app only: no web checkout or portal link, even in the US.
 - **The rules are a snapshot.** US link-out commission is 0% pending the *Epic v. Apple*
   district court's rate after the Ninth Circuit's December 2025 ruling; Google's US fees start
   October–December 2026. Re-read both before each store submission that touches this surface.
