@@ -264,6 +264,7 @@
       "actions": {
         "optionsAccessibilityLabel": "笔记选项",
         "copyFilePath": "复制文件路径",
+        "exportToPdf": "导出为 PDF…",
         "moveToFolder": "移至文件夹",
         "moveToFolderEllipsis": "移至文件夹…",
         "deleteNote": "删除笔记",
@@ -273,6 +274,8 @@
       "shareChooserTitle": "共享笔记",
       "shareFailed": "无法共享此笔记。",
       "pathCopied": "已复制路径",
+      "exportedToPdf": "已导出为 PDF",
+      "pdfFileFilterName": "PDF 文档",
       "unavailable": "该笔记已不可用。",
       "movedTo": "已移至{destination}",
       "movedToNotes": "已移至“笔记”",
@@ -310,6 +313,7 @@
         "moveFailed": "无法移动笔记。笔记仍在当前文件夹中。",
         "deleteFailed": "无法删除笔记。笔记仍保留在你的笔记中。",
         "renameFailed": "无法重命名笔记。",
+        "exportPdfFailed": "无法导出为 PDF：{detail}",
         "confirmationUnavailable": "无法显示确认对话框。",
         "externalOpenFailed": "无法打开 Markdown 文件：{detail}"
       },
