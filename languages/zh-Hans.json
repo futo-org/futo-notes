@@ -996,6 +996,85 @@
           "title": "已登录的设备",
           "body": "退出某台设备的登录后，它将停止同步，直到重新登录。该设备上的笔记会保留。"
         }
+      },
+      "serverInfo": {
+        "heading": "你的服务器",
+        "version": "版本",
+        "versionUnknown": "未知",
+        "updateLink": "如何更新你的服务器",
+        "tooOldForPairing": "你的服务器需要先更新，才能配对智能体。笔记会照常同步。"
+      },
+      "pairing": {
+        "sectionHeading": "访问",
+        "open": "配对设备或智能体",
+        "title": "配对设备或智能体",
+        "intro": "你会得到一段提示词，粘贴给你的智能体即可。它只允许一个智能体接入，且只能用一次。",
+        "accessHeading": "它可以做什么？",
+        "accessRead": "读取所有笔记",
+        "accessReadDetail": "它无法更改任何内容",
+        "accessWrite": "读取和写入所有笔记",
+        "accessWriteDetail": "它可以添加、编辑、重命名和移动笔记",
+        "createInvite": "创建邀请",
+        "creating": "正在创建邀请…",
+        "finePrint": {
+          "plural": "minutes",
+          "variants": {
+            "other": "只能使用一次。若未使用，将在 {minutes} 分钟后过期。"
+          }
+        },
+        "readyTitle": "邀请已就绪",
+        "pasteHint": "请将此内容粘贴给你的智能体。",
+        "copyPrompt": "复制提示词",
+        "copied": "已复制",
+        "waiting": "正在等待它连接 · {remaining}",
+        "cancelInvite": "取消邀请",
+        "connectedTitle": "{deviceName} 已连接",
+        "accessLabel": "访问权限",
+        "connectedLabel": "连接时间",
+        "connectedValue": "{time} · IP {ipAddress}",
+        "serverSaw": "服务器所见",
+        "notExpected": "不是你预期的？请立即移除它。",
+        "expiredTitle": "此邀请已过期",
+        "expiredBody": "没有人使用它。等你的智能体准备好后，再创建一个新的。",
+        "newInvite": "创建新邀请",
+        "promptRead": "请连接我的 FUTO 笔记。先安装 futo-notes 命令行客户端（{cliUrl}），然后运行：\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<为你自己起的名字>\" '{link}'\n\n此链接只能使用一次，{minutes} 分钟后过期。它授予对我所有笔记的只读访问权限。",
+        "promptWrite": "请连接我的 FUTO 笔记。先安装 futo-notes 命令行客户端（{cliUrl}），然后运行：\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<为你自己起的名字>\" '{link}'\n\n此链接只能使用一次，{minutes} 分钟后过期。它授予对我所有笔记的读取和写入权限。",
+        "errorNetwork": "无法连接到你的服务器。请检查网络连接后重试。",
+        "errorGeneric": "无法创建邀请。请重试。",
+        "usedTitle": "邀请已使用",
+        "expiredScreenTitle": "邀请已过期"
+      },
+      "access": {
+        "title": "设备与访问权限",
+        "devicesHeading": "你的设备",
+        "agentsHeading": "智能体",
+        "invitesHeading": "未使用的邀请",
+        "thisDevice": "此设备",
+        "unnamedDevice": "未命名设备",
+        "lastUsed": "上次使用：{time}",
+        "agentRead": "读取 · 所有笔记 · 上次使用：{time}",
+        "agentWrite": "读取和写入 · 所有笔记 · 上次使用：{time}",
+        "accessRead": "读取 · 所有笔记",
+        "accessWrite": "读取和写入 · 所有笔记",
+        "inviteRead": "邀请 · 读取所有笔记",
+        "inviteWrite": "邀请 · 读取和写入所有笔记",
+        "inviteExpires": {
+          "plural": "minutes",
+          "variants": {
+            "other": "将在 {minutes} 分钟后过期"
+          }
+        },
+        "noAgents": "还没有智能体。",
+        "connectedLabel": "连接时间",
+        "fromLabel": "来自",
+        "lastUsedLabel": "上次使用",
+        "remove": "移除访问权限",
+        "removeTitle": "要移除 {deviceName} 吗？",
+        "removeBody": "此后它将无法同步。它已下载的笔记会保留在那台设备上。",
+        "removeConfirm": "移除",
+        "loadFailed": "无法加载设备和访问权限。请重试。",
+        "removeFailed": "无法移除访问权限。请重试。",
+        "retry": "重试"
       }
     },
     "storage": {
