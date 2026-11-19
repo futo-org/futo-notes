@@ -314,6 +314,7 @@
         "deleteFailed": "Couldn't delete note. It remains in your notes.",
         "renameFailed": "Couldn't rename note.",
         "exportPdfFailed": "Couldn't export to PDF: {detail}",
+        "exportPdfNoteChanged": "the open note changed during the export",
         "confirmationUnavailable": "Unable to show confirmation dialog.",
         "externalOpenFailed": "Could not open Markdown file: {detail}"
       },

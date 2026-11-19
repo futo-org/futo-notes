@@ -24,24 +24,31 @@ export interface ExportPdfRequest {
    * existing file — the dialog would have asked before replacing one.
    */
   path?: string;
+  /**
+   * The note the export began on is still the one the window shows. Asked before printing
+   * (false: nothing is written) and after (false: the PDF just written is removed), so no
+   * PDF pairs one note's title with another note's body.
+   */
+  stillOpen: () => boolean;
 }
+
+/** How an export ended: written, canceled in the dialog, or given up because the open note
+ *  changed while it ran (nothing left on disk). Anything else throws. */
+export type ExportPdfResult = 'written' | 'canceled' | 'noteChanged';
 
 let lastFolder: string | null = null;
 
-/**
- * Returns `true` when the PDF was written, `false` when the person canceled.
- * A cancel is an outcome, not a failure; anything else throws.
- */
-export async function exportPdf(request: ExportPdfRequest): Promise<boolean> {
+export async function exportPdf(request: ExportPdfRequest): Promise<ExportPdfResult> {
   if (request.path !== undefined) {
     const { exists } = await import('@tauri-apps/plugin-fs');
     if (await exists(request.path)) throw new Error(`${request.path} already exists`);
   }
   const path = request.path ?? (await pickPath(request));
-  if (typeof path !== 'string') return false;
+  if (typeof path !== 'string') return 'canceled';
   const { dirname } = await import('@tauri-apps/api/path');
   lastFolder = await dirname(path);
   await request.prepare();
+  if (!request.stillOpen()) return 'noteChanged';
   // Every engine names its PDF after the page's title: for the print, the note's.
   const windowTitle = document.title;
   document.title = request.title;
@@ -50,7 +57,12 @@ export async function exportPdf(request: ExportPdfRequest): Promise<boolean> {
   } finally {
     document.title = windowTitle;
   }
-  return true;
+  if (!request.stillOpen()) {
+    const { remove } = await import('@tauri-apps/plugin-fs');
+    await remove(path);
+    return 'noteChanged';
+  }
+  return 'written';
 }
 
 async function pickPath(request: ExportPdfRequest): Promise<string | null> {

@@ -156,6 +156,7 @@
     getActiveNoteId: () => session.originalId,
     getActiveTitle: () => session.fieldTitle,
     prepareForPrint: () => editor?.readyToPrint() ?? Promise.resolve(),
+    getNoteSwitches: () => session.noteSwitches,
     runWithActiveNoteLock: session.runWithSaveLock,
     showToast: showGlobalToast,
     onDeleted: (id) => pruneLocalDeletes([id]),

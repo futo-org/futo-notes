@@ -15,6 +15,8 @@ export interface CurrentNoteActionsDeps {
   getActiveTitle: () => string;
   /** Makes the open note's page whole for printing: every picture loaded or settled. */
   prepareForPrint: () => Promise<void>;
+  /** Grows whenever another note is handed to the editor (the session's `noteSwitches`). */
+  getNoteSwitches: () => number;
   runWithActiveNoteLock: <T>(operation: () => Promise<T>) => Promise<T>;
   showToast: (message: ToastMessage) => void;
   onDeleted: (id: string) => void;
@@ -57,28 +59,35 @@ export function createCurrentNoteActions(deps: CurrentNoteActionsDeps) {
 
   /** Desktop: the open note as it shows, printed to a PDF where the person picks (or at
    *  `path`, the agent's `ExportNoteToPdf`). The draft on screen is what prints: nothing is
-   *  saved or read back first. */
+   *  saved or read back first. Another note opened while it runs, even one switched away from
+   *  and back, fails the export and leaves no PDF: the title is the one it began with. */
   async function exportToPdf(path?: string): Promise<PdfExportOutcome> {
     closeMenu();
     const id = deps.getActiveNoteId();
     const title = deps.getActiveTitle() || (id ? idLeaf(id) : '');
+    const switches = deps.getNoteSwitches();
+    let reason: string;
     try {
-      const written = await exportPdf({
+      const result = await exportPdf({
         suggestedName: `${title}.pdf`,
         filterName: localizedText('notes.pdfFileFilterName'),
         title,
         prepare: deps.prepareForPrint,
+        stillOpen: () => deps.getNoteSwitches() === switches,
         ...(path === undefined ? {} : { path }),
       });
-      if (!written) return { kind: 'canceled' };
-      deps.showToast({ path: 'notes.exportedToPdf' });
-      return { kind: 'written' };
+      if (result === 'canceled') return { kind: 'canceled' };
+      if (result === 'written') {
+        deps.showToast({ path: 'notes.exportedToPdf' });
+        return { kind: 'written' };
+      }
+      reason = localizedText('notes.errors.exportPdfNoteChanged');
     } catch (cause) {
-      const reason = cause instanceof Error ? cause.message : String(cause);
+      reason = cause instanceof Error ? cause.message : String(cause);
       console.warn('Failed to export the note to PDF', cause);
-      deps.showToast({ path: 'notes.errors.exportPdfFailed', arguments: { detail: reason } });
-      return { kind: 'failed', reason };
     }
+    deps.showToast({ path: 'notes.errors.exportPdfFailed', arguments: { detail: reason } });
+    return { kind: 'failed', reason };
   }
 
   function openMovePicker(): void {

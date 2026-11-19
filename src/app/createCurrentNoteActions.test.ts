@@ -6,10 +6,28 @@ const mocks = vi.hoisted(() => ({
   moveNote: vi.fn(),
   getNoteById: vi.fn(),
   getSaveIdentityChange: vi.fn(),
+  /** The files the PDF export wrote and did not remove. */
+  disk: new Set<string>(),
+  /** Runs while the native print is writing the PDF. */
+  duringPrint: vi.fn(),
+  removeFile: vi.fn(),
+  invoke: vi.fn(),
 }));
 
 vi.mock('$lib/platform', () => ({ isTauri: false, getPlatformFS: vi.fn() }));
-vi.mock('$lib/platform/tauri', () => ({ getConfig: vi.fn(), exportPdf: vi.fn() }));
+// The real export, over a fake disk and print: what it writes and removes is the outcome.
+vi.mock('$lib/platform/tauri', async () => ({
+  getConfig: vi.fn(),
+  exportPdf: (await import('$lib/platform/tauri/exportPdf')).exportPdf,
+}));
+vi.mock('$lib/platform/tauri/invoke', () => ({ invoke: mocks.invoke }));
+vi.mock('@tauri-apps/plugin-fs', () => ({
+  exists: async (path: string) => mocks.disk.has(path),
+  remove: mocks.removeFile,
+}));
+vi.mock('@tauri-apps/api/path', () => ({
+  dirname: async (path: string) => path.slice(0, path.lastIndexOf('/')),
+}));
 vi.mock('$shared/dialogs/confirmDialog', () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock('$features/notes/notes.svelte', () => ({
   deleteNote: mocks.deleteNote,
@@ -25,6 +43,7 @@ function makeActions(overrides: Partial<Parameters<typeof createCurrentNoteActio
     getActiveNoteId: () => 'Projects/Roadmap',
     getActiveTitle: () => 'Roadmap',
     prepareForPrint: async () => {},
+    getNoteSwitches: () => 0,
     runWithActiveNoteLock: async <T>(operation: () => Promise<T>) => operation(),
     showToast: vi.fn(),
     onDeleted: vi.fn(),
@@ -35,6 +54,14 @@ function makeActions(overrides: Partial<Parameters<typeof createCurrentNoteActio
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.disk.clear();
+  mocks.invoke.mockImplementation(async (_command: string, args: { path: string }) => {
+    mocks.disk.add(args.path);
+    mocks.duringPrint();
+  });
+  mocks.removeFile.mockImplementation(async (path: string) => {
+    mocks.disk.delete(path);
+  });
   mocks.getNoteById.mockImplementation((id: string) => ({ id }));
   mocks.getSaveIdentityChange.mockReturnValue(null);
 });
@@ -222,5 +249,67 @@ describe('createCurrentNoteActions note targeting', () => {
     expect(runWithActiveNoteLock.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.moveNote.mock.invocationCallOrder[0],
     );
+  });
+});
+
+describe('createCurrentNoteActions Export to PDF', () => {
+  const PDF = '/home/me/Documents/Roadmap.pdf';
+  const NOTE_CHANGED = {
+    path: 'notes.errors.exportPdfFailed',
+    arguments: { detail: 'the open note changed during the export' },
+  };
+
+  beforeEach(() => {
+    // The print names its PDF after the page's title.
+    vi.stubGlobal('document', { title: 'FUTO Notes' });
+    return () => vi.unstubAllGlobals();
+  });
+
+  it('writes the PDF and says so when the note stays open', async () => {
+    const showToast = vi.fn();
+    const actions = makeActions({ showToast, getNoteSwitches: () => 3 });
+
+    await expect(actions.exportToPdf(PDF)).resolves.toEqual({ kind: 'written' });
+
+    expect([...mocks.disk]).toEqual([PDF]);
+    expect(showToast).toHaveBeenCalledExactlyOnceWith({ path: 'notes.exportedToPdf' });
+  });
+
+  it('prints nothing when another note opens while the page gets ready', async () => {
+    let switches = 0;
+    const showToast = vi.fn();
+    const actions = makeActions({
+      showToast,
+      getNoteSwitches: () => switches,
+      prepareForPrint: async () => {
+        switches += 2;
+      },
+    });
+
+    const outcome = await actions.exportToPdf(PDF);
+
+    expect(outcome).toEqual({ kind: 'failed', reason: NOTE_CHANGED.arguments.detail });
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.disk.size).toBe(0);
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(NOTE_CHANGED);
+  });
+
+  it('removes the PDF it wrote when the note is switched away and back while it prints', async () => {
+    let switches = 0;
+    // To another note and back: the same note is open again, but the print may have drawn
+    // the other one's body.
+    mocks.duringPrint.mockImplementation(() => {
+      switches += 4;
+    });
+    const showToast = vi.fn();
+    const actions = makeActions({ showToast, getNoteSwitches: () => switches });
+
+    const outcome = await actions.exportToPdf(PDF);
+
+    expect(outcome).toEqual({ kind: 'failed', reason: NOTE_CHANGED.arguments.detail });
+    expect(mocks.invoke).toHaveBeenCalledOnce();
+    expect(mocks.removeFile).toHaveBeenCalledExactlyOnceWith(PDF);
+    expect(mocks.disk.size).toBe(0);
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(NOTE_CHANGED);
   });
 });

@@ -12,6 +12,10 @@
   to, until the app quits; never in the vault. _(desktop)_
 - Cancelling the dialog does nothing. A written PDF toasts "Exported to PDF" and is not
   opened; a failure toasts "Couldn't export to PDF: <reason>". _(desktop)_
+- A note opened while an export runs, even when the person switches back before it ends,
+  fails it with "Couldn't export to PDF: the open note changed during the export" and leaves
+  no PDF (one already printed is removed): a PDF never pairs one note's title with another
+  note's body. _(desktop)_ → `src/app/createCurrentNoteActions.svelte.ts`
 - The PDF is the open note as the editor shows it, its unsaved draft included: the title at
   the top of page 1, then the body, in the same fonts, sizes and spacing, always on the light
   palette whatever the theme. The window does not change while it prints. _(desktop)_
