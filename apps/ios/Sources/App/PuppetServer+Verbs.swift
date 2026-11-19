@@ -74,6 +74,14 @@
                         _ = try await back.run([:])
                         return receipt(name)
                     }
+                    // A screen pushed inside the Sync sheet (pairing, Devices & access)
+                    // pops back toward the Sync screen, as its Back button does.
+                    if navigation.sheet == .sync || navigation.sheet == .settingsSync,
+                        !navigation.syncPath.isEmpty
+                    {
+                        navigation.syncPath.removeLast()
+                        return receipt(name)
+                    }
                     // Done on a sheet; Sync opened from Settings lands back on Settings.
                     if let sheet = navigation.sheet {
                         navigation.sheet =

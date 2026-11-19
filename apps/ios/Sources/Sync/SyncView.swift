@@ -10,10 +10,18 @@ struct SyncView: View {
     @EnvironmentObject private var sync: SyncManager
     @EnvironmentObject private var store: NotesStore
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var navigation: AppNavigation
     @Environment(\.localization) private var localization
+    /// Your server, Access and the screens they push (agent pairing), for as
+    /// long as this sheet is up.
+    @StateObject private var pairing: PairingModel
+
+    init(sync: SyncManager) {
+        _pairing = StateObject(wrappedValue: PairingModel.live(sync: sync))
+    }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigation.syncPath) {
             Group {
                 // The hosted screen owns its Form: the scanner it pushes has to be
                 // declared outside the Form's rows to be pushed at all.
@@ -24,6 +32,15 @@ struct SyncView: View {
                         SelfHostedSyncSections()
                         NotesFolderSection()
                     }
+                }
+            }
+            // Declared outside every Form: a push from a Form row's own
+            // destination is handed to each row (HostedSyncSections).
+            .navigationDestination(for: SyncRoute.self) { route in
+                switch route {
+                case .pair: PairAgentView(session: pairing.session)
+                case .access: DevicesAccessView()
+                case .agent(let id): AgentAccessView(sessionID: id)
                 }
             }
             .navigationTitle(localization.localizedText("sync.heading"))
@@ -39,6 +56,7 @@ struct SyncView: View {
         // banners, and a banner attached to the presenting screen renders
         // BEHIND this sheet — invisible. It belongs to whatever is on top.
         .transientMessageBanner(store)
+        .environmentObject(pairing)
     }
 }
 

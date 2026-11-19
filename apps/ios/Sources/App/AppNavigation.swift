@@ -19,12 +19,28 @@ enum SettingsRoute: Hashable {
     case feedback
 }
 
+/// A push inside the Sync sheet's own navigation stack: agent pairing on a
+/// self-hosted server (docs/spec/sync.md).
+enum SyncRoute: Hashable {
+    /// "Pair a device or agent": choose access, then the invite.
+    case pair
+    /// "Devices & access": every session and unused invite.
+    case access
+    /// One agent from Devices & access, by session id.
+    case agent(String)
+}
+
 /// The folder-browser navigation path, the sheet over it and the search query,
 /// owned above `NoteListView` so a debug build's puppet listener can read and
 /// drive the same state the user taps through (PuppetServer.swift).
 final class AppNavigation: ObservableObject {
     @Published var path: [Route] = []
-    @Published var sheet: PresentedSheet?
+    @Published var sheet: PresentedSheet? {
+        // A Sync sheet always opens on its first screen.
+        didSet { if sheet != .sync, sheet != .settingsSync, !syncPath.isEmpty { syncPath = [] } }
+    }
+    /// The Sync sheet's pushes, so Back from a pushed sync screen is the stack's.
+    @Published var syncPath: [SyncRoute] = []
     /// The list's `.searchable` text; non-empty replaces the root browser with results.
     @Published var searchQuery = ""
 

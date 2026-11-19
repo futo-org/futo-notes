@@ -24,9 +24,10 @@ struct AppSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: navigation.isPresenting(.sync)) {
-                SyncView()
+                SyncView(sync: sync)
                     .environmentObject(sync)
                     .environmentObject(store)
+                    .environmentObject(navigation)
             }
             // An activation that includes the app icon lands on the picker over
             // Settings. The landing is decided at activation time and never
