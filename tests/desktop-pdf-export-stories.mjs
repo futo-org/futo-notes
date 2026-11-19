@@ -139,6 +139,9 @@ await story(
     try {
       await until(() => read('notes').notes.includes(noteId), 'listed');
       onRow('OpenNote', { noteId });
+      // Opening a note leaves the focus where it was (nav.md): the caret goes into the body as
+      // a click would put it, or the End key and the typing go wherever the focus was left.
+      act('do', 'PlaceCaret', { at: 0 });
       // Typed and exported at once: the PDF holds the draft, saved or not. The picture is not
       // waited for: the export loads every picture itself, near the pane or not.
       act('press', { key: NOTE_END_KEY });
