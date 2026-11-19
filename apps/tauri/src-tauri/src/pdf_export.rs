@@ -23,6 +23,9 @@ use windows as platform;
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// Each page's margin on every side, on every OS's paper (the locale's default size).
+pub(crate) const PAGE_MARGIN_MM: f64 = 18.0;
+
 /// How long a print job may take before the export gives up and says so.
 const PRINT_TIMEOUT: Duration = Duration::from_secs(120);
 
