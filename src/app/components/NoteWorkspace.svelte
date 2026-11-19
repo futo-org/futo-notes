@@ -15,6 +15,7 @@
 
   import type { createCurrentNoteActions } from '../createCurrentNoteActions.svelte';
   import DropdownMenu, { type DropdownMenuEntry } from '$shared/dialogs/DropdownMenu.svelte';
+  import { Copy, FileDown, FolderInput, Trash2 } from '@lucide/svelte';
   import { ANSWER_PARAM, throughConfirmation } from '$app/puppet/puppetConfirm';
   import {
     puppetRefusal,
@@ -88,13 +89,18 @@
   // the page, so it stays on offer (desktop only: it prints the window). A development build
   // adds the desktop editor's debug toggles.
   const noteMenuEntries: DropdownMenuEntry[] = $derived([
-    { label: { path: 'notes.actions.copyFilePath' }, onclick: () => void actions.copyFilePath() },
+    {
+      label: { path: 'notes.actions.copyFilePath' },
+      onclick: () => void actions.copyFilePath(),
+      icon: Copy,
+    },
     ...(actions.canExportPdf
       ? [
           {
             label: { path: 'notes.actions.exportToPdf' },
             onclick: () => void actions.exportToPdf(),
             testId: 'note-menu-export-pdf',
+            icon: FileDown,
           },
         ]
       : []),
@@ -103,12 +109,14 @@
       onclick: () => actions.openMovePicker(),
       testId: 'note-menu-move',
       disabled: vaultAvailability.unavailable,
+      icon: FolderInput,
     },
     {
       label: { path: 'notes.actions.deleteNote' },
       onclick: () => void actions.deleteCurrentNote(),
       destructive: true,
       disabled: vaultAvailability.unavailable,
+      icon: Trash2,
     },
     ...(import.meta.env.DEV ? desktopEditorDebugEntries() : []),
   ]);

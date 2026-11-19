@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   import { dismissable } from './dismissable';
   import { resolveLocalizedMessage, type LocalizedMessage } from '$shared/localization';
 
@@ -13,6 +13,8 @@
     checked?: boolean;
     testId?: string;
     disabled?: boolean;
+    /** A Lucide icon drawn before the label, in the label's colour. */
+    icon?: Component<{ class?: string; size?: number }>;
   }
 
   export interface DropdownMenuHeading {
@@ -103,11 +105,15 @@
             aria-checked={entry.checked}
             class:danger={entry.destructive}
             class:checkable={entry.checked !== undefined}
+            class:with-icon={entry.icon !== undefined}
             data-testid={entry.testId}
             disabled={entry.disabled}
             onclick={() => handleItemClick(entry)}
           >
-            {#if entry.checked}<svg
+            {#if entry.icon}<entry.icon
+                class="dropdown-menu-icon"
+                size={16}
+              />{/if}{#if entry.checked}<svg
                 class="dropdown-menu-check"
                 width="14"
                 height="14"
