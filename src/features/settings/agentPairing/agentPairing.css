@@ -1,0 +1,322 @@
+/* Agent pairing: the Your server / Access groups in Sync settings and the two
+   dialogs over Settings. Unlayered, like every stylesheet a component imports. */
+
+.settings-card.pairing-card-rows {
+  padding: 2px 14px;
+}
+
+.pairing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 0;
+  font-size: 14px;
+  color: var(--color-text);
+}
+
+.pairing-row + .pairing-row,
+.pairing-row + .pairing-notice,
+.pairing-notice + .pairing-row {
+  border-top: 1px solid var(--color-border);
+}
+
+.pairing-row-button {
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pairing-row-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.pairing-row-accent {
+  color: var(--color-primary);
+}
+
+.pairing-row-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-muted);
+}
+
+.pairing-row-chevron {
+  color: var(--color-muted);
+}
+
+/* The arrow is decoration: it stays out of the label a reader (or puppet) reads. */
+.pairing-external::after {
+  content: ' ↗';
+}
+
+.pairing-notice {
+  margin: 0 -14px -2px;
+  border-radius: 0 0 12px 12px;
+  padding: 10px 14px;
+  background: rgba(var(--primary-rgb), 0.1);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text);
+}
+
+.pairing-notice p {
+  margin: 0 0 4px;
+}
+
+.pairing-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.pairing-danger {
+  color: var(--color-danger);
+}
+
+.modal-card.pairing-dialog {
+  width: 520px;
+}
+
+.pairing-body {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+
+.pairing-heading {
+  margin: 14px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.pairing-options {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.pairing-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: none;
+  background: var(--color-surface);
+  font-family: inherit;
+  text-align: left;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.pairing-option + .pairing-option {
+  border-top: 1px solid var(--color-border);
+}
+
+.pairing-radio {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-muted);
+}
+
+.pairing-option.selected .pairing-radio {
+  border: 5px solid var(--color-primary);
+}
+
+.pairing-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pairing-option-label {
+  font-size: 14px;
+  color: var(--color-text);
+}
+
+.pairing-option-detail {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.pairing-fine-print {
+  margin: 10px 0 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--color-muted);
+}
+
+.pairing-left {
+  text-align: left;
+}
+
+.pairing-prompt {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pairing-actions-split .modal-btn {
+  flex: 1;
+}
+
+.pairing-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.pairing-spinner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-border);
+  border-top-color: var(--color-muted);
+  animation: pairing-spin 0.9s linear infinite;
+}
+
+@keyframes pairing-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pairing-connected {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.pairing-check {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(22, 163, 74, 0.12);
+  color: #16a34a;
+  font-size: 22px;
+}
+
+.pairing-connected-title {
+  margin: 0;
+  text-align: center;
+}
+
+.pairing-facts {
+  align-self: stretch;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  margin: 6px 0;
+}
+
+.pairing-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.pairing-fact + .pairing-fact {
+  border-top: 1px solid var(--color-border);
+}
+
+.pairing-fact-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+
+.pairing-tag {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+  font-size: 10px;
+}
+
+.pairing-wide {
+  align-self: stretch;
+  padding: 9px 14px;
+}
+
+.pairing-back {
+  margin-bottom: 8px;
+}
+
+.pairing-back::before {
+  content: '‹ ';
+}
+
+.pairing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.pairing-list > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.pairing-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  background: var(--color-surface);
+}
+
+.pairing-list-button {
+  width: 100%;
+  border: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pairing-danger-fill {
+  color: #fff;
+}

@@ -83,6 +83,10 @@ describe("SyncSettingsSection's verbs: each one while its control is drawn", () 
     app = null;
   });
 
+  // Connected to a self-hosted server, the Your server and Access groups are drawn too
+  // (registered first: a child's effect runs before its parent's).
+  const PAIRING_VERBS = ['OpenServerUpdateInstructions', 'OpenPairing', 'OpenDevicesAndAccess'];
+
   function offered(overrides: Partial<SyncSettings>): { sync: SyncSettings; names: string[] } {
     const sync = makeSync('', overrides);
     app = mount(SyncSettingsSection, {
@@ -99,6 +103,7 @@ describe("SyncSettingsSection's verbs: each one while its control is drawn", () 
 
   it('offers Forget password only while one is saved', () => {
     expect(offered({ passwordSaved: true }).names).toEqual([
+      ...PAIRING_VERBS,
       'SyncNow',
       'ForgetSyncPassword',
       'ResetSyncConnection',
@@ -107,10 +112,12 @@ describe("SyncSettingsSection's verbs: each one while its control is drawn", () 
 
   it('types the restart password before Sync now while none is saved', async () => {
     const { sync, names } = offered({ passwordSaved: false });
-    expect(names).toEqual(['SyncNow', 'ResetSyncConnection']);
+    expect(names).toEqual([...PAIRING_VERBS, 'SyncNow', 'ResetSyncConnection']);
     let passwordAtSync = '';
     vi.mocked(sync.syncNow).mockImplementation(async () => void (passwordAtSync = sync.password));
-    await registeredVerbs()[0].run({ password: 'vault pw' });
+    await registeredVerbs()
+      .find((verb) => verb.name === 'SyncNow')!
+      .run({ password: 'vault pw' });
     expect(passwordAtSync).toBe('vault pw');
   });
 });

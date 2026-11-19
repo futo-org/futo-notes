@@ -43,6 +43,7 @@ import {
   reauthenticateE2ee,
   syncE2eeAuto,
   syncStopReason,
+  withSelfHostedSession,
 } from './syncServiceE2ee';
 import { sessionState } from './syncSessionState';
 
@@ -231,6 +232,53 @@ describe('expired-session recovery', () => {
       'e2ee_session_token_set',
       'e2ee_sync_run',
     ]);
+  });
+});
+
+describe('a session call over an expired password session (agent pairing)', () => {
+  const lost = (error: unknown) => (error as { kind?: string }).kind === 'accessRemoved';
+
+  beforeEach(async () => {
+    appStateMock.state = {
+      e2eeServerUrl: 'https://notes.example.com',
+      e2eeUserId: 'user-1',
+      e2eeCollectionId: 'collection-1',
+    };
+    mockInvoke.mockReset();
+    mockInvoke.mockImplementation(async (command) =>
+      command === 'e2ee_connect'
+        ? { token: 'fresh-token', userId: 'user-1', collectionId: 'collection-1' }
+        : command === 'e2ee_status'
+          ? { connected: true }
+          : undefined,
+    );
+    await connectE2ee('https://notes.example.com', 'saved-password');
+    mockInvoke.mockClear();
+  });
+
+  it('signs in again with the stored password and retries exactly once', async () => {
+    const call = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce({ kind: 'accessRemoved' })
+      .mockResolvedValueOnce('invite');
+
+    await expect(withSelfHostedSession(call, lost)).resolves.toBe('invite');
+    expect(call).toHaveBeenCalledTimes(2);
+    const commands = mockInvoke.mock.calls.map(([command]) => command);
+    expect(commands).toContain('e2ee_connect');
+    expect(commands).not.toContain('e2ee_disconnect');
+  });
+
+  it('a second refusal is the answer, and other failures are not retried', async () => {
+    const refused = vi.fn(() => Promise.reject({ kind: 'accessRemoved' }));
+    await expect(withSelfHostedSession(refused, lost)).rejects.toEqual({ kind: 'accessRemoved' });
+    expect(refused).toHaveBeenCalledTimes(2);
+
+    mockInvoke.mockClear();
+    const offline = vi.fn(() => Promise.reject({ kind: 'network', reason: 'offline' }));
+    await expect(withSelfHostedSession(offline, lost)).rejects.toMatchObject({ kind: 'network' });
+    expect(offline).toHaveBeenCalledTimes(1);
+    expect(mockInvoke.mock.calls.map(([command]) => command)).not.toContain('e2ee_connect');
   });
 });
 

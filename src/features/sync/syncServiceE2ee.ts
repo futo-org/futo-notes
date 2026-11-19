@@ -125,6 +125,35 @@ async function ensureConnected(passwordOverride?: string): Promise<void> {
   }
 }
 
+/**
+ * Runs `call` over the self-hosted sync session, recovering it the way a sync
+ * cycle does: resume it first if this process has not yet, and when `call`
+ * fails because the server no longer takes the app's own token (`sessionLost`:
+ * the fixed-lifetime password session expired), sign in again with the stored
+ * password and try exactly once more. The live stream a re-sign-in stops is
+ * restarted on the new session.
+ */
+export async function withSelfHostedSession<T>(
+  call: () => Promise<T>,
+  sessionLost: (error: unknown) => boolean,
+): Promise<T> {
+  try {
+    await ensureConnected();
+  } catch (error) {
+    // Nothing to resume with: the call answers for itself (not connected).
+    console.warn('[e2ee] could not resume before a session call:', errorText(error));
+  }
+  try {
+    return await call();
+  } catch (error) {
+    const password = sessionState.cachedPassword;
+    if (!sessionLost(error) || !getAppState().e2eeServerUrl || !password) throw error;
+    await reauthenticateE2ee(password);
+    void ensureLiveSync();
+    return await call();
+  }
+}
+
 // ── Live sync (Rust SSE stream) ─────────────────────────────────────────
 
 /** Idempotently start the Rust SSE live stream once per connected session. */
