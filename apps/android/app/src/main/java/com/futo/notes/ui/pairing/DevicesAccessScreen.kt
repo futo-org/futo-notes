@@ -133,7 +133,12 @@ fun DevicesAccessScreen(pairing: SyncPairing, onOpenAgent: (String) -> Unit, onB
                         title = localization.localizedText(SyncPairing.inviteTitleKey(invite.access)),
                         subtitle = localization.localizedText(
                             "sync.access.inviteExpires",
-                            mapOf("time" to relative(localization, invite.expiresAt)),
+                            mapOf(
+                                "minutes" to SyncPairing.inviteMinutesLeft(
+                                    invite.expiresAt,
+                                    System.currentTimeMillis(),
+                                ),
+                            ),
                         ),
                     ) {
                         TextButton(onClick = { scope.launch { pairing.cancelPendingInvite(invite.id) } }) {

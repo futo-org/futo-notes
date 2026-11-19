@@ -262,6 +262,12 @@ class SyncPairing(
                 .toInstant().toEpochMilli()
         }.getOrNull()
 
+        /** Whole minutes an unused invite has left, rounded up and never
+         *  below 1, for "Expires in N minutes" on Devices & access: a live
+         *  invite never reads as 0. */
+        fun inviteMinutesLeft(expiresAt: String, nowMillis: Long): Int =
+            maxOf(1, (pairingSecondsRemaining(expiresAt, nowMillis) + 59) / 60)
+
         /** Seconds the invite has left, for the mm:ss countdown. */
         fun secondsLeft(invite: Invite, nowMillis: Long): Int =
             pairingSecondsRemaining(invite.expiresAt, nowMillis)

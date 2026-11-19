@@ -193,5 +193,10 @@ class SyncPairingTest {
         assertEquals("sync.access.inviteRead", SyncPairing.inviteTitleKey(PairingAccess.READ))
         assertEquals(1_763_590_440_000L, SyncPairing.epochMillis("2025-11-19T22:14:00Z"))
         assertNull(SyncPairing.epochMillis("yesterday"))
+        val now = SyncPairing.epochMillis("2026-11-19T22:00:00Z")!!
+        assertEquals(30, SyncPairing.inviteMinutesLeft("2026-11-19T22:30:00Z", now))
+        assertEquals("rounded up", 12, SyncPairing.inviteMinutesLeft("2026-11-19T22:11:01Z", now))
+        assertEquals("a live invite never reads 0", 1, SyncPairing.inviteMinutesLeft("2026-11-19T22:00:05Z", now))
+        assertEquals(1, SyncPairing.inviteMinutesLeft("2026-11-19T21:59:00Z", now))
     }
 }

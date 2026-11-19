@@ -85,7 +85,8 @@ fun PairScreen(pairing: SyncPairing, onBack: () -> Unit) {
     val title = when (pairing.step) {
         Step.CHOOSE -> localization.localizedText("sync.pairing.title")
         Step.READY -> localization.localizedText("sync.pairing.readyTitle")
-        Step.CONNECTED, Step.EXPIRED -> ""
+        Step.CONNECTED -> localization.localizedText("sync.pairing.usedTitle")
+        Step.EXPIRED -> localization.localizedText("sync.pairing.expiredScreenTitle")
     }
     PairingScaffold(title, onBack) {
         when (pairing.step) {
