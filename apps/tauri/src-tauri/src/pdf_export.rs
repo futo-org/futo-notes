@@ -7,6 +7,8 @@
 //! shown; the page already asked where to save.
 
 #[cfg(target_os = "linux")]
+mod link_annotations;
+#[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -41,13 +43,34 @@ pub(crate) struct PrintJob {
     pub title: String,
 }
 
+/// A web link the page printed, in document order: the text it shows and where it goes.
+/// WebView2 and WKWebView write a link annotation for every printed anchor themselves;
+/// WebKitGTK writes none, so on Linux these are found in the written PDF and linked there
+/// (`link_annotations.rs`).
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PrintedLink {
+    pub text: String,
+    pub url: String,
+    /// The text printed just before it in its line (a few words, or none), whitespace where it
+    /// reaches the line's start: the link is found where it stands, not where the same words
+    /// were printed earlier.
+    #[serde(default)]
+    pub before: String,
+    /// The text printed just after it, whitespace where it reaches the line's end.
+    #[serde(default)]
+    pub after: String,
+}
+
 /// Prints the main web view to `path` as a paginated PDF. The page must already be in
 /// its print-ready state (every picture loaded); the print stylesheet does the rest.
+/// `links` are the web links it printed (none when left out).
 #[tauri::command]
 pub(crate) async fn export_note_pdf(
     window: tauri::WebviewWindow,
     path: String,
     title: String,
+    links: Option<Vec<PrintedLink>>,
 ) -> Result<(), String> {
     let job = PrintJob {
         path: PathBuf::from(path),
@@ -56,6 +79,10 @@ pub(crate) async fn export_note_pdf(
     if !job.path.is_absolute() {
         return Err(format!("{} is not an absolute path", job.path.display()));
     }
+    #[cfg(target_os = "linux")]
+    let written = job.path.clone();
+    #[cfg(not(target_os = "linux"))]
+    let _ = links;
     crate::background_tasks::blocking(move || {
         let (sender, receiver) = std::sync::mpsc::channel();
         window
@@ -71,7 +98,10 @@ pub(crate) async fn export_note_pdf(
             .map_err(|error| error.to_string())?;
         receiver
             .recv_timeout(PRINT_TIMEOUT)
-            .map_err(|_| "the print job did not finish within 120 s".to_string())?
+            .map_err(|_| "the print job did not finish within 120 s".to_string())??;
+        #[cfg(target_os = "linux")]
+        link_annotations::add_to_file(&written, &links.unwrap_or_default());
+        Ok(())
     })
     .await
 }

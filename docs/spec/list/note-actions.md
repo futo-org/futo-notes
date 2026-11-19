@@ -36,13 +36,16 @@
   An empty note prints one page holding its title. _(desktop)_
   → `tests/desktop-pdf-export-stories.mjs`
 - A link or web address that opens outside the app is a clickable link in the PDF to its
-  address; note links and wikilinks print as text. _(desktop)_
+  address; note links and wikilinks print as text. A link that wraps is clickable on every
+  line and page it is printed on. _(desktop)_
   → `src/features/editor/desktop/lineSegments.ts` `createSegment`,
   `tests/desktop-pdf-export-stories.mjs`
-
-> **Gap:** _(Linux)_ the PDF has no clickable links: WebKitGTK's PDF writer (Skia, 2.54) writes
-> no link annotations at all, not even for a page's plain anchors, so the editor's anchors
-> print as text.
+- On Linux, where WebKitGTK writes a PDF with no links, the export finds each link's printed
+  text in the PDF and adds its link there, appended to the file without changing how any page
+  looks. A link it cannot find where it is printed stays plain text: it is never linked
+  elsewhere, and the export still succeeds. A WebKitGTK that writes links itself gets none
+  added. _(desktop)_
+  → `apps/tauri/src-tauri/src/pdf_export/link_annotations.rs`
 - "Move to folder" opens a folder picker (root "Notes" + folder tree, nesting
   shown); picking a destination moves the file, keeps the note open under its
   new id, and rewrites backlinks. → FolderPickerModal.svelte

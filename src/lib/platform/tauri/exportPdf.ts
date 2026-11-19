@@ -10,6 +10,31 @@
  */
 import { invoke } from './invoke';
 
+/**
+ * A web link the page prints, in document order: its text as printed and its address.
+ * WebView2 and WKWebView link every printed anchor in the PDF themselves; WebKitGTK links
+ * none, so on Linux the command finds each link's text in the PDF and links it there.
+ */
+export interface PrintedLink {
+  text: string;
+  url: string;
+  /**
+   * The text printed just before the link in its line, to find it by: a few words, or none
+   * where it is cut at something printed otherwise than its text. A line break first where it
+   * reaches the line's start.
+   */
+  before: string;
+  /** The text printed just after it, the same way: a line break last at the line's end. */
+  after: string;
+}
+
+/** The page made whole for printing: the web links it prints, and what puts the page back
+ *  once the export is over, however it ends. */
+export interface PrintReady {
+  links: readonly PrintedLink[];
+  restore: () => void;
+}
+
 export interface ExportPdfRequest {
   /** Pre-filled filename, extension included. */
   suggestedName: string;
@@ -17,9 +42,8 @@ export interface ExportPdfRequest {
   filterName: string;
   /** Written as the PDF's document title. */
   title: string;
-  /** Called once a destination is chosen, before printing: the page makes itself whole. It
-   *  answers what puts the page back once the export is over, however it ends. */
-  prepare: () => Promise<() => void>;
+  /** Called once a destination is chosen, before printing: the page makes itself whole. */
+  prepare: () => Promise<PrintReady>;
   /**
    * Where to write, in place of the dialog: the agent's `ExportNoteToPdf`. Never over an
    * existing file — the dialog would have asked before replacing one.
@@ -48,13 +72,13 @@ export async function exportPdf(request: ExportPdfRequest): Promise<ExportPdfRes
   if (typeof path !== 'string') return 'canceled';
   const { dirname } = await import('@tauri-apps/api/path');
   lastFolder = await dirname(path);
-  const restore = await request.prepare();
+  const { links, restore } = await request.prepare();
   // Every engine names its PDF after the page's title: for the print, the note's.
   const windowTitle = document.title;
   try {
     if (!request.stillOpen()) return 'noteChanged';
     document.title = request.title;
-    await invoke<void>('export_note_pdf', { path, title: request.title });
+    await invoke<void>('export_note_pdf', { path, title: request.title, links });
   } finally {
     document.title = windowTitle;
     restore();

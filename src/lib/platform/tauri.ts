@@ -13,7 +13,7 @@ export {
 export { onVaultCommandFailed } from './tauri/vaultCommands';
 export type { SaveTextFileRequest } from './tauri/saveTextFile';
 export { saveTextFile } from './tauri/saveTextFile';
-export type { ExportPdfRequest } from './tauri/exportPdf';
+export type { ExportPdfRequest, PrintedLink } from './tauri/exportPdf';
 export { exportPdf } from './tauri/exportPdf';
 export * from './tauri/hostedSync';
 

@@ -1,7 +1,7 @@
 import { recordPuppetCopy } from '$app/puppet/puppetRegistry';
 import { getPlatformFS, isTauri } from '$lib/platform';
 import { idLeaf, safeNotePath } from '$lib/platform/pathSafety';
-import { exportPdf, getConfig } from '$lib/platform/tauri';
+import { exportPdf, getConfig, type PrintReady } from '$lib/platform/tauri';
 import { confirmDialog } from '$shared/dialogs/confirmDialog';
 import { noteDeleteIsPermanent } from '$features/notes/deleteConfirmation';
 import { pickNoteForAction } from '$features/notes/noteActionTarget';
@@ -13,9 +13,9 @@ export interface CurrentNoteActionsDeps {
   getActiveNoteId: () => string | null;
   /** The open note's title as its field shows it: the exported PDF's name and title. */
   getActiveTitle: () => string;
-  /** Makes the open note's page whole for printing: every picture loaded or settled. Answers
-   *  what puts the page back once the export is over. */
-  prepareForPrint: () => Promise<() => void>;
+  /** Makes the open note's page whole for printing (every picture loaded or settled).
+   *  Answers the web links it prints and what puts the page back once the export is over. */
+  prepareForPrint: () => Promise<PrintReady>;
   /** Grows whenever another note is handed to the editor (the session's `noteSwitches`). */
   getNoteSwitches: () => number;
   runWithActiveNoteLock: <T>(operation: () => Promise<T>) => Promise<T>;

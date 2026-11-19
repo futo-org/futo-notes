@@ -42,7 +42,7 @@ function makeActions(overrides: Partial<Parameters<typeof createCurrentNoteActio
   return createCurrentNoteActions({
     getActiveNoteId: () => 'Projects/Roadmap',
     getActiveTitle: () => 'Roadmap',
-    prepareForPrint: async () => () => {},
+    prepareForPrint: async () => ({ links: [], restore: () => {} }),
     getNoteSwitches: () => 0,
     runWithActiveNoteLock: async <T>(operation: () => Promise<T>) => operation(),
     showToast: vi.fn(),
@@ -268,14 +268,20 @@ describe('createCurrentNoteActions Export to PDF', () => {
   it('writes the PDF and says so when the note stays open', async () => {
     const showToast = vi.fn();
     const restore = vi.fn();
+    const links = [{ text: 'site', url: 'https://example.com', before: '\nSee ', after: '.\n' }];
     const actions = makeActions({
       showToast,
       getNoteSwitches: () => 3,
-      prepareForPrint: async () => restore,
+      prepareForPrint: async () => ({ links, restore }),
     });
 
     await expect(actions.exportToPdf(PDF)).resolves.toEqual({ kind: 'written' });
 
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith('export_note_pdf', {
+      path: PDF,
+      title: 'Roadmap',
+      links,
+    });
     expect([...mocks.disk]).toEqual([PDF]);
     expect(showToast).toHaveBeenCalledExactlyOnceWith({ path: 'notes.exportedToPdf' });
     expect(restore).toHaveBeenCalledOnce();
@@ -287,7 +293,7 @@ describe('createCurrentNoteActions Export to PDF', () => {
       expect(restore).not.toHaveBeenCalled();
       throw new Error('printer gone');
     });
-    const actions = makeActions({ prepareForPrint: async () => restore });
+    const actions = makeActions({ prepareForPrint: async () => ({ links: [], restore }) });
 
     await expect(actions.exportToPdf(PDF)).resolves.toEqual({
       kind: 'failed',
@@ -306,7 +312,7 @@ describe('createCurrentNoteActions Export to PDF', () => {
       getNoteSwitches: () => switches,
       prepareForPrint: async () => {
         switches += 2;
-        return restore;
+        return { links: [], restore };
       },
     });
 
