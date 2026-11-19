@@ -3,9 +3,8 @@
 //! from 2021 or later (`ICoreWebView2_7`); Windows 11 ships one.
 //!
 //! WebView2 writes the page's `document.title` as the PDF's title and has no setting
-//! for it (`HeaderTitle` only labels the header, which is off), so the page sets
-//! `document.title` to the note title before it asks for the export; `job.title` is
-//! not used here.
+//! for it (`HeaderTitle` only labels the header, which is off); the page sets
+//! `document.title` to the note title before it asks for the export.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -16,10 +15,15 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 use webview2_com::PrintToPdfCompletedHandler;
 use windows_core::{Interface, HSTRING};
 
-use super::{Done, PrintJob};
+use super::{Done, PrintJob, PAGE_MARGIN_MM};
 
 /// Runs on the main thread (inside `with_webview`). Must call `done` exactly once.
 pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, done: Done) {
+    // The title reaches the PDF as the page's own document.title (see the module doc).
+    let PrintJob {
+        path,
+        title: _title,
+    } = job;
     // The completion handler and the synchronous failure path share `done`; whichever
     // runs takes it, so it is called once even if WebView2 both refuses and calls back.
     let done = Arc::new(Mutex::new(Some(done)));
@@ -33,17 +37,17 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
         }
     };
     let on_complete = finish.clone();
-    let path = job.path.display().to_string();
+    let shown = path.display().to_string();
     let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, written| {
         on_complete(match result {
             Err(error) => Err(format!("WebView2 could not print to PDF: {error}")),
-            Ok(()) if !written => Err(format!("WebView2 could not write {path}")),
+            Ok(()) if !written => Err(format!("WebView2 could not write {shown}")),
             Ok(()) => Ok(()),
         });
         Ok(())
     }));
     // WebView2 calls the handler back on this (UI) thread's message loop.
-    if let Err(reason) = start(&webview, &job.path, &handler) {
+    if let Err(reason) = start(&webview, &path, &handler) {
         finish(Err(reason));
     }
 }
@@ -72,8 +76,8 @@ fn start(
 }
 
 /// No header or footer (title, URL, date, page numbers), backgrounds on (code blocks,
-/// checkboxes), portrait, scale 1, WebView2's default 1 cm margins, and the system's
-/// default paper size: WebView2 alone would always use US Letter.
+/// checkboxes), portrait, scale 1, the shared page margin, and the system's default
+/// paper size: WebView2 alone would always use US Letter.
 fn settings(
     core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
 ) -> windows_core::Result<ICoreWebView2PrintSettings> {
@@ -89,9 +93,17 @@ fn settings(
         let (width, height) = system_paper_inches();
         settings.SetPageWidth(width)?;
         settings.SetPageHeight(height)?;
+        // WebView2's margins are in inches.
+        let margin = PAGE_MARGIN_MM / MM_PER_INCH;
+        settings.SetMarginTop(margin)?;
+        settings.SetMarginBottom(margin)?;
+        settings.SetMarginLeft(margin)?;
+        settings.SetMarginRight(margin)?;
         Ok(settings)
     }
 }
+
+const MM_PER_INCH: f64 = 25.4;
 
 /// The user locale's default paper size (Control Panel > Region), in inches: what a
 /// Windows printer defaults to. Letter where the locale says so or cannot be read.
@@ -117,7 +129,6 @@ fn system_paper_inches() -> (f64, f64) {
 
 /// DMPAPER_* codes the locale setting can hold: 1 Letter, 5 Legal, 8 A3, 9 A4.
 fn paper_inches(paper: u32) -> (f64, f64) {
-    const MM_PER_INCH: f64 = 25.4;
     match paper {
         5 => (8.5, 14.0),
         8 => (297.0 / MM_PER_INCH, 420.0 / MM_PER_INCH),
