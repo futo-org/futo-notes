@@ -46,9 +46,17 @@
     transform: none;
   }
 
-  /* Pages break between lines, never through one: a table row, a picture, a wrapped line. */
-  .desktop-editor .line {
+  /* A table row and a heading are never cut by a page. A paragraph that wraps may break
+   * between its rows, as text does: kept whole, a tall one jumped to the next page and left
+   * the heading above it alone at the foot of the last. A picture is one row, never cut. */
+  .desktop-editor :is(.line.table-row, .h1, .h2, .h3, .h4, .h5, .h6) {
     break-inside: avoid;
+  }
+
+  /* Chromium (WebView2) honours `break-after: avoid` and holds the line under a heading
+   * (usually its blank one) to the next as well. */
+  .desktop-editor :is(.h1, .h2, .h3, .h4, .h5, .h6) + .line {
+    break-after: avoid;
   }
 
   /* A heading stays with the lines after it. WebKit ignores `break-after: avoid`, so the
