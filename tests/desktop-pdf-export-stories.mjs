@@ -70,6 +70,18 @@ const pageLines = (pdf, page) =>
     .map((line) => line.trim())
     .filter((line) => line !== '' && line !== '\f');
 const allText = (pdf) => poppler('pdftotext', pdf, '-');
+/** Each link annotation as `page URL`, from `pdfinfo -url`'s rows after its header. */
+const linkUrls = (pdf) =>
+  poppler('pdfinfo', '-url', pdf)
+    .split('\n')
+    .slice(1)
+    .map((row) => row.trim().split(/\s+/))
+    .filter((cells) => cells.length === 3)
+    .map(([page, , url]) => `${page} ${url}`);
+/** WebKitGTK's PDF (Skia) writes no link annotations at all, not even for a page's plain
+ *  anchors (note-actions.md's Gap); WebView2 (Chromium) writes one per anchor, and so should
+ *  WKWebView (macOS, not yet run). */
+const ENGINE_WRITES_LINKS = process.platform !== 'linux';
 
 /** The open note exported through its menu, as a person picks the item. */
 function exported(name) {
@@ -154,6 +166,15 @@ await story(
       assert.match(text, /Last line\.\s+draft words at the end/);
       assert.match(text, /Opening heading/);
       assert.match(text, /web link/);
+      // The link is clickable: an annotation on page 1 to its address as written. On Linux the
+      // engine writes none, and the day it does this fails so the Gap gets closed.
+      assert.deepEqual(
+        linkUrls(pdf),
+        ENGINE_WRITES_LINKS ? ['1 https://example.com/futo-pdf'] : [],
+        ENGINE_WRITES_LINKS
+          ? 'the web link is a link annotation'
+          : 'WebKitGTK now writes link annotations: close the Gap in note-actions.md',
+      );
       assert.match(text, /argumentThree/, 'the long code line printed whole');
       assert.match(text, /\bTen\b/, 'the wide table fits the page');
       assert.doesNotMatch(text, /frontmatterauthor|author:/, 'the front matter printed');

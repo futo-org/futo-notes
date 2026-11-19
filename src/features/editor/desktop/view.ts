@@ -28,7 +28,7 @@ import { KeystrokeTimings } from './timings';
 import { EditorFind, type FindBarState } from './findInNote';
 import { EditorPictures, type ImageUrls } from './pictureLoading';
 import { EditorCodeColours } from './codeColours';
-import { LinkPress, type LinkOpening } from './linkPress';
+import { LinkPress, listenForAnchors, type LinkOpening } from './linkPress';
 import { EditorLinkPrompt } from './linkPrompt';
 import { WikilinkCompletion } from './wikilinkCompletion';
 import { TypedWikilink } from './typedWikilink';
@@ -106,6 +106,7 @@ export class EditorView {
     wrap.append(this.dom);
     this.codeHeader = new EditorCodeHeader(this, (text) => host.copyCode(text));
     this.linkPress = new LinkPress(this, (opening) => host.openLink(opening));
+    this.cleanup.push(listenForAnchors(this.dom));
     this.cleanup.push(this.codeHeader.listen(this.dom));
     this.cleanup.push(listenEdgeLabelReveal(this.dom));
     this.pictures = new EditorPictures(this.dom, host.images, () => this.redraw());

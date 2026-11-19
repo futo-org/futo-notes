@@ -39,6 +39,36 @@ export function linkUnder(view: EditorView, target: EventTarget | null): Pressed
   return link ? { kind: 'link', destination: link.destination } : null;
 }
 
+/** Keep the page on the note: a link that opens outside the app is an anchor (lineSegments.ts
+ *  `createSegment`) so a printed PDF links it, but only `LinkPress` opens a link. Every
+ *  activation of an anchor's own (a click, Mod+click, a middle click, Enter on one focused) is
+ *  prevented, and while a press on one asks for the context menu its `href` is taken off, so
+ *  the engine's menu offers no "Open Link" to follow it in the window. */
+export function listenForAnchors(dom: HTMLElement): () => void {
+  const anchorOf = (event: Event) =>
+    event.target instanceof Element ? event.target.closest('a[href]') : null;
+  const activate = (event: Event) => {
+    if (anchorOf(event)) event.preventDefault();
+  };
+  const menu = (event: Event) => {
+    const anchor = anchorOf(event);
+    const href = anchor?.getAttribute('href');
+    if (!anchor || href == null) return;
+    // The engine reads what the menu offers right after this event (its default action), so
+    // the address comes back on the next task.
+    anchor.removeAttribute('href');
+    setTimeout(() => anchor.setAttribute('href', href));
+  };
+  dom.addEventListener('click', activate);
+  dom.addEventListener('auxclick', activate);
+  dom.addEventListener('contextmenu', menu);
+  return () => {
+    dom.removeEventListener('click', activate);
+    dom.removeEventListener('auxclick', activate);
+    dom.removeEventListener('contextmenu', menu);
+  };
+}
+
 export class LinkPress {
   private pressed: { event: MouseEvent; opening: LinkOpening } | null = null;
   private readonly move = (event: MouseEvent) => this.moved(event);

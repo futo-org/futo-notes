@@ -106,6 +106,8 @@ interface EngineModule {
 
 const builds = import.meta.glob<EngineModule>('./wasm/futo_notes_editor.js');
 let module: Promise<EngineModule> | undefined;
+/** The module once loaded: every engine's, so a line can be read without one at hand. */
+let loadedModule: EngineModule | undefined;
 
 function loadModule(): Promise<EngineModule> {
   module ??= (async () => {
@@ -113,9 +115,17 @@ function loadModule(): Promise<EngineModule> {
     if (!load) throw new Error('editor engine not built: run node scripts/build-editor-wasm.mjs');
     const loaded = await load();
     await loaded.default();
+    loadedModule = loaded;
     return loaded;
   })();
   return module;
+}
+
+/** The address a link's `destination` opens outside the app (the engine's
+ *  `external_link_url`: the destination as written, with an allowed scheme); null when it opens
+ *  none, or before any engine has loaded. */
+export function externalLinkUrl(destination: string): string | null {
+  return loadedModule?.external_link_url(destination) ?? null;
 }
 
 /** Why an outside source was not adopted: `later` once marked text is committed, `refused`
@@ -473,7 +483,7 @@ export class Engine {
   /** The address a pressed link's `destination` opens outside the app; null when it opens
    *  none. */
   externalLinkUrl(destination: string): string | null {
-    return this.module.external_link_url(destination) ?? null;
+    return externalLinkUrl(destination);
   }
 
   /** What the Link prompt of the note `currentId` saves for the `typed` destination. */

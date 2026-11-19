@@ -50,3 +50,34 @@ it('opens nothing for a press that moves first, a Shift press or a double click'
   view.destroy();
   engine.free();
 });
+
+it('never lets the page follow a web address’s anchor, and shows its menu no address', async () => {
+  vi.useFakeTimers();
+  const { view, engine } = await mountView('see [docs](https://x.test) now');
+  const anchor = view.dom.querySelector('a.link')!;
+  const prevented = (type: string, fields: MouseEventInit = {}, target: Element = anchor) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...fields });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(prevented('click', {}, anchor.parentElement!)).toBe(false);
+  expect([
+    prevented('click'),
+    prevented('click', { ctrlKey: true }),
+    prevented('click', { metaKey: true }),
+    prevented('click', { shiftKey: true }),
+    prevented('auxclick', { button: 1 }),
+  ]).toEqual([true, true, true, true, true]);
+  // What the engine reads for its menu, right after the event: no address to open.
+  let hrefForMenu: string | null = 'unread';
+  const read = () => (hrefForMenu = anchor.getAttribute('href'));
+  window.addEventListener('contextmenu', read);
+  prevented('contextmenu', { button: 2 });
+  window.removeEventListener('contextmenu', read);
+  expect(hrefForMenu).toBeNull();
+  vi.runAllTimers();
+  expect(anchor.getAttribute('href')).toBe('https://x.test');
+  vi.useRealTimers();
+  view.destroy();
+  engine.free();
+});

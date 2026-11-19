@@ -33,9 +33,14 @@
 - The PDF's text is selectable and searchable, and its document title is the note's title.
   An empty note prints one page holding its title. _(desktop)_
   → `tests/desktop-pdf-export-stories.mjs`
+- A link or web address that opens outside the app is a clickable link in the PDF to its
+  address; note links and wikilinks print as text. _(desktop)_
+  → `src/features/editor/desktop/lineSegments.ts` `createSegment`,
+  `tests/desktop-pdf-export-stories.mjs`
 
-> **Gap:** web links print as text, not as clickable links: the desktop editor draws a link as
-> a styled span, not an anchor, so no print engine makes a link annotation for it. _(desktop)_
+> **Gap:** _(Linux)_ the PDF has no clickable links: WebKitGTK's PDF writer (Skia, 2.54) writes
+> no link annotations at all, not even for a page's plain anchors, so the editor's anchors
+> print as text.
 - "Move to folder" opens a folder picker (root "Notes" + folder tree, nesting
   shown); picking a destination moves the file, keeps the note open under its
   new id, and rewrites backlinks. → FolderPickerModal.svelte

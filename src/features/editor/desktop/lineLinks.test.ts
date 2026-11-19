@@ -23,8 +23,8 @@ describe('a line read from the engine', () => {
     );
     const [line] = model.lines;
     expect(line.links).toEqual([
-      { start: 2, end: 7, destination: 'https://x.test' },
-      { start: 33, end: 47, destination: 'https://y.test' },
+      { start: 2, end: 7, destination: 'https://x.test', href: 'https://x.test' },
+      { start: 33, end: 47, destination: 'https://y.test', href: 'https://y.test' },
     ]);
     expect(line.atoms).toEqual([
       {
