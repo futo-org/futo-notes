@@ -160,6 +160,13 @@ pub(crate) fn run() {
             crate::sync::hosted_commands::e2ee_hosted_sign_out,
             crate::sync::hosted_commands::forget::e2ee_hosted_holds_vault,
             crate::sync::hosted_commands::forget::e2ee_hosted_forget_vault,
+            crate::sync::agent_pairing_commands::e2ee_server_info,
+            crate::sync::agent_pairing_commands::e2ee_pairing_links,
+            crate::sync::agent_pairing_commands::e2ee_invite_create,
+            crate::sync::agent_pairing_commands::e2ee_invite_status,
+            crate::sync::agent_pairing_commands::e2ee_invite_cancel,
+            crate::sync::agent_pairing_commands::e2ee_access_list,
+            crate::sync::agent_pairing_commands::e2ee_access_remove,
             crate::sync::password_store::e2ee_password_get,
             crate::sync::password_store::e2ee_password_set,
             crate::sync::password_store::e2ee_password_delete,
@@ -253,6 +260,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     crate::window_reveal::install(handle)?;
     crate::puppet_input::keep_drawing_when_hidden(handle);
     crate::instance_journal::install(handle);
+    // Before the frontend exists, so its first sign-in already names this computer.
+    crate::device_identity::install(handle);
     crate::close_deadline::watch_web_process(handle);
     crate::license::install(handle);
     crate::local_notes::init_on_startup(handle);

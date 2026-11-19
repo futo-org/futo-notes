@@ -40,7 +40,18 @@ fn render_typescript_contract() -> String {
         .register::<PairingCodeOutput>()
         .register::<ScannedPairingOutput>()
         .register::<PairingOutcomeOutput>()
-        .register::<HostedErrorOutput>();
+        .register::<HostedErrorOutput>()
+        .register::<InviteAccessOutput>()
+        .register::<SessionKindOutput>()
+        .register::<SessionAccessOutput>()
+        .register::<ServerInfoOutput>()
+        .register::<InviteOutput>()
+        .register::<AccessSessionOutput>()
+        .register::<InviteStatusOutput>()
+        .register::<PendingInviteOutput>()
+        .register::<AccessListOutput>()
+        .register::<PairingLinksOutput>()
+        .register::<PairingErrorOutput>();
 
     Typescript::default()
             // Tauri serializes u64/usize as JSON numbers; mirror that wire shape.
@@ -313,4 +324,69 @@ fn generated_typescript_contract_is_current() {
         "{} is stale; run `just sync-contract`",
         path.display()
     );
+}
+
+/// The pairing screens switch on these names; the engine's variants all reach
+/// the frontend as `kind` tags, and access crosses as the server spells it.
+#[test]
+fn agent_pairing_wire_shapes_are_tagged_and_camel_case() {
+    let session = futo_notes_sync::AccessSession {
+        id: "s1".into(),
+        kind: futo_notes_sync::SessionKind::Agent,
+        access: futo_notes_sync::SessionAccess::Write,
+        device_name: Some("dots agent".into()),
+        created_at: "2026-11-19T14:14:00Z".into(),
+        last_used_at: "2026-11-19T14:15:00Z".into(),
+        ip: Some("203.0.113.24".into()),
+        current: false,
+    };
+    let used = serde_json::to_value(InviteStatusOutput::from(
+        futo_notes_sync::InviteStatus::Used {
+            session: Some(session),
+        },
+    ))
+    .unwrap();
+    assert_eq!(used["kind"], "used");
+    assert_eq!(used["session"]["kind"], "agent");
+    assert_eq!(used["session"]["access"], "write");
+    assert_eq!(used["session"]["deviceName"], "dots agent");
+    assert_eq!(used["session"]["lastUsedAt"], "2026-11-19T14:15:00Z");
+    assert_eq!(
+        serde_json::to_value(InviteStatusOutput::from(
+            futo_notes_sync::InviteStatus::Expired
+        ))
+        .unwrap()["kind"],
+        "expired"
+    );
+
+    let access: InviteAccessOutput = serde_json::from_str(r#""read""#).unwrap();
+    assert_eq!(
+        futo_notes_sync::PairingAccess::from(access),
+        futo_notes_sync::PairingAccess::Read
+    );
+
+    for (error, kind) in [
+        (futo_notes_sync::PairingError::ServerTooOld, "serverTooOld"),
+        (futo_notes_sync::PairingError::NotConnected, "notConnected"),
+        (futo_notes_sync::PairingError::Forbidden, "forbidden"),
+        (
+            futo_notes_sync::PairingError::AccessRemoved,
+            "accessRemoved",
+        ),
+    ] {
+        assert_eq!(
+            serde_json::to_value(PairingErrorOutput::from(error)).unwrap()["kind"],
+            kind
+        );
+    }
+    let network = serde_json::to_value(PairingErrorOutput::from(
+        futo_notes_sync::PairingError::Network("offline".into()),
+    ))
+    .unwrap();
+    assert_eq!(network["kind"], "network");
+    assert_eq!(network["reason"], "offline");
+
+    let links = serde_json::to_value(PairingLinksOutput::current()).unwrap();
+    assert_eq!(links["inviteMinutes"], 30);
+    assert_eq!(links["serverUpdateUrl"], futo_notes_sync::SERVER_UPDATE_URL);
 }

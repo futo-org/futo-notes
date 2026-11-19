@@ -6,12 +6,14 @@
 
 use serde::{Deserialize, Serialize};
 
+mod agent_pairing;
 mod hosted;
 mod hosted_error;
 mod open_note;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use agent_pairing::*;
 pub(crate) use hosted::*;
 pub(crate) use hosted_error::*;
 pub(crate) use open_note::*;
