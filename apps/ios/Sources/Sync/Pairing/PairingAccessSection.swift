@@ -4,6 +4,7 @@ import SwiftUI
 /// server: its version, verbatim, and how to update it.
 struct ServerInfoRows: View {
     @EnvironmentObject private var pairing: PairingModel
+    @EnvironmentObject private var sync: SyncManager
     @Environment(\.localization) private var localization
 
     var body: some View {
@@ -11,6 +12,10 @@ struct ServerInfoRows: View {
             Text(version)
                 .accessibilityIdentifier("sync-server-version")
         }
+        // The version and the Access count, each time this screen opens on a
+        // session. On the first row that shows: a list builds rows below the
+        // fold only once scrolled to.
+        .task { await pairing.refresh(serverURL: sync.serverURL) }
         ServerUpdateLink()
     }
 
@@ -58,7 +63,6 @@ struct ServerUpdateLink: View {
 /// the way to fix it, instead of a prompt that would fail once pasted.
 struct PairingAccessSection: View {
     @EnvironmentObject private var pairing: PairingModel
-    @EnvironmentObject private var sync: SyncManager
     @EnvironmentObject private var navigation: AppNavigation
     @Environment(\.localization) private var localization
 
@@ -86,9 +90,10 @@ struct PairingAccessSection: View {
                     if let count = pairing.accessCount { Text(count, format: .number) }
                 }
             }
+            // Read as its label, so the row is OpenDevicesAndAccess; the count is its value.
+            .accessibilityLabel(localization.localizedText("sync.access.title"))
+            .accessibilityValue(pairing.accessCount.map { "\($0)" } ?? "")
             .accessibilityIdentifier("sync-access-open")
-            // The version and the count, each time this screen opens on a session.
-            .task { await pairing.refresh(serverURL: sync.serverURL) }
             .puppetVerbs { puppetVerbs }
         }
     }

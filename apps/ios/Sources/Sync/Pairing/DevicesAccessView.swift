@@ -103,15 +103,16 @@ struct DevicesAccessView: View {
                                 localization.localizedText(
                                     "sync.access.inviteExpires",
                                     arguments: [
-                                        "time": PairingText.relative(
-                                            invite.expiresAt, localization: localization)
+                                        "minutes": PairingText.minutesLeft(invite.expiresAt)
                                     ])
                             )
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button(localization.localizedText("common.actions.cancel"), role: .destructive) {
+                        Button(
+                            localization.localizedText("common.actions.cancel"), role: .destructive
+                        ) {
                             Task { await pairing.cancel(inviteId: invite.id) }
                         }
                         .buttonStyle(.borderless)
@@ -229,7 +230,8 @@ struct AgentAccessView: View {
         .navigationTitle(
             pairing.session(id: sessionID).map {
                 PairingText.name($0, localization: localization)
-            } ?? "")
+            } ?? ""
+        )
         .navigationBarTitleDisplayMode(.inline)
         .removeAccessConfirmation(session: $confirmingRemoval) { agent in
             if await pairing.remove(sessionId: agent.id) { close() }

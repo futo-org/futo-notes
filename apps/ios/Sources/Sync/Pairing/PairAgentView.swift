@@ -38,8 +38,12 @@ struct PairAgentView: View {
     }
 
     private var title: String {
-        if case .waiting = flow.phase { return "sync.pairing.readyTitle" }
-        return "sync.pairing.title"
+        switch flow.phase {
+        case .waiting: "sync.pairing.readyTitle"
+        case .connected: "sync.pairing.usedTitle"
+        case .expired: "sync.pairing.expiredScreenTitle"
+        case .choosing, .creating, .cancelled: "sync.pairing.title"
+        }
     }
 
     private var isCancelled: Bool {
@@ -83,6 +87,7 @@ struct PairAgentView: View {
                         .read, title: Text(localization.localizedText("sync.pairing.accessRead")),
                         detail: Text(localization.localizedText("sync.pairing.accessReadDetail")))
                 }
+                .buttonStyle(.plain)
                 .disabled(creating)
                 .accessibilityAddTraits(flow.access == .read ? .isSelected : [])
                 Button {
@@ -92,6 +97,7 @@ struct PairAgentView: View {
                         .write, title: Text(localization.localizedText("sync.pairing.accessWrite")),
                         detail: Text(localization.localizedText("sync.pairing.accessWriteDetail")))
                 }
+                .buttonStyle(.plain)
                 .disabled(creating)
                 .accessibilityAddTraits(flow.access == .write ? .isSelected : [])
             }
@@ -101,7 +107,9 @@ struct PairAgentView: View {
                 } label: {
                     HStack {
                         Spacer()
-                        if creating { ProgressView().padding(.trailing, 4) }
+                        if creating {
+                            ProgressView().tint(.white).padding(.trailing, 4)
+                        }
                         Text(
                             localization.localizedText(
                                 creating ? "sync.pairing.creating" : "sync.pairing.createInvite")
@@ -109,8 +117,10 @@ struct PairAgentView: View {
                         .bold()
                         Spacer()
                     }
+                    .foregroundStyle(.white)
                 }
                 .disabled(creating)
+                .listRowBackground(Theme.primary.opacity(creating ? 0.6 : 1))
                 .accessibilityIdentifier("pair-create-invite")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
@@ -167,15 +177,16 @@ struct PairAgentView: View {
                 } label: {
                     Text(
                         localization.localizedText(
-                            copiedAt == nil ? "sync.pairing.copyPrompt" : "sync.pairing.copied"))
-                        .bold()
-                        .frame(maxWidth: .infinity)
+                            copiedAt == nil ? "sync.pairing.copyPrompt" : "sync.pairing.copied")
+                    )
+                    .bold()
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .accessibilityIdentifier("pair-copy-prompt")
                 HStack(spacing: 8) {
-                    ProgressView()
+                    ProgressView().accessibilityHidden(true)
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Text(
                             localization.localizedText(
@@ -373,7 +384,8 @@ struct PairAgentView: View {
         case .waiting(let invite):
             return [
                 PuppetVerbs.Verb(
-                    "CopyPrompt", controls: ["sync.pairing.copyPrompt", "sync.pairing.copied"]) {
+                    "CopyPrompt", controls: ["sync.pairing.copyPrompt", "sync.pairing.copied"]
+                ) {
                     copy(PairingText.prompt(for: invite, localization: localization))
                 },
                 PuppetVerbs.Verb("CancelInvite", controls: ["sync.pairing.cancelInvite"]) {

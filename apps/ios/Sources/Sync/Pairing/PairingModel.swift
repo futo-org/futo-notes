@@ -314,6 +314,12 @@ enum PairingText {
         millis(timestamp).map(localization.localizedRelativeTime) ?? timestamp
     }
 
+    /// Whole minutes until `expiresAt`, rounded up and never under one: an
+    /// unused invite's "Expires in 12 minutes".
+    static func minutesLeft(_ expiresAt: String, now: Date = Date()) -> Int {
+        max(1, (pairingSecondsRemaining(until: expiresAt, now: now) + 59) / 60)
+    }
+
     /// "Today 2:14 PM".
     static func dateTime(_ timestamp: String, localization: Localization) -> String {
         millis(timestamp).map(localization.localizedDateTime) ?? timestamp

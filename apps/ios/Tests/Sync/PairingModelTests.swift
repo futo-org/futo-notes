@@ -34,7 +34,8 @@ private final class StandInPairingService: PairingService {
 
     func removeAccess(sessionId: String) async throws {
         removed.append(sessionId)
-        list = AccessList(sessions: list.sessions.filter { $0.id != sessionId }, invites: list.invites)
+        list = AccessList(
+            sessions: list.sessions.filter { $0.id != sessionId }, invites: list.invites)
     }
 }
 
@@ -90,7 +91,8 @@ struct PairingModelTests {
         let server = StandInPairingService()
         let agent = session("s-agent", kind: .agent, access: .write, name: "dots agent on jfedora")
         server.statuses = [.pending, .used(session: agent)]
-        let flow = InviteFlow(session: PairingSession(service: { server }), pollInterval: .milliseconds(1))
+        let flow = InviteFlow(
+            session: PairingSession(service: { server }), pollInterval: .milliseconds(1))
         await flow.create()
         await flow.watch()
         guard case .connected(let used, let connected) = flow.phase else {
@@ -170,6 +172,13 @@ struct PairingModelTests {
         #expect(split.devices.map(\.id) == ["s-phone", "s-mac"])
         #expect(split.agents.map(\.id) == ["s-agent"])
         #expect(PairingText.name(split.agents[0], localization: english) == "Unnamed device")
+        // An unused invite's minutes left: rounded up, never under one.
+        let now = ISO8601DateFormatter().date(from: "2026-11-19T20:31:30Z")!
+        #expect(PairingText.minutesLeft("2026-11-19T20:44:00Z", now: now) == 13)
+        #expect(PairingText.minutesLeft("2026-11-19T20:00:00Z", now: now) == 1)
+        #expect(
+            english.localizedText("sync.access.inviteExpires", arguments: ["minutes": 13])
+                == "Expires in 13 minutes")
 
         #expect(await model.remove(sessionId: "s-agent"))
         #expect(server.removed == ["s-agent"])
@@ -201,7 +210,8 @@ struct PairingModelTests {
         let stale = StandInPairingService()
         stale.expired = true
         let fresh = StandInPairingService()
-        fresh.list = AccessList(sessions: [session("s-phone", kind: .device, current: true)], invites: [])
+        fresh.list = AccessList(
+            sessions: [session("s-phone", kind: .device, current: true)], invites: [])
         var current = stale
         var signIns = 0
         let model = PairingModel(
