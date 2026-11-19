@@ -14,6 +14,7 @@ mod batch_upload;
 mod failed_trust_tests;
 mod hosted;
 mod objects;
+pub(crate) mod pairing;
 mod regional;
 mod storage_token;
 #[cfg(test)]

@@ -232,7 +232,7 @@ impl Http {
 /// Ids reach us as strings a caller could have mangled; percent-encode
 /// anything that is not already safe in a path segment rather than splicing
 /// it in raw.
-fn urlencoding(value: &str) -> String {
+pub(super) fn urlencoding(value: &str) -> String {
     value
         .bytes()
         .map(|byte| match byte {

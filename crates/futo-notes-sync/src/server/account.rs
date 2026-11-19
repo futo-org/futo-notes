@@ -25,13 +25,29 @@ impl Http {
             user: User,
             token: String,
         }
-        let request = if mode == "dev" {
-            self.request(Method::POST, "/api/auth/dev/login")
-                .json(&serde_json::json!({"email":"local@futo-notes.local","name":"FUTO Notes"}))
+        let (path, mut body) = if mode == "dev" {
+            (
+                "/api/auth/dev/login",
+                serde_json::json!({"email":"local@futo-notes.local","name":"FUTO Notes"}),
+            )
         } else {
-            self.request(Method::POST, "/api/auth/password/login")
-                .json(&serde_json::json!({"password":password}))
+            (
+                "/api/auth/password/login",
+                serde_json::json!({"password":password}),
+            )
         };
+        // Names this device's session in the server's Devices & access list,
+        // and lets the server keep one session per device. Older servers
+        // ignore both fields.
+        if let Some(identity) = crate::pairing::device_identity() {
+            if let Some(name) = identity.name {
+                body["device_name"] = name.into();
+            }
+            if let Some(id) = identity.id {
+                body["device_id"] = id.into();
+            }
+        }
+        let request = self.request(Method::POST, path).json(&body);
         let body = Self::json::<Body>(request).await?;
         Ok((body.user.id, body.token))
     }

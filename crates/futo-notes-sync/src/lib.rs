@@ -9,6 +9,7 @@ mod fault_injection;
 mod hosted;
 mod journal;
 mod open_note;
+mod pairing;
 mod server;
 mod session;
 mod sync;
@@ -30,6 +31,11 @@ pub use hosted::{
 };
 pub use journal::SyncTrigger;
 pub use open_note::{classify_open_note, KeepDraftReason, OpenNoteDisposition, OpenNoteFacts};
+pub use pairing::{
+    redeem_invite, server_info, set_device_identity, AccessList, AccessSession, Invite,
+    InviteStatus, PairedCredentials, PairingAccess, PairingError, PendingInvite, ServerInfo,
+    SessionAccess, SessionKind, CLI_INFO_URL, INVITE_MINUTES, SERVER_UPDATE_URL,
+};
 #[doc(hidden)]
 pub use session::connect::AuthenticatedSession;
 pub use session::{HostedCredentials, ResumeCredentials, SyncSession, SyncSessionListener};

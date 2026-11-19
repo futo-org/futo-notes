@@ -85,7 +85,7 @@ impl SyncSession {
         Self::default()
     }
 
-    fn clients(&self) -> Result<&HttpClients, SyncErrorKind> {
+    pub(crate) fn clients(&self) -> Result<&HttpClients, SyncErrorKind> {
         self.clients
             .as_ref()
             .map_err(|error| connect::http_error(error.clone()))
