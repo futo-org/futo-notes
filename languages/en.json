@@ -1046,7 +1046,9 @@
         "promptRead": "Connect to my FUTO Notes. Install the futo-notes command-line client ({cliUrl}), then run:\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nThe link works once and expires in {minutes} minutes. It gives read-only access to all my notes.",
         "promptWrite": "Connect to my FUTO Notes. Install the futo-notes command-line client ({cliUrl}), then run:\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nThe link works once and expires in {minutes} minutes. It gives read and write access to all my notes.",
         "errorNetwork": "Couldn't reach your server. Check your connection and try again.",
-        "errorGeneric": "Couldn't create the invite. Try again."
+        "errorGeneric": "Couldn't create the invite. Try again.",
+        "usedTitle": "Invite used",
+        "expiredScreenTitle": "Invite expired"
       },
       "access": {
         "title": "Devices & access",
@@ -1062,7 +1064,13 @@
         "accessWrite": "Read and write · all notes",
         "inviteRead": "Invite · Read all notes",
         "inviteWrite": "Invite · Read and write all notes",
-        "inviteExpires": "Expires {time}",
+        "inviteExpires": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Expires in {minutes} minute",
+            "other": "Expires in {minutes} minutes"
+          }
+        },
         "noAgents": "No agents yet.",
         "connectedLabel": "Connected",
         "fromLabel": "From",
