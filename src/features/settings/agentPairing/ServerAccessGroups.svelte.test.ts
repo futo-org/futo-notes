@@ -339,7 +339,7 @@ describe('ServerAccessGroups: Devices & access', () => {
     expect(devices).toContain('Unnamed device');
     const agents = document.querySelector('[data-testid="agents-list"]')?.textContent ?? '';
     expect(agents).toContain('dots agent on jfedora');
-    expect(agents).toContain('Read and write · all notes · last used');
+    expect(agents).toContain('Read and write · all notes · Last used: 1 minute ago');
     expect(document.querySelector('[data-testid="invites-list"]')?.textContent).toContain(
       'Invite · Read all notes',
     );
