@@ -1349,10 +1349,13 @@
         "init": "Set the vault folder this CLI uses",
         "initPath": "The vault folder; created if it does not exist",
         "status": "Show the vault, the server, and whether a password command is set, without using the network",
-        "auth": "Sign in to or out of a sync server",
+        "auth": "Connect to or disconnect from a sync server",
         "login": "Sign in to a self-hosted sync server and run the first sync",
         "server": "The sync server address (http:// or https://)",
         "passwordCommand": "A command that prints the sync password, run without a shell",
+        "pair": "Connect with a one-time invite link from the FUTO Notes app, without a password, and run the first sync",
+        "pairLink": "The invite link, including the part after #",
+        "pairName": "A name for this machine in the app’s Devices & access list (default: futo-notes CLI on <hostname>)",
         "logout": "Stop syncing this vault; notes stay where they are",
         "list": "List note IDs",
         "listFolder": "Only notes directly in this folder ('' for the top level)",
@@ -1380,7 +1383,9 @@
         "valueTitle": "TITLE",
         "valueUrl": "URL",
         "valueFolder": "FOLDER",
-        "valueCommand": "COMMAND"
+        "valueCommand": "COMMAND",
+        "valueLink": "LINK",
+        "valueName": "NAME"
       },
       "prompt": {
         "password": "Sync password:"
@@ -1391,11 +1396,17 @@
         "server": "Server: {server}",
         "localOnly": "local only",
         "passwordCommandSet": "Password command: set",
-        "passwordCommandUnset": "Password command: not set"
+        "passwordCommandUnset": "Password command: not set",
+        "paired": "Sign-in: paired ({access})",
+        "credentialsMissing": "credentials missing"
       },
       "auth": {
         "signedIn": "Signed in to {server}.",
-        "signedOut": "Signed out. Notes in the vault were not changed."
+        "signedOut": "Signed out. Notes in the vault were not changed.",
+        "paired": "Paired with {server} ({access}).",
+        "accessRead": "read",
+        "accessWrite": "read and write",
+        "defaultName": "futo-notes CLI on {host}"
       },
       "sync": {
         "running": "Syncing…",
@@ -1446,7 +1457,15 @@
         "syncIncomplete": "Sync did not finish. Local edits are kept; run sync again.",
         "syncIncompleteDetail": "Sync did not finish: {detail} Local edits are kept; run sync again.",
         "interrupted": "Sync was interrupted. Run sync again to finish.",
-        "firstSyncFailed": "Signed in, but the first sync failed. {detail}"
+        "firstSyncFailed": "Signed in, but the first sync failed. {detail}",
+        "inviteLink": "That is not a FUTO Notes invite link. Copy the whole link, including the part after #.",
+        "inviteInvalid": "This invite is not valid: it was already used, cancelled, or expired. Ask for a new invite.",
+        "serverTooOld": "This server needs updating before it can pair. Ask the person who runs it to update it.",
+        "deviceName": "The name must be 1 to 100 characters.",
+        "accessRemoved": "This device's access to your notes was removed. Ask for a new invite to reconnect.",
+        "readOnly": "This device has read-only access to these notes, so it cannot change them. Nothing was written.",
+        "credentialsMissing": "The pairing credentials are missing. Run futo-notes auth logout, then pair again with a new invite.",
+        "credentialsUnreadable": "Cannot read the pairing credentials at {path}: {detail}"
       }
     }
   }

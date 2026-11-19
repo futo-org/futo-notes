@@ -52,6 +52,28 @@ impl Env {
         self.dir.join("xdg-config/futo-notes-cli-dev/config.json")
     }
 
+    /// Where a debug build keeps a paired credential under this test's HOME.
+    pub fn credentials_file(&self) -> PathBuf {
+        self.dir
+            .join("xdg-config/futo-notes-cli-dev/credentials.json")
+    }
+
+    /// Configure this (already `init`ed) vault as paired with `server` at
+    /// `access`, as `auth pair` leaves it, without a server.
+    pub fn fake_pairing(&self, server: &str, access: &str) {
+        let vault = std::fs::canonicalize(self.vault()).unwrap();
+        let config = serde_json::json!({
+            "version": 1, "vault": vault, "server": server, "auth": "paired",
+        });
+        std::fs::write(self.config_file(), config.to_string()).unwrap();
+        let credentials = serde_json::json!({
+            "schemaVersion": 1, "server_url": server, "token": "fake-token",
+            "user_id": "user", "collection_id": "collection",
+            "vault_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "access": access,
+        });
+        std::fs::write(self.credentials_file(), credentials.to_string()).unwrap();
+    }
+
     pub fn command(&self) -> Command {
         let mut command = Command::new(BIN);
         command
@@ -225,6 +247,10 @@ impl Server {
         let binary = std::env::var("FUTO_NOTES_E2EE_SERVER_BIN").expect(
             "FUTO_NOTES_E2EE_SERVER_BIN must name the pinned futo-notes-server; run `just test-cli`",
         );
+        Self::start_binary(&binary)
+    }
+
+    pub fn start_binary(binary: &str) -> Self {
         let data = Env::new("server");
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()

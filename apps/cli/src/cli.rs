@@ -108,25 +108,7 @@ pub fn command() -> Command {
             ),
         )
         .subcommand(sub("status", &t("cli.help.status")))
-        .subcommand(
-            sub("auth", &t("cli.help.auth"))
-                .subcommand_required(true)
-                .disable_help_subcommand(true)
-                .subcommand_help_heading(t("cli.help.commandsHeading"))
-                .subcommand(
-                    sub("login", &t("cli.help.login"))
-                        .arg(
-                            value("server", &t("cli.help.valueUrl"), &t("cli.help.server"))
-                                .required(true),
-                        )
-                        .arg(value(
-                            "password-command",
-                            &t("cli.help.valueCommand"),
-                            &t("cli.help.passwordCommand"),
-                        )),
-                )
-                .subcommand(sub("logout", &t("cli.help.logout"))),
-        )
+        .subcommand(auth_command())
         .subcommand(
             sub("list", &t("cli.help.list"))
                 .arg(
@@ -177,6 +159,36 @@ pub fn command() -> Command {
             ),
         )
         .subcommand(sub("sync", &t("cli.help.sync")))
+}
+
+fn auth_command() -> Command {
+    sub("auth", &t("cli.help.auth"))
+        .subcommand_required(true)
+        .disable_help_subcommand(true)
+        .subcommand_help_heading(t("cli.help.commandsHeading"))
+        .subcommand(
+            sub("login", &t("cli.help.login"))
+                .arg(value("server", &t("cli.help.valueUrl"), &t("cli.help.server")).required(true))
+                .arg(value(
+                    "password-command",
+                    &t("cli.help.valueCommand"),
+                    &t("cli.help.passwordCommand"),
+                )),
+        )
+        .subcommand(
+            sub("pair", &t("cli.help.pair"))
+                .arg(positional(
+                    "link",
+                    &t("cli.help.valueLink"),
+                    &t("cli.help.pairLink"),
+                ))
+                .arg(value(
+                    "name",
+                    &t("cli.help.valueName"),
+                    &t("cli.help.pairName"),
+                )),
+        )
+        .subcommand(sub("logout", &t("cli.help.logout")))
 }
 
 #[cfg(test)]

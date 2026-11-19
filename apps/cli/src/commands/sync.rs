@@ -1,20 +1,30 @@
-//! `sync`: get the password, connect, run exactly one `SyncSession` cycle, exit.
+//! `sync`: sign in, run exactly one `SyncSession` cycle, exit.
 //!
-//! Every protocol decision is the engine's; this file only decides what an
-//! outcome means for the exit status. No session token survives the run.
+//! Password mode gets the password and connects; no session token survives
+//! the run. A paired vault connects with the stored credential instead. Every
+//! protocol decision is the engine's; this file only decides what an outcome
+//! means for the exit status.
 
 use std::path::Path;
 
-use futo_notes_sync::{SyncErrorKind, SyncSession, SyncSummary};
+use futo_notes_sync::{HostedCredentials, SyncErrorKind, SyncSession, SyncSummary};
 use serde_json::{json, Value};
 
 use super::Context;
 use crate::config;
+use crate::credentials;
 use crate::error::{CliError, CliResult, Code};
 use crate::i18n::{t, tf};
-use crate::output::stdout_line;
+use crate::output::{display, stdout_line};
 use crate::password;
 use crate::vault;
+
+/// How this run signed in, which decides what a refused session means.
+#[derive(Clone, Copy)]
+pub enum SignIn {
+    Password,
+    Paired,
+}
 
 pub async fn run(ctx: &Context) -> CliResult<()> {
     let config = config::load()?;
@@ -23,13 +33,34 @@ pub async fn run(ctx: &Context) -> CliResult<()> {
         .server
         .clone()
         .ok_or_else(|| CliError::new(Code::AuthFailed, t("cli.errors.notSignedIn")))?;
-    let password = password::obtain(config.password_command.as_deref(), ctx.out.is_json())?;
-    let vault = ctx.open_root(root)?;
     let session = SyncSession::new();
-    connect(&session, &vault.root, &server, &password).await?;
-    let summary = cycle(ctx, &session, &vault.root).await?;
+    let (vault, sign_in) = if config.is_paired() {
+        let stored = credentials::load()?
+            .ok_or_else(|| CliError::new(Code::AuthFailed, t("cli.errors.credentialsMissing")))?;
+        let vault = ctx.open_root(root)?;
+        connect_paired(&session, &vault.root, stored.into_hosted()).await?;
+        (vault, SignIn::Paired)
+    } else {
+        let password = password::obtain(config.password_command.as_deref(), ctx.out.is_json())?;
+        let vault = ctx.open_root(root)?;
+        connect(&session, &vault.root, &server, &password).await?;
+        (vault, SignIn::Password)
+    };
+    let summary = cycle(ctx, &session, &vault.root, sign_in).await?;
     report(ctx, &summary);
     Ok(())
+}
+
+/// Connects with a stored credential: no password, no network.
+pub async fn connect_paired(
+    session: &SyncSession,
+    root: &Path,
+    credentials: HostedCredentials,
+) -> CliResult<()> {
+    session
+        .connect_hosted(root, credentials)
+        .await
+        .map_err(connect_error)
 }
 
 pub async fn connect(
@@ -48,7 +79,12 @@ pub async fn connect(
 /// One cycle, stopped by Ctrl-C or SIGTERM. The cycle writes its checkpoint
 /// atomically and synchronously, so stopping at an await never leaves one
 /// half-written; the next `sync` resumes from the last one saved.
-pub async fn cycle(ctx: &Context, session: &SyncSession, root: &Path) -> CliResult<SyncSummary> {
+pub async fn cycle(
+    ctx: &Context,
+    session: &SyncSession,
+    root: &Path,
+    sign_in: SignIn,
+) -> CliResult<SyncSummary> {
     ctx.out.note(&t("cli.sync.running"));
     let progress = |_: futo_notes_sync::SyncProgress| {};
     let pre_write = |_: &str| {};
@@ -58,26 +94,47 @@ pub async fn cycle(ctx: &Context, session: &SyncSession, root: &Path) -> CliResu
             return Err(CliError::new(Code::SyncIncomplete, t("cli.errors.interrupted")));
         }
     };
-    classify(outcome.map_err(cycle_error)?)
+    classify(outcome.map_err(|error| cycle_error(error, sign_in))?)
 }
 
 pub fn report(ctx: &Context, summary: &SyncSummary) {
+    report_conflicts(ctx, summary);
+    ctx.out.success(summary_json(summary), || {
+        stdout_line(&summary_line(summary))
+    });
+}
+
+/// [`report`] with a line before the counts and fields merged into the JSON.
+pub fn report_with(ctx: &Context, summary: &SyncSummary, extra: Value, line: &str) {
+    report_conflicts(ctx, summary);
+    let mut data = summary_json(summary);
+    if let (Some(data), Value::Object(extra)) = (data.as_object_mut(), extra) {
+        data.extend(extra);
+    }
+    ctx.out.success(data, || {
+        stdout_line(&display(line));
+        stdout_line(&summary_line(summary));
+    });
+}
+
+fn report_conflicts(ctx: &Context, summary: &SyncSummary) {
     if summary.conflicts > 0 {
         ctx.out.note(&tf(
             "cli.sync.conflicts",
             &[("count", &summary.conflicts.to_string())],
         ));
     }
-    ctx.out.success(summary_json(summary), || {
-        stdout_line(&tf(
-            "cli.sync.summary",
-            &[
-                ("uploaded", &summary.uploaded.to_string()),
-                ("downloaded", &summary.downloaded.to_string()),
-                ("deleted", &summary.deleted.to_string()),
-            ],
-        ))
-    });
+}
+
+fn summary_line(summary: &SyncSummary) -> String {
+    tf(
+        "cli.sync.summary",
+        &[
+            ("uploaded", &summary.uploaded.to_string()),
+            ("downloaded", &summary.downloaded.to_string()),
+            ("deleted", &summary.deleted.to_string()),
+        ],
+    )
 }
 
 /// A clean cycle is success. Per-item failures (a checkpoint write failure is
@@ -132,7 +189,18 @@ fn connect_error(error: SyncErrorKind) -> CliError {
     }
 }
 
-fn cycle_error(error: SyncErrorKind) -> CliError {
+fn cycle_error(error: SyncErrorKind, sign_in: SignIn) -> CliError {
+    match (error, sign_in) {
+        // A paired session has no password to sign in again with: the server
+        // refusing its token means the person removed it.
+        (SyncErrorKind::Auth(_), SignIn::Paired) => {
+            CliError::new(Code::AccessRemoved, t("cli.errors.accessRemoved"))
+        }
+        (error, _) => password_cycle_error(error),
+    }
+}
+
+fn password_cycle_error(error: SyncErrorKind) -> CliError {
     match error {
         SyncErrorKind::Auth(_) => CliError::new(Code::AuthFailed, t("cli.errors.authRejected")),
         SyncErrorKind::Http(detail) => network_error(&detail),
@@ -150,7 +218,7 @@ fn cycle_error(error: SyncErrorKind) -> CliError {
     }
 }
 
-fn network_error(detail: &str) -> CliError {
+pub fn network_error(detail: &str) -> CliError {
     CliError::new(
         Code::NetworkError,
         tf("cli.errors.network", &[("detail", detail)]),

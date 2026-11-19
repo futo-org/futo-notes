@@ -10,8 +10,9 @@ error codes, exit status). This crate builds the `futo-notes` binary for headles
 - **`main.rs`**: parse, build the `Context`, dispatch, turn a `CliError` into its exit status.
 - **`cli.rs`**: the clap grammar, built at runtime so every help line is a catalog message.
 - **`commands/`**: `notes.rs` (list/read/search/create/append/rename/move), `edit.rs`, `init.rs`,
-  `status.rs`, `auth.rs` (login/logout), `sync.rs` (one cycle).
-- **`config.rs`** (one vault, server, password command — never a secret), **`vault.rs`**
+  `status.rs`, `auth.rs` (login/pair/logout), `sync.rs` (one cycle).
+- **`config.rs`** (one vault, server, password command — never a secret), **`credentials.rs`**
+  (the paired session token and vault key, in its own 0600 file), **`vault.rs`**
   (selection), **`lock.rs`** (the CLI-wide vault lock), **`password.rs`** (command or tty prompt).
 - **`error.rs`**, **`output.rs`**, **`i18n.rs`**: error codes, stdout/stderr/JSON rules, the
   `languages/en.json` accessor.
@@ -43,3 +44,6 @@ Tests give every process its own `HOME`, `XDG_*` directories, and `TMPDIR`, star
 controlling terminal (`setsid`), and clear `VISUAL`/`EDITOR`, so no test can touch real settings,
 prompt, or open an editor. `tests/server.rs` is `#[ignore]`d in a plain `cargo test`; CI runs it in
 `test:rust:workspace`.
+`tests/pairing.rs` (agent pairing end to end) needs a server that speaks pairing v1: it uses
+`FUTO_NOTES_PAIRING_SERVER_BIN` when set, else the pinned server, and says SKIPPED on stderr
+while the pin predates pairing.

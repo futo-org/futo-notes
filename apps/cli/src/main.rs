@@ -8,6 +8,7 @@
 mod cli;
 mod commands;
 mod config;
+mod credentials;
 mod error;
 mod i18n;
 mod lock;
@@ -98,6 +99,9 @@ fn string<'a>(matches: &'a ArgMatches, name: &str) -> &'a str {
 fn dispatch(ctx: &Context, matches: &ArgMatches) -> CliResult<()> {
     let no_command = || CliError::invalid_argument(t("cli.errors.noCommand"));
     let (name, sub) = matches.subcommand().ok_or_else(no_command)?;
+    if matches!(name, "create" | "append" | "edit" | "rename" | "move") {
+        commands::refuse_read_only(ctx)?;
+    }
     match name {
         "init" => commands::init::run(ctx, sub.get_one::<PathBuf>("path").expect("required")),
         "status" => commands::status::run(ctx),
@@ -130,6 +134,11 @@ fn dispatch(ctx: &Context, matches: &ArgMatches) -> CliResult<()> {
                 string(args, "server"),
                 args.get_one::<String>("password-command")
                     .map(String::as_str),
+            )),
+            ("pair", args) => runtime()?.block_on(commands::auth::pair(
+                ctx,
+                string(args, "link"),
+                args.get_one::<String>("name").map(String::as_str),
             )),
             ("logout", _) => runtime()?.block_on(commands::auth::logout(ctx)),
             _ => Err(no_command()),
