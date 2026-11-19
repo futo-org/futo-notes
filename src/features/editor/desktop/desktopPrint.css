@@ -46,10 +46,11 @@
     transform: none;
   }
 
-  /* A table row and a heading are never cut by a page. A paragraph that wraps may break
+  /* A table row, a code line and a heading are never cut by a page: a code line's number is a
+   * box of its own, which a page could part from its text. A paragraph that wraps may break
    * between its rows, as text does: kept whole, a tall one jumped to the next page and left
    * the heading above it alone at the foot of the last. A picture is one row, never cut. */
-  .desktop-editor :is(.line.table-row, .h1, .h2, .h3, .h4, .h5, .h6) {
+  .desktop-editor :is(.line.table-row, .line.code-line, .h1, .h2, .h3, .h4, .h5, .h6) {
     break-inside: avoid;
   }
 
@@ -60,14 +61,14 @@
   }
 
   /* A heading stays with the lines after it. WebKit ignores `break-after: avoid`, so the
-   * heading's unbreakable box reaches three lines further down (its padding), and a negative
+   * heading's unbreakable box reaches four lines further down (its padding), and a negative
    * margin as tall lays those lines where they were: a heading too near a page's foot moves
-   * to the next page. Three lines hold its blank line and a paragraph's first row, or a code
-   * block's header and first row (one row on paper, below). */
+   * to the next page. Four lines hold its blank line and a code block's 27px header and first
+   * row (one row on paper, below); three left a heading 3px short of its code on macOS. */
   .desktop-editor :is(.h1, .h2, .h3, .h4, .h5, .h6) {
     break-after: avoid;
-    padding-bottom: calc(10px + 3 * var(--line));
-    margin-bottom: calc(-3 * var(--line));
+    padding-bottom: calc(10px + 4 * var(--line));
+    margin-bottom: calc(-4 * var(--line));
   }
 
   .desktop-editor .atom.image {
