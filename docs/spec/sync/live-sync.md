@@ -197,17 +197,27 @@
   `e2ee_password_*` Tauri commands (Secret Service on Linux, Keychain on macOS,
   Credential Manager on Windows), scoped per-vault by the notes-root path so the
   dev `fake-notes` and prod `futo-notes` vaults never share a credential. The
-  password is **never** written to disk in plaintext — desktop previously kept
-  it as `e2eePassword` in `.app-state.json` under the notes root (F6); on first
+  password is **never** written into the vault — desktop previously kept
+  it as `e2eePassword` in `.app-state.json` under the notes root (F6), where
+  vault backups and synced copies leaked it; on first
   load a legacy value is migrated into the keyring and the JSON field scrubbed
   (only after the keyring write is confirmed; an interleaved save can't strand
   the password, and a failed keyring write leaves the plaintext in place for a
-  retry rather than losing it). When the desktop secret store is unavailable
-  (e.g. headless Linux with no Secret Service), the app never falls back to disk
-  plaintext: it runs the session password-less. There is no proactive prompt on
-  the next launch — the connection metadata still marks sync as configured, so
+  retry rather than losing it). A Linux desktop with **no Secret Service at
+  all** (none on the session bus and none it can start — a bare Hyprland or i3
+  session, or no session bus) keeps the password, vault key and session token
+  instead in an unencrypted `sync-secrets/secrets.json` under the app data dir,
+  in a directory only that user can open, with no warning shown: with no secret
+  store there is nowhere to keep an encryption key, and a user who wants the
+  secrets protected runs a Secret Service. Once one appears, the next read moves
+  each secret into it and off disk. A Secret Service that is present but
+  refuses (a locked keyring, a cancelled unlock prompt) never sends a secret to
+  that file: the session runs password-less, with no proactive prompt on the
+  next launch — the connection metadata still marks sync as configured, so
   the Settings sync section keeps the password field available for the user to
-  re-enter it on demand. A failed keyring _delete_ on disconnect/forget/Full
+  re-enter it on demand. Verified 2026-11-19 on a session bus with no Secret
+  Service: connect → quit → relaunch reconnects and syncs with no password
+  typed; Forget password removes the file. A failed keyring _delete_ on disconnect/forget/Full
   reset surfaces a toast and sets a non-secret `pendingKeyringDeletion` marker
   in `.app-state.json` that the next launch retries. The tradeoff is shared and
   deliberate:
@@ -222,14 +232,14 @@
   password is held in memory only and is deliberately not persisted across a
   page reload.
   → Keychain.swift _(iOS)_, SecureStore.kt _(Android)_,
-  sync/password_store.rs + syncServiceE2ee.ts _(desktop)_
+  sync/password_store/ + syncServiceE2ee.ts _(desktop)_
 - **Desktop self-hosted bearer tokens are kept in the per-vault OS keyring.**
   `.app-state.json` keeps the non-secret server URL and connection identity but
   never writes `e2eeAuthToken` for a new connection. A legacy token in that
   field is moved to the keyring and the field scrubbed on launch; when the
   keyring is unavailable, the app removes the plaintext token and can obtain
   a fresh one from its securely saved password. → appState.ts,
-  syncServiceE2ee.ts, sync/password_store.rs (`syncPassword.test.ts`)
+  syncServiceE2ee.ts, sync/password_store/ (`syncPassword.test.ts`)
 - **An expired server bearer session reauthenticates transparently from the
   securely saved password without resetting sync state — in password mode.**
   This whole paragraph is about password mode, where the login password is also

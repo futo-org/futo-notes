@@ -7,9 +7,16 @@
 //! `git init` of the notes directory leaked it. It now lives in the OS
 //! secret store — Secret Service on Linux, Keychain on macOS, Credential
 //! Manager on Windows — mirroring the native shells (iOS Keychain / Android
-//! Keystore). Nothing here ever falls back to writing the secret to disk;
-//! when the OS store is unavailable the commands return an error and the JS
-//! layer degrades to prompting for the password per session.
+//! Keystore).
+//!
+//! A machine with no OS secret store at all — a Linux desktop running no
+//! Secret Service, as on a bare Hyprland or i3 setup — keeps the secrets in a
+//! plain file in the app data dir instead ([`device_store`]), never in the vault,
+//! so a sync password survives a restart everywhere. That file is not
+//! encrypted: with no secret store there is nowhere to keep an encryption key,
+//! so encrypting it would only obscure it. A store that exists but refuses (a
+//! locked keyring, a cancelled unlock prompt) is still an error, never a reason
+//! to write to disk.
 //!
 //! Every secret is scoped per vault: the keyring *account* is built from the
 //! canonical notes-root path, so the debug (`fake-notes`) and production
@@ -65,10 +72,13 @@ use tauri::AppHandle;
 use crate::background_tasks::blocking;
 
 // Not compiled into release builds (tests excepted, for the fake store).
+mod device_store;
 #[cfg(any(debug_assertions, test))]
 mod qa_store;
 mod stale_keyring;
 
+pub(crate) use device_store::data_dir;
+use device_store::{device_store, device_store_at, DeviceSecretStore};
 use stale_keyring::resolve_store;
 
 const KEYRING_SERVICE: &str = "FUTO Notes E2EE sync";
@@ -122,37 +132,40 @@ enum Access {
 /// The store every command and the engine's `VaultSecrets` port go through
 /// for `root`'s secrets. `hosted_server` names the server a hosted access is
 /// for, so a QA write can tell the keyring which hosted entries went stale.
-fn secret_store(
+fn secret_store<'s>(
+    device: &'s DeviceSecretStore,
     root: &Path,
     access: Access,
     hosted_server: Option<&str>,
-) -> Result<&'static dyn SecretStore, String> {
+) -> Result<&'s dyn SecretStore, String> {
     #[cfg(debug_assertions)]
     let qa = qa_store::from_env();
     #[cfg(not(debug_assertions))]
     let qa = None;
-    resolve_store(qa, &KeyringStore, root, access, hosted_server)
+    resolve_store(qa, device, root, access, hosted_server)
 }
 
 /// The store this process uses, resolved at every access rather than held: a
 /// QA write must mark the keyring stale, and a keyring access must discard
 /// what a QA run left stale, each time.
 struct ProcessStore {
+    device: DeviceSecretStore,
     root: std::path::PathBuf,
     server: String,
 }
 
 impl SecretStore for ProcessStore {
     fn get(&self, account: &str) -> Result<Option<String>, String> {
-        secret_store(&self.root, Access::Read, Some(&self.server))?.get(account)
+        secret_store(&self.device, &self.root, Access::Read, Some(&self.server))?.get(account)
     }
 
     fn set(&self, account: &str, secret: &str) -> Result<(), String> {
-        secret_store(&self.root, Access::Write, Some(&self.server))?.set(account, secret)
+        secret_store(&self.device, &self.root, Access::Write, Some(&self.server))?
+            .set(account, secret)
     }
 
     fn delete(&self, account: &str) -> Result<(), String> {
-        secret_store(&self.root, Access::Write, Some(&self.server))?.delete(account)
+        secret_store(&self.device, &self.root, Access::Write, Some(&self.server))?.delete(account)
     }
 }
 
@@ -279,11 +292,17 @@ pub(crate) struct KeyringVaultSecrets {
 
 impl KeyringVaultSecrets {
     /// `server` is the setup's own normalized address
-    /// (`HostedSetup::server_url`).
-    pub(crate) fn for_vault(root: std::path::PathBuf, server: &str) -> Result<Self, String> {
+    /// (`HostedSetup::server_url`). `data_dir` is [`data_dir`]'s answer, where
+    /// a machine with no OS secret store keeps its fallback file.
+    pub(crate) fn for_vault(
+        root: std::path::PathBuf,
+        server: &str,
+        data_dir: &Path,
+    ) -> Result<Self, String> {
         absolute(&root)?;
         Ok(Self {
             store: Box::new(ProcessStore {
+                device: device_store_at(data_dir),
                 root: root.clone(),
                 server: server.to_owned(),
             }),
@@ -426,32 +445,51 @@ impl futo_notes_sync::VaultSecrets for KeyringVaultSecrets {
 #[tauri::command]
 pub async fn e2ee_password_get(app: AppHandle) -> Result<Option<String>, String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || get_impl(secret_store(&root, Access::Read, None)?, &root)).await
+    let device = device_store(&app)?;
+    blocking(move || get_impl(secret_store(&device, &root, Access::Read, None)?, &root)).await
 }
 
 #[tauri::command]
 pub async fn e2ee_password_set(app: AppHandle, password: String) -> Result<(), String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || set_impl(secret_store(&root, Access::Write, None)?, &root, &password)).await
+    let device = device_store(&app)?;
+    blocking(move || {
+        set_impl(
+            secret_store(&device, &root, Access::Write, None)?,
+            &root,
+            &password,
+        )
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn e2ee_password_delete(app: AppHandle) -> Result<(), String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || delete_impl(secret_store(&root, Access::Write, None)?, &root)).await
+    let device = device_store(&app)?;
+    blocking(move || delete_impl(secret_store(&device, &root, Access::Write, None)?, &root)).await
 }
 
 #[tauri::command]
 pub async fn e2ee_session_token_get(app: AppHandle) -> Result<Option<String>, String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || session_token_get_impl(secret_store(&root, Access::Read, None)?, &root)).await
+    let device = device_store(&app)?;
+    blocking(move || {
+        session_token_get_impl(secret_store(&device, &root, Access::Read, None)?, &root)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn e2ee_session_token_set(app: AppHandle, token: String) -> Result<(), String> {
     let root = crate::vault_location::root(&app)?;
+    let device = device_store(&app)?;
     blocking(move || {
-        session_token_set_impl(secret_store(&root, Access::Write, None)?, &root, &token)
+        session_token_set_impl(
+            secret_store(&device, &root, Access::Write, None)?,
+            &root,
+            &token,
+        )
     })
     .await
 }
@@ -459,8 +497,11 @@ pub async fn e2ee_session_token_set(app: AppHandle, token: String) -> Result<(),
 #[tauri::command]
 pub async fn e2ee_session_token_delete(app: AppHandle) -> Result<(), String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || session_token_delete_impl(secret_store(&root, Access::Write, None)?, &root))
-        .await
+    let device = device_store(&app)?;
+    blocking(move || {
+        session_token_delete_impl(secret_store(&device, &root, Access::Write, None)?, &root)
+    })
+    .await
 }
 
 #[cfg(test)]

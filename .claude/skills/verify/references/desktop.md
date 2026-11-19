@@ -177,7 +177,7 @@ confidential information stored in 'FUTO Notes E2EE sync'" the next time it
 touches an item an earlier build saved — and the QA leg hangs on a dialog nobody
 is there to answer. `FUTO_QA_EPHEMERAL_SECRETS=1` (set by the launch above) makes
 a **debug** build keep the vault password, vault key and session token in process
-memory instead of the keyring (`apps/tauri/src-tauri/src/sync/password_store.rs`).
+memory instead of the keyring (`apps/tauri/src-tauri/src/sync/password_store/mod.rs`).
 It is compiled out of release builds and never writes a secret to disk. Consequence: sync
 credentials do not survive a relaunch, so the app asks for the password again —
 reconnect with `ConnectSync` or `window.__testSync.connect(url, password)`. A QA

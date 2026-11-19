@@ -93,7 +93,7 @@ enum Keychain {
         case pendingSignIn
         case freshSignIn
 
-        /// Matches the desktop keyring's slot names (`password_store.rs`).
+        /// Matches the desktop keyring's slot names (`password_store/mod.rs`).
         var prefix: String {
             switch self {
             case .vaultKey: return "vault-key"

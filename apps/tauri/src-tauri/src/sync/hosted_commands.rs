@@ -17,7 +17,7 @@ use super::frontend_contract::{
     BillingStatusOutput, EntitlementOutcomeOutput, HostedErrorOutput, PairingCodeOutput,
     PairingOutcomeOutput, ScannedPairingOutput, SetupStepOutput, SignInFlowOutput,
 };
-use super::password_store::KeyringVaultSecrets;
+use super::password_store::{data_dir, KeyringVaultSecrets};
 use crate::application_state::AppState;
 
 /// The hosted setup attempt in progress, if any, plus the scanned pairing code
@@ -137,7 +137,8 @@ fn build(app: &AppHandle, server_url: Option<&str>) -> Result<HostedSetup, Hoste
         &futo_notes_sync::hosted_server(),
         server_url,
     )?)?;
-    let secrets = KeyringVaultSecrets::for_vault(root, setup.server_url())
+    let data_dir = data_dir(app).map_err(|reason| HostedErrorOutput::SecretStore { reason })?;
+    let secrets = KeyringVaultSecrets::for_vault(root, setup.server_url(), &data_dir)
         .map_err(|reason| HostedErrorOutput::SecretStore { reason })?;
     Ok(setup.with_secrets(Arc::new(secrets)))
 }

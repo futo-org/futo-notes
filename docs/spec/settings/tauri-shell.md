@@ -132,13 +132,13 @@
   path, so **sync asks for the vault password once more** after that recovery.
   Accepted rather than worked around: the alternative is an identifier persisted
   inside the vault plus a rule for whether a re-picked folder inherits it, and a
-  wrong answer would hand one vault's password to another. → `sync/password_store.rs`
+  wrong answer would hand one vault's password to another. → `sync/password_store/`
 - **Sync**: server URL + password inline with a Connect button and a
   "Last sync: …" line ("never" before the first sync). Once connected the
   section shows the locked URL plus **Sync now**, **Forget password**, and
   **Reset connection** (confirmed) — clicking the read-only server URL also
   opens the Reset-connection confirm. When connected without a saved password
-  (keyring unavailable or forgotten), a "Vault password — required after
+  (a Secret Service that refused, or forgotten), a "Vault password — required after
   restart" field appears for on-demand re-entry (see sync.md). →
   SyncSettingsSection.svelte, createSyncSettings.svelte.ts
 - **Sync, with hosted sync built in**: a debug build (or one made with
