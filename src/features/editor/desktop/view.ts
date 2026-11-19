@@ -81,6 +81,8 @@ export class EditorView {
   readonly imageInput = new EditorImageInput(this);
   readonly slashMenu = new SlashMenu(this);
   readonly tables: EditorTables;
+  /** The note's pictures and what they load (pictureLoading.ts). */
+  readonly pictures: EditorPictures;
   private engine: Engine | null = null;
   private readonly = false;
   private model: LineModel | null = null;
@@ -106,7 +108,8 @@ export class EditorView {
     this.linkPress = new LinkPress(this, (opening) => host.openLink(opening));
     this.cleanup.push(this.codeHeader.listen(this.dom));
     this.cleanup.push(listenEdgeLabelReveal(this.dom));
-    this.cleanup.push(new EditorPictures(this.dom, host.images, () => this.redraw()).listen());
+    this.pictures = new EditorPictures(this.dom, host.images, () => this.redraw());
+    this.cleanup.push(this.pictures.listen());
     this.overlays = new EditorOverlays(this, wrap, this.timings, (state) => host.toolbar(state));
     this.caret = this.overlays.caret;
     this.tables = new EditorTables(this, wrap, (state) => host.tableGrips?.(state));

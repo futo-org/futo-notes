@@ -1,0 +1,67 @@
+/* The desktop editor on paper (Export to PDF, docs/spec/list/note-actions.md): the note as the
+ * editor draws it, without the editor's tools, at the page's width. The shell's half (what is
+ * left of the window, the light palette) is src/styles/print.css. Screen is untouched. */
+@media print {
+  /* No caret, selection, drop mark, table grips, format toolbar or menu: only the text. */
+  .desktop-editor-wrap > :not(.desktop-editor) {
+    display: none !important;
+  }
+
+  /* The page's whole width; no room under the last line for a caret to land in. */
+  .desktop-editor {
+    min-height: 0;
+    padding: 14px 0 0;
+  }
+
+  /* Chunks are their own compositing layers on screen; on paper they only cut pages badly. */
+  .desktop-editor > .chunk {
+    will-change: auto;
+  }
+
+  /* Front matter is the note's bookkeeping, not its content. */
+  .desktop-editor .line.metadata {
+    display: none;
+  }
+
+  /* A code block keeps its name and language as text; its copy button and edge labels go. A
+   * long line already wraps (the editor's `pre-wrap`). */
+  .desktop-editor .code-copy,
+  .desktop-editor .code-edge-label,
+  .desktop-editor .code-edge-below {
+    display: none !important;
+  }
+
+  .desktop-editor .code-header input::placeholder {
+    opacity: 0 !important;
+  }
+
+  /* A table fits the page: its columns share the width however narrow, its cells wrap, and
+   * nothing is scrolled sideways out of view. */
+  .desktop-editor .line.table-row {
+    --table-column-min: 0px;
+  }
+
+  .desktop-editor .table-cell,
+  .desktop-editor .table-filler {
+    transform: none;
+  }
+
+  /* Pages break between lines, never through one: a table row, a picture, a wrapped line. */
+  .desktop-editor .line {
+    break-inside: avoid;
+  }
+
+  /* A heading stays with the lines after it. WebKit ignores `break-after: avoid`, so the
+   * heading's unbreakable box reaches two lines further down (its padding), and a negative
+   * margin as tall lays those lines where they were: a heading too near a page's foot moves
+   * to the next page. */
+  .desktop-editor :is(.h1, .h2, .h3, .h4, .h5, .h6) {
+    break-after: avoid;
+    padding-bottom: calc(10px + 2 * var(--line));
+    margin-bottom: calc(-2 * var(--line));
+  }
+
+  .desktop-editor .atom.image {
+    break-inside: avoid;
+  }
+}

@@ -42,6 +42,7 @@
     | 'hasFocus'
     | 'isComposing'
     | 'refreshDecorations'
+    | 'readyToPrint'
     | 'openFind'
     | 'stepFind'
     | 'setFindQuery'
@@ -83,10 +84,20 @@
   let headerTags = $state<string[]>([]);
   let headerTagEdits = $state<HeaderTagEdits | null>(null);
 
-  // Move and Delete write to the vault; an unusable one disables them. A development build
+  // Move and Delete write to the vault; an unusable one disables them. Export to PDF only reads
+  // the page, so it stays on offer (desktop only: it prints the window). A development build
   // adds the desktop editor's debug toggles.
   const noteMenuEntries: DropdownMenuEntry[] = $derived([
     { label: { path: 'notes.actions.copyFilePath' }, onclick: () => void actions.copyFilePath() },
+    ...(actions.canExportPdf
+      ? [
+          {
+            label: { path: 'notes.actions.exportToPdf' },
+            onclick: () => void actions.exportToPdf(),
+            testId: 'note-menu-export-pdf',
+          },
+        ]
+      : []),
     {
       label: { path: 'notes.actions.moveToFolder' },
       onclick: () => actions.openMovePicker(),
@@ -149,6 +160,23 @@
                   puppetVerb('CopyCurrentNotePath', {}, actions.copyFilePath, {
                     controls: ['notes.actions.copyFilePath'],
                   }),
+                  // `path` stands in for the save dialog, which no agent can answer; a file
+                  // already there is refused, as the dialog would have asked first.
+                  ...(actions.canExportPdf
+                    ? [
+                        puppetVerb(
+                          'ExportNoteToPdf',
+                          { path: 'string' },
+                          async (args) => {
+                            const outcome = await actions.exportToPdf(args.path as string);
+                            return outcome.kind === 'failed'
+                              ? puppetRefusal(409, outcome.reason)
+                              : undefined;
+                          },
+                          { controls: ['notes.actions.exportToPdf'] },
+                        ),
+                      ]
+                    : []),
                   // Move and Delete are disabled in the menu while the vault is unusable.
                   ...(vaultAvailability.unavailable
                     ? []

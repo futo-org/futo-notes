@@ -1,7 +1,7 @@
 import { recordPuppetCopy } from '$app/puppet/puppetRegistry';
 import { getPlatformFS, isTauri } from '$lib/platform';
 import { idLeaf, safeNotePath } from '$lib/platform/pathSafety';
-import { getConfig } from '$lib/platform/tauri';
+import { exportPdf, getConfig } from '$lib/platform/tauri';
 import { confirmDialog } from '$shared/dialogs/confirmDialog';
 import { noteDeleteIsPermanent } from '$features/notes/deleteConfirmation';
 import { pickNoteForAction } from '$features/notes/noteActionTarget';
@@ -11,13 +11,22 @@ import type { ToastMessage } from '$shared/notifications/toastBus.svelte';
 
 export interface CurrentNoteActionsDeps {
   getActiveNoteId: () => string | null;
+  /** The open note's title as its field shows it: the exported PDF's name and title. */
+  getActiveTitle: () => string;
+  /** Makes the open note's page whole for printing: every picture loaded or settled. */
+  prepareForPrint: () => Promise<void>;
   runWithActiveNoteLock: <T>(operation: () => Promise<T>) => Promise<T>;
   showToast: (message: ToastMessage) => void;
   onDeleted: (id: string) => void;
   onActiveNoteDeleted: () => void;
 }
 
-// Open-note overflow menu (list.md): Copy file path, Move to folder, Delete note.
+/** How an export ended: written, canceled in the dialog, or failed for `reason`. */
+export type PdfExportOutcome =
+  { kind: 'written' } | { kind: 'canceled' } | { kind: 'failed'; reason: string };
+
+// Open-note overflow menu (list.md): Copy file path, Export to PDF (desktop), Move to folder,
+// Delete note.
 // Neither move nor delete predicts the open note's identity: the store moves the
 // editor's attachment and the session follows the editor; a delete closes it.
 export function createCurrentNoteActions(deps: CurrentNoteActionsDeps) {
@@ -43,6 +52,32 @@ export function createCurrentNoteActions(deps: CurrentNoteActionsDeps) {
       deps.showToast({ path: 'notes.pathCopied' });
     } catch (error) {
       console.warn('Failed to copy file path:', error);
+    }
+  }
+
+  /** Desktop: the open note as it shows, printed to a PDF where the person picks (or at
+   *  `path`, the agent's `ExportNoteToPdf`). The draft on screen is what prints: nothing is
+   *  saved or read back first. */
+  async function exportToPdf(path?: string): Promise<PdfExportOutcome> {
+    closeMenu();
+    const id = deps.getActiveNoteId();
+    const title = deps.getActiveTitle() || (id ? idLeaf(id) : '');
+    try {
+      const written = await exportPdf({
+        suggestedName: `${title}.pdf`,
+        filterName: localizedText('notes.pdfFileFilterName'),
+        title,
+        prepare: deps.prepareForPrint,
+        ...(path === undefined ? {} : { path }),
+      });
+      if (!written) return { kind: 'canceled' };
+      deps.showToast({ path: 'notes.exportedToPdf' });
+      return { kind: 'written' };
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      console.warn('Failed to export the note to PDF', cause);
+      deps.showToast({ path: 'notes.errors.exportPdfFailed', arguments: { detail: reason } });
+      return { kind: 'failed', reason };
     }
   }
 
@@ -116,6 +151,9 @@ export function createCurrentNoteActions(deps: CurrentNoteActionsDeps) {
     },
     closeMenu,
     copyFilePath,
+    /** Only the desktop shell can print a page to a file. */
+    canExportPdf: isTauri,
+    exportToPdf,
     openMovePicker,
     closeMovePicker,
     moveToFolder,

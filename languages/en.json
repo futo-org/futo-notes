@@ -264,6 +264,7 @@
       "actions": {
         "optionsAccessibilityLabel": "Note options",
         "copyFilePath": "Copy file path",
+        "exportToPdf": "Export to PDF…",
         "moveToFolder": "Move to folder",
         "moveToFolderEllipsis": "Move to folder…",
         "deleteNote": "Delete note",
@@ -273,6 +274,8 @@
       "shareChooserTitle": "Share note",
       "shareFailed": "Couldn't share this note.",
       "pathCopied": "Path copied",
+      "exportedToPdf": "Exported to PDF",
+      "pdfFileFilterName": "PDF document",
       "unavailable": "That note is no longer available.",
       "movedTo": "Moved to {destination}",
       "movedToNotes": "Moved to Notes",
@@ -310,6 +313,7 @@
         "moveFailed": "Couldn't move note. It remains in its current folder.",
         "deleteFailed": "Couldn't delete note. It remains in your notes.",
         "renameFailed": "Couldn't rename note.",
+        "exportPdfFailed": "Couldn't export to PDF: {detail}",
         "confirmationUnavailable": "Unable to show confirmation dialog.",
         "externalOpenFailed": "Could not open Markdown file: {detail}"
       },

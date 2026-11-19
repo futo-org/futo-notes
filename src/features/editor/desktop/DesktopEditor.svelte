@@ -48,6 +48,7 @@
   import './desktopLinks.css';
   import './desktopTables.css';
   import './desktopTags.css';
+  import './desktopPrint.css';
 
   interface Props {
     /** The editor mounted, holding no note: the shell hands it the open one. This mount's
@@ -418,6 +419,18 @@
 
   export function setFindBarHeight(pixels: number): void {
     view?.find.setBarHeight(pixels);
+  }
+
+  /** The note made whole for printing (Export to PDF): every picture loaded or settled, far
+   *  from the pane too, and every code block's colours drawn (they are drawn in the background
+   *  after a note opens). What is still unfinished after 10 s prints as it stands. */
+  export async function readyToPrint(): Promise<void> {
+    if (!view) return;
+    await view.pictures.loadAll();
+    const deadline = performance.now() + 10_000;
+    while (view?.codeColours.pending() && performance.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
   }
 
   export function refreshDecorations(): void {

@@ -133,6 +133,26 @@ export class EditorPictures {
     }
   }
 
+  /** Every picture in the note given its URL, near the pane or not, and settled: loaded, or
+   *  marked as one that will not load. For printing the whole note (Export to PDF). One still
+   *  unsettled after `timeoutMs` prints as it stands. */
+  async loadAll(timeoutMs = 20_000): Promise<void> {
+    const pictures = picturesIn(this.editor);
+    for (const picture of pictures) {
+      if (this.near.has(picture)) continue;
+      this.near.add(picture);
+      this.resolve(picture);
+    }
+    const deadline = performance.now() + timeoutMs;
+    const settled = (picture: HTMLImageElement) =>
+      !picture.isConnected ||
+      picture.parentElement!.hasAttribute(MISSING_PICTURE) ||
+      (picture.hasAttribute('src') && picture.complete);
+    while (pictures.some((picture) => !settled(picture)) && performance.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+
   /** Give `picture` its URL, and its size where that URL loaded before; ask for it when it is
    *  not resolved yet. */
   private resolve(picture: HTMLImageElement): void {

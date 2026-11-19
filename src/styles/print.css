@@ -1,0 +1,73 @@
+/* Export to PDF (docs/spec/list/note-actions.md): the window prints itself, and on paper it is
+ * only the open note, its title and then its body, as the editor draws them, in the light
+ * theme. Screen is untouched: every rule here is print-only. The editor's own print rules
+ * (caret, tables, code blocks, page breaks) are desktopPrint.css.
+ *
+ * Unlayered and `!important`: the shell's layout lives in the components layer and in
+ * component styles, and a print rule must beat all of it. */
+@media print {
+  /* The page is paper: the light palette whatever the app's theme (theme.css keeps its dark
+   * overrides to the screen), and form controls drawn light too. */
+  :root {
+    color-scheme: light !important;
+  }
+
+  /* Bullets, checkboxes, quote bars, rules and code wells are painted backgrounds, which
+   * engines leave off paper unless told to keep them. */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Every box from the page down to the open note's body lays out as a plain, unclipped
+   * block, so the note runs on from page to page instead of being cut at the window. */
+  html,
+  body,
+  #app,
+  .notes-shell,
+  .notes-shell.desktop-layout .desktop-body,
+  .notes-shell.desktop-layout .note-main,
+  .note-body {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    background: transparent !important;
+  }
+
+  /* Off the path to the open note's body, nothing prints: the top band, the sidebar, banners,
+   * the sync bar, toasts, the menu, dialogs, the home page and a note body held hidden. */
+  body
+    *:not(:has(.note-body:not(.is-hidden))):not(.note-body:not(.is-hidden)):not(
+      .note-body:not(.is-hidden) *
+    ) {
+    display: none !important;
+  }
+
+  /* Ligatures off: a PDF engine writes an "fi" ligature as one glyph that copy and search
+   * read as nothing ("fixture" came out "xture"). */
+  .note-body {
+    font-variant-ligatures: none !important;
+  }
+
+  /* In the note: its title and body; not its tag bar, a title warning or the find bar. */
+  .note-body .note-tag-bar,
+  .note-body .title-warning,
+  .note-body .futo-find-panel {
+    display: none !important;
+  }
+
+  /* The title's column is the page's: no room left for the band above it. */
+  .notes-shell.desktop-layout .note-title-row {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .notes-shell.desktop-layout .editor-container {
+    max-width: none !important;
+  }
+}

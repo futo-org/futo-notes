@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/platform', () => ({ isTauri: false, getPlatformFS: vi.fn() }));
-vi.mock('$lib/platform/tauri', () => ({ getConfig: vi.fn() }));
+vi.mock('$lib/platform/tauri', () => ({ getConfig: vi.fn(), exportPdf: vi.fn() }));
 vi.mock('$shared/dialogs/confirmDialog', () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock('$features/notes/notes.svelte', () => ({
   deleteNote: mocks.deleteNote,
@@ -23,6 +23,8 @@ import { createCurrentNoteActions } from './createCurrentNoteActions.svelte';
 function makeActions(overrides: Partial<Parameters<typeof createCurrentNoteActions>[0]> = {}) {
   return createCurrentNoteActions({
     getActiveNoteId: () => 'Projects/Roadmap',
+    getActiveTitle: () => 'Roadmap',
+    prepareForPrint: async () => {},
     runWithActiveNoteLock: async <T>(operation: () => Promise<T>) => operation(),
     showToast: vi.fn(),
     onDeleted: vi.fn(),
