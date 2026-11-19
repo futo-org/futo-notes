@@ -3,6 +3,7 @@ mod contract;
 mod events;
 mod hosted;
 mod off_caller;
+mod pairing;
 #[cfg(target_os = "android")]
 mod platform_trust;
 
@@ -19,6 +20,12 @@ pub use hosted::{
     BillingStatus, DeviceSession, EntitlementOutcome, HostedDistribution, HostedError,
     HostedPortalSurface, HostedPurchaseSurface, HostedSession, HostedSetupClient, Region,
     RevokeOutcome, SecretStoreError, SetupStep, SignInFlow, VaultSecretStore,
+};
+
+pub use pairing::{
+    pairing_cli_info_url, pairing_invite_minutes, pairing_server_update_url, server_info,
+    set_device_identity, AccessList, AccessSession, Invite, InviteStatus, PairingAccess,
+    PairingError, PendingInvite, ServerInfo, SessionAccess, SessionKind,
 };
 
 pub(crate) use events::session_listener;

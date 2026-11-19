@@ -53,5 +53,10 @@ pub use sync::{
     RevokeOutcome, SecretStoreError, SetupStep, SignInFlow, SyncClient, SyncError,
     SyncEventListener, SyncFailure, SyncStatus, SyncSummary, VaultSecretStore, WriteRefusal,
 };
+pub use sync::{
+    pairing_cli_info_url, pairing_invite_minutes, pairing_server_update_url, server_info,
+    set_device_identity, AccessList, AccessSession, Invite, InviteStatus, PairingAccess,
+    PairingError, PendingInvite, ServerInfo, SessionAccess, SessionKind,
+};
 
 uniffi::setup_scaffolding!();
