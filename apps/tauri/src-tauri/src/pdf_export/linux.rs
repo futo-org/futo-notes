@@ -19,8 +19,8 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
 
     let settings = gtk::PrintSettings::new();
     settings.set_printer(&glib::dgettext(Some("gtk30"), "Print to File"));
-    settings.set(&gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
-    settings.set(&gtk::PRINT_SETTINGS_OUTPUT_URI, Some(&uri));
+    settings.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
+    settings.set(gtk::PRINT_SETTINGS_OUTPUT_URI, Some(&uri));
     // The job is named after the note. The PDF's own title is the page's, which the page sets
     // to the note's for the print (src/lib/platform/tauri/exportPdf.ts).
     settings.set("job-name", Some(&job.title));
