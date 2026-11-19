@@ -35,22 +35,22 @@ names shared engine behavior.
 
 Global options, accepted before or after the command: `--vault <path>` and `--json`.
 
-| Command                                                | Behavior                                                                                                                                               |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `init <path>`                                          | Configure the vault as above and print its canonical path.                                                                                             |
-| `status`                                               | Print the vault path, the server URL or "local only", and whether a password command is set, or for a paired vault `paired (read)` / `paired (read and write)`. No network. |
-| `auth login --server <url> [--password-command <cmd>]` | Sign in, record the server (and command), and run the first sync.                                                                                      |
-| `auth pair [--name <name>] <link>`                     | Redeem a one-time invite link from the app, keep the credential, and run the first sync. No password.                                                  |
-| `auth logout`                                          | Disconnect through the engine and remove the server, password command, and any paired credential.                                                       |
-| `list [--folder <folder>] [--limit <n>]`               | Print note IDs in the engine's default order; `--folder` matches that exact folder, `--folder ''` the root.                                            |
-| `read <id>`                                            | Print the note's exact bytes with nothing added.                                                                                                       |
-| `search <query> [--limit <n>]`                         | Run the shared search engine; default limit 20.                                                                                                        |
-| `create <id> (--body <text> \| --stdin)`               | Create a note, never overwriting; print the ID the engine allocated.                                                                                   |
-| `append <id> (--body <text> \| --stdin)`               | Append the text verbatim to an existing note; print its ID. Like every authored save, the note then ends in a line ending, added if the text has none. |
-| `edit <id>`                                            | Edit an existing note in `$VISUAL` / `$EDITOR` and save it back safely.                                                                                |
-| `rename <id> <new-title>`                              | Rename within the note's folder; print the final ID.                                                                                                   |
-| `move <id> --folder <folder>`                          | Move to a folder, creating it if needed; print the final ID.                                                                                           |
-| `sync`                                                 | Run one complete sync cycle and exit.                                                                                                                  |
+| Command                                                | Behavior                                                                                                                                           |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `init <path>`                                          | Configure the vault as above and print its canonical path.                                                                                         |
+| `status`                                               | Print the vault, the server URL or "local only", and the sign-in: password command or not, `paired (read)`, `paired (read and write)`. No network. |
+| `auth login --server <url> [--password-command <cmd>]` | Sign in, record the server (and command), and run the first sync.                                                                                  |
+| `auth pair [--name <name>] <link>`                     | Redeem a one-time invite link from the app, keep the credential, and run the first sync. No password.                                              |
+| `auth logout`                                          | Disconnect through the engine and remove the server, password command, and any paired credential.                                                  |
+| `list [--folder <folder>] [--limit <n>]`               | Print note IDs in the engine's default order; `--folder` matches that exact folder, `--folder ''` the root.                                        |
+| `read <id>`                                            | Print the note's exact bytes with nothing added.                                                                                                   |
+| `search <query> [--limit <n>]`                         | Run the shared search engine; default limit 20.                                                                                                    |
+| `create <id> (--body <text> \| --stdin)`               | Create a note, never overwriting; print the ID the engine allocated.                                                                               |
+| `append <id> (--body <text> \| --stdin)`               | Append the text verbatim to an existing note; print its ID. Nothing is added: no separator and no line ending.                                     |
+| `edit <id>`                                            | Edit an existing note in `$VISUAL` / `$EDITOR` and save it back safely.                                                                            |
+| `rename <id> <new-title>`                              | Rename within the note's folder; print the final ID.                                                                                               |
+| `move <id> --folder <folder>`                          | Move to a folder, creating it if needed; print the final ID.                                                                                       |
+| `sync`                                                 | Run one complete sync cycle and exit.                                                                                                              |
 
 - An ID is the vault-relative note path with `/` separators and no `.md` suffix: `release checklist`, `work/release checklist`.
 - The filename is the title. The CLI never prettifies a title, strips a suffix it guesses at, or matches an ID fuzzily.
@@ -162,4 +162,4 @@ Automated tests use scratch vaults and the server pinned in `scripts/sync-server
 | CLI-12 | `auth logout` leaves note bytes untouched; logging in again does not bring back notes deleted elsewhere or lose edits made while logged out.                                                             |
 | CLI-13 | Every command in `--json` mode prints one valid object and nothing else on stdout.                                                                                                                       |
 | CLI-14 | Removing the vault directory makes commands fail without recreating it; a development build reads and writes only `futo-notes-cli-dev`.                                                                  |
-| CLI-15 | Agent pairing end to end, as [cli/agent-pairing.md](cli/agent-pairing.md) states it. → `apps/cli/tests/pairing.rs` |
+| CLI-15 | Agent pairing end to end, as [cli/agent-pairing.md](cli/agent-pairing.md) states it. → `apps/cli/tests/pairing.rs`                                                                                       |

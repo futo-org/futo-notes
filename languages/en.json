@@ -1373,7 +1373,7 @@
         "query": "The search text",
         "searchLimit": "Show at most this many results (default 20)",
         "create": "Create a note; never overwrites an existing one",
-        "append": "Add text to the end of an existing note",
+        "append": "Add text to the end of an existing note, exactly as given: no space or line break is added before or after it",
         "body": "The note text",
         "stdin": "Read the note text from standard input",
         "edit": "Edit a note in $VISUAL or $EDITOR",
