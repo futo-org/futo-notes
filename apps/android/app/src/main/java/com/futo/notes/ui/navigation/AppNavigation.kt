@@ -39,6 +39,12 @@ internal sealed interface Screen {
     data object Settings : Screen
     data object StorageLocation : Screen
     data object Sync : Screen
+    /** Sync → Pair a device or agent: the access choice, then the invite. */
+    data object SyncPair : Screen
+    /** Sync → Devices & access. */
+    data object SyncAccess : Screen
+    /** Devices & access → one agent, by session id. */
+    data class SyncAgent(val sessionId: String) : Screen
     data object Feedback : Screen
 }
 
@@ -166,6 +172,18 @@ internal class AppNavigator internal constructor(
 
     fun openSync() {
         navigate { stack.add(Screen.Sync) }
+    }
+
+    fun openSyncPair() {
+        navigate { stack.add(Screen.SyncPair) }
+    }
+
+    fun openSyncAccess() {
+        navigate { stack.add(Screen.SyncAccess) }
+    }
+
+    fun openSyncAgent(sessionId: String) {
+        navigate { stack.add(Screen.SyncAgent(sessionId)) }
     }
 
     fun openFeedback() {

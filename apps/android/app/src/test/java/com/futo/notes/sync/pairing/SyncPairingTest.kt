@@ -1,0 +1,197 @@
+package com.futo.notes.sync.pairing
+
+import com.futo.notes.sync.pairing.SyncPairing.Step
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import uniffi.futo_notes_ffi.AccessList
+import uniffi.futo_notes_ffi.AccessSession
+import uniffi.futo_notes_ffi.Invite
+import uniffi.futo_notes_ffi.InviteStatus
+import uniffi.futo_notes_ffi.NoHandle
+import uniffi.futo_notes_ffi.PairingAccess
+import uniffi.futo_notes_ffi.PairingException
+import uniffi.futo_notes_ffi.PendingInvite
+import uniffi.futo_notes_ffi.ServerInfo
+import uniffi.futo_notes_ffi.SessionAccess
+import uniffi.futo_notes_ffi.SessionKind
+import uniffi.futo_notes_ffi.SyncClient
+
+/**
+ * The Pair and Devices & access screens follow what Rust answers: the invite
+ * screen moves only on the server's status, a server too old to pair turns the
+ * pair row off, and the list is the server's list, split by kind.
+ */
+class SyncPairingTest {
+    private val agent = AccessSession(
+        id = "s-agent", kind = SessionKind.AGENT, access = SessionAccess.WRITE,
+        deviceName = "dots agent on jfedora", createdAt = "2026-11-19T22:14:00Z",
+        lastUsedAt = "2026-11-19T22:15:00Z", ip = "203.0.113.24", current = false,
+    )
+    private val phone = AccessSession(
+        id = "s-phone", kind = SessionKind.DEVICE, access = SessionAccess.FULL,
+        deviceName = "Pixel 8", createdAt = "2026-11-18T10:00:00Z",
+        lastUsedAt = "2026-11-19T22:00:00Z", ip = null, current = true,
+    )
+    private val pending = PendingInvite("i-old", PairingAccess.READ, "2026-11-19T22:00:00Z", "2026-11-19T22:30:00Z")
+
+    /** The Rust client as far as the screens can tell. */
+    private class StandInClient : SyncClient(NoHandle) {
+        var createFails: PairingException? = null
+        var status: InviteStatus = InviteStatus.Pending
+        var list = AccessList(emptyList(), emptyList())
+        var removeFails = false
+        var listFails: PairingException? = null
+        val cancelled = mutableListOf<String>()
+        var created = 0
+
+        override suspend fun createInvite(access: PairingAccess): Invite {
+            createFails?.let { throw it }
+            created += 1
+            return Invite("i-$created", "http://10.0.2.2:3113/pair/t#s", access, "2026-11-19T22:14:00Z", "2026-11-19T22:44:00Z")
+        }
+        override suspend fun inviteStatus(id: String): InviteStatus = status
+        override suspend fun cancelInvite(id: String) { cancelled += id }
+        override suspend fun accessList(): AccessList = listFails?.let { throw it } ?: list
+        override suspend fun removeAccess(sessionId: String) {
+            if (removeFails) throw PairingException.Network("offline")
+            list = list.copy(sessions = list.sessions.filterNot { it.id == sessionId })
+        }
+    }
+
+    private fun pairing(
+        client: StandInClient,
+        info: suspend (String) -> ServerInfo = { ServerInfo("0.8.0", "password", true) },
+    ) = SyncPairing(client = { client }, serverUrl = { "http://10.0.2.2:3113" }, fetchServerInfo = info)
+
+    @Test
+    fun `the invite screen waits on pending and turns into who connected once it is used`() = runTest {
+        val client = StandInClient()
+        val model = pairing(client)
+        model.access = PairingAccess.READ
+        model.createInvite()
+        assertEquals(Step.READY, model.step)
+        assertEquals(PairingAccess.READ, model.invite?.access)
+
+        model.pollInvite()
+        assertEquals(Step.READY, model.step)
+
+        client.status = InviteStatus.Used(agent)
+        model.pollInvite()
+        assertEquals(Step.CONNECTED, model.step)
+        assertEquals("dots agent on jfedora", model.connected?.deviceName)
+    }
+
+    @Test
+    fun `an expired invite says so, and one cancelled elsewhere goes back to the choice`() = runTest {
+        val client = StandInClient()
+        val model = pairing(client)
+        model.createInvite()
+        client.status = InviteStatus.Expired
+        model.pollInvite()
+        assertEquals(Step.EXPIRED, model.step)
+
+        model.startPairing()
+        model.createInvite()
+        client.status = InviteStatus.Cancelled
+        model.pollInvite()
+        assertEquals(Step.CHOOSE, model.step)
+        assertNull(model.invite)
+    }
+
+    @Test
+    fun `leaving the screen keeps the invite alive and Cancel invite ends it`() = runTest {
+        val client = StandInClient()
+        val model = pairing(client)
+        model.createInvite()
+        model.startPairing()
+        assertTrue("reopening the Pair screen must not cancel", client.cancelled.isEmpty())
+        assertEquals(PairingAccess.WRITE, model.access)
+
+        model.createInvite()
+        model.cancelInvite()
+        assertEquals(listOf("i-2"), client.cancelled)
+        assertEquals(Step.CHOOSE, model.step)
+    }
+
+    @Test
+    fun `a server too old to pair turns the pair row off, from GET or from the invite`() = runTest {
+        val old = pairing(StandInClient()) { ServerInfo("0.7.1", "password", false) }
+        old.loadServerInfo()
+        assertTrue(old.tooOldForPairing)
+
+        val client = StandInClient().apply { createFails = PairingException.ServerTooOld() }
+        val model = pairing(client) { throw PairingException.Network("down") }
+        model.loadServerInfo()
+        assertNull("an unreachable server's version is unknown", model.serverInfo)
+        assertFalse("and pairing stays offered", model.tooOldForPairing)
+        model.createInvite()
+        assertTrue(model.tooOldForPairing)
+        assertEquals(Step.CHOOSE, model.step)
+        assertEquals("sync.serverInfo.tooOldForPairing", model.pairError)
+
+        client.createFails = PairingException.Network("down")
+        model.createInvite()
+        assertEquals("sync.pairing.errorNetwork", model.pairError)
+    }
+
+    @Test
+    fun `devices and agents are the server's sessions split by kind, and removing an agent reloads`() = runTest {
+        val client = StandInClient().apply { list = AccessList(listOf(agent, phone), listOf(pending)) }
+        val model = pairing(client)
+        model.loadAccess()
+        val list = model.accessList!!
+        assertEquals(3, SyncPairing.accessCount(list))
+        assertEquals(listOf(phone), SyncPairing.devices(list))
+        assertEquals(listOf(agent), SyncPairing.agents(list))
+        assertEquals(agent, model.session("s-agent"))
+
+        client.removeFails = true
+        assertFalse(model.removeAccess("s-agent"))
+        assertTrue(model.removeFailed)
+
+        client.removeFails = false
+        assertTrue(model.removeAccess("s-agent"))
+        assertFalse(model.removeFailed)
+        assertEquals(emptyList<AccessSession>(), SyncPairing.agents(model.accessList!!))
+    }
+
+    @Test
+    fun `a session the server forgot is logged in again and the call retried once`() = runTest {
+        val expired = StandInClient().apply { listFails = PairingException.AccessRemoved() }
+        val fresh = StandInClient().apply { list = AccessList(listOf(phone), emptyList()) }
+        var current: SyncClient = expired
+        var logins = 0
+        val model = SyncPairing(
+            client = { current },
+            serverUrl = { "http://10.0.2.2:3113" },
+            fetchServerInfo = { ServerInfo("0.8.0", "password", true) },
+            reauthenticate = { logins += 1; current = fresh; true },
+        )
+        model.loadAccess()
+        assertEquals(1, logins)
+        assertFalse(model.accessLoadFailed)
+        assertEquals(listOf(phone), model.accessList?.sessions)
+
+        // Still refused after a fresh login: shown as a failure, not retried again.
+        fresh.listFails = PairingException.AccessRemoved()
+        current = expired
+        model.loadAccess()
+        assertEquals(2, logins)
+        assertTrue(model.accessLoadFailed)
+    }
+
+    @Test
+    fun `the prompt and rows read the catalog entry for their access`() {
+        assertEquals("sync.pairing.promptRead", SyncPairing.promptKey(PairingAccess.READ))
+        assertEquals("sync.pairing.promptWrite", SyncPairing.promptKey(PairingAccess.WRITE))
+        assertEquals("sync.access.agentRead", SyncPairing.agentSubtitleKey(SessionAccess.READ))
+        assertEquals("sync.access.accessWrite", SyncPairing.accessValueKey(SessionAccess.WRITE))
+        assertEquals("sync.access.inviteRead", SyncPairing.inviteTitleKey(PairingAccess.READ))
+        assertEquals(1_763_590_440_000L, SyncPairing.epochMillis("2025-11-19T22:14:00Z"))
+        assertNull(SyncPairing.epochMillis("yesterday"))
+    }
+}

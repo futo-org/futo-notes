@@ -104,7 +104,13 @@ import com.futo.notes.sync.hosted.unlockWithRecoveryKey
  * through setup and reopening land on the right step (ADR 0003, decision 3).
  */
 @Composable
-fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure: SecureStore) {
+fun ColumnScope.HostedSyncSections(
+    store: NotesStore,
+    sync: SyncManager,
+    secure: SecureStore,
+    onOpenPair: () -> Unit,
+    onOpenAccess: () -> Unit,
+) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
     val scope = rememberCoroutineScope()
@@ -119,7 +125,13 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
         LiveHostedSetupShell(activity) { currentLocalization.value }
     }
     val model = remember(store.rootPath) {
-        liveHostedSetupModel(store.rootPath, secure, shell, sync, HostedStoreBilling.purchase(activity))
+        liveHostedSetupModel(store.rootPath, secure, shell, sync, HostedStoreBilling.purchase(activity)).also {
+            // A connected self-hosted session opens with its rows showing, so
+            // coming back from Pair or Devices & access lands where it left.
+            if (sync.connected && sync.sessionMode == SyncManager.SessionMode.SELF_HOSTED) {
+                it.selfHostedOpen = true
+            }
+        }
     }
 
     // A Custom Tab has no dismissal callback, so leaving and returning to the
@@ -388,7 +400,7 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
             }
         }
         if (model.selfHostedOpen) {
-            SelfHostedSyncSections(store = store, sync = sync)
+            SelfHostedSyncSections(store, sync, onOpenPair, onOpenAccess)
         }
     }
 }
