@@ -60,13 +60,14 @@
   }
 
   /* A heading stays with the lines after it. WebKit ignores `break-after: avoid`, so the
-   * heading's unbreakable box reaches two lines further down (its padding), and a negative
+   * heading's unbreakable box reaches three lines further down (its padding), and a negative
    * margin as tall lays those lines where they were: a heading too near a page's foot moves
-   * to the next page. */
+   * to the next page. Three lines hold its blank line and a paragraph's first row, or a code
+   * block's header and first row (one row on paper, below). */
   .desktop-editor :is(.h1, .h2, .h3, .h4, .h5, .h6) {
     break-after: avoid;
-    padding-bottom: calc(10px + 2 * var(--line));
-    margin-bottom: calc(-2 * var(--line));
+    padding-bottom: calc(10px + 3 * var(--line));
+    margin-bottom: calc(-3 * var(--line));
   }
 
   .desktop-editor .atom.image {
@@ -95,14 +96,24 @@
   }
 
   /* A code block's header sits in its first line's top margin, outside the line's box, so a
-   * page could end under the header and start the code on the next. On paper the header's room
-   * is the first line's padding instead, inside the box that never breaks, and its gutter rule
-   * starts below the header as on screen. */
+   * page could end under the header and start the code on the next. On paper the header is
+   * laid inside the first line, over its first row (below), and its gutter rule starts below
+   * the header as on screen. */
   .desktop-editor-wrap .desktop-editor .line.code-line.first {
     margin-top: 0;
-    padding-top: var(--code-header);
     background-position-y: var(--code-header);
     background-size: 1px calc(100% - var(--code-header));
+  }
+
+  /* The header's room is not padding above the first row, which a page could still break
+   * under, but the first row itself: the line number, there an inline block as tall as header
+   * and row, makes that row's line box tall enough to hold both, and a page never cuts a line
+   * box. Its margins still sum to the gutter, so the code starts where it does on screen. */
+  .desktop-editor-wrap .desktop-editor .line.code-line.first::before {
+    display: inline-block;
+    height: auto;
+    padding-top: var(--code-header);
+    margin-right: calc(var(--code-gutter) - var(--code-rule));
   }
 
   .desktop-editor-wrap .desktop-editor .line.code-line.first.last {
