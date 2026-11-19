@@ -92,11 +92,13 @@ keyring = { version = "3", features = ["apple-native"] }
 # AppKit and sent to this window only. Same objc2 generation wry already pulls in;
 # AppKit has no wheel-event constructor, so a scroll starts as a CoreGraphics event.
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSEvent", "NSGraphicsContext", "NSResponder", "NSView", "NSWindow", "objc2-core-graphics"] }
+objc2-app-kit = { version = "0.3", features = ["NSEvent", "NSGraphicsContext", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "NSWindow", "objc2-core-graphics"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGDirectDisplay", "CGEvent", "CGEventTypes"] }
 # NSProcessInfo + NSString also opt debug builds out of App Nap, and NSUserDefaults
 # switches off the quote key (platform_integration.rs).
-objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSProcessInfo", "NSString", "NSUserDefaults"] }
+objc2-foundation = { version = "0.3", features = ["NSDictionary", "NSGeometry", "NSProcessInfo", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
+# "Export to PDF…" (pdf_export/macos.rs): the WKWebView's print operation, saved to a file.
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-app-kit", "WKWebView"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
