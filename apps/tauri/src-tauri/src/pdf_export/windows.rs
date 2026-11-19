@@ -1,8 +1,127 @@
-//! PLACEHOLDER — replaced by the WebView2 backend.
+//! Windows: WebView2's own `PrintToPdf` on the window's web view, with print settings that
+//! drop the browser's header and footer and keep backgrounds. Needs a WebView2 runtime
+//! from 2021 or later (`ICoreWebView2_7`); Windows 11 ships one.
+//!
+//! WebView2 writes the page's `document.title` as the PDF's title and has no setting
+//! for it (`HeaderTitle` only labels the header, which is off), so the page sets
+//! `document.title` to the note title before it asks for the export; `job.title` is
+//! not used here.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    ICoreWebView2Environment6, ICoreWebView2PrintSettings, ICoreWebView2_2, ICoreWebView2_7,
+};
+use webview2_com::PrintToPdfCompletedHandler;
+use windows_core::{Interface, HSTRING};
 
 use super::{Done, PrintJob};
 
 /// Runs on the main thread (inside `with_webview`). Must call `done` exactly once.
-pub(super) fn print(_webview: tauri::webview::PlatformWebview, _job: PrintJob, done: Done) {
-    done(Err("PDF export is not implemented on this platform yet".into()));
+pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, done: Done) {
+    // The completion handler and the synchronous failure path share `done`; whichever
+    // runs takes it, so it is called once even if WebView2 both refuses and calls back.
+    let done = Arc::new(Mutex::new(Some(done)));
+    let finish = {
+        let done = Arc::clone(&done);
+        move |result: Result<(), String>| {
+            let taken = done.lock().ok().and_then(|mut slot| slot.take());
+            if let Some(done) = taken {
+                done(result);
+            }
+        }
+    };
+    let on_complete = finish.clone();
+    let path = job.path.display().to_string();
+    let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, written| {
+        on_complete(match result {
+            Err(error) => Err(format!("WebView2 could not print to PDF: {error}")),
+            Ok(()) if !written => Err(format!("WebView2 could not write {path}")),
+            Ok(()) => Ok(()),
+        });
+        Ok(())
+    }));
+    // WebView2 calls the handler back on this (UI) thread's message loop.
+    if let Err(reason) = start(&webview, &job.path, &handler) {
+        finish(Err(reason));
+    }
+}
+
+/// Builds the print settings and starts the print; WebView2 reports through `handler`.
+/// Every COM call here is on the live controller's web view, on the UI thread
+/// `with_webview` runs on, which is what WebView2 requires.
+fn start(
+    webview: &tauri::webview::PlatformWebview,
+    path: &Path,
+    handler: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2PrintToPdfCompletedHandler,
+) -> Result<(), String> {
+    // SAFETY: see above.
+    let core = unsafe { webview.controller().CoreWebView2() }
+        .map_err(|error| format!("the web view is gone: {error}"))?;
+    let printer = core.cast::<ICoreWebView2_7>().map_err(|_| {
+        "this WebView2 runtime is too old to print to PDF; update Microsoft Edge WebView2"
+            .to_string()
+    })?;
+    let settings =
+        settings(&core).map_err(|error| format!("WebView2 refused the print settings: {error}"))?;
+    // SAFETY: see above; WebView2 takes its own references to `settings` and `handler`
+    // and holds them until the print completes.
+    unsafe { printer.PrintToPdf(&HSTRING::from(path), &settings, handler) }
+        .map_err(|error| format!("WebView2 could not start the PDF print: {error}"))
+}
+
+/// No header or footer (title, URL, date, page numbers), backgrounds on (code blocks,
+/// checkboxes), portrait, scale 1, WebView2's default 1 cm margins, and the system's
+/// default paper size: WebView2 alone would always use US Letter.
+fn settings(
+    core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+) -> windows_core::Result<ICoreWebView2PrintSettings> {
+    // SAFETY: plain getters and setters on live COM objects, on the UI thread.
+    unsafe {
+        let settings = core
+            .cast::<ICoreWebView2_2>()?
+            .Environment()?
+            .cast::<ICoreWebView2Environment6>()?
+            .CreatePrintSettings()?;
+        settings.SetShouldPrintHeaderAndFooter(false)?;
+        settings.SetShouldPrintBackgrounds(true)?;
+        let (width, height) = system_paper_inches();
+        settings.SetPageWidth(width)?;
+        settings.SetPageHeight(height)?;
+        Ok(settings)
+    }
+}
+
+/// The user locale's default paper size (Control Panel > Region), in inches: what a
+/// Windows printer defaults to. Letter where the locale says so or cannot be read.
+fn system_paper_inches() -> (f64, f64) {
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_IPAPERSIZE, LOCALE_RETURN_NUMBER};
+    // LOCALE_RETURN_NUMBER writes the number as one u32 into two UTF-16 units.
+    let mut number = [0u16; 2];
+    // SAFETY: a null name is LOCALE_NAME_USER_DEFAULT; the buffer is two units long.
+    let written = unsafe {
+        GetLocaleInfoEx(
+            windows_core::PCWSTR::null(),
+            LOCALE_IPAPERSIZE | LOCALE_RETURN_NUMBER,
+            Some(&mut number),
+        )
+    };
+    let paper = if written == 2 {
+        u32::from(number[0]) | (u32::from(number[1]) << 16)
+    } else {
+        1
+    };
+    paper_inches(paper)
+}
+
+/// DMPAPER_* codes the locale setting can hold: 1 Letter, 5 Legal, 8 A3, 9 A4.
+fn paper_inches(paper: u32) -> (f64, f64) {
+    const MM_PER_INCH: f64 = 25.4;
+    match paper {
+        5 => (8.5, 14.0),
+        8 => (297.0 / MM_PER_INCH, 420.0 / MM_PER_INCH),
+        9 => (210.0 / MM_PER_INCH, 297.0 / MM_PER_INCH),
+        _ => (8.5, 11.0),
+    }
 }
