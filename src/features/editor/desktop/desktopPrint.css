@@ -64,4 +64,63 @@
   .desktop-editor .atom.image {
     break-inside: avoid;
   }
+
+  /* macOS's PDF context paints a gradient's transparent or translucent stops opaque black: a
+   * quote bar became an 18px black block per level, a bullet a black square, a divider and a
+   * code gutter's hairline solid black. On paper there is no selection to show through them,
+   * so their tints are mixed with the page's colour instead of with transparency. */
+  .desktop-editor-wrap .desktop-editor {
+    --rule-color: color-mix(in srgb, var(--color-text, #0f0f0f) 11%, var(--color-bg, #fcfcfc));
+    --code-well: color-mix(in srgb, var(--color-text, #0f0f0f) 5%, var(--color-bg, #fcfcfc));
+    --code-hairline: color-mix(in srgb, var(--color-text, #0f0f0f) 10%, var(--color-bg, #fcfcfc));
+  }
+
+  .desktop-editor-wrap .desktop-editor .line.quote {
+    --bars: repeating-linear-gradient(
+        to right,
+        var(--rule-color) 0 3px,
+        var(--color-bg, #fcfcfc) 3px var(--quote-step)
+      )
+      0 0 / calc(var(--quote) * var(--quote-step)) 100% no-repeat;
+  }
+
+  .desktop-editor-wrap .desktop-editor .marker.bullet {
+    background: radial-gradient(circle closest-side, currentColor 90%, var(--color-bg, #fcfcfc)) 50%
+      50% / 6px 6px no-repeat;
+  }
+
+  /* A code block's header sits in its first line's top margin, outside the line's box, so a
+   * page could end under the header and start the code on the next. On paper the header's room
+   * is the first line's padding instead, inside the box that never breaks, and its gutter rule
+   * starts below the header as on screen. */
+  .desktop-editor-wrap .desktop-editor .line.code-line.first {
+    margin-top: 0;
+    padding-top: var(--code-header);
+    background-position-y: var(--code-header);
+    background-size: 1px calc(100% - var(--code-header));
+  }
+
+  .desktop-editor-wrap .desktop-editor .line.code-line.first.last {
+    background-size: 1px calc(100% - var(--code-header) - var(--code-skirt));
+  }
+
+  .desktop-editor-wrap .desktop-editor .line.code-line.first.under-block {
+    margin-top: var(--code-block-gap);
+  }
+
+  .desktop-editor-wrap .desktop-editor .line.code-line.first .code-header {
+    top: 0;
+    bottom: auto;
+  }
+
+  /* A wikilink's own `[[target]]` is drawn at almost no size, but it is still text, so a PDF
+   * reader copied and found it beside the label ("label[[target]]"). On paper only the label
+   * is painted: a hidden box puts no text on the page, and its label overrides that. */
+  .desktop-editor .wikilink {
+    visibility: hidden;
+  }
+
+  .desktop-editor .wikilink::after {
+    visibility: visible;
+  }
 }
