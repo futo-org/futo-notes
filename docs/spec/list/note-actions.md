@@ -1,7 +1,37 @@
 ## Note actions (menu)
 
 - An open note's overflow menu offers: **Copy file path** (full filesystem path to
-  clipboard), **Move to folder**, **Delete note**. → NotesShell.svelte note menu
+  clipboard), **Export to PDF…** _(desktop)_, **Move to folder**, **Delete note**.
+  → NoteWorkspace.svelte note menu, `createCurrentNoteActions.svelte.ts`
+- "Export to PDF…" stays on offer while the vault is unusable: it only reads the open note.
+  _(desktop)_
+- "Export to PDF…" opens only the OS save dialog (no print dialog), suggesting the note's
+  title plus `.pdf`, untransformed (`grocery list` → `grocery list.pdf`). _(desktop)_
+  → `src/lib/platform/tauri/exportPdf.ts`
+- The dialog opens in Documents on the first export, then in the folder the last export went
+  to, until the app quits; never in the vault. _(desktop)_
+- Cancelling the dialog does nothing. A written PDF toasts "Exported to PDF" and is not
+  opened; a failure toasts "Couldn't export to PDF: <reason>". _(desktop)_
+- The PDF is the open note as the editor shows it, its unsaved draft included: the title at
+  the top of page 1, then the body, in the same fonts, sizes and spacing, always on the light
+  palette whatever the theme. The window does not change while it prints. _(desktop)_
+  → `src/styles/print.css`, `desktopPrint.css`, `apps/tauri/src-tauri/src/pdf_export.rs`
+- Left off the PDF: the tag bar, front matter, the caret, the selection, and every control
+  (a code block's copy button, table grips, the format toolbar). Checkboxes print as they are
+  ticked; a code block keeps its name and language as text. _(desktop)_
+- Every picture in the note is embedded, loaded first even when it was never scrolled near;
+  one that cannot load prints as its label, as on screen. _(desktop)_
+- Long code lines wrap, and a wide table shrinks to the page width with its cells wrapping:
+  nothing is cut off at the page's side. _(desktop)_
+- Pages are the system's default paper (Letter in the US, A4 elsewhere) with 18 mm margins,
+  no headers, footers or page numbers. A page never breaks through a line, a table row or a
+  picture, and a heading never ends a page: it moves on with the lines after it. _(desktop)_
+- The PDF's text is selectable and searchable, and its document title is the note's title.
+  An empty note prints one page holding its title. _(desktop)_
+  → `tests/desktop-pdf-export-stories.mjs`
+
+> **Gap:** web links print as text, not as clickable links: the desktop editor draws a link as
+> a styled span, not an anchor, so no print engine makes a link annotation for it. _(desktop)_
 - "Move to folder" opens a folder picker (root "Notes" + folder tree, nesting
   shown); picking a destination moves the file, keeps the note open under its
   new id, and rewrites backlinks. → FolderPickerModal.svelte
