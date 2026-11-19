@@ -24,6 +24,12 @@
     return time === null ? value : localizedRelativeTime(time);
   }
 
+  /** Whole minutes an unused invite has left, rounded up, never below 1. */
+  function minutesLeft(expiresAt: string): number {
+    const time = serverTime(expiresAt);
+    return time === null ? 1 : Math.max(1, Math.ceil((time - Date.now()) / 60_000));
+  }
+
   function agentLine(session: AccessSessionOutput): string {
     const time = when(session.lastUsedAt);
     return session.access === 'read'
@@ -215,7 +221,7 @@
                 >
                 <span class="pairing-option-detail"
                   >{localizedText('sync.access.inviteExpires', {
-                    time: when(invite.expiresAt),
+                    minutes: minutesLeft(invite.expiresAt),
                   })}</span
                 >
               </span>

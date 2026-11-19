@@ -226,6 +226,7 @@ describe('ServerAccessGroups: pairing', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     await settle();
     expect(commands.inviteStatus).toHaveBeenCalledWith('inv-1');
+    expect(document.querySelector('.modal-title')?.textContent).toBe('Invite used');
     expect(text()).toContain('dots agent on jfedora connected');
     expect(text()).toContain('203.0.113.24');
     expect(text()).toContain('your server saw');
@@ -279,6 +280,7 @@ describe('ServerAccessGroups: pairing', () => {
     await settle();
     await vi.advanceTimersByTimeAsync(2_000);
     await settle();
+    expect(text()).toContain('Invite expired');
     expect(text()).toContain('This invite expired');
     await verb('MakeNewInvite').run({});
     await settle();
@@ -340,6 +342,9 @@ describe('ServerAccessGroups: Devices & access', () => {
     expect(agents).toContain('Read and write · all notes · last used');
     expect(document.querySelector('[data-testid="invites-list"]')?.textContent).toContain(
       'Invite · Read all notes',
+    );
+    expect(document.querySelector('[data-testid="invites-list"]')?.textContent).toContain(
+      'Expires in 12 minutes',
     );
     // Devices have no remove in v1: only agents open.
     expect(document.querySelectorAll('[data-agent-session-id]')).toHaveLength(1);

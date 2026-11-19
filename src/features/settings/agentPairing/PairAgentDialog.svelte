@@ -17,9 +17,9 @@
       case 'invite':
         return localizedText('sync.pairing.readyTitle');
       case 'used':
-        return '';
+        return localizedText('sync.pairing.usedTitle');
       case 'expired':
-        return localizedText('sync.pairing.expiredTitle');
+        return localizedText('sync.pairing.expiredScreenTitle');
       default:
         return localizedText('sync.pairing.title');
     }
@@ -101,13 +101,7 @@
   }
 </script>
 
-<Modal
-  title={title || undefined}
-  labelledBy={title ? undefined : 'pairing-connected-title'}
-  cardClass="pairing-dialog"
-  ondismiss={() => pairing.closePair()}
-  {verbs}
->
+<Modal {title} cardClass="pairing-dialog" ondismiss={() => pairing.closePair()} {verbs}>
   {#if pairing.pairPhase === 'choose' || pairing.pairPhase === 'creating'}
     <p class="pairing-body">{localizedText('sync.pairing.intro')}</p>
     <p class="pairing-heading">{localizedText('sync.pairing.accessHeading')}</p>
@@ -183,11 +177,11 @@
   {:else if pairing.pairPhase === 'used'}
     <div class="pairing-connected">
       <div class="pairing-check" aria-hidden="true">✓</div>
-      <h2 class="modal-title pairing-connected-title" id="pairing-connected-title">
+      <p class="pairing-connected-title">
         {localizedText('sync.pairing.connectedTitle', {
           deviceName: sessionName(pairing.connectedSession),
         })}
-      </h2>
+      </p>
       {#if pairing.connectedSession}
         <div class="pairing-facts">
           <div class="pairing-fact">
@@ -219,6 +213,7 @@
       {/if}
     </div>
   {:else if pairing.pairPhase === 'expired'}
+    <p class="pairing-expired-title">{localizedText('sync.pairing.expiredTitle')}</p>
     <p class="pairing-body">{localizedText('sync.pairing.expiredBody')}</p>
     <div class="modal-actions">
       <button class="modal-btn modal-btn-secondary" onclick={() => pairing.closePair()}

@@ -234,9 +234,20 @@
   font-size: 22px;
 }
 
-.pairing-connected-title {
+.pairing-connected-title,
+.pairing-expired-title {
   margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.pairing-connected-title {
   text-align: center;
+}
+
+.pairing-expired-title {
+  margin-bottom: 6px;
 }
 
 .pairing-facts {
