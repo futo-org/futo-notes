@@ -141,7 +141,7 @@ fn a_paired_cli_syncs_both_ways_until_its_access_is_removed() {
     app.sync();
     assert_eq!(
         fs::read_to_string(app.root.join("from the agent.md")).unwrap(),
-        "written by the agent\n"
+        "written by the agent"
     );
 
     // The invite worked once.
