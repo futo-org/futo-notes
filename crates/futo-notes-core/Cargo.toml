@@ -32,6 +32,8 @@ x25519-dalek = { version = "3", default-features = false, features = [
   "zeroize",
 ] }
 hex = "0.4"
+# Agent-pairing invite tokens, secrets and sealed keys are base64url (e2ee/invite.rs).
+base64 = "0.23"
 thiserror = "2"
 time = "0.3"
 unicode-normalization = "0.1.25"

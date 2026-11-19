@@ -1,11 +1,19 @@
 mod cipher;
+mod invite;
 mod note_frame;
 mod password_key;
 mod recovery_key;
 mod sealed_box;
 mod vault_key;
 
-pub use cipher::{aes_gcm_decrypt, aes_gcm_encrypt, generate_iv, IV_BYTES, KEY_BYTES, TAG_BYTES};
+pub use cipher::{
+    aes_gcm_decrypt, aes_gcm_decrypt_with_aad, aes_gcm_encrypt, aes_gcm_encrypt_with_aad,
+    generate_iv, IV_BYTES, KEY_BYTES, TAG_BYTES,
+};
+pub use invite::{
+    invite_link, open_invite_vault_key, parse_invite_link, seal_invite_vault_key, InviteKeys,
+    InviteLink, INVITE_PART_CHARS,
+};
 pub use note_frame::{pack_note_v2, unpack_note, UnpackedNote};
 pub use password_key::{
     derive_argon2id_key, derive_password_key, generate_salt, ARGON2ID_LANES, ARGON2ID_MEMORY_KIB,
@@ -61,4 +69,8 @@ pub enum E2eeError {
     SealedBoxTooShort,
     #[error("pairing public key is unusable (low order)")]
     SealedBoxWeakKey,
+    #[error("that is not a FUTO Notes invite link")]
+    InviteLinkInvalid,
+    #[error("the invite's sealed vault key is not in the expected format")]
+    InviteSealedKeyFormat,
 }
