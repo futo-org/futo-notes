@@ -76,25 +76,22 @@
   /* macOS's PDF context paints a gradient's transparent or translucent stops opaque black: a
    * quote bar became an 18px black block per level, a bullet a black square, a divider and a
    * code gutter's hairline solid black. On paper there is no selection to show through them,
-   * so their tints are mixed with the page's colour instead of with transparency. */
+   * so their tints are mixed with the paper instead of with transparency: white, as the app's
+   * own page colour (#fcfcfc) is not printed. */
   .desktop-editor-wrap .desktop-editor {
-    --rule-color: color-mix(in srgb, var(--color-text, #0f0f0f) 11%, var(--color-bg, #fcfcfc));
-    --code-well: color-mix(in srgb, var(--color-text, #0f0f0f) 5%, var(--color-bg, #fcfcfc));
-    --code-hairline: color-mix(in srgb, var(--color-text, #0f0f0f) 10%, var(--color-bg, #fcfcfc));
+    --rule-color: color-mix(in srgb, var(--color-text, #0f0f0f) 11%, #fff);
+    --code-well: color-mix(in srgb, var(--color-text, #0f0f0f) 5%, #fff);
+    --code-hairline: color-mix(in srgb, var(--color-text, #0f0f0f) 10%, #fff);
   }
 
   .desktop-editor-wrap .desktop-editor .line.quote {
-    --bars: repeating-linear-gradient(
-        to right,
-        var(--rule-color) 0 3px,
-        var(--color-bg, #fcfcfc) 3px var(--quote-step)
-      )
+    --bars: repeating-linear-gradient(to right, var(--rule-color) 0 3px, #fff 3px var(--quote-step))
       0 0 / calc(var(--quote) * var(--quote-step)) 100% no-repeat;
   }
 
   .desktop-editor-wrap .desktop-editor .marker.bullet {
-    background: radial-gradient(circle closest-side, currentColor 90%, var(--color-bg, #fcfcfc)) 50%
-      50% / 6px 6px no-repeat;
+    background: radial-gradient(circle closest-side, currentColor 90%, #fff) 50% 50% / 6px 6px
+      no-repeat;
   }
 
   /* A code block's header sits in its first line's top margin, outside the line's box, so a
