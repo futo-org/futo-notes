@@ -14,7 +14,8 @@ const CONTEXT = 32;
  *  PDF's text is searched for the link where it stands, not for the same words earlier
  *  (apps/tauri/src-tauri/src/pdf_export/link_annotations): up to `CONTEXT` characters, cut at
  *  an atom (a wikilink, a list marker, a checkbox: printed otherwise than its text), and
- *  starting (ending) with a line break where it reaches the line's or cell's edge. */
+ *  starting (ending) with a line break where it reaches the line's edge, or a space where it
+ *  reaches a table cell's: the next cell prints on the same line, past a gap. */
 export function printedLinks(root: ParentNode): PrintedLink[] {
   const links: PrintedLink[] = [];
   let previous: HTMLAnchorElement | null = null;
@@ -64,11 +65,7 @@ function besideAnchor(anchor: HTMLAnchorElement, side: 'before' | 'after'): stri
     if (atom) range.setEndBefore(atom);
   }
   const characters = Array.from(range.toString());
-  const reachesEdge = !atom && characters.length <= CONTEXT;
-  if (side === 'before') {
-    const text = characters.slice(-CONTEXT).join('');
-    return reachesEdge ? `\n${text}` : text;
-  }
-  const text = characters.slice(0, CONTEXT).join('');
-  return reachesEdge ? `${text}\n` : text;
+  const edge = atom || characters.length > CONTEXT ? '' : container.matches('.line') ? '\n' : ' ';
+  if (side === 'before') return edge + characters.slice(-CONTEXT).join('');
+  return characters.slice(0, CONTEXT).join('') + edge;
 }

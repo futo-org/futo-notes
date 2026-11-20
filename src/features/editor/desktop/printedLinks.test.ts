@@ -62,3 +62,15 @@ it('lists the web links the note prints, in order, with the text printed beside 
     },
   ]);
 });
+
+it("ends a table cell's context in whitespace, not a line break: the next cell prints beside it", async () => {
+  const page = await drawn(
+    ['| name | site |', '| --- | --- |', '| home | [docs](https://g.test) |'].join('\n'),
+  );
+  const [link] = printedLinks(page);
+  expect(link).toMatchObject({ text: 'docs', url: 'https://g.test' });
+  expect(link?.before).toMatch(/^\s+$/);
+  expect(link?.after).toMatch(/^\s+$/);
+  expect(link?.before).not.toContain('\n');
+  expect(link?.after).not.toContain('\n');
+});

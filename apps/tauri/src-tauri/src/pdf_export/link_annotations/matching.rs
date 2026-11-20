@@ -1,12 +1,21 @@
-//! Where each printed link's text is among the PDF's glyphs. The links come in document order
-//! and the glyphs in drawing order (page by page, line by line), so each link is searched for
-//! from just past the previous one found. A match must also have the link's printed context
-//! beside it (`PrintedLink::before`, `after`): the same words printed unlinked between two
-//! links (`the docs, then [docs](…)`), or inside a word (`a` in `cat`), are passed over.
+//! Where each printed link's text is among the PDF's glyphs. A match must have the link's
+//! printed context beside it (`PrintedLink::before`, `after`): the same words printed unlinked
+//! elsewhere (`the docs, then [docs](…)`), or inside a word (`a` in `cat`), are passed over. A
+//! context that reaches its line's edge starts (ends) with a line break, and that edge must be
+//! a printed line's edge in the PDF too: a standalone `[docs](…)` line never links the `docs`
+//! in `Read the docs here.` printed above it.
 //!
-//! Whitespace and line breaks are normalized: whitespace in the page's text matches any run of
-//! space glyphs, wide gaps and line breaks, and a line break alone may fall between two
-//! characters the page has together (a long address wrapped mid-word).
+//! Every place in the PDF a link's text and context fit is a candidate. Links with the same
+//! text and context take their candidates in document order, the glyphs being in drawing
+//! order (page by page, line by line), but only when there are exactly as many candidates as
+//! such links: one more means the same words, with the same context, are printed unlinked
+//! somewhere (two identical standalone lines, one linked; a title the same as a linked line),
+//! and nothing tells which is the link, so none of them is linked. A link is also left
+//! unlinked where its candidate comes before the previous link's.
+//!
+//! Whitespace and line breaks inside the text and context are normalized: whitespace matches
+//! any run of space glyphs, wide gaps and line breaks, and a line break alone may fall between
+//! two characters the page has together (a long address wrapped mid-word).
 
 use super::glyphs::{Glyph, Rect};
 use crate::pdf_export::PrintedLink;
@@ -22,41 +31,91 @@ enum Unit {
     Break,
 }
 
+/// Where a link's text fits: its first unit, the index past it, and its characters' glyphs.
+type Candidate = (usize, usize, Vec<usize>);
+
+/// A link's text and context as tokens, the whitespace at the text's edges moved into the
+/// context.
+#[derive(Debug, PartialEq)]
+struct Pattern {
+    before: Vec<Token>,
+    text: Vec<Token>,
+    after: Vec<Token>,
+}
+
+impl Pattern {
+    fn of(link: &PrintedLink) -> Option<Pattern> {
+        let mut text = tokens(&link.text);
+        let mut before = context(&link.before, Side::Before);
+        let mut after = context(&link.after, Side::After);
+        // Whitespace at the link's edges is printed beside its text, not as part of it.
+        if text.first() == Some(&Token::Gap) {
+            text.remove(0);
+            if !matches!(before.last(), Some(Token::Gap | Token::Edge)) {
+                before.push(Token::Gap);
+            }
+        }
+        if text.last() == Some(&Token::Gap) {
+            text.pop();
+            if !matches!(after.first(), Some(Token::Gap | Token::Edge)) {
+                after.insert(0, Token::Gap);
+            }
+        }
+        (!text.is_empty()).then_some(Pattern {
+            before,
+            text,
+            after,
+        })
+    }
+
+    /// Every place the pattern fits in `units`, in order.
+    fn candidates(&self, units: &[Unit]) -> Vec<Candidate> {
+        (0..units.len())
+            .filter_map(|start| {
+                let (end, matched) = forward(units, start, &self.text, false)?;
+                backward(units, start, &self.before)?;
+                forward(units, end, &self.after, true)?;
+                Some((start, end, matched))
+            })
+            .collect()
+    }
+}
+
 /// Each link's rects as `(page index, rect)`, one per printed line, or `None` when its text
-/// was not found where it belongs.
+/// was not found where it belongs, or was found in more places than can be told apart.
 pub(crate) fn find(glyphs: &[Glyph], links: &[PrintedLink]) -> Vec<Option<Vec<(usize, Rect)>>> {
     let units = units(glyphs);
+    let patterns: Vec<Option<Pattern>> = links.iter().map(Pattern::of).collect();
+    // The links sharing each pattern, in document order, and that pattern's candidates.
+    let mut groups: Vec<(Vec<usize>, Vec<Candidate>)> = Vec::new();
+    for (index, pattern) in patterns.iter().enumerate() {
+        let Some(pattern) = pattern else { continue };
+        let shared = groups
+            .iter_mut()
+            .find(|(members, _)| patterns[members[0]].as_ref() == Some(pattern));
+        match shared {
+            Some((members, _)) => members.push(index),
+            None => groups.push((vec![index], pattern.candidates(&units))),
+        }
+    }
+    let mut placed: Vec<Option<&Candidate>> = vec![None; links.len()];
+    for (members, candidates) in &groups {
+        if members.len() == candidates.len() {
+            for (&link, candidate) in members.iter().zip(candidates) {
+                placed[link] = Some(candidate);
+            }
+        }
+    }
     let mut from = 0;
-    links
-        .iter()
-        .map(|link| {
-            // Whitespace at the link's edges is printed beside its text, not as part of it.
-            let mut text = tokens(&link.text);
-            let mut before = tokens(&link.before);
-            let mut after = tokens(&link.after);
-            if text.first() == Some(&Token::Gap) {
-                text.remove(0);
-                if before.last() != Some(&Token::Gap) {
-                    before.push(Token::Gap);
-                }
-            }
-            if text.last() == Some(&Token::Gap) {
-                text.pop();
-                if after.first() != Some(&Token::Gap) {
-                    after.insert(0, Token::Gap);
-                }
-            }
-            if text.is_empty() {
+    placed
+        .into_iter()
+        .map(|place| {
+            let (start, end, matched) = place?;
+            if *start < from {
                 return None;
             }
-            let (end, matched) = (from..units.len()).find_map(|start| {
-                let (end, matched) = forward(&units, start, &text, false)?;
-                backward(&units, start, &before)?;
-                forward(&units, end, &after, true)?;
-                Some((end, matched))
-            })?;
-            from = end;
-            Some(rects(glyphs, &matched))
+            from = *end;
+            Some(rects(glyphs, matched))
         })
         .collect()
 }
@@ -115,6 +174,44 @@ fn units(glyphs: &[Glyph]) -> Vec<Unit> {
 enum Token {
     Char(char),
     Gap,
+    /// The edge of a printed line: any space glyphs, then a line break or the stream's end.
+    /// Only ever first in a `before` context or last in an `after` one.
+    Edge,
+}
+
+#[derive(Clone, Copy)]
+enum Side {
+    Before,
+    After,
+}
+
+/// A link's context as tokens: the line break at its outer end, where it reaches its line's
+/// edge (`printedLinks.ts`), is an `Edge`, which takes in the whitespace beside it.
+fn context(text: &str, side: Side) -> Vec<Token> {
+    match side {
+        Side::Before => {
+            let Some(rest) = text.strip_prefix('\n') else {
+                return tokens(text);
+            };
+            let mut tokens = tokens(rest);
+            if tokens.first() == Some(&Token::Gap) {
+                tokens.remove(0);
+            }
+            tokens.insert(0, Token::Edge);
+            tokens
+        }
+        Side::After => {
+            let Some(rest) = text.strip_suffix('\n') else {
+                return tokens(text);
+            };
+            let mut tokens = tokens(rest);
+            if tokens.last() == Some(&Token::Gap) {
+                tokens.pop();
+            }
+            tokens.push(Token::Edge);
+            tokens
+        }
+    }
 }
 
 fn tokens(text: &str) -> Vec<Token> {
@@ -149,6 +246,14 @@ fn forward(
                     return None;
                 }
                 glued = false;
+            }
+            Token::Edge => {
+                while units.get(at) == Some(&Unit::Space) {
+                    at += 1;
+                }
+                if !matches!(units.get(at), Some(Unit::Break) | None) {
+                    return None;
+                }
             }
             Token::Char(expected) => {
                 if glued {
@@ -185,6 +290,14 @@ fn backward(units: &[Unit], end: usize, tokens: &[Token]) -> Option<()> {
                     return None;
                 }
                 glued = false;
+            }
+            Token::Edge => {
+                while at > 0 && units[at - 1] == Unit::Space {
+                    at -= 1;
+                }
+                if at > 0 && units[at - 1] != Unit::Break {
+                    return None;
+                }
             }
             Token::Char(expected) => {
                 if glued {
@@ -223,190 +336,4 @@ fn rects(glyphs: &[Glyph], matched: &[usize]) -> Vec<(usize, Rect)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// `lines` of text, each on its own baseline on page 0 (a line starting with `\f` on the
-    /// next page), at 10pt per character, 20pt apart; a `|` is a gap as wide as one character
-    /// (a table's next cell), drawn as nothing.
-    fn printed(lines: &[&str]) -> Vec<Glyph> {
-        let mut glyphs = Vec::new();
-        let mut page = 0;
-        for (row, line) in lines.iter().enumerate() {
-            let line = match line.strip_prefix('\u{c}') {
-                Some(rest) => {
-                    page += 1;
-                    rest
-                }
-                None => line,
-            };
-            let y = 700.0 - 20.0 * row as f32;
-            for (column, character) in line.chars().enumerate() {
-                if character == '|' {
-                    continue;
-                }
-                let x = 10.0 * column as f32;
-                glyphs.push(Glyph {
-                    page,
-                    text: character.to_string(),
-                    rect: Rect {
-                        x0: x,
-                        y0: y - 3.0,
-                        x1: x + 10.0,
-                        y1: y + 12.0,
-                    },
-                    origin: (x, y),
-                });
-            }
-        }
-        glyphs
-    }
-
-    /// The link written `before[text]after`.
-    fn link(written: &str) -> PrintedLink {
-        let (before, rest) = written.split_once('[').unwrap();
-        let (text, after) = rest.split_once(']').unwrap();
-        PrintedLink {
-            text: text.to_string(),
-            url: format!("https://example.com/{text}"),
-            before: before.to_string(),
-            after: after.to_string(),
-        }
-    }
-
-    /// Each link's rects as `page:x0-x1@y0` strings.
-    fn found(lines: &[&str], links: &[&str]) -> Vec<Option<Vec<String>>> {
-        let links: Vec<PrintedLink> = links.iter().map(|written| link(written)).collect();
-        find(&printed(lines), &links)
-            .into_iter()
-            .map(|rects| {
-                rects.map(|rects| {
-                    rects
-                        .into_iter()
-                        .map(|(page, rect)| format!("{page}:{}-{}@{}", rect.x0, rect.x1, rect.y0))
-                        .collect()
-                })
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_repeated_text_resolves_by_order() {
-        assert_eq!(
-            found(&["docs then docs"], &["\n[docs] then", "then [docs]\n"]),
-            [
-                Some(vec!["0:0-40@697".into()]),
-                Some(vec!["0:100-140@697".into()])
-            ]
-        );
-    }
-
-    #[test]
-    fn the_same_words_printed_unlinked_before_a_link_are_passed_over() {
-        assert_eq!(
-            found(
-                &["see the docs, then docs here"],
-                &["the docs, then [docs] here\n"]
-            ),
-            [Some(vec!["0:190-230@697".into()])]
-        );
-    }
-
-    #[test]
-    fn a_link_never_matches_inside_a_word() {
-        assert_eq!(
-            found(&["A cat sat; a link"], &["\nA cat sat; [a] link\n"]),
-            [Some(vec!["0:110-120@697".into()])]
-        );
-    }
-
-    #[test]
-    fn a_link_inside_a_word_matches_where_its_letters_stand() {
-        assert_eq!(
-            found(&["bar then foobar"], &["then foo[bar]\n"]),
-            [Some(vec!["0:120-150@697".into()])]
-        );
-    }
-
-    #[test]
-    fn a_link_wrapped_over_lines_and_pages_gets_a_rect_per_line() {
-        assert_eq!(
-            found(
-                &["see the long", "link text", "\u{c}goes on here"],
-                &["\nsee [the long link text goes on] here\n"]
-            ),
-            [Some(vec![
-                "0:40-120@697".into(),
-                "0:0-90@677".into(),
-                "1:0-70@657".into()
-            ])]
-        );
-    }
-
-    #[test]
-    fn an_address_wrapped_mid_word_still_matches() {
-        assert_eq!(
-            found(
-                &["at https://futo.", "org/notes now"],
-                &["\nat [https://futo.org/notes] now\n"]
-            ),
-            [Some(vec!["0:30-160@697".into(), "0:0-90@677".into()])]
-        );
-    }
-
-    #[test]
-    fn a_space_in_the_text_is_not_skipped_and_a_missing_one_is_not_invented() {
-        assert_eq!(found(&["bonesare cool"], &["\n[bones are cool]\n"]), [None]);
-        assert_eq!(found(&["foo bar"], &["\n[foobar]\n"]), [None]);
-    }
-
-    #[test]
-    fn an_unmatched_link_leaves_the_search_where_it_was() {
-        assert_eq!(
-            found(&["one two"], &["[missing]", "one [two]\n"]),
-            [None, Some(vec!["0:40-70@697".into()])]
-        );
-    }
-
-    #[test]
-    fn a_link_in_a_table_cell_is_found_beside_the_next_cell() {
-        assert_eq!(
-            found(&["name|site|end"], &["\n[site]\n"]),
-            [Some(vec!["0:50-90@697".into()])]
-        );
-    }
-
-    #[test]
-    fn a_space_skia_leaves_undrawn_after_an_emoji_is_still_a_space() {
-        // As WebKitGTK printed `Emoji 🎉 [party](…)`: the emoji's box ends 2.2pt before the
-        // `p`, the space between them never drawn; a kerned pair is 0.1pt apart at most.
-        let glyph = |text: &str, x0: f32, x1: f32| Glyph {
-            page: 0,
-            text: text.to_string(),
-            rect: Rect {
-                x0,
-                y0: 465.6,
-                x1,
-                y1: 478.5,
-            },
-            origin: (x0, 468.4),
-        };
-        let glyphs = [
-            glyph("🎉", 86.9, 102.9),
-            glyph("p", 105.1, 113.6),
-            glyph("f", 113.6, 117.0),
-            glyph("t", 117.1, 121.9),
-        ];
-        let links = [link("🎉 [pft]\n")];
-        let found = find(&glyphs, &links);
-        assert_eq!(found[0].as_ref().map(|rects| rects[0].1.x0), Some(105.1));
-    }
-
-    #[test]
-    fn whitespace_in_the_link_text_is_normalized() {
-        assert_eq!(
-            found(&["a b  c"], &["a [  b\n c ]\n"]),
-            [Some(vec!["0:20-60@697".into()])]
-        );
-    }
-}
+mod tests;

@@ -70,6 +70,9 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
 - On Linux, where WebKitGTK writes a PDF with no links, the export finds each link's printed
   text in the PDF and adds its link there, appended to the file without changing how any page
   looks. A link it cannot find where it is printed stays plain text: it is never linked
-  elsewhere, and the export still succeeds. A WebKitGTK that writes links itself gets none
-  added. _(desktop)_
+  elsewhere, and the export still succeeds. A link alone on its line is found only on a
+  printed line of its own, never in a sentence holding the same words. A link whose words are
+  printed again, unlinked, the same way and with the same text beside them (two identical
+  lines, one of them the link) stays plain text too: nothing tells which is the link. A
+  WebKitGTK that writes links itself gets none added. _(desktop)_
   → `apps/tauri/src-tauri/src/pdf_export/link_annotations.rs`
