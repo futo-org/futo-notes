@@ -2,6 +2,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { Engine } from './engine';
 import { drawLine } from './lineElements';
+import { anchorsForPrint } from './lineSegments';
 import { LineModel } from './lineModel';
 import { printedLinks } from './printedLinks';
 import { loadEngineBuild } from './__test__/loadEngineBuild';
@@ -22,6 +23,8 @@ async function drawn(source: string): Promise<HTMLElement> {
   }
   const wrap = document.createElement('div');
   wrap.append(editor);
+  // As an export readies the page: only then do anchors carry their addresses.
+  anchorsForPrint(wrap);
   return wrap;
 }
 

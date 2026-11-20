@@ -1,12 +1,26 @@
 // @vitest-environment jsdom
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { Engine } from './engine';
 import { drawLine } from './lineElements';
 import { LineModel } from './lineModel';
-import { segmentsOf } from './lineSegments';
+import { anchorsForPrint, segmentsOf } from './lineSegments';
 import { loadEngineBuild } from './__test__/loadEngineBuild';
 
+/** Every ask of the engine for the address a link opens outside the app. */
+const classified = vi.hoisted(() => vi.fn());
+vi.mock('./engine', async (original) => {
+  const engine = await original<typeof import('./engine')>();
+  return {
+    ...engine,
+    externalLinkUrl: (destination: string) => {
+      classified(destination);
+      return engine.externalLinkUrl(destination);
+    },
+  };
+});
+
 beforeAll(loadEngineBuild);
+beforeEach(() => classified.mockClear());
 
 async function linesOf(source: string): Promise<LineModel['lines']> {
   const engine = await Engine.restore({ token: 1, source, revision: 0, paused: false });
@@ -30,29 +44,46 @@ it('draws a wikilink in the formats of the text around it, as a link label', asy
   ]);
 });
 
-it('draws a link that opens outside the app as an anchor to its address as written', async () => {
+it('draws each link as an anchor holding its destination, with no address to follow', async () => {
   const [line] = await linesOf(
     'a [web](https://x.test/p?q=1) [**bo**ld](mailto:a@b.c) [note](other.md) [[x]] [js](javascript:alert(1))',
   );
   const element = document.createElement('div');
   drawLine(element, line);
-  const drawn = [...element.children].map((child) => [
-    child.localName,
-    child.className,
-    child.textContent,
-    child.getAttribute('href'),
-  ]);
-  expect(drawn).toEqual([
-    ['a', 'link', 'web', 'https://x.test/p?q=1'],
-    ['a', 'bold link', 'bo', 'mailto:a@b.c'],
-    ['a', 'link', 'ld', 'mailto:a@b.c'],
-    ['span', 'link', 'note', null],
+  const drawn = () =>
+    [...element.children].map((child) => [
+      child.localName,
+      child.className,
+      child.textContent,
+      child.getAttribute('href'),
+    ]);
+  expect(drawn()).toEqual([
+    ['a', 'link', 'web', null],
+    ['a', 'bold link', 'bo', null],
+    ['a', 'link', 'ld', null],
+    ['a', 'link', 'note', null],
     ['span', 'atom wikilink unresolved', '[[x]]', null],
-    ['span', 'link', 'js', null],
+    ['a', 'link', 'js', null],
+  ]);
+  // Drawing asked the engine for no link's address: that costs a call into WASM per link.
+  expect(classified).toHaveBeenCalledTimes(0);
+
+  // For a print, a link that opens outside the app gets its address as written, then loses it.
+  const restore = anchorsForPrint(element);
+  expect(drawn().map(([, , text, href]) => [text, href])).toEqual([
+    ['web', 'https://x.test/p?q=1'],
+    ['bo', 'mailto:a@b.c'],
+    ['ld', 'mailto:a@b.c'],
+    ['note', null],
+    ['[[x]]', null],
+    ['js', null],
   ]);
   // A press is a click on the text, never a link's drag, and Tab never stops on one.
   const anchor = element.querySelector('a')!;
   expect([anchor.draggable, anchor.tabIndex]).toEqual([false, -1]);
+  restore();
+  expect(drawn().every(([, , , href]) => href === null)).toBe(true);
+  expect(anchor.hasAttribute('tabindex')).toBe(false);
 });
 
 it('keeps a link’s anchor while its label is typed in, and draws it again for a new address', async () => {
@@ -67,5 +98,6 @@ it('keeps a link’s anchor while its label is typed in, and draws it again for 
   expect(element.textContent).toBe('wXeb');
   drawLine(element, moved);
   expect(element.firstChild).not.toBe(anchor);
+  anchorsForPrint(element);
   expect((element.firstChild as Element).getAttribute('href')).toBe('https://y.test');
 });

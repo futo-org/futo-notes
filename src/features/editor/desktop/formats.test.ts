@@ -75,10 +75,7 @@ describe('arrivalAffinity', () => {
   });
   it('stands outside a link at its edges by any arrival and rule but a step', () => {
     // "cd" is a link's label.
-    const linked: Line = {
-      ...line('abcdef'),
-      links: [{ start: 2, end: 4, destination: 'u', href: null }],
-    };
+    const linked: Line = { ...line('abcdef'), links: [{ start: 2, end: 4, destination: 'u' }] };
     expect(arrivalAffinity(linked, 4, passed(true), 'cameFrom')).toBe('Forward');
     expect(arrivalAffinity(linked, 2, passed(false), 'cameFrom')).toBe('Backward');
     expect(arrivalAffinity(linked, 4, landed, 'left')).toBe('Forward');

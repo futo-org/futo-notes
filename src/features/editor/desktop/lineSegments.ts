@@ -1,20 +1,25 @@
 import type { Line } from './lineModel';
 import { atomClass } from './atomElements';
+import { externalLinkUrl } from './engine';
 import { pictureOf } from './pictureElements';
 import { classedRuns, type ClassedRun } from './lineLinks';
 
 /** A piece of a line drawn alike: plain text, one classed run (a span classed by its formats
  *  and `link`: lineLinks.ts `classedRuns`; on a code line, by its syntax colour's token
  *  classes), one atom (an element holding the atom's text) or the `<br>` that gives a line
- *  with no text of its own its row. A run of a link that opens outside the app is an anchor
- *  with its `href` instead of a span, so a printed PDF links to it; the editor never lets the
- *  page follow it (view.ts). */
+ *  with no text of its own its row. A link's run is an anchor holding its destination as
+ *  written, with no `href`: on screen it is no link of the page's to follow, and drawing it
+ *  asks nothing of the engine. Only an export gives the anchors of links that open outside the
+ *  app their `href`, for as long as it prints (`anchorsForPrint`), so the PDF links them. */
 export interface Segment {
   kind: 'text' | 'run' | 'atom' | 'break';
   text: string;
   className: string;
-  href?: string;
+  destination?: string;
 }
+
+/** On a link's anchor: its destination as written. */
+const DESTINATION = 'data-destination';
 
 const BREAK: Segment = { kind: 'break', text: '', className: '' };
 
@@ -31,13 +36,13 @@ export function segmentsOf(line: Line): Segment[] {
   for (const atom of [...atoms, null]) {
     const stop = atom ? atom.start : text.length;
     for (; run < runs.length && runs[run].start < stop; run++) {
-      const { start, end, className, href } = runs[run];
+      const { start, end, className, destination } = runs[run];
       const from = Math.max(start, at);
       if (from > at) segments.push(plain(text.slice(at, from)));
       const to = Math.min(end, stop);
       if (to > from) {
         const segment: Segment = { kind: 'run', text: text.slice(from, to), className };
-        if (href) segment.href = href;
+        if (destination !== undefined) segment.destination = destination;
         segments.push(segment);
       }
       at = Math.max(at, to);
@@ -71,9 +76,10 @@ export function textOf(node: ChildNode, segment: Segment): Text | null {
   if (segment.kind === 'break') return null;
   if (!(node instanceof HTMLElement)) return null;
   const text = node.firstChild;
-  const element = segment.href
-    ? node instanceof HTMLAnchorElement && node.getAttribute('href') === segment.href
-    : node instanceof HTMLSpanElement;
+  const element =
+    segment.destination !== undefined
+      ? node instanceof HTMLAnchorElement && node.getAttribute(DESTINATION) === segment.destination
+      : node instanceof HTMLSpanElement;
   return element &&
     node.className === segment.className &&
     text instanceof Text &&
@@ -93,15 +99,34 @@ export function createSegment(segment: Segment): Node {
   if (segment.kind === 'break') return document.createElement('br');
   const text = document.createTextNode(segment.text);
   if (segment.kind === 'text') return text;
-  const element = document.createElement(segment.href ? 'a' : 'span');
+  const link = segment.destination !== undefined;
+  const element = document.createElement(link ? 'a' : 'span');
   element.className = segment.className;
-  if (segment.href) {
-    element.setAttribute('href', segment.href);
-    // A press on it is a click on the text (linkPress.ts), never the start of a link's drag,
-    // and it is never a stop of its own for Tab (in a read-only note, where it could be one).
-    element.draggable = false;
-    element.tabIndex = -1;
-  }
+  if (link) element.setAttribute(DESTINATION, segment.destination!);
   element.append(text);
   return element;
+}
+
+/** Give each link anchor in `root` that opens outside the app (the engine's
+ *  `external_link_url`) its address as written, as its `href`, for a print: the printed PDF
+ *  links it. While it has one, a press on it is a click on the text (linkPress.ts), never the
+ *  start of a link's drag, and it is no stop of its own for Tab. Answers what takes them off
+ *  again, once the export is over. */
+export function anchorsForPrint(root: ParentNode): () => void {
+  const given: HTMLAnchorElement[] = [];
+  for (const anchor of root.querySelectorAll<HTMLAnchorElement>(`a[${DESTINATION}]`)) {
+    const href = externalLinkUrl(anchor.getAttribute(DESTINATION)!);
+    if (href === null) continue;
+    anchor.setAttribute('href', href);
+    anchor.draggable = false;
+    anchor.tabIndex = -1;
+    given.push(anchor);
+  }
+  return () => {
+    for (const anchor of given) {
+      anchor.removeAttribute('href');
+      anchor.removeAttribute('draggable');
+      anchor.removeAttribute('tabindex');
+    }
+  };
 }

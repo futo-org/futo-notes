@@ -7,7 +7,6 @@ import type {
   LinkDescription,
   WikilinkDescription,
 } from '@futo-notes/editor/wasm-payloads';
-import { externalLinkUrl } from './engine';
 import type { Line, LineAtom } from './lineModel';
 import { utf16Within } from './lineModel';
 import { TAG_CLASS } from './lineTags';
@@ -17,9 +16,6 @@ export interface LineLink {
   start: number;
   end: number;
   destination: string;
-  /** The address it opens outside the app (engine.ts `externalLinkUrl`), drawn as its `href`;
-   *  null for a note link and any destination that opens nothing. */
-  href: string | null;
 }
 
 /** A wikilink on a line: one atom whose text is its `[[target]]` and which shows `label`;
@@ -59,7 +55,7 @@ export function linksOnLine(
     const { range, destination } = links[index];
     if (range.end <= line.byteStart) continue;
     const [from, to] = unitsOn(line, bytes, range.start, range.end);
-    (found ??= []).push({ start: from, end: to, destination, href: externalLinkUrl(destination) });
+    (found ??= []).push({ start: from, end: to, destination });
   }
   return found ?? NO_LINKS;
 }
@@ -95,13 +91,13 @@ export function withWikilinks(
 export const LINK_CLASS = 'link';
 
 /** A stretch of a line drawn alike, in UTF-16 units from its start, and its class: its
- *  formats (`bold italic`), `link` on a link and `tag` on a tag; on a link that opens outside
- *  the app, the `href` it is drawn with. */
+ *  formats (`bold italic`), `link` on a link and `tag` on a tag; on a link, its destination as
+ *  written (drawn on its anchor, lineSegments.ts). */
 export interface ClassedRun {
   start: number;
   end: number;
   className: string;
-  href?: string;
+  destination?: string;
 }
 
 /** `line`'s formatted runs, its links and its tags as one list of stretches, cut at every edge
@@ -134,8 +130,7 @@ export function classedRuns(line: Line): ClassedRun[] {
     const className = [formatted, linked ? LINK_CLASS : '', tagged ? TAG_CLASS : '']
       .filter((name) => name !== '')
       .join(' ');
-    const href = linked ? links[link].href : null;
-    if (href) classed.push({ start, end, className, href });
+    if (linked) classed.push({ start, end, className, destination: links[link].destination });
     else if (className) classed.push({ start, end, className });
   }
   return classed;

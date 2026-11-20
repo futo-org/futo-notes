@@ -23,8 +23,8 @@ describe('a line read from the engine', () => {
     );
     const [line] = model.lines;
     expect(line.links).toEqual([
-      { start: 2, end: 7, destination: 'https://x.test', href: 'https://x.test' },
-      { start: 33, end: 47, destination: 'https://y.test', href: 'https://y.test' },
+      { start: 2, end: 7, destination: 'https://x.test' },
+      { start: 33, end: 47, destination: 'https://y.test' },
     ]);
     expect(line.atoms).toEqual([
       {
@@ -57,8 +57,8 @@ describe('a line read from the engine', () => {
     // Display: "x bold y": "bo" bold inside the link "bold".
     const model = await linesOf('x [**bo**ld](u) y');
     expect(classedRuns(model.lines[0])).toEqual([
-      { start: 2, end: 4, className: 'bold link' },
-      { start: 4, end: 6, className: 'link' },
+      { start: 2, end: 4, className: 'bold link', destination: 'u' },
+      { start: 4, end: 6, className: 'link', destination: 'u' },
     ]);
   });
 });

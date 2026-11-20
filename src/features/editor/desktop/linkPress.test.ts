@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
+import { anchorsForPrint } from './lineSegments';
 import { mountView } from './__test__/mountView';
 
 afterEach(() => {
@@ -55,6 +56,9 @@ it('never lets the page follow a web address’s anchor, and shows its menu no a
   vi.useFakeTimers();
   const { view, engine } = await mountView('see [docs](https://x.test) now');
   const anchor = view.dom.querySelector('a.link')!;
+  // On screen it has no address at all; an export gives it one while it prints.
+  expect(anchor.hasAttribute('href')).toBe(false);
+  const restore = anchorsForPrint(view.dom);
   const prevented = (type: string, fields: MouseEventInit = {}, target: Element = anchor) => {
     const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...fields });
     target.dispatchEvent(event);
@@ -77,6 +81,7 @@ it('never lets the page follow a web address’s anchor, and shows its menu no a
   expect(hrefForMenu).toBeNull();
   vi.runAllTimers();
   expect(anchor.getAttribute('href')).toBe('https://x.test');
+  restore();
   vi.useRealTimers();
   view.destroy();
   engine.free();
