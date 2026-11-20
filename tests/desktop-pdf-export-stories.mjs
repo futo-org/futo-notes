@@ -25,6 +25,9 @@ import {
 const OUT = mkdtempSync(join(tmpdir(), 'futo-pdf-export-'));
 const VAULT = devVault();
 const VAULT_IMAGE = 'desktop-pdf-export-story.png';
+/** The keeps story's picture, under a name of its own: the app keeps drawing a picture it loaded
+ *  once, so one file rewritten at another size between stories shows the first size in both. */
+const KEEPS_IMAGE = 'desktop-pdf-export-keeps-story.png';
 /** A size no drawn background of the page shares, so `pdfimages` finds this picture by it. */
 const IMAGE_WIDTH = 123;
 const IMAGE_HEIGHT = 77;
@@ -79,13 +82,20 @@ const linkUrls = (pdf) =>
     .filter((cells) => cells.length === 3)
     .map(([page, , url]) => `${page} ${url}`);
 
-/** The open note exported through its menu, as a person picks the item. */
+/** The open note exported through its menu, as a person picks the item. Every page of it has
+ *  text: a page with none is a blank print (WebKitGTK printed every page blank, title too,
+ *  for a note exported straight after a large paste). */
 function exported(name) {
   const path = join(OUT, `${name}.pdf`);
   act('do', [
     ['ToggleNoteActionsMenu', {}],
     ['ExportNoteToPdf', { path }],
   ]);
+  const pages = Number(info(path).Pages);
+  const blank = Array.from({ length: pages }, (_, index) => index + 1).filter(
+    (page) => pageLines(path, page).length === 0,
+  );
+  assert.deepEqual(blank, [], `blank page(s) of ${pages}`);
   return path;
 }
 
@@ -235,9 +245,9 @@ function shownLines(pdf, page) {
 }
 
 await story('a heading over a picture and a table header row never end a page', async () => {
-  writeFileSync(join(VAULT, VAULT_IMAGE), solidPng(900, 420));
+  writeFileSync(join(VAULT, KEEPS_IMAGE), solidPng(900, 420));
   try {
-    await inTitledNote('Export keeps story', async (noteId) => {
+    await inTitledNote('Export keeps story', async () => {
       // Filler of one line more each time puts every heading and header row at another height
       // on its page: on HEAD before the keeps, three headings and two header rows ended pages.
       const filler = (lines) =>
@@ -254,7 +264,7 @@ await story('a heading over a picture and a table header row never end a page', 
       pasted(
         [
           ...Array.from({ length: 6 }, (_, index) =>
-            [filler(2 * index + 1), `## Picture ${index + 1}`, `![grey](${VAULT_IMAGE})`].join(
+            [filler(2 * index + 1), `## Picture ${index + 1}`, `![grey](${KEEPS_IMAGE})`].join(
               '\n\n',
             ),
           ),
@@ -264,10 +274,7 @@ await story('a heading over a picture and a table header row never end a page', 
           .join('\n\n'),
       );
       await untilIdle();
-      // Printed straight after the paste, WebKitGTK's PDF of this note comes out blank (every
-      // page, title too); opened again it prints. That is its own bug: reopen to test the keeps.
-      onRow('OpenNote', { noteId: 'another note' });
-      onRow('OpenNote', { noteId });
+      // Exported straight after the paste, as a person would: no page of it is blank.
       const pdf = exported('keeps');
       const pages = Number(info(pdf).Pages);
       assert.ok(pages > 3, `${pages} page(s)`);
@@ -282,7 +289,7 @@ await story('a heading over a picture and a table header row never end a page', 
       }
     });
   } finally {
-    rmSync(join(VAULT, VAULT_IMAGE), { force: true });
+    rmSync(join(VAULT, KEEPS_IMAGE), { force: true });
   }
 });
 
