@@ -99,6 +99,9 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = ["
 objc2-foundation = { version = "0.3", features = ["NSDictionary", "NSGeometry", "NSProcessInfo", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
 # "Export to PDF…" (pdf_export/macos.rs): the WKWebView's print operation, saved to a file.
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-app-kit", "WKWebView"] }
+# The print's did-run callback may arrive off the main thread; it posts its job back to the
+# main queue (pdf_export/macos.rs). The version objc2's crates already pull in.
+dispatch2 = "0.3"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

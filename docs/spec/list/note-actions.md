@@ -3,58 +3,8 @@
 - An open note's overflow menu offers: **Copy file path** (full filesystem path to
   clipboard), **Export to PDF…** _(desktop)_, **Move to folder**, **Delete note**.
   → NoteWorkspace.svelte note menu, `createCurrentNoteActions.svelte.ts`
-- "Export to PDF…" stays on offer while the vault is unusable: it only reads the open note.
-  _(desktop)_
-- "Export to PDF…" opens only the OS save dialog (no print dialog), suggesting the note's
-  title plus `.pdf`, untransformed (`grocery list` → `grocery list.pdf`). _(desktop)_
-  → `src/lib/platform/tauri/exportPdf.ts`
-- The dialog opens in Documents on the first export, then in the folder the last export went
-  to, until the app quits; never in the vault. _(desktop)_
-- Cancelling the dialog does nothing. A written PDF toasts "Exported to PDF" and is not
-  opened; a failure toasts "Couldn't export to PDF: <reason>". _(desktop)_
-- A note opened while an export runs, even when the person switches back before it ends,
-  fails it with "Couldn't export to PDF: the open note changed during the export" and leaves
-  no PDF (one already printed is removed): a PDF never pairs one note's title with another
-  note's body. _(desktop)_ → `src/app/createCurrentNoteActions.svelte.ts`
-- Every picture in the note, near the screen or not, is loaded and settled before the note
-  prints, a picture the app already holds included, so every page of the PDF is drawn.
-  _(desktop)_ → `src/features/editor/desktop/pictureLoading.ts` `loadAll`,
-  `tests/desktop-pdf-export-stories.mjs`
-- On Linux, an export whose pages print blank (nothing drawn on any page) is printed once more
-  after the note makes itself ready again; blank again, it fails with "Couldn't export to PDF:
-  the printed pages came out blank; try again" and leaves no PDF. A blank PDF is never saved
-  silently. _(desktop)_ → `apps/tauri/src-tauri/src/pdf_export/blank_print.rs`,
-  `src/lib/platform/tauri/exportPdf.ts`
-- The PDF is the open note as the editor shows it, its unsaved draft included: the title at
-  the top of page 1, then the body, in the same fonts, sizes and spacing, always on the light
-  palette whatever the theme. The window does not change while it prints. _(desktop)_
-  → `src/styles/print.css`, `desktopPrint.css`, `apps/tauri/src-tauri/src/pdf_export.rs`
-- Left off the PDF: the tag bar, front matter, the caret, the selection, and every control
-  (a code block's copy button, table grips, the format toolbar). Checkboxes print as they are
-  ticked; a code block keeps its name and language as text. _(desktop)_
-- Every picture in the note is embedded, loaded first even when it was never scrolled near;
-  one that cannot load prints as its label, as on screen. _(desktop)_
-- Long code lines wrap, and a wide table shrinks to the page width with its cells wrapping:
-  nothing is cut off at the page's side. _(desktop)_
-- Pages are the system's default paper (Letter in the US, A4 elsewhere) with 18 mm margins,
-  no headers, footers or page numbers. A page never breaks through a line, a table row or a
-  picture, and a heading never ends a page: it moves on with the lines after it, a picture
-  under it included. A table's header row never ends a page either: it moves on with its
-  first row. _(desktop)_ → `src/features/editor/desktop/printKeeps.ts`, `desktopPrint.css`
-- The PDF's text is selectable and searchable, and its document title is the note's title.
-  An empty note prints one page holding its title. _(desktop)_
-  → `tests/desktop-pdf-export-stories.mjs`
-- A link or web address that opens outside the app is a clickable link in the PDF to its
-  address; note links and wikilinks print as text. A link that wraps is clickable on every
-  line and page it is printed on. _(desktop)_
-  → `src/features/editor/desktop/lineSegments.ts` `createSegment`,
-  `tests/desktop-pdf-export-stories.mjs`
-- On Linux, where WebKitGTK writes a PDF with no links, the export finds each link's printed
-  text in the PDF and adds its link there, appended to the file without changing how any page
-  looks. A link it cannot find where it is printed stays plain text: it is never linked
-  elsewhere, and the export still succeeds. A WebKitGTK that writes links itself gets none
-  added. _(desktop)_
-  → `apps/tauri/src-tauri/src/pdf_export/link_annotations.rs`
+- What "Export to PDF…" does, from the save dialog to the PDF it writes:
+  [Export to PDF](export-pdf.md). _(desktop)_
 - "Move to folder" opens a folder picker (root "Notes" + folder tree, nesting
   shown); picking a destination moves the file, keeps the note open under its
   new id, and rewrites backlinks. → FolderPickerModal.svelte

@@ -1,7 +1,13 @@
 import { recordPuppetCopy } from '$app/puppet/puppetRegistry';
 import { getPlatformFS, isTauri } from '$lib/platform';
 import { idLeaf, safeNotePath } from '$lib/platform/pathSafety';
-import { exportPdf, getConfig, type PrintReady } from '$lib/platform/tauri';
+import {
+  exportPdf,
+  getConfig,
+  PdfExportError,
+  type PdfExportReason,
+  type PrintReady,
+} from '$lib/platform/tauri';
 import { confirmDialog } from '$shared/dialogs/confirmDialog';
 import { noteDeleteIsPermanent } from '$features/notes/deleteConfirmation';
 import { pickNoteForAction } from '$features/notes/noteActionTarget';
@@ -22,6 +28,38 @@ export interface CurrentNoteActionsDeps {
   showToast: (message: ToastMessage) => void;
   onDeleted: (id: string) => void;
   onActiveNoteDeleted: () => void;
+}
+
+/** The catalog's words for each way an export ends without a PDF and without a failure of
+ *  the native side. */
+const EXPORT_PDF_ENDINGS = {
+  blank: 'notes.errors.exportPdfBlank',
+  noteChanged: 'notes.errors.exportPdfNoteChanged',
+  busy: 'notes.errors.exportPdfBusy',
+} as const;
+
+/** The catalog's words for each native failure reason. */
+const PDF_FAILURE_MESSAGES: Record<PdfExportReason, string> = {
+  invalidPath: 'notes.errors.exportPdfInvalidPath',
+  exists: 'notes.errors.exportPdfExists',
+  busy: 'notes.errors.exportPdfBusy',
+  webviewTooOld: 'notes.errors.exportPdfWebviewTooOld',
+  printFailed: 'notes.errors.exportPdfPrintFailed',
+  writeFailed: 'notes.errors.exportPdfWriteFailed',
+  timeout: 'notes.errors.exportPdfTimeout',
+  invalidOutput: 'notes.errors.exportPdfInvalidOutput',
+};
+
+/** Why an export failed, in the person's language; the OS's own words follow when it gave
+ *  any. */
+function pdfFailureReason(cause: unknown): string {
+  if (!(cause instanceof PdfExportError)) {
+    return localizedText('notes.errors.exportPdfUnexpected');
+  }
+  const reason = localizedText(PDF_FAILURE_MESSAGES[cause.reason]);
+  return cause.detail
+    ? localizedText('notes.errors.exportPdfReasonDetail', { reason, detail: cause.detail })
+    : reason;
 }
 
 /** How an export ended: written, canceled in the dialog, or failed for `reason`. */
@@ -82,11 +120,9 @@ export function createCurrentNoteActions(deps: CurrentNoteActionsDeps) {
         deps.showToast({ path: 'notes.exportedToPdf' });
         return { kind: 'written' };
       }
-      reason = localizedText(
-        result === 'blank' ? 'notes.errors.exportPdfBlank' : 'notes.errors.exportPdfNoteChanged',
-      );
+      reason = localizedText(EXPORT_PDF_ENDINGS[result]);
     } catch (cause) {
-      reason = cause instanceof Error ? cause.message : String(cause);
+      reason = pdfFailureReason(cause);
       console.warn('Failed to export the note to PDF', cause);
     }
     deps.showToast({ path: 'notes.errors.exportPdfFailed', arguments: { detail: reason } });

@@ -2283,6 +2283,7 @@ name = "futo-notes-tauri"
 version = "0.1.0"
 dependencies = [
  "cairo-rs",
+ "dispatch2",
  "futo-notes-core",
  "futo-notes-editor",
  "futo-notes-license",

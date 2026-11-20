@@ -5,9 +5,15 @@
 //! `with_webview`: WebKitGTK's print operation (Linux), WebView2's `PrintToPdf`
 //! (Windows), and an `NSPrintOperation` that saves to a file (macOS). No print dialog is
 //! shown; the page already asked where to save.
+//!
+//! An export is three commands: `export_note_pdf` prints into a private file beside the
+//! destination (`jobs.rs`), then the page checks the note it printed is still open and calls
+//! `publish_note_pdf` (which moves the file onto the destination in one step) or
+//! `discard_note_pdf`. A file already at the destination is never destroyed or partly written.
 
 #[cfg(target_os = "linux")]
 mod blank_print;
+mod jobs;
 #[cfg(target_os = "linux")]
 mod link_annotations;
 #[cfg(target_os = "linux")]
@@ -24,8 +30,10 @@ use macos as platform;
 #[cfg(target_os = "windows")]
 use windows as platform;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+pub(crate) use jobs::{Done, PdfJobs, Printed};
 
 /// Each page's margin on every side, on every OS's paper (the locale's default size).
 pub(crate) const PAGE_MARGIN_MM: f64 = 18.0;
@@ -33,27 +41,52 @@ pub(crate) const PAGE_MARGIN_MM: f64 = 18.0;
 /// How long a print job may take before the export gives up and says so.
 const PRINT_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Called exactly once, from any thread, when the native print job has written the file
-/// (`Ok`) or failed (`Err` with a reason a person can read in the failure toast).
-pub(crate) type Done = Box<dyn FnOnce(Result<(), String>) + Send + 'static>;
+/// Why an export failed, for the page to say in the person's language (`detail` is the OS's
+/// or engine's own words, shown after it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Reason {
+    /// Not a path a file can be written at.
+    InvalidPath,
+    /// A file is already at a path given without the save dialog, which never replaces one.
+    Exists,
+    /// This window's previous export is still printing.
+    Busy,
+    /// The web engine is too old to print to PDF (Windows, macOS).
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    WebviewTooOld,
+    /// The engine could not print the note.
+    PrintFailed,
+    /// The file could not be written there.
+    WriteFailed,
+    /// The engine did not answer in time.
+    Timeout,
+    /// The engine wrote something that is not a readable PDF.
+    InvalidOutput,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct PdfExportError {
+    pub reason: Reason,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+impl PdfExportError {
+    pub(crate) fn new(reason: Reason, detail: Option<String>) -> Self {
+        Self { reason, detail }
+    }
+}
 
 /// What one export asks of the platform printer.
 pub(crate) struct PrintJob {
-    /// Absolute destination, chosen in the save dialog (or the agent's `ExportNoteToPdf`).
+    /// The export's own private file, beside the destination; the engine prints into it.
     pub path: PathBuf,
     /// The note title, written as the PDF's document title.
     pub title: String,
-}
-
-/// How a print ended that did not fail: the PDF is written, or (Linux) WebKitGTK drew nothing
-/// on any page and the file was removed (`blank_print.rs`), so the page can get ready and
-/// print again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum Printed {
-    Written,
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    Blank,
+    /// The export's id (macOS keys its running print operations by it).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub job: u64,
 }
 
 /// A web link the page printed, in document order: the text it shows and where it goes.
@@ -62,6 +95,7 @@ pub(crate) enum Printed {
 /// (`link_annotations.rs`).
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) struct PrintedLink {
     pub text: String,
     pub url: String,
@@ -75,52 +109,175 @@ pub(crate) struct PrintedLink {
     pub after: String,
 }
 
-/// Prints the main web view to `path` as a paginated PDF. The page must already be in
-/// its print-ready state (every picture loaded); the print stylesheet does the rest.
-/// `links` are the web links it printed (none when left out). Answers `Blank` when the
-/// print drew nothing (no file is left); the caller decides whether to print again.
+/// Prints the main web view as a paginated PDF into a private file beside `path`. The page
+/// must already be in its print-ready state (every picture loaded); the print stylesheet does
+/// the rest. `links` are the web links it printed (none when left out). `replace`: the person
+/// confirmed replacing a file at `path`; without it a file there is never replaced. Answers
+/// the staged job, or `Blank` when the print drew nothing (nothing is left on disk).
 #[tauri::command]
 pub(crate) async fn export_note_pdf(
     window: tauri::WebviewWindow,
+    state: tauri::State<'_, crate::application_state::AppState>,
     path: String,
     title: String,
     links: Option<Vec<PrintedLink>>,
-) -> Result<Printed, String> {
-    let job = PrintJob {
-        path: PathBuf::from(path),
-        title,
+    replace: bool,
+) -> Result<Printed, PdfExportError> {
+    let request = jobs::Request {
+        window: window.label().to_owned(),
+        destination: jobs::destination(&path)?,
+        replace,
+        timeout: PRINT_TIMEOUT,
     };
-    if !job.path.is_absolute() {
-        return Err(format!("{} is not an absolute path", job.path.display()));
-    }
-    #[cfg(target_os = "linux")]
-    let written = job.path.clone();
-    #[cfg(not(target_os = "linux"))]
-    let _ = links;
+    // GLib's string conversions abort on an embedded NUL; a title never needs one.
+    let title = title.replace('\0', "");
+    let links = links.unwrap_or_default();
+    let jobs = state.pdf_exports.clone();
     crate::background_tasks::blocking(move || {
-        let (sender, receiver) = std::sync::mpsc::channel();
-        window
-            .with_webview(move |webview| {
-                platform::print(
-                    webview,
-                    job,
-                    Box::new(move |result| {
-                        sender.send(result).ok();
-                    }),
-                );
-            })
-            .map_err(|error| error.to_string())?;
-        receiver
-            .recv_timeout(PRINT_TIMEOUT)
-            .map_err(|_| "the print job did not finish within 120 s".to_string())??;
-        #[cfg(target_os = "linux")]
-        {
-            if blank_print::remove_if_blank(&written)? {
-                return Ok(Printed::Blank);
-            }
-            link_annotations::add_to_file(&written, &links.unwrap_or_default());
-        }
-        Ok(Printed::Written)
+        let teardown = window.clone();
+        Ok(jobs.print(
+            request,
+            |file, job, done| {
+                dispatch(
+                    &window,
+                    PrintJob {
+                        path: file,
+                        title,
+                        job,
+                    },
+                    done,
+                )
+            },
+            |job| {
+                let _ = teardown.run_on_main_thread(move || platform::abandon(job));
+            },
+            |file| inspect(file, &links),
+        ))
     })
     .await
+    .map_err(|detail| PdfExportError::new(Reason::PrintFailed, Some(detail)))?
+}
+
+/// Where a published PDF went.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Published {
+    /// Its folder, when outside the vault: where the next save dialog may open. Never the
+    /// vault's, where a PDF would join the notes and sync.
+    pub folder: Option<String>,
+}
+
+/// Moves the staged `job` onto its destination in one step (see `export_note_pdf`).
+#[tauri::command]
+pub(crate) async fn publish_note_pdf(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, crate::application_state::AppState>,
+    job: u64,
+) -> Result<Published, PdfExportError> {
+    let jobs = state.pdf_exports.clone();
+    let vault = crate::vault_location::root(tauri::Manager::app_handle(&window)).ok();
+    let label = window.label().to_owned();
+    crate::background_tasks::blocking(move || {
+        Ok(jobs.publish(&label, job).map(|destination| Published {
+            folder: folder_outside(&destination, vault.as_deref()),
+        }))
+    })
+    .await
+    .map_err(|detail| PdfExportError::new(Reason::WriteFailed, Some(detail)))?
+}
+
+/// Removes the staged `job`'s file; its destination is left as it was.
+#[tauri::command]
+pub(crate) async fn discard_note_pdf(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, crate::application_state::AppState>,
+    job: u64,
+) -> Result<(), String> {
+    let jobs = state.pdf_exports.clone();
+    let label = window.label().to_owned();
+    crate::background_tasks::blocking(move || {
+        jobs.discard(&label, job);
+        Ok(())
+    })
+    .await
+}
+
+fn dispatch(window: &tauri::WebviewWindow, job: PrintJob, done: Done) {
+    // Refused, the closure (and `done` in it) is dropped, which answers a failure.
+    let _ = window.with_webview(move |webview| platform::print(webview, job, done));
+}
+
+/// Linux: a blank print is reported so the page can print again; a drawn one gets the link
+/// annotations WebKitGTK leaves out. Other engines' PDFs need nothing more.
+#[cfg(target_os = "linux")]
+fn inspect(file: &Path, links: &[PrintedLink]) -> Result<jobs::Inspected, PdfExportError> {
+    use blank_print::Drawing;
+    let bytes = std::fs::read(file)
+        .map_err(|error| PdfExportError::new(Reason::InvalidOutput, Some(error.to_string())))?;
+    match blank_print::classify(&bytes) {
+        Drawing::Invalid(detail) => Err(PdfExportError::new(Reason::InvalidOutput, Some(detail))),
+        Drawing::Blank => {
+            futo_notes_core::log_to_stderr!("[pdf-export] WebKitGTK printed every page blank");
+            Ok(jobs::Inspected::Blank)
+        }
+        Drawing::Drawn => {
+            link_annotations::add_to_file(file, links);
+            Ok(jobs::Inspected::Drawn)
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn inspect(_file: &Path, _links: &[PrintedLink]) -> Result<jobs::Inspected, PdfExportError> {
+    Ok(jobs::Inspected::Drawn)
+}
+
+/// `destination`'s folder, unless it is the vault or inside it (both resolved, so a symlink
+/// or another spelling of the vault is caught), or cannot be resolved.
+fn folder_outside(destination: &Path, vault: Option<&Path>) -> Option<String> {
+    let folder = destination.parent()?.canonicalize().ok()?;
+    if let Some(vault) = vault {
+        let vault = vault.canonicalize().ok()?;
+        if folder.starts_with(&vault) {
+            return None;
+        }
+    }
+    Some(folder.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_in_the_vault_is_never_remembered() {
+        let root = std::env::temp_dir().join(format!("futo-pdf-folder-{}", std::process::id()));
+        let vault = root.join("vault");
+        let inside = vault.join("Projects");
+        let outside = root.join("Exports");
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        assert_eq!(folder_outside(&vault.join("a.pdf"), Some(&vault)), None);
+        assert_eq!(folder_outside(&inside.join("a.pdf"), Some(&vault)), None);
+        assert_eq!(
+            folder_outside(&outside.join("a.pdf"), Some(&vault)),
+            Some(
+                outside
+                    .canonicalize()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
+        #[cfg(unix)]
+        {
+            let alias = root.join("alias");
+            std::os::unix::fs::symlink(&vault, &alias).unwrap();
+            assert_eq!(folder_outside(&alias.join("a.pdf"), Some(&vault)), None);
+        }
+        assert_eq!(folder_outside(&root.join("gone/a.pdf"), Some(&vault)), None);
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

@@ -6,27 +6,13 @@ const mocks = vi.hoisted(() => ({
   moveNote: vi.fn(),
   getNoteById: vi.fn(),
   getSaveIdentityChange: vi.fn(),
-  /** The files the PDF export wrote and did not remove. */
-  disk: new Set<string>(),
-  /** Runs while the native print is writing the PDF. */
-  duringPrint: vi.fn(),
-  removeFile: vi.fn(),
-  invoke: vi.fn(),
 }));
 
 vi.mock('$lib/platform', () => ({ isTauri: false, getPlatformFS: vi.fn() }));
-// The real export, over a fake disk and print: what it writes and removes is the outcome.
-vi.mock('$lib/platform/tauri', async () => ({
+vi.mock('$lib/platform/tauri', () => ({
   getConfig: vi.fn(),
-  exportPdf: (await import('$lib/platform/tauri/exportPdf')).exportPdf,
-}));
-vi.mock('$lib/platform/tauri/invoke', () => ({ invoke: mocks.invoke }));
-vi.mock('@tauri-apps/plugin-fs', () => ({
-  exists: async (path: string) => mocks.disk.has(path),
-  remove: mocks.removeFile,
-}));
-vi.mock('@tauri-apps/api/path', () => ({
-  dirname: async (path: string) => path.slice(0, path.lastIndexOf('/')),
+  exportPdf: vi.fn(),
+  PdfExportError: class extends Error {},
 }));
 vi.mock('$shared/dialogs/confirmDialog', () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock('$features/notes/notes.svelte', () => ({
@@ -54,14 +40,6 @@ function makeActions(overrides: Partial<Parameters<typeof createCurrentNoteActio
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.disk.clear();
-  mocks.invoke.mockImplementation(async (_command: string, args: { path: string }) => {
-    mocks.disk.add(args.path);
-    mocks.duringPrint();
-  });
-  mocks.removeFile.mockImplementation(async (path: string) => {
-    mocks.disk.delete(path);
-  });
   mocks.getNoteById.mockImplementation((id: string) => ({ id }));
   mocks.getSaveIdentityChange.mockReturnValue(null);
 });
@@ -249,155 +227,5 @@ describe('createCurrentNoteActions note targeting', () => {
     expect(runWithActiveNoteLock.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.moveNote.mock.invocationCallOrder[0],
     );
-  });
-});
-
-describe('createCurrentNoteActions Export to PDF', () => {
-  const PDF = '/home/me/Documents/Roadmap.pdf';
-  const NOTE_CHANGED = {
-    path: 'notes.errors.exportPdfFailed',
-    arguments: { detail: 'the open note changed during the export' },
-  };
-
-  beforeEach(() => {
-    // The print names its PDF after the page's title.
-    vi.stubGlobal('document', { title: 'FUTO Notes' });
-    return () => vi.unstubAllGlobals();
-  });
-
-  it('writes the PDF and says so when the note stays open', async () => {
-    const showToast = vi.fn();
-    const restore = vi.fn();
-    const links = [{ text: 'site', url: 'https://example.com', before: '\nSee ', after: '.\n' }];
-    const actions = makeActions({
-      showToast,
-      getNoteSwitches: () => 3,
-      prepareForPrint: async () => ({ links, restore }),
-    });
-
-    await expect(actions.exportToPdf(PDF)).resolves.toEqual({ kind: 'written' });
-
-    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith('export_note_pdf', {
-      path: PDF,
-      title: 'Roadmap',
-      links,
-    });
-    expect([...mocks.disk]).toEqual([PDF]);
-    expect(showToast).toHaveBeenCalledExactlyOnceWith({ path: 'notes.exportedToPdf' });
-    expect(restore).toHaveBeenCalledOnce();
-  });
-
-  it('puts the page back after a print that fails', async () => {
-    const restore = vi.fn();
-    mocks.duringPrint.mockImplementationOnce(() => {
-      expect(restore).not.toHaveBeenCalled();
-      throw new Error('printer gone');
-    });
-    const actions = makeActions({ prepareForPrint: async () => ({ links: [], restore }) });
-
-    await expect(actions.exportToPdf(PDF)).resolves.toEqual({
-      kind: 'failed',
-      reason: 'printer gone',
-    });
-
-    expect(restore).toHaveBeenCalledOnce();
-  });
-
-  it('prints nothing when another note opens while the page gets ready', async () => {
-    let switches = 0;
-    const showToast = vi.fn();
-    const restore = vi.fn();
-    const actions = makeActions({
-      showToast,
-      getNoteSwitches: () => switches,
-      prepareForPrint: async () => {
-        switches += 2;
-        return { links: [], restore };
-      },
-    });
-
-    const outcome = await actions.exportToPdf(PDF);
-
-    expect(outcome).toEqual({ kind: 'failed', reason: NOTE_CHANGED.arguments.detail });
-    expect(restore).toHaveBeenCalledOnce();
-    expect(mocks.invoke).not.toHaveBeenCalled();
-    expect(mocks.disk.size).toBe(0);
-    expect(showToast).toHaveBeenCalledExactlyOnceWith(NOTE_CHANGED);
-  });
-
-  it('removes the PDF it wrote when the note is switched away and back while it prints', async () => {
-    let switches = 0;
-    // To another note and back: the same note is open again, but the print may have drawn
-    // the other one's body.
-    mocks.duringPrint.mockImplementation(() => {
-      switches += 4;
-    });
-    const showToast = vi.fn();
-    const actions = makeActions({ showToast, getNoteSwitches: () => switches });
-
-    const outcome = await actions.exportToPdf(PDF);
-
-    expect(outcome).toEqual({ kind: 'failed', reason: NOTE_CHANGED.arguments.detail });
-    expect(mocks.invoke).toHaveBeenCalledOnce();
-    expect(mocks.removeFile).toHaveBeenCalledExactlyOnceWith(PDF);
-    expect(mocks.disk.size).toBe(0);
-    expect(showToast).toHaveBeenCalledExactlyOnceWith(NOTE_CHANGED);
-  });
-
-  /** The print answers `blank` this many times, then writes: as the Linux command does, a
-   *  blank print leaves no file. */
-  function blankPrints(times: number): void {
-    let left = times;
-    mocks.invoke.mockImplementation(async (_command: string, args: { path: string }) => {
-      if (left-- > 0) return 'blank';
-      mocks.disk.add(args.path);
-      return 'written';
-    });
-  }
-
-  it('prints a blank print again from a page made ready again, and says it is written', async () => {
-    blankPrints(1);
-    const showToast = vi.fn();
-    const restores = [vi.fn(), vi.fn()];
-    let prepared = 0;
-    const actions = makeActions({
-      showToast,
-      prepareForPrint: async () => {
-        // The first page is put back before the page gets ready again.
-        if (prepared === 1) expect(restores[0]).toHaveBeenCalledOnce();
-        return { links: [], restore: restores[prepared++] };
-      },
-    });
-
-    await expect(actions.exportToPdf(PDF)).resolves.toEqual({ kind: 'written' });
-
-    expect(prepared).toBe(2);
-    expect(mocks.invoke).toHaveBeenCalledTimes(2);
-    expect([...mocks.disk]).toEqual([PDF]);
-    expect(restores[0]).toHaveBeenCalledOnce();
-    expect(restores[1]).toHaveBeenCalledOnce();
-    expect(showToast).toHaveBeenCalledExactlyOnceWith({ path: 'notes.exportedToPdf' });
-  });
-
-  it('reports a print that comes out blank twice, and leaves no PDF', async () => {
-    blankPrints(2);
-    const showToast = vi.fn();
-    const restore = vi.fn();
-    const actions = makeActions({
-      showToast,
-      prepareForPrint: async () => ({ links: [], restore }),
-    });
-
-    const outcome = await actions.exportToPdf(PDF);
-
-    const reason = 'the printed pages came out blank; try again';
-    expect(outcome).toEqual({ kind: 'failed', reason });
-    expect(mocks.invoke).toHaveBeenCalledTimes(2);
-    expect(mocks.disk.size).toBe(0);
-    expect(restore).toHaveBeenCalledTimes(2);
-    expect(showToast).toHaveBeenCalledExactlyOnceWith({
-      path: 'notes.errors.exportPdfFailed',
-      arguments: { detail: reason },
-    });
   });
 });

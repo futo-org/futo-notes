@@ -1,12 +1,17 @@
 /**
  * "Export to PDF…": a Save-as dialog, then the window's web view printed to that file by
- * the OS's own print-to-PDF (`export_note_pdf`, apps/tauri/src-tauri/src/pdf_export.rs),
- * as one OS capability. Components never reach for the dialog or the command themselves
+ * the OS's own print-to-PDF (apps/tauri/src-tauri/src/pdf_export.rs), as one OS capability.
+ * Components never reach for the dialog or the commands themselves
  * (`just check-platform-discipline`).
  *
- * The dialog opens in Documents the first time, then in the folder the last export went to,
- * for as long as the app runs. It never starts in the vault: a PDF saved there would join the
- * notes and sync.
+ * The print goes to a private file beside the destination (`export_note_pdf`); only once the
+ * note it printed is known to be still open is it moved onto the destination in one step
+ * (`publish_note_pdf`), otherwise removed (`discard_note_pdf`). A file already there is never
+ * destroyed or partly written. One export runs at a time.
+ *
+ * The dialog opens in Documents the first time, then in the folder the last PDF it saved went
+ * to, for as long as the app runs. It never starts in the vault: a PDF saved there would join
+ * the notes and sync.
  */
 import { invoke } from './invoke';
 
@@ -50,66 +55,134 @@ export interface ExportPdfRequest {
    */
   path?: string;
   /**
-   * The note the export began on is still the one the window shows. Asked before printing
-   * (false: nothing is written) and after (false: the PDF just written is removed), so no
-   * PDF pairs one note's title with another note's body.
+   * The note the export began on is still the one the window shows. Asked before each print
+   * and after it (false: nothing is written), and once more just before the PDF is saved, so
+   * no PDF pairs one note's title with another note's body.
    */
   stillOpen: () => boolean;
 }
 
 /** How an export ended: written, canceled in the dialog, given up because the open note
- *  changed while it ran, or printed blank twice (nothing left on disk either way). Anything
- *  else throws. */
-export type ExportPdfResult = 'written' | 'canceled' | 'noteChanged' | 'blank';
+ *  changed while it ran, printed blank twice, or refused because another export is running
+ *  in this window (nothing new on disk in each of those). A native failure throws
+ *  `PdfExportError`. */
+export type ExportPdfResult = 'written' | 'canceled' | 'noteChanged' | 'blank' | 'busy';
 
-/** What `export_note_pdf` answers: written, or (Linux) every page came out blank and the file
- *  was removed (apps/tauri/src-tauri/src/pdf_export/blank_print.rs). */
-type Printed = 'written' | 'blank';
+/** Why the native side failed an export (`Reason` in pdf_export.rs). */
+export type PdfExportReason =
+  | 'invalidPath'
+  | 'exists'
+  | 'busy'
+  | 'webviewTooOld'
+  | 'printFailed'
+  | 'writeFailed'
+  | 'timeout'
+  | 'invalidOutput';
+
+/** A native export failure: its reason, and the OS's or engine's own words when it gave any. */
+export class PdfExportError extends Error {
+  constructor(
+    readonly reason: PdfExportReason,
+    readonly detail?: string,
+  ) {
+    super(detail ? `${reason}: ${detail}` : reason);
+    this.name = 'PdfExportError';
+  }
+}
+
+/** What `export_note_pdf` answers: the print, checked and held privately, or (Linux) every
+ *  page came out blank and nothing is left. */
+type Printed = { kind: 'staged'; job: number } | { kind: 'blank' };
+
+/** What `publish_note_pdf` answers: the folder the PDF went to, unless it is in the vault. */
+interface Published {
+  folder: string | null;
+}
 
 /** A blank print is printed once more, from a page made ready again, then reported. */
 const PRINT_ATTEMPTS = 2;
 
+let exporting = false;
 let lastFolder: string | null = null;
 
 export async function exportPdf(request: ExportPdfRequest): Promise<ExportPdfResult> {
-  if (request.path !== undefined) {
-    const { exists } = await import('@tauri-apps/plugin-fs');
-    if (await exists(request.path)) throw new Error(`${request.path} already exists`);
+  if (exporting) return 'busy';
+  exporting = true;
+  try {
+    return await runExport(request);
+  } finally {
+    exporting = false;
   }
+}
+
+async function runExport(request: ExportPdfRequest): Promise<ExportPdfResult> {
+  const fromDialog = request.path === undefined;
   const path = request.path ?? (await pickPath(request));
   if (typeof path !== 'string') return 'canceled';
-  const { dirname } = await import('@tauri-apps/api/path');
-  lastFolder = await dirname(path);
   let ready: PrintReady | null = await request.prepare();
-  // Every engine names its PDF after the page's title: for the print, the note's.
-  const windowTitle = document.title;
+  let job: number | null = null;
   try {
     for (let attempt = 1; ; attempt++) {
       if (!request.stillOpen()) return 'noteChanged';
-      document.title = request.title;
-      const printed = await invoke<Printed>('export_note_pdf', {
-        path,
-        title: request.title,
-        links: ready.links,
-      });
-      document.title = windowTitle;
-      if (printed !== 'blank') break;
+      const printed = await printOnce(request, path, ready.links, fromDialog);
+      if (printed.kind === 'staged') job = printed.job;
+      if (!request.stillOpen()) return 'noteChanged';
+      if (printed.kind === 'staged') break;
       if (attempt === PRINT_ATTEMPTS) return 'blank';
       const used: PrintReady = ready;
       ready = null;
       used.restore();
       ready = await request.prepare();
     }
+    const used: PrintReady = ready;
+    ready = null;
+    used.restore();
+    if (!request.stillOpen()) return 'noteChanged';
+    const staged = job;
+    job = null;
+    const { folder } = await typed(invoke<Published>('publish_note_pdf', { job: staged }));
+    if (fromDialog && folder !== null) lastFolder = folder;
+    return 'written';
+  } finally {
+    ready?.restore();
+    if (job !== null) {
+      await typed(invoke('discard_note_pdf', { job })).catch((error: unknown) =>
+        console.warn('Could not discard an unsaved PDF export', error),
+      );
+    }
+  }
+}
+
+/** One print. Every engine names its PDF after the page's title: for the print, the note's.
+ *  Only one export runs at a time, so the title put back is the window's own. */
+async function printOnce(
+  request: ExportPdfRequest,
+  path: string,
+  links: readonly PrintedLink[],
+  replace: boolean,
+): Promise<Printed> {
+  const windowTitle = document.title;
+  document.title = request.title;
+  try {
+    return await typed(
+      invoke<Printed>('export_note_pdf', { path, title: request.title, links, replace }),
+    );
   } finally {
     document.title = windowTitle;
-    ready?.restore();
   }
-  if (!request.stillOpen()) {
-    const { remove } = await import('@tauri-apps/plugin-fs');
-    await remove(path);
-    return 'noteChanged';
+}
+
+/** A command's answer, its failure a typed reason (`PdfExportError` in pdf_export.rs). */
+async function typed<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'reason' in error) {
+      const { reason, detail } = error as { reason: PdfExportReason; detail?: string };
+      throw new PdfExportError(reason, detail);
+    }
+    throw error;
   }
-  return 'written';
 }
 
 async function pickPath(request: ExportPdfRequest): Promise<string | null> {

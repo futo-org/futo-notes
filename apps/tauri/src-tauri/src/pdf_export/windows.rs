@@ -15,7 +15,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 use webview2_com::PrintToPdfCompletedHandler;
 use windows_core::{Interface, HSTRING};
 
-use super::{Done, PrintJob, PAGE_MARGIN_MM};
+use super::{Done, PdfExportError, PrintJob, Reason, PAGE_MARGIN_MM};
 
 /// Runs on the main thread (inside `with_webview`). Must call `done` exactly once.
 pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, done: Done) {
@@ -23,13 +23,14 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
     let PrintJob {
         path,
         title: _title,
+        job: _job,
     } = job;
     // The completion handler and the synchronous failure path share `done`; whichever
     // runs takes it, so it is called once even if WebView2 both refuses and calls back.
     let done = Arc::new(Mutex::new(Some(done)));
     let finish = {
         let done = Arc::clone(&done);
-        move |result: Result<(), String>| {
+        move |result: Result<(), PdfExportError>| {
             let taken = done.lock().ok().and_then(|mut slot| slot.take());
             if let Some(done) = taken {
                 done(result);
@@ -37,11 +38,13 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
         }
     };
     let on_complete = finish.clone();
-    let shown = path.display().to_string();
     let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, written| {
         on_complete(match result {
-            Err(error) => Err(format!("WebView2 could not print to PDF: {error}")),
-            Ok(()) if !written => Err(format!("WebView2 could not write {shown}")),
+            Err(error) => Err(PdfExportError::new(
+                Reason::PrintFailed,
+                Some(format!("WebView2: {error}")),
+            )),
+            Ok(()) if !written => Err(PdfExportError::new(Reason::WriteFailed, None)),
             Ok(()) => Ok(()),
         });
         Ok(())
@@ -59,21 +62,25 @@ fn start(
     webview: &tauri::webview::PlatformWebview,
     path: &Path,
     handler: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2PrintToPdfCompletedHandler,
-) -> Result<(), String> {
+) -> Result<(), PdfExportError> {
+    let failed = |detail: String| PdfExportError::new(Reason::PrintFailed, Some(detail));
     // SAFETY: see above.
     let core = unsafe { webview.controller().CoreWebView2() }
-        .map_err(|error| format!("the web view is gone: {error}"))?;
-    let printer = core.cast::<ICoreWebView2_7>().map_err(|_| {
-        "this WebView2 runtime is too old to print to PDF; update Microsoft Edge WebView2"
-            .to_string()
-    })?;
-    let settings =
-        settings(&core).map_err(|error| format!("WebView2 refused the print settings: {error}"))?;
+        .map_err(|error| failed(format!("the web view is gone: {error}")))?;
+    let printer = core
+        .cast::<ICoreWebView2_7>()
+        .map_err(|_| PdfExportError::new(Reason::WebviewTooOld, None))?;
+    let settings = settings(&core)
+        .map_err(|error| failed(format!("WebView2 refused the print settings: {error}")))?;
     // SAFETY: see above; WebView2 takes its own references to `settings` and `handler`
     // and holds them until the print completes.
     unsafe { printer.PrintToPdf(&HSTRING::from(path), &settings, handler) }
-        .map_err(|error| format!("WebView2 could not start the PDF print: {error}"))
+        .map_err(|error| failed(format!("WebView2 could not start the PDF print: {error}")))
 }
+
+/// A print the export stopped waiting for: WebView2 still calls its handler, which the export
+/// turns into removing its file.
+pub(super) fn abandon(_job: u64) {}
 
 /// No header or footer (title, URL, date, page numbers), backgrounds on (code blocks,
 /// checkboxes), portrait, scale 1, the shared page margin, and the system's default

@@ -13,8 +13,8 @@ export {
 export { onVaultCommandFailed } from './tauri/vaultCommands';
 export type { SaveTextFileRequest } from './tauri/saveTextFile';
 export { saveTextFile } from './tauri/saveTextFile';
-export type { ExportPdfRequest, PrintedLink } from './tauri/exportPdf';
-export { exportPdf } from './tauri/exportPdf';
+export type { ExportPdfRequest, PdfExportReason, PrintedLink, PrintReady } from './tauri/exportPdf';
+export { exportPdf, PdfExportError } from './tauri/exportPdf';
 export * from './tauri/hostedSync';
 
 const adapter = createTauriAdapter();

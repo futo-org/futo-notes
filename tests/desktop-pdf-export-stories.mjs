@@ -327,7 +327,7 @@ await story('refuses a path where a file already is, and leaves that file alone'
           ['ToggleNoteActionsMenu', {}],
           ['ExportNoteToPdf', { path }],
         ]),
-      /already exists/,
+      /REFUSED 409 ExportNoteToPdf: a file with that name is already there/,
     );
     assert.equal(execFileSync('cat', [path], { encoding: 'utf8' }), 'not a pdf');
   }),

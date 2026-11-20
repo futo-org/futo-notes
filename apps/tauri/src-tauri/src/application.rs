@@ -96,6 +96,8 @@ pub(crate) fn run() {
             crate::image_commands::fs_paste_clipboard_image,
             crate::close_deadline::close_deadline_set_dirty,
             crate::pdf_export::export_note_pdf,
+            crate::pdf_export::publish_note_pdf,
+            crate::pdf_export::discard_note_pdf,
             crate::app_menu::app_menu_set_labels,
             crate::app_menu::app_menu_dispatch_for_test,
             crate::platform_integration::read_desktop_color_scheme,

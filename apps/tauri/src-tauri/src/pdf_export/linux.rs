@@ -8,13 +8,19 @@ use std::rc::Rc;
 
 use webkit2gtk::{PrintOperation, PrintOperationExt};
 
-use super::{Done, PrintJob, PAGE_MARGIN_MM};
+use super::{Done, PdfExportError, PrintJob, Reason, PAGE_MARGIN_MM};
 
 /// Runs on the main thread (inside `with_webview`). Calls `done` exactly once.
 pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, done: Done) {
+    // The path is the export's own file, checked free of NUL before it got here (jobs.rs).
     let uri = match glib::filename_to_uri(&job.path, None) {
         Ok(uri) => uri,
-        Err(error) => return done(Err(error.to_string())),
+        Err(error) => {
+            return done(Err(PdfExportError::new(
+                Reason::WriteFailed,
+                Some(error.to_string()),
+            )))
+        }
     };
 
     let settings = gtk::PrintSettings::new();
@@ -47,10 +53,14 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
     operation.connect_finished(move |_| {
         if let Some(done) = done.take() {
             done(match failure.take() {
-                Some(reason) => Err(reason),
+                Some(detail) => Err(PdfExportError::new(Reason::PrintFailed, Some(detail))),
                 None => Ok(()),
             });
         }
     });
     operation.print();
 }
+
+/// A print the export stopped waiting for: WebKitGTK's operation holds itself and still
+/// answers through `finished`, which the export turns into removing its file.
+pub(super) fn abandon(_job: u64) {}

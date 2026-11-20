@@ -9,11 +9,16 @@
 //! still writing). The job runs through `runOperationModalForWindow:…` instead, whose
 //! did-run callback calls `done` once AppKit has written the file. With no print or
 //! progress panel nothing appears on screen.
+//!
+//! The operation and the job's `done` live in a main-thread registry keyed by the job id,
+//! which is all the callback carries: AppKit may call it on WebKit's printing thread, and
+//! AppKit objects are released on the main thread only, so the callback posts the id back to
+//! the main queue, where the entry is taken once. One operation runs at a time: AppKit throws
+//! (and aborts the app) when a second print operation starts while one is current.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::c_void;
-use std::fs::OpenOptions;
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject};
@@ -25,37 +30,24 @@ use objc2_app_kit::{
 use objc2_foundation::{NSCopying, NSNumber, NSObjectProtocol, NSString, NSURL};
 use objc2_web_kit::WKWebView;
 
-use super::{Done, PrintJob, PAGE_MARGIN_MM};
+use super::{Done, PdfExportError, PrintJob, Reason, PAGE_MARGIN_MM};
 
-/// What the did-run callback needs, carried through the operation's `contextInfo`.
-struct Pending {
+/// A print AppKit is running.
+struct Running {
     done: Done,
-    path: PathBuf,
-    /// The export made the (empty) file itself, so a failed job removes it again.
-    created: bool,
-    /// Held until the job ends; AppKit's own hold is not documented.
-    _operation: Retained<NSPrintOperation>,
+    /// Held until the job ends or the export stops waiting; AppKit's own hold is not
+    /// documented.
+    operation: Option<Retained<NSPrintOperation>>,
 }
 
-impl Pending {
-    fn finish(self, success: bool) {
-        let result = if !success {
-            Err("macOS could not print the note".to_string())
-        } else if std::fs::metadata(&self.path).map_or(true, |meta| meta.len() == 0) {
-            Err(format!("{} was not written", self.path.display()))
-        } else {
-            Ok(())
-        };
-        if result.is_err() && self.created {
-            let _ = std::fs::remove_file(&self.path);
-        }
-        (self.done)(result);
-    }
+thread_local! {
+    /// Main thread only: the prints AppKit is running, by job id.
+    static RUNNING: RefCell<HashMap<u64, Running>> = RefCell::new(HashMap::new());
 }
 
 define_class!(
-    /// Receives `printOperationDidRun:success:contextInfo:`. Stateless: everything per job
-    /// rides in `contextInfo`, so one instance serves every export.
+    /// Receives `printOperationDidRun:success:contextInfo:`. Stateless: the job id rides in
+    /// `contextInfo`, so one instance serves every export.
     #[unsafe(super(NSObject))]
     #[name = "FutoNotesPdfExportDelegate"]
     struct PrintDelegate;
@@ -63,10 +55,13 @@ define_class!(
     impl PrintDelegate {
         #[unsafe(method(printOperationDidRun:success:contextInfo:))]
         fn did_run(&self, _operation: &NSPrintOperation, success: Bool, context: *mut c_void) {
-            // SAFETY: `context` is the `Box<Pending>` leaked in `print`, and AppKit calls
-            // this selector exactly once per operation.
-            let pending = unsafe { Box::from_raw(context.cast::<Pending>()) };
-            pending.finish(success.as_bool());
+            let job = context as usize as u64;
+            let success = success.as_bool();
+            if MainThreadMarker::new().is_some() {
+                finish(job, success);
+            } else {
+                dispatch2::DispatchQueue::main().exec_async(move || finish(job, success));
+            }
         }
     }
 );
@@ -84,12 +79,42 @@ thread_local! {
     static DELEGATE: Retained<PrintDelegate> = PrintDelegate::new();
 }
 
+/// On the main thread: the job's one ending. A second answer for it finds nothing.
+fn finish(job: u64, success: bool) {
+    let Some(running) = RUNNING.with(|running| running.borrow_mut().remove(&job)) else {
+        return;
+    };
+    drop(running.operation);
+    (running.done)(if success {
+        Ok(())
+    } else {
+        Err(PdfExportError::new(
+            Reason::PrintFailed,
+            Some("macOS could not print the note".into()),
+        ))
+    });
+}
+
+/// On the main thread, when the export stopped waiting: our hold on the operation goes. Its
+/// `done` stays until AppKit answers, so a late answer still removes the export's file, and
+/// no other print starts while this one can still write.
+pub(super) fn abandon(job: u64) {
+    RUNNING.with(|running| {
+        if let Some(running) = running.borrow_mut().get_mut(&job) {
+            running.operation = None;
+        }
+    });
+}
+
 /// Runs on the main thread (inside `with_webview`). Calls `done` exactly once, from the
 /// did-run callback, or right away if the job cannot start.
 pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, done: Done) {
+    let failed = |detail: &str| PdfExportError::new(Reason::PrintFailed, Some(detail.into()));
     if MainThreadMarker::new().is_none() {
-        done(Err("PDF export must start on the main thread".into()));
-        return;
+        return done(Err(failed("PDF export must start on the main thread")));
+    }
+    if RUNNING.with(|running| !running.borrow().is_empty()) {
+        return done(Err(PdfExportError::new(Reason::Busy, None)));
     }
     // SAFETY: `with_webview` hands over the live WKWebView and its NSWindow, on the main
     // thread, for the duration of this call.
@@ -100,61 +125,45 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
         )
     };
     if !web_view.respondsToSelector(sel!(printOperationWithPrintInfo:)) {
-        done(Err("PDF export needs macOS 11 or later".into()));
-        return;
+        return done(Err(PdfExportError::new(Reason::WebviewTooOld, None)));
     }
-    let created = match open_for_writing(&job.path) {
-        Ok(created) => created,
-        Err(reason) => {
-            done(Err(reason));
-            return;
-        }
-    };
 
     let info = print_info(&job);
-    // SAFETY: a configured NSPrintInfo, on the main thread.
-    let operation = unsafe { web_view.printOperationWithPrintInfo(&info) };
+    // WebKit answers nil when the page has no main frame (its web content process exited);
+    // objc2-web-kit declares the return nonnull, so it is sent by hand as nullable.
+    // SAFETY: a configured NSPrintInfo, on the main thread; the selector takes one object
+    // and returns an autoreleased NSPrintOperation or nil.
+    let operation: Option<Retained<NSPrintOperation>> =
+        unsafe { msg_send![web_view, printOperationWithPrintInfo: &*info] };
+    let Some(operation) = operation else {
+        return done(Err(failed("WebKit could not print the page")));
+    };
     operation.setShowsPrintPanel(false);
     operation.setShowsProgressPanel(false);
     // The PDF's Title: the job title wins over the page's document.title.
     operation.setJobTitle(Some(&NSString::from_str(&job.title)));
 
-    let pending = Pending {
-        done,
-        path: job.path,
-        created,
-        _operation: operation.clone(),
-    };
-    let context = Box::into_raw(Box::new(pending));
+    RUNNING.with(|running| {
+        running.borrow_mut().insert(
+            job.job,
+            Running {
+                done,
+                operation: Some(operation.clone()),
+            },
+        )
+    });
     DELEGATE.with(|delegate| {
         // SAFETY: the delegate implements the selector with the documented signature, and
-        // `context` is reclaimed exactly once, in that callback.
+        // `contextInfo` is the job id, not a pointer.
         unsafe {
             operation.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
                 window,
                 Some(delegate.as_ref()),
                 Some(sel!(printOperationDidRun:success:contextInfo:)),
-                context.cast(),
+                job.job as usize as *mut c_void,
             );
         }
     });
-}
-
-/// Opens the destination for writing before anything prints: when AppKit's job cannot
-/// write the file it puts its own alert window on screen, and the reason never reaches
-/// the caller. Refused here, the reason is the OS's own (a missing folder, no
-/// permission). `Ok(true)` when this made the file, so a failed job can remove it.
-fn open_for_writing(path: &Path) -> Result<bool, String> {
-    let refused = |error: std::io::Error| format!("could not write {}: {error}", path.display());
-    match OpenOptions::new().write(true).create_new(true).open(path) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => OpenOptions::new()
-            .write(true)
-            .open(path)
-            .map(|_| false)
-            .map_err(refused),
-        Err(error) => Err(refused(error)),
-    }
 }
 
 /// A copy of the shared print info (the system's default paper size, Letter or A4 by

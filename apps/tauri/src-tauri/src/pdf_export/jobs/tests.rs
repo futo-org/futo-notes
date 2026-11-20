@@ -1,0 +1,238 @@
+//! The export's private file against a fake engine: what is left on disk is the outcome.
+
+use super::*;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+const OLD: &[u8] = b"%PDF-1.7 the PDF that was already there";
+const NEW: &[u8] = b"%PDF-1.7 the note just printed";
+const BLANK: &[u8] = b"%PDF-1.7 blank";
+
+static FOLDERS: AtomicU32 = AtomicU32::new(0);
+
+/// A folder holding `Roadmap.pdf` from before the export.
+fn folder() -> (PathBuf, PathBuf) {
+    let folder = std::env::temp_dir().join(format!(
+        "futo-pdf-jobs-{}-{}",
+        std::process::id(),
+        FOLDERS.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let destination = folder.join("Roadmap.pdf");
+    std::fs::write(&destination, OLD).unwrap();
+    (folder, destination)
+}
+
+fn names(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn request(destination: &Path, replace: bool) -> Request {
+    Request {
+        window: "main".into(),
+        destination: destination.to_owned(),
+        replace,
+        timeout: Duration::from_secs(5),
+    }
+}
+
+/// A fake engine that writes `bytes` into the job's file and answers at once.
+fn writes(bytes: &'static [u8]) -> impl FnOnce(PathBuf, u64, Done) {
+    move |file, _, done| {
+        std::fs::write(file, bytes).unwrap();
+        done(Ok(()));
+    }
+}
+
+/// The fake platform look: a file holding `BLANK` printed blank.
+fn inspect(file: &Path) -> Result<Inspected, PdfExportError> {
+    Ok(if std::fs::read(file).unwrap() == BLANK {
+        Inspected::Blank
+    } else {
+        Inspected::Drawn
+    })
+}
+
+fn print(
+    jobs: &PdfJobs,
+    request: Request,
+    dispatch: impl FnOnce(PathBuf, u64, Done),
+) -> Result<Printed, PdfExportError> {
+    jobs.print(request, dispatch, |_| {}, inspect)
+}
+
+fn staged_job(printed: Result<Printed, PdfExportError>) -> u64 {
+    match printed {
+        Ok(Printed::Staged { job }) => job,
+        other => panic!("expected a staged print, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_file_already_there_survives_a_discarded_export_and_is_replaced_only_on_publish() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+
+    // The note changed while it printed: the page discards the export.
+    let job = staged_job(print(&jobs, request(&destination, true), writes(NEW)));
+    assert_eq!(std::fs::read(&destination).unwrap(), OLD);
+    jobs.discard("main", job);
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    assert_eq!(std::fs::read(&destination).unwrap(), OLD);
+
+    let job = staged_job(print(&jobs, request(&destination, true), writes(NEW)));
+    assert_eq!(jobs.publish("main", job), Ok(destination.clone()));
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    assert_eq!(std::fs::read(&destination).unwrap(), NEW);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_blank_or_unreadable_print_leaves_the_file_there_alone() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+
+    let blank = print(&jobs, request(&destination, true), writes(BLANK));
+    assert_eq!(blank, Ok(Printed::Blank));
+    let unreadable = print(&jobs, request(&destination, true), writes(b"not a pdf"));
+    assert_eq!(unreadable.unwrap_err().reason, Reason::InvalidOutput);
+    let empty = print(&jobs, request(&destination, true), writes(b""));
+    assert_eq!(empty.unwrap_err().reason, Reason::InvalidOutput);
+    let failed = print(&jobs, request(&destination, true), |file, _, done| {
+        std::fs::write(file, b"%PDF- half").unwrap();
+        done(Err(PdfExportError::new(Reason::PrintFailed, None)));
+    });
+    assert_eq!(failed.unwrap_err().reason, Reason::PrintFailed);
+
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    assert_eq!(std::fs::read(&destination).unwrap(), OLD);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn an_engine_that_never_answers_dropping_its_completion_fails_the_print() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+    let dropped = print(&jobs, request(&destination, true), |_, _, done| drop(done));
+    assert_eq!(dropped.unwrap_err().reason, Reason::PrintFailed);
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_print_that_times_out_cleans_up_when_it_answers_late_and_never_publishes() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+    let late: Arc<Mutex<Option<(PathBuf, Done)>>> = Arc::default();
+    let held = Arc::clone(&late);
+    let mut abandoned = None;
+    let mut timing_out = request(&destination, true);
+    timing_out.timeout = Duration::from_millis(20);
+
+    let timed_out = jobs.print(
+        timing_out,
+        move |file, _, done| *held.lock().unwrap() = Some((file, done)),
+        |job| abandoned = Some(job),
+        inspect,
+    );
+    assert_eq!(timed_out.unwrap_err().reason, Reason::Timeout);
+    assert!(abandoned.is_some());
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+
+    // The window stays busy while the engine can still write.
+    let busy = print(&jobs, request(&destination, true), writes(NEW));
+    assert_eq!(busy.unwrap_err().reason, Reason::Busy);
+
+    // The engine writes after all, then answers: its file goes, the destination stays.
+    let (file, done) = late.lock().unwrap().take().unwrap();
+    std::fs::write(&file, NEW).unwrap();
+    done(Ok(()));
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    assert_eq!(std::fs::read(&destination).unwrap(), OLD);
+
+    // Then the window may export again.
+    let job = staged_job(print(&jobs, request(&destination, true), writes(NEW)));
+    jobs.discard("main", job);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn an_explicit_path_never_replaces_a_file() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+
+    // Already there: refused before anything prints.
+    let refused = print(&jobs, request(&destination, false), |_, _, _| {
+        panic!("nothing prints over an existing file")
+    });
+    assert_eq!(refused.unwrap_err().reason, Reason::Exists);
+
+    // Made while it printed: refused at publish, the newcomer kept.
+    let fresh = folder.join("Fresh.pdf");
+    let job = staged_job(print(&jobs, request(&fresh, false), writes(NEW)));
+    std::fs::write(&fresh, OLD).unwrap();
+    assert_eq!(
+        jobs.publish("main", job).unwrap_err().reason,
+        Reason::Exists
+    );
+    assert_eq!(std::fs::read(&fresh).unwrap(), OLD);
+    assert_eq!(names(&folder), ["Fresh.pdf", "Roadmap.pdf"]);
+
+    let other = folder.join("Other.pdf");
+    let job = staged_job(print(&jobs, request(&other, false), writes(NEW)));
+    assert_eq!(jobs.publish("main", job), Ok(other.clone()));
+    assert_eq!(std::fs::read(&other).unwrap(), NEW);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_job_is_published_or_discarded_once_and_only_by_its_window() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+    let job = staged_job(print(&jobs, request(&destination, true), writes(NEW)));
+
+    assert_eq!(
+        jobs.publish("other", job).unwrap_err().reason,
+        Reason::WriteFailed
+    );
+    jobs.discard("other", job);
+    assert_eq!(jobs.publish("main", job), Ok(destination.clone()));
+    assert_eq!(
+        jobs.publish("main", job).unwrap_err().reason,
+        Reason::WriteFailed
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_new_export_removes_the_file_a_reloaded_page_left_staged() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+    staged_job(print(&jobs, request(&destination, true), writes(NEW)));
+    let job = staged_job(print(&jobs, request(&destination, true), writes(NEW)));
+    assert_eq!(names(&folder).len(), 2);
+    jobs.discard("main", job);
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_path_the_engine_cannot_take_is_refused_before_it_prints() {
+    for path in ["relative.pdf", "/tmp/a\0b.pdf", "/", ""] {
+        assert_eq!(
+            destination(path).unwrap_err().reason,
+            Reason::InvalidPath,
+            "{path:?}"
+        );
+    }
+    #[cfg(unix)]
+    assert_eq!(
+        destination("/home/me/Roadmap.pdf"),
+        Ok(PathBuf::from("/home/me/Roadmap.pdf"))
+    );
+}
