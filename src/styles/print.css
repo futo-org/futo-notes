@@ -48,6 +48,15 @@
     display: none !important;
   }
 
+  /* The same, for a WebKit with no `:has()` (before Safari 15.4: macOS 11's WKWebView), which
+   * drops the rule above whole: the export marks the path to the printed note's body itself
+   * (src/features/editor/desktop/printPath.ts), and this keeps exactly what the rule above
+   * keeps. Its own rule, so an engine that drops the one above still reads it. */
+  body[data-print-path]
+    *:not([data-print-path]):not(.note-body:not(.is-hidden)):not(.note-body:not(.is-hidden) *) {
+    display: none !important;
+  }
+
   /* Ligatures off: a PDF engine writes an "fi" ligature as one glyph that copy and search
    * read as nothing ("fixture" came out "xture"). */
   .note-body {

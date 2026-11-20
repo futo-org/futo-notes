@@ -39,6 +39,7 @@
   import { keepPaneScroll } from './keepPaneScroll';
   import { keepForPrint } from './printKeeps';
   import { anchorsForPrint } from './lineSegments';
+  import { markPrintPath } from './printPath';
   import { opensBehind, resolvePressedLink } from './linkTarget';
   import { openPressedLink } from '$lib/platform/openExternalUrl';
   import type { PrintReady } from '$lib/platform/tauri/exportPdf';
@@ -454,8 +455,9 @@
    *  still unfinished after 10 s print as they stand. Then the room each heading and each
    *  table header needs below it on paper is measured (printKeeps.ts). Answers the web links
    *  the page prints, each link that opens outside the app given its `href` for the print
-   *  (lineSegments.ts `anchorsForPrint`, printedLinks.ts), and what takes the measured room,
-   *  the pictures' print-only labels and the `href`s off again once the export is over. */
+   *  (lineSegments.ts `anchorsForPrint`, printedLinks.ts), the path to this note marked for
+   *  print.css (printPath.ts), and what takes the measured room, the pictures' print-only
+   *  labels, the `href`s and the marks off again once the export is over. */
   export async function readyToPrint(): Promise<PrintReady> {
     if (!view) return { links: [], restore: () => {} };
     const unfreezePictures = await view.pictures.loadAll();
@@ -469,9 +471,11 @@
     }
     const unkeep = keepForPrint(view.displayLines(), view.lineElements());
     const unanchor = anchorsForPrint(wrap);
+    const unmark = markPrintPath(wrap);
     return {
       links: printedLinks(wrap),
       restore: () => {
+        unmark();
         unanchor();
         unkeep();
         unfreezePictures();
