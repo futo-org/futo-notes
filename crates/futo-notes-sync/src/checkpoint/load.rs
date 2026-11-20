@@ -39,8 +39,10 @@ fn load_folder_checkpoint(root: &Path, collection_id: &str, legacy: LegacyMap) -
             ..Loaded::default()
         };
     };
-    let has_data =
-        disk.max_version != 0 || !disk.object_map.is_empty() || !disk.pending_creates.is_empty();
+    let has_data = disk.max_version != 0
+        || !disk.object_map.is_empty()
+        || !disk.pending_creates.is_empty()
+        || !disk.folders.is_empty();
     if has_data && disk.collection_id.as_deref() != Some(collection_id) {
         let _ = demote(root);
         return Loaded {
@@ -66,5 +68,6 @@ fn load_folder_checkpoint(root: &Path, collection_id: &str, legacy: LegacyMap) -
         max_version: disk.max_version,
         pull_cursor: disk.pull_cursor.unwrap_or(0),
         checkpoint,
+        folders: disk.folders,
     }
 }

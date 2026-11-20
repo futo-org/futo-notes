@@ -28,7 +28,7 @@ import {
 } from './draft-and-external-write-scenarios.mjs';
 import { FOLDER_MOVE_CASES } from './folder-move-cases.mjs';
 import {
-  emptyFolderDoesNotSync,
+  emptyFolderSyncsAndItsDeleteReachesThePeer,
   folderXVsFileXAtSameLevel,
   moveIntoFolderWithExistingFilename,
   overdeepLocalPathIsReportedBeforeUpload,
@@ -169,7 +169,11 @@ export const scenarios = [
     fn: moveIntoFolderWithExistingFilename,
     matrices: ['desktop-desktop'],
   },
-  { name: 'empty folder does not sync', fn: emptyFolderDoesNotSync, matrices: ['desktop-desktop'] },
+  {
+    name: 'empty folder syncs and its delete reaches the peer',
+    fn: emptyFolderSyncsAndItsDeleteReachesThePeer,
+    matrices: ['desktop-desktop'],
+  },
   {
     name: 'unportable name never syncs and is left alone',
     fn: unportableNameNeverSyncsAndIsLeftAlone,

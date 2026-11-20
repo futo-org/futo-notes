@@ -8,6 +8,7 @@ mod collision_resolution;
 mod conflict_resolution;
 mod encrypted_note;
 mod ended_by_swap;
+mod folders;
 mod object_map;
 mod outcome;
 mod pull;
@@ -169,7 +170,11 @@ pub(crate) async fn cycle_with_checkpoint_and_clients(
         .await;
         phases.bootstrap_ms = elapsed_ms(started);
         match bootstrapped {
-            Ok(bootstrapped) => bootstrapped,
+            // The bootstrap read every object, folder records included.
+            Ok((summary, mut ready)) => {
+                ready.folders.adopted = true;
+                (summary, ready)
+            }
             Err(failure) => return Err(fail(failure.kind, &failure.state, phases)),
         }
     } else {
@@ -204,6 +209,8 @@ pub(crate) async fn cycle_with_checkpoint_and_clients(
             state: reached,
         }) => return Err(fail(kind, &reached, phases)),
     };
+    let (pushed, after_push) =
+        adopt_folder_records(&http, pushed, after_push, root, pre_write).await;
 
     if is_swapped(root, &after_push).map_err(|kind| fail(kind, &after_push, phases))? {
         return finish(combine(bootstrap, pushed), after_push, phases);
@@ -273,6 +280,28 @@ fn is_swapped(root: &Path, reached: &ConnectedState) -> Result<bool, SyncErrorKi
         FolderCheckpoint::Changed => Ok(true),
         FolderCheckpoint::Unreadable(error) => Err(checkpoint::vault_folder_error(root, error)),
     }
+}
+
+/// A vault that has not read the server's folder records yet — the first
+/// cycle on a version with folder sync — reads them now, after the push so
+/// push-first holds, and pushes its folders from the next cycle on. (A
+/// bootstrap pull already read them.) A failed adoption is retried next cycle
+/// and leaves folder push off until then; it never fails the cycle.
+async fn adopt_folder_records(
+    http: &crate::server::Http,
+    pushed: SyncSummary,
+    mut ready: ConnectedState,
+    root: &Path,
+    pre_write: &PreWrite,
+) -> (SyncSummary, ConnectedState) {
+    if ready.folders.adopted {
+        return (pushed, ready);
+    }
+    let mut adopted = SyncSummary::default();
+    // A failure leaves `adopted` false: what was learned is kept, folder push
+    // stays off, and the next cycle adopts again.
+    let _ = folders::adopt(http, &mut ready, root, pre_write, &mut adopted).await;
+    (combine(pushed, adopted), ready)
 }
 
 fn dirty_mapped_paths(state: &ConnectedState, root: &Path) -> HashSet<String> {

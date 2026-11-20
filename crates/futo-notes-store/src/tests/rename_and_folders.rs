@@ -437,11 +437,12 @@ fn mutations_report_the_post_commit_folder_projection() {
     let moved = store.move_note("Projects/note", "Archive").unwrap();
     assert_eq!(moved.folders, ["Archive", "Projects", "Projects/Empty"]);
 
+    // A folder lives until it is deleted: its last note going leaves it.
     let deleted = store.delete("Archive/note").unwrap();
-    assert_eq!(deleted.folders, ["Projects", "Projects/Empty"]);
+    assert_eq!(deleted.folders, ["Archive", "Projects", "Projects/Empty"]);
 
     let deleted_folder = store.delete_folder("Projects").unwrap();
-    assert!(deleted_folder.folders.is_empty());
+    assert_eq!(deleted_folder.folders, ["Archive"]);
 }
 
 // Folder rename once re-resolved every link in the vault against every note id

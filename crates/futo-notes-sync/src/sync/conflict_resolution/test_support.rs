@@ -45,6 +45,7 @@ pub(super) fn connected_state(base_url: String) -> ConnectedState {
         pull_cursor: 0,
         oversize_skip: HashMap::new(),
         storage: None,
+        folders: crate::checkpoint::FolderState::adopted_for_tests(),
         pending_creates: HashMap::new(),
         checkpoint: Default::default(),
     }

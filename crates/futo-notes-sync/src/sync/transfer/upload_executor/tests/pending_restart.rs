@@ -59,6 +59,16 @@ async fn restart_does_not_guess_between_ambiguous_pending_rename_matches() {
         .await;
     let mut state = connected();
     state.base_url = server.uri();
+    // Both folders are already recorded, so the only upload candidates are
+    // the two ambiguous notes.
+    for (folder, record) in [("one", "record-one"), ("two", "record-two")] {
+        state
+            .folders
+            .records
+            .entry(folder.into())
+            .or_default()
+            .insert(record.into(), 1);
+    }
     state.pending_creates.insert(
         "old/note.md".into(),
         PendingCreate {

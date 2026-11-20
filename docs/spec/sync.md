@@ -21,6 +21,7 @@ serialization boundaries are fixed by [desktop-rust.md](desktop-rust.md).
 - [Hosted sync — Log in with FUTO](sync/hosted-sync.md)
 - [Agent pairing (self-hosted)](sync/agent-pairing.md)
 - [Live sync (SSE)](sync/live-sync.md)
+- [Folders](sync/folders.md)
 - [Conflict & data safety](sync/conflict-and-data-safety.md)
 - [Instance journal](sync/instance-journal.md)
 - [Polling](sync/polling.md)

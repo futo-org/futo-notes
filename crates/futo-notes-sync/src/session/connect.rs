@@ -142,6 +142,7 @@ fn with_folder_checkpoint(
         pull_cursor: loaded.pull_cursor,
         oversize_skip: HashMap::new(),
         checkpoint: loaded.checkpoint,
+        folders: loaded.folders,
         ..state
     }
 }

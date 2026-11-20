@@ -221,6 +221,7 @@ async fn push_files(
     #[cfg(test)]
     scan_hook::around("after");
     let mut files = scan.files;
+    let local_folders = scan.folders;
     let mut next = state.clone();
     let mut summary = SyncSummary::default();
     let blocked_pending = recover_pending_creates(http, &mut next, root, &files, &mut summary)
@@ -318,6 +319,21 @@ async fn push_files(
             reached: next,
         };
         return ended_by_swap(root, state, stopped);
+    }
+    if let Err(kind) = super::folders::push_folders(
+        &mut PushContext {
+            http,
+            state: &mut next,
+            root,
+            summary: &mut summary,
+            pre_write,
+            save_checkpoint,
+        },
+        &local_folders,
+    )
+    .await
+    {
+        return Err(CycleFailure { kind, state: next });
     }
     append_derived_renames(&mut summary, &state.object_map, &next.object_map);
     if save_checkpoint(root, &mut next).is_err() {

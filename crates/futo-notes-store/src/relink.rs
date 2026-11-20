@@ -390,28 +390,6 @@ pub(crate) fn rename_changes(mappings: &[(String, String)]) -> Vec<FileChange> {
         .collect()
 }
 
-pub(crate) fn prune_empty_parents(root: &Path, note_path: &Path) {
-    let Some(mut directory) = note_path.parent().map(Path::to_owned) else {
-        return;
-    };
-    while directory != root && directory.starts_with(root) {
-        let empty = fs::read_dir(&directory)
-            .ok()
-            .and_then(|mut entries| entries.next())
-            .is_none();
-        let removed = empty
-            && vault_fs::relative_name(root, &directory)
-                .is_some_and(|relative| vault_fs::remove_dir(root, &relative, false).is_ok());
-        if !removed {
-            return;
-        }
-        let Some(parent) = directory.parent() else {
-            return;
-        };
-        directory = parent.to_owned();
-    }
-}
-
 #[cfg(test)]
 thread_local! {
     static FAIL_RELINK_WRITE: std::cell::RefCell<Option<String>> =

@@ -116,6 +116,8 @@ mod background_stop;
 mod connect;
 #[path = "server_integration/held_reply_proxy.rs"]
 mod held_reply_proxy;
+#[path = "server_integration/folder_sync/mod.rs"]
+mod folder_sync;
 #[path = "server_integration/name_collisions.rs"]
 mod name_collisions;
 #[path = "server_integration/oversize_blob.rs"]

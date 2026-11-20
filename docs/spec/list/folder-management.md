@@ -81,8 +81,8 @@
   case, moves up whole, in one rename, under the first free `<name>-N`, so
   it never lands back inside the folder being removed), wikilinks pointing at
   moved notes are rewritten, and
-  only then is the empty folder removed. Sync sees note moves, not
-  tombstones. If any note fails to move, the delete bails and nothing is
+  only then is the empty folder removed. Sync sees the note moves plus the
+  folder's own deleted record ([Folders](../sync/folders.md)). If any note fails to move, the delete bails and nothing is
   removed. The same-named subfolder moves last: if its rename fails, the
   other notes stay moved, the subfolder stays whole inside the folder, the
   delete warns, and deleting again finishes it. (An earlier note here describing an iOS-native recursive-destroy

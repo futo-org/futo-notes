@@ -31,8 +31,8 @@
   notes permanently; there is no trash in the native note-delete UI flow.
   Sync is unaffected either way — the file
   leaving the vault tombstones the note on the next sync exactly as a
-  permanent delete would. Deleting the only note in a folder prunes now-empty
-  ancestor folders on every platform. Desktop supplies the trash policy to the
+  permanent delete would. Deleting the only note in a folder leaves the folder:
+  a folder lives until it is deleted ([Folders](../sync/folders.md)). Desktop supplies the trash policy to the
   shared local-note store; native shells delete directly. →
   `futo-notes-store::LocalNoteStore::delete_with`, `local_notes_delete`
 - _(Desktop)_ The confirmation says what the active vault can actually recover:

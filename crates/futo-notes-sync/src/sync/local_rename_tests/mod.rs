@@ -78,6 +78,7 @@ fn synced(root: &Path, base_url: &str) -> ConnectedState {
         oversize_skip: HashMap::new(),
         storage: None,
         checkpoint: Default::default(),
+        folders: crate::checkpoint::FolderState::adopted_for_tests(),
     };
     checkpoint::save(root, &mut state).unwrap();
     set_rename_scope(root, Some("collection")).unwrap();

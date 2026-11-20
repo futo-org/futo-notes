@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use super::DiskState;
+use super::{DiskState, FolderState};
 
 pub(super) fn read_legacy(root: &Path) -> Option<DiskState<'static>> {
     let raw = std::fs::read_to_string(root.join(".app-state.json")).ok()?;
@@ -28,5 +28,6 @@ pub(super) fn read_legacy(root: &Path) -> Option<DiskState<'static>> {
             .get("e2eeCollectionId")
             .and_then(serde_json::Value::as_str)
             .map(|collection_id| Cow::Owned(collection_id.to_owned())),
+        folders: FolderState::default(),
     })
 }

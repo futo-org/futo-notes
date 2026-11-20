@@ -65,6 +65,10 @@ struct PullContext<'a> {
     pre_write: &'a PreWrite,
     summary: &'a mut SyncSummary,
     cursor: &'a mut PullCursor,
+    /// Folder record deletions, applied after every note change of the pull.
+    folder_removals: &'a mut Vec<super::folders::Removal>,
+    /// Object id → folder, for the records a disconnect demoted to ancestry.
+    folder_ancestry: &'a HashMap<String, String>,
 }
 
 /// A local write failed after the blob was already downloaded and decrypted:
@@ -114,6 +118,21 @@ fn apply_live_object(
     }
 
     match downloaded {
+        Ok(remote)
+            if super::folders::parse_record_name(&remote.name)
+                != super::folders::RecordName::NotARecord =>
+        {
+            if let Err((folder, error)) = super::folders::apply_record(
+                context.state,
+                context.root,
+                object,
+                &remote.name,
+                context.pre_write,
+                context.summary,
+            ) {
+                record_apply_failure(context, object, folder, error);
+            }
+        }
         Ok(remote) => {
             if let Err(error) = apply_remote(
                 context.state,
@@ -176,6 +195,12 @@ fn apply_remote_tombstones(
     protected_paths: &HashSet<String>,
 ) -> Result<(), SyncErrorKind> {
     for object in objects.iter().filter(|object| object.deleted) {
+        if let Some(removal) =
+            super::folders::removal_for(context.state, context.folder_ancestry, object)
+        {
+            context.folder_removals.push(removal);
+            continue;
+        }
         if mapped_name(context.state, &object.id)
             .is_some_and(|name| protected_paths.contains(&name))
         {
@@ -207,6 +232,7 @@ fn pending_live_downloads(
     objects
         .iter()
         .filter(|object| !object.deleted)
+        .filter(|object| !super::folders::is_known_record(state, &object.id))
         .filter(|object| {
             let Some(name) = mapped_name(state, &object.id) else {
                 return true;
@@ -324,10 +350,12 @@ pub(super) async fn pull_with_checkpoint_protected_client(
         }
     };
     let ancestry = checkpoint::load_ancestry(root);
+    let folder_ancestry = checkpoint::load_folder_ancestry(root);
     let bootstrap = state.object_map.is_empty() && since == 0;
     let mut next = state.clone();
     let mut summary = SyncSummary::default();
     let mut cursor = PullCursor::new(since);
+    let mut folder_removals = Vec::new();
     observe_remote_changes(&mut cursor, &objects);
     let tombstones = apply_remote_tombstones(
         &mut PullContext {
@@ -338,6 +366,8 @@ pub(super) async fn pull_with_checkpoint_protected_client(
             pre_write,
             summary: &mut summary,
             cursor: &mut cursor,
+            folder_removals: &mut folder_removals,
+            folder_ancestry: &folder_ancestry,
         },
         &objects,
         since,
@@ -364,6 +394,8 @@ pub(super) async fn pull_with_checkpoint_protected_client(
                 pre_write,
                 summary: &mut summary,
                 cursor: &mut cursor,
+                folder_removals: &mut folder_removals,
+                folder_ancestry: &folder_ancestry,
             },
             completed,
         );
@@ -378,6 +410,11 @@ pub(super) async fn pull_with_checkpoint_protected_client(
             reached: next,
         };
         return ended_by_swap(root, state, stopped);
+    }
+    for change_seq in
+        super::folders::apply_removals(&mut next, root, folder_removals, pre_write, &mut summary)
+    {
+        cursor.fail(change_seq);
     }
     append_derived_renames(&mut summary, &state.object_map, &next.object_map);
     next.max_version = cursor.value();

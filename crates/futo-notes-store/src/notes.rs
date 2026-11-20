@@ -8,7 +8,6 @@ use std::path::Path;
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
 use futo_notes_model::make_id;
 
-use crate::relink::prune_empty_parents;
 use crate::{
     io_error, is_markdown_path, moved_note_id, note_filename, paths, vault, FileChange,
     LocalNoteStore, MutationResult, NoteRename, Snapshot, VaultFile,
@@ -88,15 +87,10 @@ impl LocalNoteStore {
                     notes.push(metadata);
                 }
                 None => {
+                    // A folder the pull emptied stays: folders live until
+                    // deleted, and the sync engine applies a peer's folder
+                    // delete itself.
                     self.search.notify(&FileChange::Removed(note_filename(id)));
-                    // The pull vacated this note's directory exactly as a local
-                    // delete or move would, so it gets the same cleanup — the
-                    // gone note's now-empty ancestors, nothing else. Without it
-                    // every peer that syncs a folder deletion keeps the emptied
-                    // directory forever in the reported `folders`.
-                    if let Ok(path) = paths::note_path(&self.root, id) {
-                        prune_empty_parents(&self.root, &path);
-                    }
                     removed.push(id.clone());
                 }
             }
@@ -303,7 +297,6 @@ impl LocalNoteStore {
         let journal_warning = self.forget_rename_into(id);
         // The file is gone: an attached editor's draft is discarded with it.
         crate::editor_session::terminate_deleted(&self.root, id)?;
-        prune_empty_parents(&self.root, &path);
         self.search.notify(&change);
         Ok(self.finish_mutation(
             Vec::new(),
