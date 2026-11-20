@@ -119,12 +119,7 @@ pub(super) fn annotated(
         if annotations.is_empty() {
             continue;
         }
-        let ids: Vec<Object> = annotations
-            .iter()
-            .map(|(rect, url)| {
-                Object::Reference(update.new_document.add_object(link_annotation(*rect, url)))
-            })
-            .collect();
+        let ids = add_annotations(&mut update.new_document, annotations)?;
         outcome.annotations += ids.len();
         append_annotations(&mut update, page, ids)?;
     }
@@ -133,6 +128,23 @@ pub(super) fn annotated(
         .save_to(&mut bytes)
         .map_err(|error| error.to_string())?;
     Ok((outcome, Some(bytes)))
+}
+
+/// Adds a link annotation per `(rect, url)` to `document`, answering references to them; a
+/// document with no object number left is refused (lopdf's `add_object` would abort).
+fn add_annotations(
+    document: &mut lopdf::Document,
+    annotations: &[(Rect, &str)],
+) -> Result<Vec<Object>, String> {
+    annotations
+        .iter()
+        .map(|(rect, url)| {
+            document
+                .try_add_object(link_annotation(*rect, url))
+                .map(Object::Reference)
+                .map_err(|error| error.to_string())
+        })
+        .collect()
 }
 
 fn has_link_annotation(document: &lopdf::Document, page: ObjectId) -> bool {
@@ -230,3 +242,24 @@ fn append_annotations(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod object_id_tests {
+    use super::*;
+
+    #[test]
+    fn a_document_with_no_object_number_left_is_refused_not_aborted() {
+        let mut document = lopdf::Document::with_version("1.7");
+        document.max_id = u32::MAX;
+        let rect = Rect {
+            x0: 0.0,
+            y0: 0.0,
+            x1: 1.0,
+            y1: 1.0,
+        };
+        let added = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            add_annotations(&mut document, &[(rect, "https://example.com")])
+        }));
+        assert!(matches!(added, Ok(Err(_))), "{added:?}");
+    }
+}
