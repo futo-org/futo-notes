@@ -90,12 +90,11 @@ pub(crate) struct PrintJob {
 }
 
 /// A web link the page printed, in document order: the text it shows and where it goes.
-/// WebView2 and WKWebView write a link annotation for every printed anchor themselves;
-/// WebKitGTK writes none, so on Linux these are found in the written PDF and linked there
-/// (`link_annotations.rs`).
+/// WebKitGTK writes no link annotations, so on Linux these are found in the written PDF and
+/// linked there (`link_annotations.rs`).
+#[cfg(target_os = "linux")]
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) struct PrintedLink {
     pub text: String,
     pub url: String,
@@ -109,6 +108,14 @@ pub(crate) struct PrintedLink {
     pub after: String,
 }
 
+/// The web links the page sends with a print. WebView2 and WKWebView write a link annotation
+/// for every printed anchor themselves, so off Linux the argument is accepted and skipped
+/// unread.
+#[cfg(target_os = "linux")]
+type Links = Vec<PrintedLink>;
+#[cfg(not(target_os = "linux"))]
+type Links = serde::de::IgnoredAny;
+
 /// Prints the main web view as a paginated PDF into a private file beside `path`. The page
 /// must already be in its print-ready state (every picture loaded); the print stylesheet does
 /// the rest. `links` are the web links it printed (none when left out). `replace`: the person
@@ -120,7 +127,7 @@ pub(crate) async fn export_note_pdf(
     state: tauri::State<'_, crate::application_state::AppState>,
     path: String,
     title: String,
-    links: Option<Vec<PrintedLink>>,
+    links: Option<Links>,
     replace: bool,
 ) -> Result<Printed, PdfExportError> {
     let request = jobs::Request {
@@ -228,7 +235,7 @@ fn inspect(file: &Path, links: &[PrintedLink]) -> Result<jobs::Inspected, PdfExp
 }
 
 #[cfg(not(target_os = "linux"))]
-fn inspect(_file: &Path, _links: &[PrintedLink]) -> Result<jobs::Inspected, PdfExportError> {
+fn inspect(_file: &Path, _links: &Links) -> Result<jobs::Inspected, PdfExportError> {
     Ok(jobs::Inspected::Drawn)
 }
 
