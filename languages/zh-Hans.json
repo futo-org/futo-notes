@@ -315,6 +315,7 @@
         "renameFailed": "无法重命名笔记。",
         "exportPdfFailed": "无法导出为 PDF：{detail}",
         "exportPdfNoteChanged": "导出期间打开的笔记已更改",
+        "exportPdfBlank": "打印出的页面是空白的；请重试",
         "confirmationUnavailable": "无法显示确认对话框。",
         "externalOpenFailed": "无法打开 Markdown 文件：{detail}"
       },

@@ -343,4 +343,61 @@ describe('createCurrentNoteActions Export to PDF', () => {
     expect(mocks.disk.size).toBe(0);
     expect(showToast).toHaveBeenCalledExactlyOnceWith(NOTE_CHANGED);
   });
+
+  /** The print answers `blank` this many times, then writes: as the Linux command does, a
+   *  blank print leaves no file. */
+  function blankPrints(times: number): void {
+    let left = times;
+    mocks.invoke.mockImplementation(async (_command: string, args: { path: string }) => {
+      if (left-- > 0) return 'blank';
+      mocks.disk.add(args.path);
+      return 'written';
+    });
+  }
+
+  it('prints a blank print again from a page made ready again, and says it is written', async () => {
+    blankPrints(1);
+    const showToast = vi.fn();
+    const restores = [vi.fn(), vi.fn()];
+    let prepared = 0;
+    const actions = makeActions({
+      showToast,
+      prepareForPrint: async () => {
+        // The first page is put back before the page gets ready again.
+        if (prepared === 1) expect(restores[0]).toHaveBeenCalledOnce();
+        return { links: [], restore: restores[prepared++] };
+      },
+    });
+
+    await expect(actions.exportToPdf(PDF)).resolves.toEqual({ kind: 'written' });
+
+    expect(prepared).toBe(2);
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    expect([...mocks.disk]).toEqual([PDF]);
+    expect(restores[0]).toHaveBeenCalledOnce();
+    expect(restores[1]).toHaveBeenCalledOnce();
+    expect(showToast).toHaveBeenCalledExactlyOnceWith({ path: 'notes.exportedToPdf' });
+  });
+
+  it('reports a print that comes out blank twice, and leaves no PDF', async () => {
+    blankPrints(2);
+    const showToast = vi.fn();
+    const restore = vi.fn();
+    const actions = makeActions({
+      showToast,
+      prepareForPrint: async () => ({ links: [], restore }),
+    });
+
+    const outcome = await actions.exportToPdf(PDF);
+
+    const reason = 'the printed pages came out blank; try again';
+    expect(outcome).toEqual({ kind: 'failed', reason });
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    expect(mocks.disk.size).toBe(0);
+    expect(restore).toHaveBeenCalledTimes(2);
+    expect(showToast).toHaveBeenCalledExactlyOnceWith({
+      path: 'notes.errors.exportPdfFailed',
+      arguments: { detail: reason },
+    });
+  });
 });

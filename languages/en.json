@@ -315,6 +315,7 @@
         "renameFailed": "Couldn't rename note.",
         "exportPdfFailed": "Couldn't export to PDF: {detail}",
         "exportPdfNoteChanged": "the open note changed during the export",
+        "exportPdfBlank": "the printed pages came out blank; try again",
         "confirmationUnavailable": "Unable to show confirmation dialog.",
         "externalOpenFailed": "Could not open Markdown file: {detail}"
       },

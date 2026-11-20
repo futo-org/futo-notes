@@ -82,7 +82,9 @@ export function createCurrentNoteActions(deps: CurrentNoteActionsDeps) {
         deps.showToast({ path: 'notes.exportedToPdf' });
         return { kind: 'written' };
       }
-      reason = localizedText('notes.errors.exportPdfNoteChanged');
+      reason = localizedText(
+        result === 'blank' ? 'notes.errors.exportPdfBlank' : 'notes.errors.exportPdfNoteChanged',
+      );
     } catch (cause) {
       reason = cause instanceof Error ? cause.message : String(cause);
       console.warn('Failed to export the note to PDF', cause);

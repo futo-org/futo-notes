@@ -57,9 +57,17 @@ export interface ExportPdfRequest {
   stillOpen: () => boolean;
 }
 
-/** How an export ended: written, canceled in the dialog, or given up because the open note
- *  changed while it ran (nothing left on disk). Anything else throws. */
-export type ExportPdfResult = 'written' | 'canceled' | 'noteChanged';
+/** How an export ended: written, canceled in the dialog, given up because the open note
+ *  changed while it ran, or printed blank twice (nothing left on disk either way). Anything
+ *  else throws. */
+export type ExportPdfResult = 'written' | 'canceled' | 'noteChanged' | 'blank';
+
+/** What `export_note_pdf` answers: written, or (Linux) every page came out blank and the file
+ *  was removed (apps/tauri/src-tauri/src/pdf_export/blank_print.rs). */
+type Printed = 'written' | 'blank';
+
+/** A blank print is printed once more, from a page made ready again, then reported. */
+const PRINT_ATTEMPTS = 2;
 
 let lastFolder: string | null = null;
 
@@ -72,16 +80,29 @@ export async function exportPdf(request: ExportPdfRequest): Promise<ExportPdfRes
   if (typeof path !== 'string') return 'canceled';
   const { dirname } = await import('@tauri-apps/api/path');
   lastFolder = await dirname(path);
-  const { links, restore } = await request.prepare();
+  let ready: PrintReady | null = await request.prepare();
   // Every engine names its PDF after the page's title: for the print, the note's.
   const windowTitle = document.title;
   try {
-    if (!request.stillOpen()) return 'noteChanged';
-    document.title = request.title;
-    await invoke<void>('export_note_pdf', { path, title: request.title, links });
+    for (let attempt = 1; ; attempt++) {
+      if (!request.stillOpen()) return 'noteChanged';
+      document.title = request.title;
+      const printed = await invoke<Printed>('export_note_pdf', {
+        path,
+        title: request.title,
+        links: ready.links,
+      });
+      document.title = windowTitle;
+      if (printed !== 'blank') break;
+      if (attempt === PRINT_ATTEMPTS) return 'blank';
+      const used: PrintReady = ready;
+      ready = null;
+      used.restore();
+      ready = await request.prepare();
+    }
   } finally {
     document.title = windowTitle;
-    restore();
+    ready?.restore();
   }
   if (!request.stillOpen()) {
     const { remove } = await import('@tauri-apps/plugin-fs');

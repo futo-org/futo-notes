@@ -20,6 +20,11 @@
   prints, a picture the app already holds included, so every page of the PDF is drawn.
   _(desktop)_ → `src/features/editor/desktop/pictureLoading.ts` `loadAll`,
   `tests/desktop-pdf-export-stories.mjs`
+- On Linux, an export whose pages print blank (nothing drawn on any page) is printed once more
+  after the note makes itself ready again; blank again, it fails with "Couldn't export to PDF:
+  the printed pages came out blank; try again" and leaves no PDF. A blank PDF is never saved
+  silently. _(desktop)_ → `apps/tauri/src-tauri/src/pdf_export/blank_print.rs`,
+  `src/lib/platform/tauri/exportPdf.ts`
 - The PDF is the open note as the editor shows it, its unsaved draft included: the title at
   the top of page 1, then the body, in the same fonts, sizes and spacing, always on the light
   palette whatever the theme. The window does not change while it prints. _(desktop)_
