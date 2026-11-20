@@ -5,6 +5,7 @@
 // `node tests/desktop-pdf-export-stories.mjs [filter]` runs the stories whose name holds it.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,12 +25,34 @@ import {
 
 const OUT = mkdtempSync(join(tmpdir(), 'futo-pdf-export-'));
 const VAULT = devVault();
-const VAULT_IMAGE = 'desktop-pdf-export-story.png';
+/** This run's own suffix for every file it writes into the vault: a fixture is created only
+ *  where nothing is (`inVault`), so a file of the same name, anyone's, is never truncated or
+ *  deleted, and only files this run made are removed. */
+const RUN = randomBytes(4).toString('hex');
+const VAULT_IMAGE = `desktop-pdf-export-story-${RUN}.png`;
 /** The keeps story's picture, under a name of its own: the app keeps drawing a picture it loaded
  *  once, so one file rewritten at another size between stories shows the first size in both. */
-const KEEPS_IMAGE = 'desktop-pdf-export-keeps-story.png';
+const KEEPS_IMAGE = `desktop-pdf-export-keeps-story-${RUN}.png`;
 /** The picture two notes show in turn, the second time from the engine's cache. */
-const REUSED_IMAGE = 'desktop-pdf-export-reused-story.png';
+const REUSED_IMAGE = `desktop-pdf-export-reused-story-${RUN}.png`;
+
+/** The vault files this run created, which are the only ones it removes. */
+const created = new Set();
+
+/** Create `name` in the vault holding `data`; fails if it is already there. */
+function inVault(name, data) {
+  const path = join(VAULT, name);
+  writeFileSync(path, data, { flag: 'wx' });
+  created.add(path);
+  return path;
+}
+
+/** Remove `name` from the vault if this run created it. */
+function outOfVault(name) {
+  const path = join(VAULT, name);
+  if (!created.delete(path)) return;
+  rmSync(path, { force: true });
+}
 /** A size no drawn background of the page shares, so `pdfimages` finds this picture by it. */
 const IMAGE_WIDTH = 123;
 const IMAGE_HEIGHT = 77;
@@ -126,11 +149,10 @@ async function inTitledNote(title, run) {
 await story(
   'prints the note as it shows: title first, its draft, no front matter or chrome',
   async () => {
-    const noteId = 'Export fixture story';
-    const file = join(VAULT, `${noteId}.md`);
-    writeFileSync(join(VAULT, VAULT_IMAGE), solidPng(IMAGE_WIDTH, IMAGE_HEIGHT));
-    writeFileSync(
-      file,
+    const noteId = `Export fixture story ${RUN}`;
+    inVault(VAULT_IMAGE, solidPng(IMAGE_WIDTH, IMAGE_HEIGHT));
+    inVault(
+      `${noteId}.md`,
       [
         '---',
         'author: frontmatterauthor',
@@ -199,7 +221,9 @@ await story(
         act('do', 'DeleteNote');
         act('do', 'ConfirmDialog');
       }
-      rmSync(join(VAULT, VAULT_IMAGE), { force: true });
+      // Deleted through its menu above; this takes it off disk only if that never ran.
+      outOfVault(`${noteId}.md`);
+      outOfVault(VAULT_IMAGE);
     }
   },
 );
@@ -267,7 +291,7 @@ function picturesAndTables(image) {
 }
 
 await story('a heading over a picture and a table header row never end a page', async () => {
-  writeFileSync(join(VAULT, KEEPS_IMAGE), solidPng(900, 420));
+  inVault(KEEPS_IMAGE, solidPng(900, 420));
   try {
     await inTitledNote('Export keeps story', async () => {
       pasted(picturesAndTables(KEEPS_IMAGE));
@@ -287,7 +311,7 @@ await story('a heading over a picture and a table header row never end a page', 
       }
     });
   } finally {
-    rmSync(join(VAULT, KEEPS_IMAGE), { force: true });
+    outOfVault(KEEPS_IMAGE);
   }
 });
 
@@ -321,7 +345,7 @@ await story('a note showing pictures the app loaded before prints them', async (
   // The second note's pictures come from the engine's cache, complete the moment they are
   // given their address and their load events a moment later: those used to land in the middle
   // of the print, which then drew nothing on any page.
-  writeFileSync(join(VAULT, REUSED_IMAGE), solidPng(900, 420));
+  inVault(REUSED_IMAGE, solidPng(900, 420));
   try {
     for (const title of ['Export pictures first story', 'Export pictures again story']) {
       await inTitledNote(title, async () => {
@@ -331,7 +355,7 @@ await story('a note showing pictures the app loaded before prints them', async (
       });
     }
   } finally {
-    rmSync(join(VAULT, REUSED_IMAGE), { force: true });
+    outOfVault(REUSED_IMAGE);
   }
 });
 
