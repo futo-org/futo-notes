@@ -13,8 +13,9 @@ export interface CurrentNoteActionsDeps {
   getActiveNoteId: () => string | null;
   /** The open note's title as its field shows it: the exported PDF's name and title. */
   getActiveTitle: () => string;
-  /** Makes the open note's page whole for printing: every picture loaded or settled. */
-  prepareForPrint: () => Promise<void>;
+  /** Makes the open note's page whole for printing: every picture loaded or settled. Answers
+   *  what puts the page back once the export is over. */
+  prepareForPrint: () => Promise<() => void>;
   /** Grows whenever another note is handed to the editor (the session's `noteSwitches`). */
   getNoteSwitches: () => number;
   runWithActiveNoteLock: <T>(operation: () => Promise<T>) => Promise<T>;

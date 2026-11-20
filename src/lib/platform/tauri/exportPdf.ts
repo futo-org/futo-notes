@@ -17,8 +17,9 @@ export interface ExportPdfRequest {
   filterName: string;
   /** Written as the PDF's document title. */
   title: string;
-  /** Called once a destination is chosen, before printing: the page makes itself whole. */
-  prepare: () => Promise<void>;
+  /** Called once a destination is chosen, before printing: the page makes itself whole. It
+   *  answers what puts the page back once the export is over, however it ends. */
+  prepare: () => Promise<() => void>;
   /**
    * Where to write, in place of the dialog: the agent's `ExportNoteToPdf`. Never over an
    * existing file — the dialog would have asked before replacing one.
@@ -47,15 +48,16 @@ export async function exportPdf(request: ExportPdfRequest): Promise<ExportPdfRes
   if (typeof path !== 'string') return 'canceled';
   const { dirname } = await import('@tauri-apps/api/path');
   lastFolder = await dirname(path);
-  await request.prepare();
-  if (!request.stillOpen()) return 'noteChanged';
+  const restore = await request.prepare();
   // Every engine names its PDF after the page's title: for the print, the note's.
   const windowTitle = document.title;
-  document.title = request.title;
   try {
+    if (!request.stillOpen()) return 'noteChanged';
+    document.title = request.title;
     await invoke<void>('export_note_pdf', { path, title: request.title });
   } finally {
     document.title = windowTitle;
+    restore();
   }
   if (!request.stillOpen()) {
     const { remove } = await import('@tauri-apps/plugin-fs');

@@ -219,6 +219,77 @@ await story('a long note runs onto more pages, and no page ends on a heading', (
   }),
 );
 
+/** The lines a page shows inside its margins, top to bottom: what `pdftotext -bbox` puts there
+ *  less what the page carries clipped past its margins (a box cut at the foot is printed again
+ *  whole on the next page, and is not this page's end). */
+function shownLines(pdf, page) {
+  const margin = (18 / 25.4) * 72;
+  const xml = poppler('pdftotext', '-f', String(page), '-l', String(page), '-bbox', pdf, '-');
+  const height = Number(xml.match(/<page width="[\d.]+" height="([\d.]+)"/)[1]);
+  const rows = new Map();
+  for (const [, top, bottom, word] of xml.matchAll(
+    /yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">([^<]*)</g,
+  )) {
+    const [y0, y1] = [Number(top), Number(bottom)];
+    if (Math.min(y1, height - margin) - Math.max(y0, margin) < 0.4 * (y1 - y0)) continue;
+    const row = Math.round(y0);
+    rows.set(row, [...(rows.get(row) ?? []), word]);
+  }
+  return [...rows.keys()].sort((a, b) => a - b).map((row) => rows.get(row).join(' '));
+}
+
+await story('a heading over a picture and a table header row never end a page', async () => {
+  writeFileSync(join(VAULT, VAULT_IMAGE), solidPng(900, 420));
+  try {
+    await inTitledNote('Export keeps story', async (noteId) => {
+      // Filler of one line more each time puts every heading and header row at another height
+      // on its page: on HEAD before the keeps, three headings and two header rows ended pages.
+      const filler = (lines) =>
+        Array.from({ length: lines }, (_, line) => `Filler line ${line + 1} of ${lines}.`).join(
+          '\n\n',
+        );
+      const table = (n) =>
+        [
+          `| Head ${n} | Other |`,
+          '| --- | --- |',
+          `| row ${n} | cell |`,
+          `| row ${n}b | cell |`,
+        ].join('\n');
+      pasted(
+        [
+          ...Array.from({ length: 6 }, (_, index) =>
+            [filler(2 * index + 1), `## Picture ${index + 1}`, `![grey](${VAULT_IMAGE})`].join(
+              '\n\n',
+            ),
+          ),
+          ...Array.from({ length: 14 }, (_, index) => [filler(index + 1), table(index + 1)]),
+        ]
+          .flat()
+          .join('\n\n'),
+      );
+      await untilIdle();
+      // Printed straight after the paste, WebKitGTK's PDF of this note comes out blank (every
+      // page, title too); opened again it prints. That is its own bug: reopen to test the keeps.
+      onRow('OpenNote', { noteId: 'another note' });
+      onRow('OpenNote', { noteId });
+      const pdf = exported('keeps');
+      const pages = Number(info(pdf).Pages);
+      assert.ok(pages > 3, `${pages} page(s)`);
+      for (let page = 1; page < pages; page++) {
+        const last = shownLines(pdf, page).at(-1);
+        assert.ok(last, `page ${page} shows nothing`);
+        assert.doesNotMatch(
+          last,
+          /^(Picture \d+|Head \d+ Other)$/,
+          `page ${page} ends on "${last}"`,
+        );
+      }
+    });
+  } finally {
+    rmSync(join(VAULT, VAULT_IMAGE), { force: true });
+  }
+});
+
 await story('an empty note prints one page holding only its title', () =>
   inTitledNote('Export empty story', async () => {
     const pdf = exported('empty');

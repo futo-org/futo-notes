@@ -29,7 +29,9 @@
   nothing is cut off at the page's side. _(desktop)_
 - Pages are the system's default paper (Letter in the US, A4 elsewhere) with 18 mm margins,
   no headers, footers or page numbers. A page never breaks through a line, a table row or a
-  picture, and a heading never ends a page: it moves on with the lines after it. _(desktop)_
+  picture, and a heading never ends a page: it moves on with the lines after it, a picture
+  under it included. A table's header row never ends a page either: it moves on with its
+  first row. _(desktop)_ → `src/features/editor/desktop/printKeeps.ts`, `desktopPrint.css`
 - The PDF's text is selectable and searchable, and its document title is the note's title.
   An empty note prints one page holding its title. _(desktop)_
   → `tests/desktop-pdf-export-stories.mjs`

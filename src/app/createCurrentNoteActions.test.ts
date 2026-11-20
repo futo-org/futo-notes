@@ -42,7 +42,7 @@ function makeActions(overrides: Partial<Parameters<typeof createCurrentNoteActio
   return createCurrentNoteActions({
     getActiveNoteId: () => 'Projects/Roadmap',
     getActiveTitle: () => 'Roadmap',
-    prepareForPrint: async () => {},
+    prepareForPrint: async () => () => {},
     getNoteSwitches: () => 0,
     runWithActiveNoteLock: async <T>(operation: () => Promise<T>) => operation(),
     showToast: vi.fn(),
@@ -267,28 +267,53 @@ describe('createCurrentNoteActions Export to PDF', () => {
 
   it('writes the PDF and says so when the note stays open', async () => {
     const showToast = vi.fn();
-    const actions = makeActions({ showToast, getNoteSwitches: () => 3 });
+    const restore = vi.fn();
+    const actions = makeActions({
+      showToast,
+      getNoteSwitches: () => 3,
+      prepareForPrint: async () => restore,
+    });
 
     await expect(actions.exportToPdf(PDF)).resolves.toEqual({ kind: 'written' });
 
     expect([...mocks.disk]).toEqual([PDF]);
     expect(showToast).toHaveBeenCalledExactlyOnceWith({ path: 'notes.exportedToPdf' });
+    expect(restore).toHaveBeenCalledOnce();
+  });
+
+  it('puts the page back after a print that fails', async () => {
+    const restore = vi.fn();
+    mocks.duringPrint.mockImplementationOnce(() => {
+      expect(restore).not.toHaveBeenCalled();
+      throw new Error('printer gone');
+    });
+    const actions = makeActions({ prepareForPrint: async () => restore });
+
+    await expect(actions.exportToPdf(PDF)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'printer gone',
+    });
+
+    expect(restore).toHaveBeenCalledOnce();
   });
 
   it('prints nothing when another note opens while the page gets ready', async () => {
     let switches = 0;
     const showToast = vi.fn();
+    const restore = vi.fn();
     const actions = makeActions({
       showToast,
       getNoteSwitches: () => switches,
       prepareForPrint: async () => {
         switches += 2;
+        return restore;
       },
     });
 
     const outcome = await actions.exportToPdf(PDF);
 
     expect(outcome).toEqual({ kind: 'failed', reason: NOTE_CHANGED.arguments.detail });
+    expect(restore).toHaveBeenCalledOnce();
     expect(mocks.invoke).not.toHaveBeenCalled();
     expect(mocks.disk.size).toBe(0);
     expect(showToast).toHaveBeenCalledExactlyOnceWith(NOTE_CHANGED);
