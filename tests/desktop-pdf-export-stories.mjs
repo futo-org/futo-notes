@@ -291,6 +291,32 @@ await story('a heading over a picture and a table header row never end a page', 
   }
 });
 
+await story('a heading over more than four blank lines never ends a page', () =>
+  inTitledNote('Export blank keeps story', async () => {
+    // Each heading after filler one line longer than the last, so one lands at every height on
+    // its page, then six blank lines: the print CSS alone keeps four under a heading (before
+    // printKeeps measured them, three of the 24 headings ended a page).
+    const sections = Array.from({ length: 24 }, (_, index) =>
+      [
+        Array.from({ length: index + 1 }, (_, line) => `Filler ${index + 1}.${line + 1}.`).join(
+          '\n',
+        ),
+        `## Gap heading ${index + 1}\n\n\n\n\n\n\nAfter gap ${index + 1}.`,
+      ].join('\n\n'),
+    );
+    pasted(sections.join('\n\n'));
+    await untilIdle();
+    const pdf = exported('blank-keeps');
+    const pages = Number(info(pdf).Pages);
+    assert.ok(pages > 3, `${pages} page(s)`);
+    for (let page = 1; page < pages; page++) {
+      const last = shownLines(pdf, page).at(-1);
+      assert.ok(last, `page ${page} shows nothing`);
+      assert.doesNotMatch(last, /^Gap heading \d+$/, `page ${page} ends on "${last}"`);
+    }
+  }),
+);
+
 await story('a note showing pictures the app loaded before prints them', async () => {
   // The second note's pictures come from the engine's cache, complete the moment they are
   // given their address and their load events a moment later: those used to land in the middle

@@ -51,8 +51,8 @@ it('keeps a heading with the picture under it, the picture shrunk to the paper',
   expect(elements[0].style.getPropertyValue(PRINT_KEEP)).toBe('');
 });
 
-it('keeps a table header with its first body row; a heading over text keeps nothing', async () => {
-  const { lines, elements } = await drawn('# Text\n\nwords\n\n| a | b |\n| - | - |\n| c | d |');
+it('keeps a table header with its first body row', async () => {
+  const { lines, elements } = await drawn('words\n\n| a | b |\n| - | - |\n| c | d |');
   const header = lines.findIndex((line) => line.table?.role === 'header');
   laidOut(
     elements,
@@ -65,4 +65,30 @@ it('keeps a table header with its first body row; a heading over text keeps noth
   expect(kept[header]).toBe('48px');
   restore();
   expect(elements[header].style.getPropertyValue(PRINT_KEEP)).toBe('');
+});
+
+it('keeps a heading through every blank line under it to the first row of the text after', async () => {
+  // Six blank lines: more than the four lines the print CSS keeps under any heading.
+  const { lines, elements } = await drawn('# Text\n\n\n\n\n\n\nwords that may wrap\nmore');
+  const heights = [40, 24, 24, 24, 24, 24, 24, 48, 24];
+  laidOut(elements, heights);
+  vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+    lineHeight: '24px',
+  } as CSSStyleDeclaration);
+  const restore = keepForPrint(lines, elements);
+  const kept = elements.map((element) => element.style.getPropertyValue(PRINT_KEEP));
+  // The six blank lines, then the paragraph's first row only: a wrapped paragraph may break.
+  expect(kept).toEqual([`${6 * 24 + 24}px`, '', '', '', '', '', '', '', '']);
+  restore();
+  expect(elements[0].style.getPropertyValue(PRINT_KEEP)).toBe('');
+});
+
+it('keeps a heading through blank lines to a whole code line, which never breaks', async () => {
+  const { lines, elements } = await drawn('## Code\n\n\n\n\n\n```js\nlet a = 1;\n```');
+  const code = lines.findIndex((line) => line.code !== null);
+  const heights = lines.map((_, index) => (index === 0 ? 40 : index === code ? 51 : 24));
+  laidOut(elements, heights);
+  const restore = keepForPrint(lines, elements);
+  expect(elements[0].style.getPropertyValue(PRINT_KEEP)).toBe(`${(code - 1) * 24 + 51}px`);
+  restore();
 });
