@@ -24,10 +24,19 @@ export interface CurrentNoteActionsDeps {
   prepareForPrint: () => Promise<PrintReady>;
   /** Grows whenever another note is handed to the editor (the session's `noteSwitches`). */
   getNoteSwitches: () => number;
+  /** The note the editor shows, settled, and which attachment of it (it grows each time the
+   *  editor shows a note); null while a switch is pending or none is shown. */
+  getPrintAttachment: () => PrintAttachment | null;
   runWithActiveNoteLock: <T>(operation: () => Promise<T>) => Promise<T>;
   showToast: (message: ToastMessage) => void;
   onDeleted: (id: string) => void;
   onActiveNoteDeleted: () => void;
+}
+
+/** The note the editor shows, as `getPrintAttachment` answers it. */
+export interface PrintAttachment {
+  noteId: string;
+  generation: number;
 }
 
 /** The catalog's words for each way an export ends without a PDF and without a failure of
@@ -99,31 +108,39 @@ export function createCurrentNoteActions(deps: CurrentNoteActionsDeps) {
   /** Desktop: the open note as it shows, printed to a PDF where the person picks (or at
    *  `path`, the agent's `ExportNoteToPdf`). The draft on screen is what prints: nothing is
    *  saved or read back first. Another note opened while it runs, even one switched away from
-   *  and back, fails the export and leaves no PDF: the title is the one it began with. */
+   *  and back, fails the export and leaves no PDF: the title is the one it began with. It
+   *  starts only from a settled editor showing the note the title belongs to. */
   async function exportToPdf(path?: string): Promise<PdfExportOutcome> {
     closeMenu();
     const id = deps.getActiveNoteId();
     const title = deps.getActiveTitle() || (id ? idLeaf(id) : '');
     const switches = deps.getNoteSwitches();
+    const attachment = deps.getPrintAttachment();
     let reason: string;
-    try {
-      const result = await exportPdf({
-        suggestedName: `${title}.pdf`,
-        filterName: localizedText('notes.pdfFileFilterName'),
-        title,
-        prepare: deps.prepareForPrint,
-        stillOpen: () => deps.getNoteSwitches() === switches,
-        ...(path === undefined ? {} : { path }),
-      });
-      if (result === 'canceled') return { kind: 'canceled' };
-      if (result === 'written') {
-        deps.showToast({ path: 'notes.exportedToPdf' });
-        return { kind: 'written' };
+    if (id === null || attachment === null || attachment.noteId !== id) {
+      reason = localizedText('notes.errors.exportPdfNotReady');
+    } else {
+      try {
+        const result = await exportPdf({
+          suggestedName: `${title}.pdf`,
+          filterName: localizedText('notes.pdfFileFilterName'),
+          title,
+          prepare: deps.prepareForPrint,
+          stillOpen: () =>
+            deps.getNoteSwitches() === switches &&
+            deps.getPrintAttachment()?.generation === attachment.generation,
+          ...(path === undefined ? {} : { path }),
+        });
+        if (result === 'canceled') return { kind: 'canceled' };
+        if (result === 'written') {
+          deps.showToast({ path: 'notes.exportedToPdf' });
+          return { kind: 'written' };
+        }
+        reason = localizedText(EXPORT_PDF_ENDINGS[result]);
+      } catch (cause) {
+        reason = pdfFailureReason(cause);
+        console.warn('Failed to export the note to PDF', cause);
       }
-      reason = localizedText(EXPORT_PDF_ENDINGS[result]);
-    } catch (cause) {
-      reason = pdfFailureReason(cause);
-      console.warn('Failed to export the note to PDF', cause);
     }
     deps.showToast({ path: 'notes.errors.exportPdfFailed', arguments: { detail: reason } });
     return { kind: 'failed', reason };

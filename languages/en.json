@@ -317,6 +317,7 @@
         "exportPdfNoteChanged": "the open note changed during the export",
         "exportPdfBlank": "the printed pages came out blank; try again",
         "exportPdfBusy": "another export is still finishing",
+        "exportPdfNotReady": "the note is still opening; try again",
         "exportPdfExists": "a file with that name is already there",
         "exportPdfInvalidPath": "a file can't be saved at that location",
         "exportPdfWebviewTooOld": "this system's web view is too old to print to PDF; update it and try again",

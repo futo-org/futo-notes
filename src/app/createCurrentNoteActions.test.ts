@@ -30,6 +30,7 @@ function makeActions(overrides: Partial<Parameters<typeof createCurrentNoteActio
     getActiveTitle: () => 'Roadmap',
     prepareForPrint: async () => ({ links: [], restore: () => {} }),
     getNoteSwitches: () => 0,
+    getPrintAttachment: () => ({ noteId: 'Projects/Roadmap', generation: 1 }),
     runWithActiveNoteLock: async <T>(operation: () => Promise<T>) => operation(),
     showToast: vi.fn(),
     onDeleted: vi.fn(),

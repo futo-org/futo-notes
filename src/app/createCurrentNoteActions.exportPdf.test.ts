@@ -70,6 +70,7 @@ function makeActions(overrides: Partial<Parameters<typeof createCurrentNoteActio
     getActiveTitle: () => 'Roadmap',
     prepareForPrint: async () => ({ links: [], restore: () => {} }),
     getNoteSwitches: () => 0,
+    getPrintAttachment: () => ({ noteId: 'Projects/Roadmap', generation: 1 }),
     runWithActiveNoteLock: async <T>(operation: () => Promise<T>) => operation(),
     showToast: vi.fn(),
     onDeleted: vi.fn(),
@@ -225,6 +226,33 @@ it('never prints over a file at a path given without the dialog', async () => {
     reason: 'a file with that name is already there',
   });
   expect(mocks.disk.get(PDF)).toBe('the PDF from last week');
+});
+
+it('refuses to export while the editor is between notes or holds another one', async () => {
+  for (const attachment of [null, { noteId: 'Elsewhere', generation: 4 }]) {
+    const showToast = vi.fn();
+    const actions = makeActions({ showToast, getPrintAttachment: () => attachment });
+
+    const reason = 'the note is still opening; try again';
+    await expect(actions.exportToPdf()).resolves.toEqual({ kind: 'failed', reason });
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(failed(reason));
+  }
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.invoke).not.toHaveBeenCalled();
+});
+
+it('discards the print when the editor attaches the note again while it prints', async () => {
+  let generation = 1;
+  mocks.duringPrint.mockImplementation(() => {
+    generation += 1;
+  });
+  const actions = makeActions({
+    getPrintAttachment: () => ({ noteId: 'Projects/Roadmap', generation }),
+  });
+
+  await expect(actions.exportToPdf(PDF)).resolves.toEqual({ kind: 'failed', reason: NOTE_CHANGED });
+  expect(mocks.disk.size).toBe(0);
+  expect(mocks.staged.size).toBe(0);
 });
 
 it('runs one export at a time and gives the window its title back', async () => {

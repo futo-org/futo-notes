@@ -25,11 +25,14 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
 - One export runs per window, from the dialog until the print has answered (a timed-out
   print included): another asked for meanwhile fails with "Couldn't export to PDF: another
   export is still finishing". _(desktop)_ → `src/lib/platform/tauri/exportPdf.ts`
-- A note opened while an export runs, even when the person switches back before it ends
-  (checked after every print, a blank one's reprint included, and again just before saving),
-  fails it with "Couldn't export to PDF: the open note changed during the export" and saves
-  nothing: a PDF never pairs one note's title with another note's body. _(desktop)_
-  → `src/app/createCurrentNoteActions.svelte.ts`
+- An export starts only while the editor shows the open note and no note switch is pending;
+  otherwise it fails with "Couldn't export to PDF: the note is still opening; try again".
+  _(desktop)_ → `src/app/createCurrentNoteActions.svelte.ts`
+- A note opened while an export runs, even when the person switches back before it ends, or
+  the editor showing the note afresh (checked after every print, a blank one's reprint
+  included, and again just before saving), fails it with "Couldn't export to PDF: the open
+  note changed during the export" and saves nothing: a PDF never pairs one note's title with
+  another note's body. _(desktop)_ → `src/app/createCurrentNoteActions.svelte.ts`
 - Every picture in the note, near the screen or not, is loaded and settled before the note
   prints, a picture the app already holds included, so every page of the PDF is drawn.
   _(desktop)_ → `src/features/editor/desktop/pictureLoading.ts` `loadAll`,

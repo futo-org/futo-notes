@@ -44,6 +44,7 @@
     | 'isComposing'
     | 'refreshDecorations'
     | 'readyToPrint'
+    | 'printAttachment'
     | 'openFind'
     | 'stepFind'
     | 'setFindQuery'

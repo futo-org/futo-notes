@@ -107,6 +107,10 @@
   /** The table grips, as the view last placed them; null hides them. */
   let tableGrips = $state<TableGripsState | null>(null);
   let note: AttachedNote | null = null;
+  /** Grows each time the view is handed a note (or none): which showing a print came from. */
+  let shown = 0;
+  /** Switches and reloads asked for and not yet settled. */
+  let unsettled = 0;
   let opening = 0;
   let switching: Promise<void> = Promise.resolve();
   /** A background save failed and none has succeeded since: its toast is up. */
@@ -169,6 +173,7 @@
   };
 
   function show(attached: AttachedNote | null): void {
+    shown += 1;
     note = attached;
     headerTags = attached?.engine.headerTags() ?? [];
     headerTagEdits =
@@ -289,6 +294,16 @@
     }
   }
 
+  /** `run` is the next switch or reload; until it ends the editor is not settled. */
+  function queueSwitch(run: Promise<void>): void {
+    unsettled += 1;
+    switching = run
+      .catch(() => {})
+      .then(() => {
+        unsettled -= 1;
+      });
+  }
+
   /** Show `noteId`, releasing the note held before it: saved, or with `discardUnsaved`
    *  dropped. The same note is read back from disk; null shows no note. A rejection leaves
    *  the editor on the note it had. Calls run in order; one a later call supersedes does
@@ -308,7 +323,7 @@
           })
         : undefined,
     );
-    switching = run.catch(() => {});
+    queueSwitch(run);
     return run;
   }
 
@@ -325,7 +340,7 @@
           )
         : undefined,
     );
-    switching = run.catch(() => {});
+    queueSwitch(run);
     return run;
   }
 
@@ -347,6 +362,14 @@
 
   export function getContent(): string | undefined {
     return note?.engine.draftText();
+  }
+
+  /** The note the view shows for Export to PDF, and which showing of it: null while a switch
+   *  or reload is asked for and not yet settled, or when no note is shown. A print whose
+   *  `generation` changed by the time it ends may have drawn another note's body. */
+  export function printAttachment(): { noteId: string; generation: number } | null {
+    if (!note || unsettled > 0) return null;
+    return { noteId: note.noteId, generation: shown };
   }
 
   /** The note the host's attachment holds, as it last reported; null mid-switch. */

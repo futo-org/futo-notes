@@ -317,6 +317,7 @@
         "exportPdfNoteChanged": "导出期间打开的笔记已更改",
         "exportPdfBlank": "打印出的页面是空白的；请重试",
         "exportPdfBusy": "另一个导出仍在进行中",
+        "exportPdfNotReady": "笔记仍在打开；请重试",
         "exportPdfExists": "该位置已有同名文件",
         "exportPdfInvalidPath": "无法在该位置保存文件",
         "exportPdfWebviewTooOld": "此系统的网页视图版本过旧，无法打印为 PDF；请更新后重试",
