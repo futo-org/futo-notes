@@ -22,6 +22,7 @@ import {
   until,
   untilIdle,
 } from './lib/desktop-editor-story.mjs';
+import { linkBoxes } from './lib/pdf-link-boxes.mjs';
 
 const OUT = mkdtempSync(join(tmpdir(), 'futo-pdf-export-'));
 const VAULT = devVault();
@@ -106,6 +107,25 @@ const linkUrls = (pdf) =>
     .map((row) => row.trim().split(/\s+/))
     .filter((cells) => cells.length === 3)
     .map(([page, , url]) => `${page} ${url}`);
+/** The words under each link annotation's rectangle, as `page URL words`, one per printed line
+ *  a link covers (tests/lib/pdf-link-boxes.mjs): where each link sits, not only that it exists.
+ *  On Linux, where the export writes the links, they must be readable; an engine that writes
+ *  its own in compressed objects skips the check, said so in the output. */
+function linkedTexts(pdf, expected) {
+  const covered = linkBoxes(pdf);
+  if (covered === null && process.platform !== 'linux') {
+    console.log('    (link rectangles not checked: the PDF keeps them compressed)');
+    return expected;
+  }
+  assert.ok(covered, 'the link rectangles could not be read');
+  return covered;
+}
+
+/** `pdf`'s embedded images' sizes, as `pdfimages -list` gives them: `width×height`. */
+const imageSizes = (pdf) =>
+  [...poppler('pdfimages', '-list', pdf).matchAll(/\bimage\s+(\d+)\s+(\d+)\b/g)].map(
+    ([, width, height]) => `${width}×${height}`,
+  );
 
 /** The open note exported through its menu, as a person picks the item. Every page of it has
  *  text: a page with none is a blank print (WebKitGTK printed every page blank, title too,
@@ -205,6 +225,12 @@ await story(
         ['1 https://example.com/futo-pdf', '1 https://example.com/bare'],
         'each web link is one link annotation',
       );
+      // Over the link's own words, not the same words printed unlinked on the next line.
+      const links = [
+        '1 https://example.com/futo-pdf Body with a [web link] in it.',
+        '1 https://example.com/bare The web link again, unlinked, then the address [https://example.com/bare] as typed.',
+      ];
+      assert.deepEqual(linkedTexts(pdf, links), links);
       assert.match(text, /argumentThree/, 'the long code line printed whole');
       assert.match(text, /\bTen\b/, 'the wide table fits the page');
       assert.doesNotMatch(text, /frontmatterauthor|author:/, 'the front matter printed');
@@ -351,13 +377,53 @@ await story('a note showing pictures the app loaded before prints them', async (
       await inTitledNote(title, async () => {
         pasted(picturesAndTables(REUSED_IMAGE));
         await untilIdle();
-        assert.match(allText(exported(title)), /row 14b/);
+        const pdf = exported(title);
+        assert.match(allText(pdf), /row 14b/);
+        // Its pictures drawn: the file embedded as an image, not a blank where it stands.
+        assert.ok(imageSizes(pdf).includes('900×420'), `images: ${imageSizes(pdf)}`);
       });
     }
   } finally {
     outOfVault(REUSED_IMAGE);
   }
 });
+
+await story('a link alone on its line links that line, not the same word in a sentence', () =>
+  inTitledNote('Export standalone link story', async () => {
+    pasted(
+      [
+        'Read the docs here.',
+        '',
+        '[docs](https://example.org/docs)',
+        '',
+        'A wrapped [label that runs on long enough to wrap onto the next printed line of the ' +
+          'page for certain, it is long](https://wrap.example.org) end.',
+      ].join('\n'),
+    );
+    await untilIdle();
+    const pdf = exported('standalone-link');
+    // Only the second "docs", and the wrapped label on each of its two lines.
+    const links = [
+      '1 https://example.org/docs [docs]',
+      '1 https://wrap.example.org A wrapped [label that runs on long enough to wrap onto the next printed line of the]',
+      '1 https://wrap.example.org [page for certain, it is long] end.',
+    ];
+    assert.deepEqual(linkedTexts(pdf, links), links);
+  }),
+);
+
+await story('exports straight after a paste, before the note is saved', () =>
+  inTitledNote('Export straight after paste story', async () => {
+    const lines = Array.from({ length: 40 }, (_, index) => `Pasted line ${index + 1}.`);
+    pasted(lines.join('\n\n'));
+    // No wait for the save: the PDF prints what the editor shows.
+    assert.ok(read('state').pending.unsaved.length > 0, 'the paste was already saved');
+    const pdf = exported('straight-after-paste');
+    const text = allText(pdf);
+    assert.match(text, /Pasted line 1\./);
+    assert.match(text, /Pasted line 40\./);
+  }),
+);
 
 await story('an empty note prints one page holding only its title', () =>
   inTitledNote('Export empty story', async () => {
