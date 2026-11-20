@@ -222,6 +222,86 @@ fn a_new_export_removes_the_file_a_reloaded_page_left_staged() {
 }
 
 #[test]
+fn a_page_that_reloads_takes_its_printed_files_with_it() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+    let job = staged_job(print(&jobs, request(&destination, true), writes(NEW)));
+    let mut other = request(&folder.join("Other.pdf"), true);
+    other.window = "other".into();
+    let others = staged_job(print(&jobs, other, writes(NEW)));
+
+    jobs.page_loaded("main");
+    assert_eq!(
+        names(&folder).len(),
+        2,
+        "only the reloaded window's file goes"
+    );
+    assert_eq!(
+        jobs.publish("main", job).unwrap_err().reason,
+        Reason::WriteFailed
+    );
+    assert_eq!(std::fs::read(&destination).unwrap(), OLD);
+    jobs.discard("other", others);
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_print_that_ends_after_its_page_reloaded_removes_its_file() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+    let reloading = jobs.clone();
+    let printed = print(&jobs, request(&destination, true), move |file, _, done| {
+        std::fs::write(file, NEW).unwrap();
+        reloading.page_loaded("main");
+        done(Ok(()));
+    });
+    assert_eq!(printed.unwrap_err().reason, Reason::PrintFailed);
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    assert_eq!(std::fs::read(&destination).unwrap(), OLD);
+
+    // The new page exports as usual.
+    let job = staged_job(print(&jobs, request(&destination, true), writes(NEW)));
+    assert_eq!(jobs.publish("main", job), Ok(destination.clone()));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn exiting_removes_every_private_file_printed_or_printing() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+    staged_job(print(&jobs, request(&destination, true), writes(NEW)));
+
+    // Another window's print is still running (it timed out and has not answered).
+    let late: Arc<Mutex<Option<(PathBuf, Done)>>> = Arc::default();
+    let held = Arc::clone(&late);
+    let mut running = request(&folder.join("Other.pdf"), true);
+    running.window = "other".into();
+    running.timeout = Duration::from_millis(20);
+    let timed_out = jobs.print(
+        running,
+        move |file, _, done| {
+            std::fs::write(&file, NEW).unwrap();
+            *held.lock().unwrap() = Some((file, done));
+        },
+        |_| {},
+        inspect,
+    );
+    assert_eq!(timed_out.unwrap_err().reason, Reason::Timeout);
+    let (file, done) = late.lock().unwrap().take().unwrap();
+    std::fs::write(&file, NEW).unwrap();
+    assert_eq!(names(&folder).len(), 3);
+
+    jobs.discard_all();
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    assert_eq!(std::fs::read(&destination).unwrap(), OLD);
+    // Its engine answering afterwards finds nothing left to remove.
+    done(Ok(()));
+    assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
 fn a_path_the_engine_cannot_take_is_refused_before_it_prints() {
     for path in ["relative.pdf", "/tmp/a\0b.pdf", "/", ""] {
         assert_eq!(

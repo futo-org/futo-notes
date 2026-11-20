@@ -32,7 +32,31 @@ struct Jobs {
     /// Windows whose print is running, one that timed out included until its engine answers:
     /// one export per window.
     printing: HashSet<String>,
+    /// How many times each window's page has started loading: a print begun under an earlier
+    /// page has nobody left to publish or discard it.
+    pages: HashMap<String, u64>,
+    /// The app is exiting: nothing more is staged.
+    closed: bool,
+    /// Private files of prints that have not ended (a timed-out one until its engine answers).
+    unfinished: HashMap<u64, PathBuf>,
     staged: HashMap<u64, Staged>,
+}
+
+impl Jobs {
+    fn page(&self, window: &str) -> u64 {
+        self.pages.get(window).copied().unwrap_or(0)
+    }
+
+    /// Removes every file `window` printed and has not published or discarded.
+    fn discard_staged_of(&mut self, window: &str) {
+        self.staged.retain(|_, staged| {
+            let keep = staged.window != window;
+            if !keep {
+                remove(&staged.file);
+            }
+            keep
+        });
+    }
 }
 
 struct Staged {
@@ -103,11 +127,12 @@ impl PdfJobs {
         abandon: impl FnOnce(u64),
         inspect: impl FnOnce(&Path) -> Result<Inspected, PdfExportError>,
     ) -> Result<Printed, PdfExportError> {
-        let (job, reservation) = self.reserve(&request.window)?;
+        let (job, page, reservation) = self.reserve(&request.window)?;
         if !request.replace && request.destination.symlink_metadata().is_ok() {
             return Err(PdfExportError::new(Reason::Exists, None));
         }
         let file = create_private_file(&request.destination, job)?;
+        self.lock().unfinished.insert(job, file.clone());
 
         let (sender, receiver) = mpsc::channel();
         let slot = Arc::new(Mutex::new(Slot::Waiting(sender)));
@@ -129,8 +154,9 @@ impl PdfJobs {
                     // The engine may still write: its answer removes the file again and only
                     // then lets this window print again.
                     *waiting = Slot::Abandoned {
+                        job,
                         file: file.clone(),
-                        _reservation: reservation,
+                        reservation,
                     };
                     drop(waiting);
                     remove(&file);
@@ -145,9 +171,18 @@ impl PdfJobs {
         let result = answer
             .and_then(|()| check_pdf(&file))
             .and_then(|()| inspect(&file));
+        let mut jobs = self.lock();
+        jobs.unfinished.remove(&job);
         let printed = match result {
+            Ok(Inspected::Drawn) if jobs.closed || jobs.page(&request.window) != page => {
+                remove(&file);
+                Err(PdfExportError::new(
+                    Reason::PrintFailed,
+                    Some("the page that asked for the print is gone".into()),
+                ))
+            }
             Ok(Inspected::Drawn) => {
-                self.lock().staged.insert(
+                jobs.staged.insert(
                     job,
                     Staged {
                         window: request.window,
@@ -167,8 +202,29 @@ impl PdfJobs {
                 Err(error)
             }
         };
+        drop(jobs);
         drop(reservation);
         printed
+    }
+
+    /// `window`'s page started loading: the page that could publish or discard its prints is
+    /// gone. Their files are removed, and a print still running removes its own when it ends.
+    pub(crate) fn page_loaded(&self, window: &str) {
+        let mut jobs = self.lock();
+        *jobs.pages.entry(window.to_owned()).or_default() += 1;
+        jobs.discard_staged_of(window);
+    }
+
+    /// The app is exiting: every private file goes, printed or still printing.
+    pub(crate) fn discard_all(&self) {
+        let mut jobs = self.lock();
+        jobs.closed = true;
+        for (_, staged) in jobs.staged.drain() {
+            remove(&staged.file);
+        }
+        for (_, file) in jobs.unfinished.drain() {
+            remove(&file);
+        }
     }
 
     /// Moves `job`'s file onto its destination in one step: replacing a file there when the
@@ -215,29 +271,20 @@ impl PdfJobs {
         jobs.staged.remove(&job)
     }
 
-    /// This window's turn to print. Files it printed and never published or discarded (a page
-    /// reloaded mid-export) are removed: the page runs one export at a time.
-    fn reserve(&self, window: &str) -> Result<(u64, Reservation), PdfExportError> {
+    /// This window's turn to print, with the page it prints for. Files it printed and never
+    /// published or discarded are removed: the page runs one export at a time.
+    fn reserve(&self, window: &str) -> Result<(u64, u64, Reservation), PdfExportError> {
         let mut jobs = self.lock();
         if jobs.printing.contains(window) {
             return Err(PdfExportError::new(Reason::Busy, None));
         }
-        let orphans: Vec<u64> = jobs
-            .staged
-            .iter()
-            .filter(|(_, staged)| staged.window == window)
-            .map(|(&job, _)| job)
-            .collect();
-        for job in orphans {
-            if let Some(staged) = jobs.staged.remove(&job) {
-                remove(&staged.file);
-            }
-        }
+        jobs.discard_staged_of(window);
         jobs.printing.insert(window.to_owned());
         jobs.next += 1;
         let job = jobs.next;
         Ok((
             job,
+            jobs.page(window),
             Reservation {
                 shared: Arc::clone(&self.shared),
                 window: window.to_owned(),
@@ -268,8 +315,9 @@ enum Slot {
     Waiting(mpsc::Sender<Result<(), PdfExportError>>),
     /// The export gave up waiting: the engine's answer removes the file and frees the window.
     Abandoned {
+        job: u64,
         file: PathBuf,
-        _reservation: Reservation,
+        reservation: Reservation,
     },
     Answered,
 }
@@ -291,7 +339,12 @@ impl Completer {
             Slot::Waiting(sender) => {
                 let _ = sender.send(result);
             }
-            Slot::Abandoned { file, _reservation } => {
+            Slot::Abandoned {
+                job,
+                file,
+                reservation,
+            } => {
+                lock(&reservation.shared).unfinished.remove(&job);
                 remove(&file);
                 futo_notes_core::log_to_stderr!(
                     "[pdf-export] a print answered after the export gave up; its file was removed"
