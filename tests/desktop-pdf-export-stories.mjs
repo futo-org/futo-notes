@@ -28,6 +28,8 @@ const VAULT_IMAGE = 'desktop-pdf-export-story.png';
 /** The keeps story's picture, under a name of its own: the app keeps drawing a picture it loaded
  *  once, so one file rewritten at another size between stories shows the first size in both. */
 const KEEPS_IMAGE = 'desktop-pdf-export-keeps-story.png';
+/** The picture two notes show in turn, the second time from the engine's cache. */
+const REUSED_IMAGE = 'desktop-pdf-export-reused-story.png';
 /** A size no drawn background of the page shares, so `pdfimages` finds this picture by it. */
 const IMAGE_WIDTH = 123;
 const IMAGE_HEIGHT = 77;
@@ -244,35 +246,31 @@ function shownLines(pdf, page) {
   return [...rows.keys()].sort((a, b) => a - b).map((row) => rows.get(row).join(' '));
 }
 
+/** Six headings each over a picture of `image`, then fourteen tables, each after filler one
+ *  line longer than the last: every heading and header row lands at another height on its page
+ *  (on HEAD before the keeps, three headings and two header rows ended pages). */
+function picturesAndTables(image) {
+  const filler = (lines) =>
+    Array.from({ length: lines }, (_, line) => `Filler line ${line + 1} of ${lines}.`).join('\n\n');
+  const table = (n) =>
+    [`| Head ${n} | Other |`, '| --- | --- |', `| row ${n} | cell |`, `| row ${n}b | cell |`].join(
+      '\n',
+    );
+  return [
+    ...Array.from({ length: 6 }, (_, index) =>
+      [filler(2 * index + 1), `## Picture ${index + 1}`, `![grey](${image})`].join('\n\n'),
+    ),
+    ...Array.from({ length: 14 }, (_, index) => [filler(index + 1), table(index + 1)]),
+  ]
+    .flat()
+    .join('\n\n');
+}
+
 await story('a heading over a picture and a table header row never end a page', async () => {
   writeFileSync(join(VAULT, KEEPS_IMAGE), solidPng(900, 420));
   try {
     await inTitledNote('Export keeps story', async () => {
-      // Filler of one line more each time puts every heading and header row at another height
-      // on its page: on HEAD before the keeps, three headings and two header rows ended pages.
-      const filler = (lines) =>
-        Array.from({ length: lines }, (_, line) => `Filler line ${line + 1} of ${lines}.`).join(
-          '\n\n',
-        );
-      const table = (n) =>
-        [
-          `| Head ${n} | Other |`,
-          '| --- | --- |',
-          `| row ${n} | cell |`,
-          `| row ${n}b | cell |`,
-        ].join('\n');
-      pasted(
-        [
-          ...Array.from({ length: 6 }, (_, index) =>
-            [filler(2 * index + 1), `## Picture ${index + 1}`, `![grey](${KEEPS_IMAGE})`].join(
-              '\n\n',
-            ),
-          ),
-          ...Array.from({ length: 14 }, (_, index) => [filler(index + 1), table(index + 1)]),
-        ]
-          .flat()
-          .join('\n\n'),
-      );
+      pasted(picturesAndTables(KEEPS_IMAGE));
       await untilIdle();
       // Exported straight after the paste, as a person would: no page of it is blank.
       const pdf = exported('keeps');
@@ -290,6 +288,24 @@ await story('a heading over a picture and a table header row never end a page', 
     });
   } finally {
     rmSync(join(VAULT, KEEPS_IMAGE), { force: true });
+  }
+});
+
+await story('a note showing pictures the app loaded before prints them', async () => {
+  // The second note's pictures come from the engine's cache, complete the moment they are
+  // given their address and their load events a moment later: those used to land in the middle
+  // of the print, which then drew nothing on any page.
+  writeFileSync(join(VAULT, REUSED_IMAGE), solidPng(900, 420));
+  try {
+    for (const title of ['Export pictures first story', 'Export pictures again story']) {
+      await inTitledNote(title, async () => {
+        pasted(picturesAndTables(REUSED_IMAGE));
+        await untilIdle();
+        assert.match(allText(exported(title)), /row 14b/);
+      });
+    }
+  } finally {
+    rmSync(join(VAULT, REUSED_IMAGE), { force: true });
   }
 });
 

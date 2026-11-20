@@ -79,6 +79,24 @@ it('marks a picture whose file the shell cannot find', async () => {
   expect(picture.getAttribute('src')).toBe('asset://localhost/vault/not-synced-yet.png');
 });
 
+it('loads every picture for a print only once each one has handled its load', async () => {
+  const urls = vaultUrls();
+  urls.land('a.png');
+  note = await mountImageNote('![](a.png)', urls);
+  await drawn();
+  const [picture] = pictures(note);
+  // A picture its engine already holds is complete the moment it is given its URL, and its
+  // load event comes a moment later: printed before it, that event changes the page mid-print.
+  Object.defineProperty(picture, 'complete', { get: () => picture.hasAttribute('src') });
+  let ready = false;
+  const loading = note.view.pictures.loadAll(2_000).then(() => (ready = true));
+  expect(picture.getAttribute('src')).toBe('asset://localhost/vault/a.png');
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(ready).toBe(false);
+  picture.dispatchEvent(new Event('load'));
+  await loading;
+});
+
 it('watches a picture drawn by an edit, and forgets one deleted', async () => {
   const urls = vaultUrls();
   note = await mountImageNote('x', urls);

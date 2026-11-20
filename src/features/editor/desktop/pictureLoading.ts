@@ -49,6 +49,10 @@ export class EditorPictures {
   /** Each picture's height when it was given its URL, so a load above the pane knows how far
    *  it moved the text below it. */
   private readonly heightsBefore = new WeakMap<HTMLImageElement, number>();
+  /** Pictures given a URL whose load (or error) has not been handled yet. One the engine
+   *  already holds is `complete` at once and its load event follows a moment later: that
+   *  event's work (its room, the caret's redraw) must not land in the middle of a print. */
+  private readonly awaitingLoad = new WeakSet<HTMLImageElement>();
   /** Made with the first picture: a note without images needs none. */
   private watcher: IntersectionObserver | null = null;
   private readonly drawn: MutationObserver;
@@ -133,8 +137,10 @@ export class EditorPictures {
     }
   }
 
-  /** Every picture in the note given its URL, near the pane or not, and settled: loaded, or
-   *  marked as one that will not load. For printing the whole note (Export to PDF). One still
+  /** Every picture in the note given its URL, near the pane or not, and settled: loaded and
+   *  its load handled, or marked as one that will not load. For printing the whole note
+   *  (Export to PDF): WebKitGTK draws no page while a load's change to the page is still to
+   *  be laid out, so the print waits for each load event, not only for `complete`. One still
    *  unsettled after `timeoutMs` prints as it stands. */
   async loadAll(timeoutMs = 20_000): Promise<void> {
     const pictures = picturesIn(this.editor);
@@ -147,7 +153,7 @@ export class EditorPictures {
     const settled = (picture: HTMLImageElement) =>
       !picture.isConnected ||
       picture.parentElement!.hasAttribute(MISSING_PICTURE) ||
-      (picture.hasAttribute('src') && picture.complete);
+      (picture.hasAttribute('src') && picture.complete && !this.awaitingLoad.has(picture));
     while (pictures.some((picture) => !settled(picture)) && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -171,6 +177,7 @@ export class EditorPictures {
     const height = this.heights.get(url);
     atom.style.minHeight = height ? `${height}px` : '';
     this.heightsBefore.set(picture, atom.getBoundingClientRect().height);
+    this.awaitingLoad.add(picture);
     picture.src = url;
   }
 
@@ -178,6 +185,7 @@ export class EditorPictures {
    *  still and redraw what is drawn over the text. */
   private settled(picture: HTMLImageElement, event: Event): void {
     const failed = event.type === 'error';
+    this.awaitingLoad.delete(picture);
     const atom = picture.parentElement!;
     atom.style.minHeight = '';
     if (failed) atom.setAttribute(MISSING_PICTURE, '');

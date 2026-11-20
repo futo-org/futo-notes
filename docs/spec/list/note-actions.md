@@ -16,6 +16,10 @@
   fails it with "Couldn't export to PDF: the open note changed during the export" and leaves
   no PDF (one already printed is removed): a PDF never pairs one note's title with another
   note's body. _(desktop)_ → `src/app/createCurrentNoteActions.svelte.ts`
+- Every picture in the note, near the screen or not, is loaded and settled before the note
+  prints, a picture the app already holds included, so every page of the PDF is drawn.
+  _(desktop)_ → `src/features/editor/desktop/pictureLoading.ts` `loadAll`,
+  `tests/desktop-pdf-export-stories.mjs`
 - The PDF is the open note as the editor shows it, its unsaved draft included: the title at
   the top of page 1, then the body, in the same fonts, sizes and spacing, always on the light
   palette whatever the theme. The window does not change while it prints. _(desktop)_
