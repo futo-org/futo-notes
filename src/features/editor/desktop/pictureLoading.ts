@@ -10,7 +10,13 @@
  * synced) is marked so it shows its label (desktopImages.css). One whose file the shell could
  * not find is asked for again when the URLs change; one that failed to load, when the note is
  * opened again. */
-import { MISSING_PICTURE, PICTURE_CLASS, PICTURE_SOURCE, pictureOf } from './pictureElements';
+import {
+  MISSING_PICTURE,
+  PICTURE_CLASS,
+  PICTURE_SOURCE,
+  PRINT_MISSING_PICTURE,
+  pictureOf,
+} from './pictureElements';
 import { scrollerOf } from './paneScroll';
 
 /** How the shell resolves an image's destination to a URL the page can load
@@ -39,6 +45,13 @@ function picturesIn(node: Node): HTMLImageElement[] {
   return [...node.getElementsByClassName(PICTURE_CLASS)].filter(isPicture);
 }
 
+/** What `picture` shows, for telling whether it settled on it: its URL, or the destination
+ *  it has none for. */
+function showing(picture: HTMLImageElement): string {
+  const url = picture.getAttribute('src');
+  return url === null ? `no file: ${picture.getAttribute(PICTURE_SOURCE) ?? ''}` : `url: ${url}`;
+}
+
 export class EditorPictures {
   /** Each loaded URL's drawn height, CSS px: a picture given that URL again keeps that room
    *  until it loads (a picture's width and height attributes would stretch it under its
@@ -49,10 +62,13 @@ export class EditorPictures {
   /** Each picture's height when it was given its URL, so a load above the pane knows how far
    *  it moved the text below it. */
   private readonly heightsBefore = new WeakMap<HTMLImageElement, number>();
-  /** Pictures given a URL whose load (or error) has not been handled yet. One the engine
-   *  already holds is `complete` at once and its load event follows a moment later: that
-   *  event's work (its room, the caret's redraw) must not land in the middle of a print. */
-  private readonly awaitingLoad = new WeakSet<HTMLImageElement>();
+  /** What each picture last settled on (`settledOn`): its URL once its load or error was
+   *  handled, or its destination once the shell answered it has no file. A picture is settled
+   *  only while that is still what it shows: one given a new URL is loading again, whatever
+   *  mark its last source left. One the engine already holds is `complete` at once and its
+   *  load event follows a moment later: that event's work (its room, the caret's redraw) must
+   *  not land in the middle of a print, so `complete` alone is not settled. */
+  private readonly settledOn = new WeakMap<HTMLImageElement, string>();
   /** Made with the first picture: a note without images needs none. */
   private watcher: IntersectionObserver | null = null;
   private readonly drawn: MutationObserver;
@@ -138,11 +154,13 @@ export class EditorPictures {
   }
 
   /** Every picture in the note given its URL, near the pane or not, and settled: loaded and
-   *  its load handled, or marked as one that will not load. For printing the whole note
-   *  (Export to PDF): WebKitGTK draws no page while a load's change to the page is still to
-   *  be laid out, so the print waits for each load event, not only for `complete`. One still
-   *  unsettled after `timeoutMs` prints as it stands. */
-  async loadAll(timeoutMs = 20_000): Promise<void> {
+   *  its load handled, or known not to load. For printing the whole note (Export to PDF):
+   *  WebKitGTK draws no page while a load's change to the page is still to be laid out, so the
+   *  print waits for each load event, not only for `complete`. One still unsettled after
+   *  `timeoutMs` prints as its label, as one that will not load does: marked for paper only
+   *  (desktopPrint.css), so the screen keeps waiting for it and a late load draws nothing on
+   *  paper. Answers what takes those marks off again, once the export is over. */
+  async loadAll(timeoutMs = 20_000): Promise<() => void> {
     const pictures = picturesIn(this.editor);
     for (const picture of pictures) {
       if (this.near.has(picture)) continue;
@@ -151,12 +169,17 @@ export class EditorPictures {
     }
     const deadline = performance.now() + timeoutMs;
     const settled = (picture: HTMLImageElement) =>
-      !picture.isConnected ||
-      picture.parentElement!.hasAttribute(MISSING_PICTURE) ||
-      (picture.hasAttribute('src') && picture.complete && !this.awaitingLoad.has(picture));
+      !picture.isConnected || this.settledOn.get(picture) === showing(picture);
     while (pictures.some((picture) => !settled(picture)) && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
+    const frozen = pictures
+      .filter((picture) => !settled(picture))
+      .map((picture) => picture.parentElement!);
+    for (const atom of frozen) atom.setAttribute(PRINT_MISSING_PICTURE, '');
+    return () => {
+      for (const atom of frozen) atom.removeAttribute(PRINT_MISSING_PICTURE);
+    };
   }
 
   /** Give `picture` its URL, and its size where that URL loaded before; ask for it when it is
@@ -167,6 +190,7 @@ export class EditorPictures {
     if (!url) {
       void this.urls?.request(destination).then((resolved) => {
         if (resolved || !picture.isConnected || picture.hasAttribute('src')) return;
+        this.settledOn.set(picture, showing(picture));
         picture.parentElement!.setAttribute(MISSING_PICTURE, '');
         this.redraw();
       });
@@ -177,7 +201,7 @@ export class EditorPictures {
     const height = this.heights.get(url);
     atom.style.minHeight = height ? `${height}px` : '';
     this.heightsBefore.set(picture, atom.getBoundingClientRect().height);
-    this.awaitingLoad.add(picture);
+    this.settledOn.delete(picture);
     picture.src = url;
   }
 
@@ -185,7 +209,7 @@ export class EditorPictures {
    *  still and redraw what is drawn over the text. */
   private settled(picture: HTMLImageElement, event: Event): void {
     const failed = event.type === 'error';
-    this.awaitingLoad.delete(picture);
+    this.settledOn.set(picture, showing(picture));
     const atom = picture.parentElement!;
     atom.style.minHeight = '';
     if (failed) atom.setAttribute(MISSING_PICTURE, '');

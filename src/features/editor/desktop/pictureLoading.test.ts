@@ -97,6 +97,45 @@ it('loads every picture for a print only once each one has handled its load', as
   await loading;
 });
 
+it('prints a picture still loading at the deadline as its label, on paper only, until the export ends', async () => {
+  const urls = vaultUrls();
+  urls.land('slow.png');
+  note = await mountImageNote('![](slow.png)', urls);
+  await drawn();
+  const [picture] = pictures(note);
+  const restore = await note.view.pictures.loadAll(100);
+  const atom = picture.parentElement!;
+  expect(atom.hasAttribute('data-print-missing')).toBe(true);
+  // The screen keeps waiting for it: only the print shows the label.
+  expect(atom.hasAttribute('data-missing')).toBe(false);
+  restore();
+  expect(atom.hasAttribute('data-print-missing')).toBe(false);
+});
+
+it('counts a picture given a new address as loading, though it was missing before', async () => {
+  const urls = vaultUrls(false);
+  note = await mountImageNote('![](late.png)', urls);
+  await drawn();
+  note.bringNear();
+  await drawn();
+  const [picture] = pictures(note);
+  expect(picture.parentElement!.hasAttribute('data-missing')).toBe(true);
+  // Its file syncs in: it is given its URL, the mark from before still on it until it loads.
+  urls.land('late.png');
+  expect(picture.getAttribute('src')).toBe('asset://localhost/vault/late.png');
+  Object.defineProperty(picture, 'complete', { get: () => false });
+  let ready = false;
+  const loading = note.view.pictures.loadAll(2_000).then((restore) => {
+    ready = true;
+    return restore;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(ready).toBe(false);
+  picture.dispatchEvent(new Event('load'));
+  (await loading)();
+  expect(picture.parentElement!.hasAttribute('data-print-missing')).toBe(false);
+});
+
 it('watches a picture drawn by an edit, and forgets one deleted', async () => {
   const urls = vaultUrls();
   note = await mountImageNote('x', urls);

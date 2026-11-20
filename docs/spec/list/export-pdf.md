@@ -51,14 +51,15 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   (a code block's copy button, table grips, the format toolbar). Checkboxes print as they are
   ticked; a code block keeps its name and language as text. _(desktop)_
 - Every picture in the note is embedded, loaded first even when it was never scrolled near;
-  one that cannot load prints as its label, as on screen. _(desktop)_
+  one that cannot load prints as its label, as on screen, and so does one still loading
+  after 20 seconds: a picture never prints as nothing. _(desktop)_
 - Long code lines wrap, and a wide table shrinks to the page width with its cells wrapping:
   nothing is cut off at the page's side. _(desktop)_
 - Pages are the system's default paper (Letter in the US, A4 elsewhere) with 18 mm margins,
   no headers, footers or page numbers. A page never breaks through a line, a table row or a
   picture, and a heading never ends a page: it moves on with the lines after it, a picture
-  under it included. A table's header row never ends a page either: it moves on with its
-  first row. _(desktop)_ → `src/features/editor/desktop/printKeeps.ts`, `desktopPrint.css`
+  under it included, however many blank lines lie between it and the first that prints. A
+  table's header row never ends a page either: it moves on with its first row. _(desktop)_ → `src/features/editor/desktop/printKeeps.ts`, `desktopPrint.css`
 - The PDF's text is selectable and searchable, and its document title is the note's title.
   An empty note prints one page holding its title. _(desktop)_
   → `tests/desktop-pdf-export-stories.mjs`
@@ -71,8 +72,8 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   text in the PDF and adds its link there, appended to the file without changing how any page
   looks. A link it cannot find where it is printed stays plain text: it is never linked
   elsewhere, and the export still succeeds. A link alone on its line is found only on a
-  printed line of its own, never in a sentence holding the same words. A link whose words are
-  printed again, unlinked, the same way and with the same text beside them (two identical
-  lines, one of them the link) stays plain text too: nothing tells which is the link. A
-  WebKitGTK that writes links itself gets none added. _(desktop)_
+  printed line of its own, never in a sentence holding the same words. A link printed again
+  unlinked with the same text beside it (two identical lines, one linked) stays plain text
+  too: nothing tells which is the link. A WebKitGTK that writes links itself gets none
+  added. _(desktop)_
   → `apps/tauri/src-tauri/src/pdf_export/link_annotations.rs`

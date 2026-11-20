@@ -64,9 +64,10 @@
    * heading's unbreakable box reaches four lines further down (its padding), and a negative
    * margin as tall lays those lines where they were: a heading too near a page's foot moves
    * to the next page. Four lines hold its blank line and a code block's 27px header and first
-   * row (one row on paper, below); three left a heading 3px short of its code on macOS. Over
-   * a picture the export measures more (`--print-keep`, printKeeps.ts): the picture's line on
-   * paper, as tall as 300px, never fit in four. */
+   * row (one row on paper, below); three left a heading 3px short of its code on macOS. The
+   * export measures how far it must reach (`--print-keep`, printKeeps.ts): over every blank
+   * line under it to what prints next, a picture's line whole (as tall as 300px, never fit in
+   * four), and past more than four blank lines at all. */
   .desktop-editor :is(.h1, .h2, .h3, .h4, .h5, .h6) {
     --keep: max(4 * var(--line), var(--print-keep, 0px));
     break-after: avoid;
@@ -107,6 +108,25 @@
 
   .desktop-editor .atom.image {
     break-inside: avoid;
+  }
+
+  /* A picture still loading when the export stopped waiting (pictureLoading.ts `loadAll`)
+   * prints its label, as one that will not load shows it (desktopImages.css), never nothing;
+   * on paper only, so the window does not change. */
+  .desktop-editor .atom.image[data-print-missing] > .picture {
+    display: none;
+  }
+
+  .desktop-editor .atom.image[data-print-missing]::before {
+    content: attr(data-label);
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--color-muted, #737373);
+    -webkit-text-fill-color: currentColor;
+    background: color-mix(in srgb, var(--color-text, #0f0f0f) 6%, #fff);
   }
 
   /* macOS's PDF context paints a gradient's transparent or translucent stops opaque black: a

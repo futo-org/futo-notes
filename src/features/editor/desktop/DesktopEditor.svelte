@@ -449,21 +449,29 @@
 
   /** The note made whole for printing (Export to PDF): every picture loaded or settled, far
    *  from the pane too, and every code block's colours drawn (they are drawn in the background
-   *  after a note opens). What is still unfinished after 10 s prints as it stands. Then the
-   *  room each heading over a picture and each table header needs below it on paper is
-   *  measured (printKeeps.ts). Answers the web links the page prints (printedLinks.ts) and
-   *  what takes the measured room off again once the export is over. */
+   *  after a note opens). A picture still loading after 20 s prints as its label; colours
+   *  still unfinished after 10 s print as they stand. Then the room each heading and each
+   *  table header needs below it on paper is measured (printKeeps.ts). Answers the web links
+   *  the page prints (printedLinks.ts) and what takes the measured room and the pictures'
+   *  print-only labels off again once the export is over. */
   export async function readyToPrint(): Promise<PrintReady> {
     if (!view) return { links: [], restore: () => {} };
-    await view.pictures.loadAll();
+    const unfreezePictures = await view.pictures.loadAll();
     const deadline = performance.now() + 10_000;
     while (view?.codeColours.pending() && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    if (!view) return { links: [], restore: () => {} };
+    if (!view) {
+      unfreezePictures();
+      return { links: [], restore: () => {} };
+    }
+    const unkeep = keepForPrint(view.displayLines(), view.lineElements());
     return {
       links: printedLinks(wrap),
-      restore: keepForPrint(view.displayLines(), view.lineElements()),
+      restore: () => {
+        unkeep();
+        unfreezePictures();
+      },
     };
   }
 
