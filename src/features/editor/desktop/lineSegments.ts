@@ -110,8 +110,9 @@ export function createSegment(segment: Segment): Node {
 /** Give each link anchor in `root` that opens outside the app (the engine's
  *  `external_link_url`) its address as written, as its `href`, for a print: the printed PDF
  *  links it. While it has one, a press on it is a click on the text (linkPress.ts), never the
- *  start of a link's drag, and it is no stop of its own for Tab. Answers what takes them off
- *  again, once the export is over. */
+ *  start of a link's drag. It gets no `tabindex`: that would make it a focus target of its own
+ *  inside the editor, and a right click on it would take the focus from the note. Answers what
+ *  takes them off again, once the export is over. */
 export function anchorsForPrint(root: ParentNode): () => void {
   const given: HTMLAnchorElement[] = [];
   for (const anchor of root.querySelectorAll<HTMLAnchorElement>(`a[${DESTINATION}]`)) {
@@ -119,14 +120,12 @@ export function anchorsForPrint(root: ParentNode): () => void {
     if (href === null) continue;
     anchor.setAttribute('href', href);
     anchor.draggable = false;
-    anchor.tabIndex = -1;
     given.push(anchor);
   }
   return () => {
     for (const anchor of given) {
       anchor.removeAttribute('href');
       anchor.removeAttribute('draggable');
-      anchor.removeAttribute('tabindex');
     }
   };
 }

@@ -78,12 +78,13 @@ it('draws each link as an anchor holding its destination, with no address to fol
     ['[[x]]', null],
     ['js', null],
   ]);
-  // A press is a click on the text, never a link's drag, and Tab never stops on one.
+  // A press is a click on the text, never a link's drag; and no anchor is a focus target of
+  // its own, which a right click on it would move the note's focus to.
   const anchor = element.querySelector('a')!;
-  expect([anchor.draggable, anchor.tabIndex]).toEqual([false, -1]);
+  expect([anchor.draggable, anchor.hasAttribute('tabindex')]).toEqual([false, false]);
   restore();
   expect(drawn().every(([, , , href]) => href === null)).toBe(true);
-  expect(anchor.hasAttribute('tabindex')).toBe(false);
+  expect(anchor.hasAttribute('draggable')).toBe(false);
 });
 
 it('keeps a link’s anchor while its label is typed in, and draws it again for a new address', async () => {
