@@ -15,7 +15,7 @@ build:linux-packages:
     - $LINUX_RUNNER_TAG
   needs:
     - job: test
-  image: ubuntu:22.04@sha256:2edbbc5dc405e9612ba3584ce95480277e3eb374407b5505fe26f17df77c7dbc
+  image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
   before_script: &linux-before-script
     # Protected tag variables are present before setup begins. Preserve the
     # updater key only as a non-exported shell value, then remove both signing
@@ -96,7 +96,7 @@ build:linux-appimage:
     - $LINUX_RUNNER_TAG
   needs:
     - job: test
-  image: ubuntu:22.04@sha256:2edbbc5dc405e9612ba3584ce95480277e3eb374407b5505fe26f17df77c7dbc
+  image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
   before_script: *linux-before-script
   cache:
     - !reference [.cache-pnpm, cache]
@@ -166,7 +166,7 @@ build:linux-appimage:
 build:cli:linux:
   # The stock Rust image, pinned by digest, at the toolchain rust-toolchain.toml
   # names. It needs no GTK or Node, only a musl C compiler for ring and zstd.
-  image: docker.io/library/rust@sha256:948f9b08a66e7fe01b03a98ef1c7568292e07ec2e4fe90d88c07bb14563c84ff
+  image: docker.io/library/rust@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254
   stage: build
   needs: []
   before_script: []
