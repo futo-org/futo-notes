@@ -10,9 +10,10 @@ pub(crate) fn prepare_process() {
     raise_fd_limit();
     #[cfg(target_os = "linux")]
     {
-        configure_linux_display_backend();
+        let has_nvidia_gpu = linux_has_nvidia_gpu();
+        configure_linux_display_backend(has_nvidia_gpu);
         xwayland_scale::correct_xwayland_scale();
-        configure_linux_renderer();
+        configure_linux_renderer(has_nvidia_gpu);
         install_linux_log_filters();
     }
     #[cfg(all(target_os = "macos", debug_assertions))]
@@ -202,7 +203,7 @@ fn read_desktop_color_scheme_blocking() -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn linux_has_nvidia_gpu() -> bool {
+fn linux_has_nvidia_gpu() -> bool {
     let drm_vendor_is_nvidia = std::fs::read_dir("/sys/class/drm")
         .into_iter()
         .flatten()
@@ -220,19 +221,31 @@ pub(crate) fn linux_has_nvidia_gpu() -> bool {
         .unwrap_or(false)
 }
 
-/// GTK backend order when the user has not chosen one: X11 first, so a Wayland session runs the
+/// GTK backend order when the user has not chosen one. X11 first, so a Wayland session runs the
 /// app under XWayland, then Wayland for a session with no X server. WebKitGTK is GTK3, which on
 /// Wayland renders only at whole-number scales: at a 1.6x display it draws at 2x and the
 /// compositor shrinks the window, softening every glyph edge. Under XWayland (KDE "apply scaling
-/// themselves") it draws at the true scale. The AppImage launch hook sets the same order
-/// (`scripts/patch-appimage.mjs`); a deb or rpm install reaches only this.
-#[cfg(target_os = "linux")]
-const LINUX_DEFAULT_GDK_BACKEND: &str = "x11,wayland";
+/// themselves") it draws at the true scale.
+///
+/// With an NVIDIA GPU, Wayland first, as deb and rpm installs ran before 2.0.0. Under XWayland
+/// on NVIDIA the window stayed blank: reported on Kubuntu 24.04 (GitHub #67), and reproduced
+/// with WebKitGTK's GPU renderer on both XWayland 23.2 (Kubuntu 24.04's) and a current one,
+/// while native Wayland drew the same build. A blurry fractional scale beats an empty window.
+///
+/// The AppImage launch hook leaves the choice to this (`scripts/patch-appimage.mjs`).
+#[cfg(any(test, target_os = "linux"))]
+fn linux_default_gdk_backend(has_nvidia_gpu: bool) -> &'static str {
+    if has_nvidia_gpu {
+        "wayland,x11"
+    } else {
+        "x11,wayland"
+    }
+}
 
 #[cfg(target_os = "linux")]
-fn configure_linux_display_backend() {
+fn configure_linux_display_backend(has_nvidia_gpu: bool) {
     if std::env::var_os("GDK_BACKEND").is_none() {
-        std::env::set_var("GDK_BACKEND", LINUX_DEFAULT_GDK_BACKEND);
+        std::env::set_var("GDK_BACKEND", linux_default_gdk_backend(has_nvidia_gpu));
     }
 }
 
@@ -255,7 +268,7 @@ pub(crate) fn with_screen_sized_windows(mut context: tauri::Context) -> tauri::C
 }
 
 #[cfg(target_os = "linux")]
-fn configure_linux_renderer() {
+fn configure_linux_renderer(has_nvidia_gpu: bool) {
     const WEBKIT_SOFTWARE_RENDER: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
 
     // Preserve an explicit WebKit setting. Otherwise retain the blank-window
@@ -264,7 +277,7 @@ fn configure_linux_renderer() {
     if linux_should_set_software_render(
         std::env::var_os(WEBKIT_SOFTWARE_RENDER).is_some(),
         std::env::var_os("FUTO_NOTES_SOFTWARE_RENDER").as_deref(),
-        linux_has_nvidia_gpu(),
+        has_nvidia_gpu,
     ) {
         std::env::set_var(WEBKIT_SOFTWARE_RENDER, "1");
     }
@@ -382,6 +395,13 @@ mod tests {
         assert!(!has_nvidia_kernel_module(
             "nvidia_uvm 1 0 - Live 0x0\nnouveau 2 1 - Live 0x0\n"
         ));
+    }
+
+    #[test]
+    fn nvidia_keeps_native_wayland_first() {
+        // GitHub #67: under XWayland on NVIDIA the window stayed blank.
+        assert_eq!(linux_default_gdk_backend(true), "wayland,x11");
+        assert_eq!(linux_default_gdk_backend(false), "x11,wayland");
     }
 
     #[test]

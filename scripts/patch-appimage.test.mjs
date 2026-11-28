@@ -18,8 +18,9 @@ import {
 
 const FORCED_GDK_BACKEND =
   'export GDK_BACKEND=x11 # Crash with Wayland backend on Wayland - We tested it without it and ended up with this: https://github.com/tauri-apps/tauri/issues/8541';
-const PREFERRED_GDK_BACKEND =
-  'if [ -z "${GDK_BACKEND+x}" ]; then export GDK_BACKEND=x11,wayland; fi';
+const APP_CHOOSES_GDK_BACKEND =
+  ": 'GDK_BACKEND left unset: FUTO Notes picks the backend before GTK starts (platform_integration.rs)'";
+const PATCHED_2_0_0 = 'if [ -z "${GDK_BACKEND+x}" ]; then export GDK_BACKEND=x11,wayland; fi';
 const TAURI_BUNDLER_GTK_HOOK =
   [
     '#! /usr/bin/env bash',
@@ -35,11 +36,11 @@ const TAURI_BUNDLER_GTK_HOOK =
   ].join('\n') + '\n';
 
 describe('rewriteForcedGdkBackend', () => {
-  it('replaces tauri-bundler forced X11 with a user-respecting X11-first preference', () => {
+  it('replaces tauri-bundler forced X11 with a no-op, leaving the backend to the app', () => {
     const result = rewriteForcedGdkBackend(TAURI_BUNDLER_GTK_HOOK);
 
     expect(result).toEqual({
-      text: TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, PREFERRED_GDK_BACKEND),
+      text: TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, APP_CHOOSES_GDK_BACKEND),
       changed: true,
       notFound: false,
     });
@@ -52,11 +53,14 @@ describe('rewriteForcedGdkBackend', () => {
 
     expect(result.changed).toBe(true);
     expect(result.text).not.toContain(FORCED_GDK_BACKEND);
-    expect(result.text.split(PREFERRED_GDK_BACKEND).length - 1).toBe(2);
+    expect(result.text.split(APP_CHOOSES_GDK_BACKEND).length - 1).toBe(2);
   });
 
   it('leaves an already-rewritten hook byte-identical', () => {
-    const rewrittenHook = TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, PREFERRED_GDK_BACKEND);
+    const rewrittenHook = TAURI_BUNDLER_GTK_HOOK.replace(
+      FORCED_GDK_BACKEND,
+      APP_CHOOSES_GDK_BACKEND,
+    );
 
     expect(rewriteForcedGdkBackend(rewrittenHook)).toEqual({
       text: rewrittenHook,
@@ -65,15 +69,19 @@ describe('rewriteForcedGdkBackend', () => {
     });
   });
 
-  it('rewrites the Wayland-first line an earlier patch wrote', () => {
-    const legacy = 'if [ -z "${GDK_BACKEND+x}" ]; then export GDK_BACKEND=wayland,x11; fi';
-    const hook = TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, legacy);
+  it('rewrites the lines earlier patches wrote', () => {
+    for (const earlier of [
+      'if [ -z "${GDK_BACKEND+x}" ]; then export GDK_BACKEND=wayland,x11; fi',
+      PATCHED_2_0_0,
+    ]) {
+      const hook = TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, earlier);
 
-    expect(rewriteForcedGdkBackend(hook)).toEqual({
-      text: TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, PREFERRED_GDK_BACKEND),
-      changed: true,
-      notFound: false,
-    });
+      expect(rewriteForcedGdkBackend(hook)).toEqual({
+        text: TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, APP_CHOOSES_GDK_BACKEND),
+        changed: true,
+        notFound: false,
+      });
+    }
   });
 
   it('reports an unrecognized hook so packaging can fail loudly', () => {
@@ -86,10 +94,10 @@ describe('rewriteForcedGdkBackend', () => {
     });
   });
 
-  it('does not accept the preferred command when it appears only in a comment', () => {
+  it('rejects an unknown active backend assignment beside the no-op', () => {
     const hook = [
       '#! /usr/bin/env bash',
-      `# expected replacement: ${PREFERRED_GDK_BACKEND}`,
+      APP_CHOOSES_GDK_BACKEND,
       'export GDK_BACKEND=wayland',
     ].join('\n');
 
@@ -100,8 +108,8 @@ describe('rewriteForcedGdkBackend', () => {
     });
   });
 
-  it('rejects an extra active backend assignment beside the preferred command', () => {
-    const hook = [PREFERRED_GDK_BACKEND, 'export GDK_BACKEND=wayland'].join('\n');
+  it('rejects an extra active backend assignment beside a recognized line', () => {
+    const hook = [PATCHED_2_0_0, 'export GDK_BACKEND=wayland'].join('\n');
 
     expect(rewriteForcedGdkBackend(hook)).toEqual({
       text: hook,
@@ -122,27 +130,37 @@ describe('rewriteForcedGdkBackend', () => {
     expect(result.changed).toBe(true);
     expect(result.notFound).toBe(false);
     expect(result.text).not.toMatch(/GDK_BACKEND\s*=\s*["']?x11["']?\s*(?:#.*)?$/m);
-    expect(result.text.split(PREFERRED_GDK_BACKEND)).toHaveLength(4);
+    expect(result.text.split(APP_CHOOSES_GDK_BACKEND)).toHaveLength(4);
   });
 });
 
-describe('preferred backend command', () => {
-  function executePreferredBackend(environment) {
-    return spawnSync('bash', ['-c', `${PREFERRED_GDK_BACKEND}; printf "%s" "$GDK_BACKEND"`], {
+describe('rewritten launch hook', () => {
+  function backendAfterHook(environment) {
+    const hook = rewriteForcedGdkBackend(FORCED_GDK_BACKEND + '\n').text;
+    return spawnSync('bash', ['-c', `${hook}\nprintf "%s" "\${GDK_BACKEND-unset}"`], {
       encoding: 'utf8',
       env: { PATH: process.env.PATH, ...environment },
     });
   }
 
-  it('prefers X11 (XWayland) with a Wayland fallback when the user did not select a backend', () => {
-    const result = executePreferredBackend({});
+  it('leaves GDK_BACKEND unset so the app picks the backend', () => {
+    const result = backendAfterHook({});
 
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe('x11,wayland');
+    expect(result.stdout).toBe('unset');
+  });
+
+  it('stays valid shell when the forced line was the only command in a branch', () => {
+    const hook = ['if true; then', `  ${FORCED_GDK_BACKEND}`, 'fi', ''].join('\n');
+    const rewritten = rewriteForcedGdkBackend(hook);
+
+    expect(rewritten.changed).toBe(true);
+    const check = spawnSync('bash', ['-n'], { input: rewritten.text, encoding: 'utf8' });
+    expect(check.status, check.stderr).toBe(0);
   });
 
   it('preserves a user-selected backend', () => {
-    const result = executePreferredBackend({ GDK_BACKEND: 'wayland' });
+    const result = backendAfterHook({ GDK_BACKEND: 'wayland' });
 
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toBe('wayland');
@@ -205,7 +223,7 @@ describe('AppImage patch orchestration', () => {
             join(extractDir, 'apprun-hooks/linuxdeploy-plugin-gtk.sh'),
             'utf8',
           );
-          expect(hook).toContain(PREFERRED_GDK_BACKEND);
+          expect(hook).toContain(APP_CHOOSES_GDK_BACKEND);
           expect(hook).not.toContain(FORCED_GDK_BACKEND);
           expect(existsSync(join(extractDir, 'usr/lib/libwayland-client.so.0'))).toBe(false);
           writeFileSync(args[1], 'repacked');

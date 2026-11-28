@@ -16,14 +16,14 @@
 // library path.
 //
 // 2. tauri-bundler 2.9.4 generates an AppRun GTK hook that unconditionally
-// exports GDK_BACKEND=x11 because of tauri-apps/tauri#8541. That puts AppImages
-// under XWayland and overrides explicit user choices. Rewrite it to set X11
-// first with a Wayland fallback, only when the user has not selected a backend:
-// X11 runs the app under XWayland, where WebKitGTK (GTK3) draws at a fractional
-// display scale instead of drawing at 2x and being shrunk, which softens text.
-// The Wayland fallback covers a session with no X server; it, and a user's own
-// GDK_BACKEND=wayland, still need the bundled library removed above. The app
-// sets the same default itself for deb/rpm installs (platform_integration.rs).
+// exports GDK_BACKEND=x11 because of tauri-apps/tauri#8541. That puts every
+// AppImage under XWayland and overrides explicit user choices. Replace it with
+// a no-op `:` command (a command, not a comment, so a hook whose forced line
+// is the only one in an if branch stays valid shell) and leave GDK_BACKEND unset: the app picks the backend itself
+// before GTK starts (platform_integration.rs), the same way for deb, rpm and
+// AppImage — X11 first, but Wayland first on NVIDIA, where XWayland left the
+// window blank — and a user's own GDK_BACKEND still wins. Native Wayland needs
+// the bundled library removed above.
 //
 // This only applies to Linux AppImages. .deb / .rpm link against the host
 // webkit2gtk + libwayland and never had the library problem.
@@ -42,12 +42,14 @@ import { pathToFileURL } from 'node:url';
 
 const FORCED_GDK_BACKEND =
   'export GDK_BACKEND=x11 # Crash with Wayland backend on Wayland - We tested it without it and ended up with this: https://github.com/tauri-apps/tauri/issues/8541';
-const PREFERRED_GDK_BACKEND =
-  'if [ -z "${GDK_BACKEND+x}" ]; then export GDK_BACKEND=x11,wayland; fi';
-// What this patcher wrote before packaged builds moved to XWayland; an AppImage
-// patched then is rewritten like a forced line.
-const LEGACY_PREFERRED_GDK_BACKEND =
-  'if [ -z "${GDK_BACKEND+x}" ]; then export GDK_BACKEND=wayland,x11; fi';
+const APP_CHOOSES_GDK_BACKEND =
+  ": 'GDK_BACKEND left unset: FUTO Notes picks the backend before GTK starts (platform_integration.rs)'";
+// Lines earlier versions of this patcher wrote; an AppImage patched then is
+// rewritten like a forced line.
+const LEGACY_PATCHED_GDK_BACKEND = [
+  'if [ -z "${GDK_BACKEND+x}" ]; then export GDK_BACKEND=wayland,x11; fi',
+  'if [ -z "${GDK_BACKEND+x}" ]; then export GDK_BACKEND=x11,wayland; fi',
+];
 const FORCED_GDK_BACKEND_PATTERN =
   /^[ \t]*(?:export[ \t]+)?GDK_BACKEND[ \t]*=[ \t]*(?:"x11"|'x11'|x11)[ \t]*(?:#.*)?$/gm;
 const WAYLAND_CLIENT_LIBRARY_PATTERN = /^libwayland-client\.so(?:\.|$)/;
@@ -56,33 +58,29 @@ const APPIMAGETOOL_SHA256 = 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33
 const APPIMAGETOOL_URL = `https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-x86_64.AppImage`;
 
 export function rewriteForcedGdkBackend(hookText) {
-  const activeBackendLines = hookText
-    .split(/\r?\n/)
-    .filter((line) => !line.trimStart().startsWith('#') && line.includes('GDK_BACKEND'));
+  const lines = hookText.split(/\r?\n/);
+  const isMarker = (line) => line.trim() === APP_CHOOSES_GDK_BACKEND;
+  const activeBackendLines = lines.filter(
+    (line) => !line.trimStart().startsWith('#') && !isMarker(line) && line.includes('GDK_BACKEND'),
+  );
   const isForcedBackendLine = (line) => {
-    if (line.trim() === LEGACY_PREFERRED_GDK_BACKEND) return true;
+    if (LEGACY_PATCHED_GDK_BACKEND.includes(line.trim())) return true;
     FORCED_GDK_BACKEND_PATTERN.lastIndex = 0;
     const isForced = FORCED_GDK_BACKEND_PATTERN.test(line);
     FORCED_GDK_BACKEND_PATTERN.lastIndex = 0;
     return isForced;
   };
-  if (
-    activeBackendLines.some(
-      (line) => line.trim() !== PREFERRED_GDK_BACKEND && !isForcedBackendLine(line),
-    )
-  ) {
+  if (activeBackendLines.some((line) => !isForcedBackendLine(line))) {
     return { text: hookText, changed: false, notFound: true };
   }
-  if (activeBackendLines.some(isForcedBackendLine)) {
-    return {
-      text: hookText
-        .replaceAll(FORCED_GDK_BACKEND_PATTERN, PREFERRED_GDK_BACKEND)
-        .replaceAll(LEGACY_PREFERRED_GDK_BACKEND, PREFERRED_GDK_BACKEND),
-      changed: true,
-      notFound: false,
-    };
-  }
   if (activeBackendLines.length > 0) {
+    let text = hookText.replaceAll(FORCED_GDK_BACKEND_PATTERN, APP_CHOOSES_GDK_BACKEND);
+    for (const legacy of LEGACY_PATCHED_GDK_BACKEND) {
+      text = text.replaceAll(legacy, APP_CHOOSES_GDK_BACKEND);
+    }
+    return { text, changed: true, notFound: false };
+  }
+  if (lines.some(isMarker)) {
     return { text: hookText, changed: false, notFound: false };
   }
   return { text: hookText, changed: false, notFound: true };
@@ -254,9 +252,9 @@ export async function patchAppImage(
   }
   if (rewrittenHook.changed) {
     await writeFile(gtkHookPath, rewrittenHook.text);
-    log('rewrote GTK launch hook to try X11 then Wayland and respect GDK_BACKEND');
+    log('rewrote GTK launch hook to leave GDK_BACKEND to the app');
   } else {
-    log('GTK launch hook already tries X11 then Wayland and respects GDK_BACKEND');
+    log('GTK launch hook already leaves GDK_BACKEND to the app');
   }
 
   if (stripped.length === 0 && !rewrittenHook.changed) {

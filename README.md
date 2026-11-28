@@ -34,8 +34,12 @@ FUTO Notes enables this workaround automatically when it detects an NVIDIA GPU. 
 GPU path despite NVIDIA detection, launch with `FUTO_NOTES_SOFTWARE_RENDER=0`.
 
 On a Wayland session FUTO Notes runs under XWayland, where text stays sharp at fractional display
-scales. To run it on native Wayland instead:
+scales, except with an NVIDIA GPU, where XWayland can leave the window blank and the app runs on
+native Wayland. If the window is blank or stops updating on a Wayland session, run it on native
+Wayland:
 
 ```bash
 GDK_BACKEND=wayland futo-notes-tauri
 ```
+
+`GDK_BACKEND=x11` runs it under XWayland.
