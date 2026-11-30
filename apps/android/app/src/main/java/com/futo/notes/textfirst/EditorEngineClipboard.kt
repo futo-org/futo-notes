@@ -26,8 +26,12 @@ internal fun EditorEngine.copyNow(cut: Boolean, deliver: (String) -> Boolean) {
     s.cutMarkdown(rev, range).change?.let(::accept)
 }
 
-/** Select all, on this thread. */
+/**
+ * Select all, on this thread. The keyboard's word is committed first: a selection that is exactly the marked text
+ * would leave it composing, and Copy, which commits it, would then find a caret.
+ */
 internal fun EditorEngine.selectAllNow() {
+    if (mirror.overlay != null) commitComposition(null)
     select(0, mirror.text.length, fromView = false, finishTail = false)
     streamTail(0)
 }

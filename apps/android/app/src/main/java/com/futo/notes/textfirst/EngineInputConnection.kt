@@ -34,8 +34,6 @@ internal open class EngineInputConnection(
         fun navigationKey(event: KeyEvent)
         /** A keyboard's Ctrl shortcut ([imeShortcut]'s menu id), run on the editor thread before its next input. */
         fun keyboardShortcut(engine: EditorEngine, id: Int)
-        /** A cell's Ctrl+Enter: leave the table for the line after it. */
-        fun leaveTable() {}
         fun imageContent(info: InputContentInfo, flags: Int): Boolean
 
         /** The image or code block a tap selected as one object, while that is still the whole selection. */
@@ -342,8 +340,7 @@ internal open class EngineInputConnection(
             KeyEvent.KEYCODE_DEL -> engine.key(EditorParagraphKey.BACKSPACE)
             KeyEvent.KEYCODE_FORWARD_DEL -> engine.key(EditorParagraphKey.DELETE)
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
-                if (cell && event.isCtrlPressed) view.leaveTable()
-                else engine.key(if (event.isShiftPressed) EditorParagraphKey.SHIFT_ENTER else EditorParagraphKey.ENTER)
+                engine.key(if (event.isShiftPressed) EditorParagraphKey.SHIFT_ENTER else EditorParagraphKey.ENTER)
             KeyEvent.KEYCODE_TAB -> engine.key(if (event.isShiftPressed) EditorParagraphKey.SHIFT_TAB else EditorParagraphKey.TAB)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END,

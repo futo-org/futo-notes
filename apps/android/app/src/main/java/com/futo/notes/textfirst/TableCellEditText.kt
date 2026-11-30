@@ -223,11 +223,13 @@ internal class TableCellEditText(context: Context, private val editor: EditorEng
         return engineInputConnection(editor, this, cell = true)
     }
     // A cell holds inline text only: with no image owner, an image paste is refused, never pasted as its URI.
-    val clipboard = TextFirstClipboard(context, { e -> e.cellRange?.let { range -> e.select(range.first, range.last, false) } }) { editor }
+    val clipboard = TextFirstClipboard(context, { e ->
+        if (e.mirror.overlay != null) e.commitComposition(null)
+        e.cellRange?.let { range -> e.select(range.first, range.last, false) }
+    }) { editor }
     override fun onTextContextMenuItem(id: Int): Boolean = clipboard.handle(id) || super.onTextContextMenuItem(id)
     override fun contextMenuAction(id: Int) { post { onTextContextMenuItem(id) } }
     override fun keyboardShortcut(engine: EditorEngine, id: Int) = clipboard.keyboardShortcut(engine, id)
-    override fun leaveTable() { editor.ui.post { onLeaveTable() } }
     override fun imageContent(info: android.view.inputmethod.InputContentInfo, flags: Int) = false
     override fun navigationKey(event: KeyEvent) {
         post {

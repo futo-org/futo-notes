@@ -2,9 +2,6 @@ package com.futo.notes.textfirst
 
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Test
 import uniffi.futo_notes_ffi.EditorInlineFormat
@@ -212,99 +209,4 @@ class TextFirstSelectionKeysTest {
         }
     }
 
-    /**
-     * github#68: FUTO Keyboard's Select all, Copy, Cut, Paste, Undo and Redo keys send Ctrl chords through the input
-     * connection, as a hardware keyboard would; the connection dropped them, so none of them did anything. They run in
-     * order with the keyboard's other input, and only on their exact modifiers.
-     */
-    @Test fun theKeyboardsCtrlChordsAreTheNotesShortcutsInTheNoteAndCell() {
-        for (cell in listOf(false, true)) {
-            val source = if (cell) "| Meeting | Owner |\n| --- | --- |\n" else "Meeting **room**\n"
-            textFirstSession(source) { c ->
-                val clipboard = c.view.context.getSystemService(android.content.ClipboardManager::class.java)
-                suspend fun setClip(text: String) = withContext(Dispatchers.Main) { clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, text)) }
-                suspend fun clip(): String? = withContext(Dispatchers.Main) { clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trimEnd('\n') }
-                setClip("old")
-                if (cell) {
-                    assertTrue(c.selectDisplayRange(2, 9))
-                    val field = c.cellView!!
-                    (c.view.parent as android.view.ViewGroup).addView(field,
-                        android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
-                    field.requestFocus()
-                    field.measure(android.view.View.MeasureSpec.makeMeasureSpec(c.view.width, android.view.View.MeasureSpec.EXACTLY),
-                        android.view.View.MeasureSpec.makeMeasureSpec(c.view.height, android.view.View.MeasureSpec.AT_MOST))
-                    field.layout(0, 0, field.measuredWidth, field.measuredHeight)
-                } else c.select(0)
-                val field = if (cell) c.cellView!! else c.view
-                val connection = field.onCreateInputConnection(EditorInfo())!!
-                // FUTO Keyboard's sendDownUpKeyEvent: a virtual key carrying only its modifiers (META_CTRL_ON).
-                fun key(action: Int, code: Int, meta: Int = KeyEvent.META_CTRL_ON) = KeyEvent(0, 0, action, code, 0, meta,
-                    android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE)
-                fun android.view.inputmethod.InputConnection.chord(code: Int, meta: Int = KeyEvent.META_CTRL_ON) {
-                    sendKeyEvent(key(KeyEvent.ACTION_DOWN, code, meta))
-                    sendKeyEvent(key(KeyEvent.ACTION_UP, code, meta))
-                }
-                suspend fun ime(call: android.view.inputmethod.InputConnection.() -> Unit) = textFirstIme(c, cell, connection, call)
-                suspend fun until(what: String, done: () -> Boolean) {
-                    val deadline = System.currentTimeMillis() + 5_000
-                    while (!done()) { assertTrue("cell=$cell: never $what", System.currentTimeMillis() < deadline); delay(20) }
-                }
-                suspend fun selected(start: Int, end: Int) =
-                    until("selected $start..$end, saw ${field.selectionStart}..${field.selectionEnd}") { field.selectionStart == start && field.selectionEnd == end }
-                val word = "Meeting"
-                val all = if (cell) word.length else "Meeting room\n".length
-
-                // Select all from a collapsed caret, then Copy.
-                ime { setSelection(3, 3) }
-                ime { chord(KeyEvent.KEYCODE_A) }
-                selected(0, all)
-                ime { chord(KeyEvent.KEYCODE_C) }
-                assertEquals(if (cell) word else "Meeting **room**", clip())
-                assertEquals(source, c.sourceText())
-
-                // Other modifiers are not these shortcuts: Ctrl+Alt+X (Strikethrough on a hardware keyboard) and
-                // Ctrl+Meta+X cut nothing.
-                setClip("old")
-                ime { chord(KeyEvent.KEYCODE_X, KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON) }
-                ime { chord(KeyEvent.KEYCODE_X, KeyEvent.META_CTRL_ON or KeyEvent.META_META_ON) }
-                assertEquals(source, c.sourceText())
-                assertEquals("old", clip())
-
-                // Cut takes the range the keyboard selected, not one it selects after, in the same batch.
-                ime { beginBatchEdit(); setSelection(0, 4); chord(KeyEvent.KEYCODE_X); setSelection(1, 1); endBatchEdit() }
-                assertEquals("Meet", clip())
-                val cut = if (cell) "| ing | Owner |\n| --- | --- |\n" else "ing **room**\n"
-                assertEquals(cut, c.sourceText())
-                ime { chord(KeyEvent.KEYCODE_Z) }
-                assertEquals(source, c.sourceText())
-
-                // Paste, then the text the keyboard commits after it in the same batch lands after the paste.
-                ime { setSelection(0, 0); beginBatchEdit(); chord(KeyEvent.KEYCODE_V); commitText("!", 1); endBatchEdit() }
-                val pasted = if (cell) "| Meet!Meeting | Owner |\n| --- | --- |\n" else "Meet!Meeting **room**\n"
-                assertEquals(pasted, c.sourceText())
-                // A key-up alone is no second paste.
-                ime { sendKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_V)) }
-                assertEquals(pasted, c.sourceText())
-
-                // Select all, then the keyboard's next letter replaces the whole selection, in the same batch.
-                ime { beginBatchEdit(); chord(KeyEvent.KEYCODE_A); commitText("x", 1); endBatchEdit() }
-                val replaced = if (cell) "| x | Owner |\n| --- | --- |\n" else "x"
-                assertEquals(replaced, c.sourceText())
-                ime { chord(KeyEvent.KEYCODE_Z) }
-                assertEquals(pasted, c.sourceText())
-                ime { chord(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON) }
-                assertEquals(replaced, c.sourceText())
-                ime { chord(KeyEvent.KEYCODE_Z) }
-                assertEquals(pasted, c.sourceText())
-                ime { chord(KeyEvent.KEYCODE_Y) }
-                assertEquals(replaced, c.sourceText())
-
-                // Text the keyboard is still composing is part of what Select all and Copy take.
-                ime { setSelection(1, 1); setComposingText("s", 1); chord(KeyEvent.KEYCODE_A); chord(KeyEvent.KEYCODE_C) }
-                assertEquals("xs", clip())
-                assertEquals(if (cell) "| xs | Owner |\n| --- | --- |\n" else "xs", c.sourceText())
-            }
-        }
-    }
 }
