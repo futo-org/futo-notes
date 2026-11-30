@@ -67,9 +67,7 @@ pub fn recognize_input(raw: &str) -> Option<LicenseInput> {
 pub fn parse_deep_link(raw: &str) -> Option<LicensePair> {
     let trimmed = raw.trim();
     let prefix = format!("{DEEP_LINK_SCHEME}://");
-    let Some(candidate_prefix) = trimmed.get(..prefix.len()) else {
-        return None;
-    };
+    let candidate_prefix = trimmed.get(..prefix.len())?;
     if !candidate_prefix.eq_ignore_ascii_case(&prefix) {
         return None;
     }

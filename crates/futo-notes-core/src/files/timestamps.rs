@@ -1,8 +1,6 @@
-use std::fs;
+use std::fs::{self, FileTimes};
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
-
-use filetime::{set_file_mtime, FileTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub fn now_ms() -> i64 {
     SystemTime::now()
@@ -21,12 +19,8 @@ pub fn file_mtime_ms(metadata: &fs::Metadata) -> i64 {
 }
 
 pub fn set_file_mtime_ms(path: &Path, modified_at_ms: i64) -> Result<(), String> {
-    let milliseconds = modified_at_ms.max(0);
-    let time = FileTime::from_unix_time(
-        milliseconds / 1000,
-        ((milliseconds % 1000) * 1_000_000) as u32,
-    );
-    set_file_mtime(path, time).map_err(|error| error.to_string())
+    let time = UNIX_EPOCH + Duration::from_millis(modified_at_ms.max(0) as u64);
+    fs::set_times(path, FileTimes::new().set_modified(time)).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

@@ -148,9 +148,8 @@ fn install_no_replace(
                 let _ = unlinkat(destination_dir, destination, AtFlags::empty());
                 return Err(e.to_string());
             }
-            if let Ok(meta) = input.metadata() {
-                let modified = filetime::FileTime::from_last_modification_time(&meta);
-                let _ = filetime::set_file_handle_times(&output, None, Some(modified));
+            if let Ok(modified) = input.metadata().and_then(|meta| meta.modified()) {
+                let _ = output.set_modified(modified);
             }
         }
     }

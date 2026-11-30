@@ -175,10 +175,15 @@ fn descriptor_copy_fallback_keeps_collision_and_timestamp_contract() {
     platform::force_copy();
     assert!(move_no_replace(root.path(), "old.md", "new.md").unwrap());
     assert_eq!(read(root.path(), "new.md").unwrap(), b"draft");
-    let time = filetime::FileTime::from_last_modification_time(
-        &std::fs::metadata(root.path().join("new.md")).unwrap(),
-    );
-    assert_eq!(time.unix_seconds(), 1_700_000_123);
+    let modified = std::fs::metadata(root.path().join("new.md"))
+        .unwrap()
+        .modified()
+        .unwrap();
+    let seconds = modified
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    assert_eq!(seconds, 1_700_000_123);
     platform::force_copy();
     assert!(!create_new(root.path(), "new.md", b"competing draft").unwrap());
     assert_eq!(read(root.path(), "new.md").unwrap(), b"draft");
