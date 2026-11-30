@@ -66,8 +66,12 @@ beforeEach(() => {
   native.mkdir.mockResolvedValue(undefined);
   native.open.mockResolvedValue(null);
   native.readDir.mockResolvedValue([]);
-  native.readFile.mockRejectedValue(new Error('not found'));
-  native.readTextFile.mockRejectedValue(new Error('not found'));
+  native.readFile.mockRejectedValue(
+    'failed to open file at path: /missing with error: No such file or directory (os error 2)',
+  );
+  native.readTextFile.mockRejectedValue(
+    'failed to open file at path: /missing with error: No such file or directory (os error 2)',
+  );
   native.remove.mockResolvedValue(undefined);
   native.rename.mockResolvedValue(undefined);
   native.stat.mockResolvedValue({ size: 0, mtime: null });
@@ -103,9 +107,13 @@ describe('Tauri adapter public contract', () => {
     const { tauriFS } = await import('../tauri');
 
     expect(await tauriFS.readAppData('.missing.json')).toBeNull();
-    native.readDir.mockRejectedValueOnce(new Error('No such file or directory'));
+    native.readDir.mockRejectedValueOnce(
+      'failed to read directory at path: /missing with error: No such file or directory (os error 2)',
+    );
     expect(await tauriFS.listAppData('.missing')).toEqual([]);
-    native.remove.mockRejectedValueOnce(new Error('not found'));
+    native.remove.mockRejectedValueOnce(
+      'failed to get metadata of path: /missing.json with error: No such file or directory (os error 2)',
+    );
     await expect(tauriFS.deleteAppData('.missing.json')).resolves.toBeUndefined();
 
     native.exists.mockResolvedValueOnce(true);
