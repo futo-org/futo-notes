@@ -26,12 +26,20 @@ internal fun EditorEngine.copyNow(cut: Boolean, deliver: (String) -> Boolean) {
     s.cutMarkdown(rev, range).change?.let(::accept)
 }
 
-/**
- * Select all, on this thread. The keyboard's word is committed first: a selection that is exactly the marked text
- * would leave it composing, and Copy, which commits it, would then find a caret.
- */
+/** Select all, on this thread. */
 internal fun EditorEngine.selectAllNow() {
-    if (mirror.overlay != null) commitComposition(null)
+    settleCompositionForSelectAll()
     select(0, mirror.text.length, fromView = false, finishTail = false)
     streamTail(0)
+}
+
+/**
+ * Select all commits the keyboard's word first: a selection that is exactly the marked text would leave it composing,
+ * and Copy, which commits it, would then find a caret. As when a selection leaves the marked text (select), the
+ * keyboard restarts, so its old connection cannot commit the word over the selection.
+ */
+internal fun EditorEngine.settleCompositionForSelectAll() {
+    if (mirror.overlay == null) return
+    commitComposition(null)
+    ui.post { sink.onImeReset() }
 }

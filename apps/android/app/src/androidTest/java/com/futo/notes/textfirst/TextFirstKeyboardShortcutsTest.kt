@@ -128,6 +128,31 @@ class TextFirstKeyboardShortcutsTest {
     }
 
     /**
+     * Select all over a word the keyboard is still composing ("prefix wor") commits that word and restarts the keyboard
+     * once, by every route (a hardware Ctrl+A, the text menu's Select all, the keyboard's own Ctrl+A), so the keyboard's
+     * old connection cannot commit its word over the whole selection.
+     */
+    @Test fun selectAllOverAComposingWordRestartsTheKeyboardOnce() {
+        for (route in listOf("hardware", "menu", "keyboard")) textFirstSession("prefix ") { c ->
+            c.select(7)
+            val connection = c.view.onCreateInputConnection(EditorInfo())!!
+            textFirstIme(c, connection = connection) { setComposingText("wor", 1) }
+            val before = c.imeResets
+            when (route) {
+                "hardware" -> withContext(Dispatchers.Main) {
+                    c.view.onKeyDown(KeyEvent.KEYCODE_A, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, 0, KeyEvent.META_CTRL_ON))
+                }
+                "menu" -> withContext(Dispatchers.Main) { c.view.onTextContextMenuItem(android.R.id.selectAll) }
+                else -> textFirstIme(c, connection = connection) { ctrl(KeyEvent.KEYCODE_A) }
+            }
+            withTimeout(5_000) { while (c.view.selectionStart != 0 || c.view.selectionEnd != "prefix wor".length) delay(20) }
+            textFirstIme(c, connection = connection) {} // the reset is posted to the UI thread before this returns
+            assertEquals(route, before + 1, c.imeResets)
+            assertEquals(route, "prefix wor", c.sourceText())
+        }
+    }
+
+    /**
      * Shortcuts made while the note is still opening (the quick first screens take input, the whole open is held) wait
      * for it in order: Paste reads the clipboard after the Cut before it, not when its key arrived.
      */

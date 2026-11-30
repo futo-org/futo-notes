@@ -224,7 +224,7 @@ internal class TableCellEditText(context: Context, private val editor: EditorEng
     }
     // A cell holds inline text only: with no image owner, an image paste is refused, never pasted as its URI.
     val clipboard = TextFirstClipboard(context, { e ->
-        if (e.mirror.overlay != null) e.commitComposition(null)
+        e.settleCompositionForSelectAll()
         e.cellRange?.let { range -> e.select(range.first, range.last, false) }
     }) { editor }
     override fun onTextContextMenuItem(id: Int): Boolean = clipboard.handle(id) || super.onTextContextMenuItem(id)
