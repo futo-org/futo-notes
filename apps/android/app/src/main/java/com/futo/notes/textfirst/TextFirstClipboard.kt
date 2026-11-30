@@ -57,7 +57,7 @@ internal class TextFirstClipboard(
             android.R.id.copy, android.R.id.cut ->
                 engine.commandNow { engine.copyNow(cut = id == android.R.id.cut) { deliver(clipboard, it) } }
             // The clipboard is read when the paste runs: after a Cut before it that waited for the note to open.
-            android.R.id.paste -> engine.commandNow {
+            android.R.id.paste, android.R.id.pasteAsPlainText -> engine.commandNow {
                 val clip = clipboard.primaryClip
                 val image = clipImageUri(clip, context.contentResolver)
                 if (image != null) { main.post { onImageContent?.invoke(image) {} }; return@commandNow }

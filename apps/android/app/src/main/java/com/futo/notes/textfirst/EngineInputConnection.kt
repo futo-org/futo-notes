@@ -56,11 +56,7 @@ internal open class EngineInputConnection(
     private var collapse: Collapse? = null
     private data class Replacement(val seq: Int, val revision: ULong, val caret: Int, val start: Int, val end: Int)
     private var replacement: Replacement? = null
-    private var settled: SettledWord? = null
-
-    private fun takeSettledWord(): SettledWord? = settled?.also { settled = null }?.takeIf {
-        it.revision == engine.rev && it.selStart == engine.selStart && it.selEnd == engine.selEnd && engine.mirror.overlay == null
-    }
+    private val selectAllWord = SelectAllWord(engine)
 
     private fun current(pending: Replacement): Boolean = pending.seq == engine.seq && pending.revision == engine.rev &&
         pending.caret == engine.selStart && pending.caret == engine.selEnd && engine.mirror.overlay == null
@@ -86,7 +82,7 @@ internal open class EngineInputConnection(
     }
 
     private fun flushSelection() {
-        settled = null
+        selectAllWord.armed = false
         replacement?.let { pending ->
             replacement = null
             if (current(pending)) engine.selectFromView(pending.seq, pending.start, pending.end, force = true)
@@ -205,10 +201,10 @@ internal open class EngineInputConnection(
     }
 
     override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
-        val word = takeSettledWord()
+        val afterSelectAll = selectAllWord.disarm()
         flushSelection()
         if (cell && !engine.editingCell) return true
-        if (word != null) engine.imeSetComposingRegion(word.start, word.end)
+        if (afterSelectAll) engine.whenOpen { selectAllWord.take()?.let { engine.imeSetComposingRegion(it.start, it.end) } }
         trace("setComposingText(" + "textLength=" + text.length + " " + "newCursorPosition=" + newCursorPosition + ")")
         engine.imeSetComposing(text.toString())
         return true
@@ -231,9 +227,10 @@ internal open class EngineInputConnection(
     }
 
     override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-        takeSettledWord()?.let { word ->
+        if (selectAllWord.disarm()) {
             flushSelection()
-            if (!cell || engine.editingCell) engine.imeReplace(word.start, word.end, text.toString())
+            val value = text.toString()
+            if (!cell || engine.editingCell) engine.whenOpen { selectAllWord.take()?.let { engine.imeReplace(it.start, it.end, value) } ?: engine.imeCommit(value) }
             return true
         }
         val pending = replacement
@@ -319,10 +316,8 @@ internal open class EngineInputConnection(
     }
 
     private fun keyboardShortcut(id: Int) {
-        val composing = engine.mirror.overlay?.takeIf { id == android.R.id.selectAll && batch > 0 }?.let { it.start to it.marked }
-        view.keyboardShortcut(engine, id)
-        settled = composing?.takeIf { (start, word) -> engine.mirror.overlay == null && engine.text.startsWith(word, start) }
-            ?.let { (start, word) -> SettledWord(engine.rev, engine.selStart, engine.selEnd, start, start + word.length) }
+        if (id == android.R.id.selectAll) selectAllWord.selectAll(batch > 0) { view.keyboardShortcut(engine, id) }
+        else view.keyboardShortcut(engine, id)
     }
 
     override fun beginBatchEdit(): Boolean { batch += 1; return true }
@@ -346,9 +341,9 @@ internal open class EngineInputConnection(
         cell && engine.selStart == engine.selEnd && engine.selStart == engine.delimiterRowFinishedAt
 
     override fun sendKeyEvent(event: KeyEvent): Boolean {
-        val word = settled.takeIf { event.action == KeyEvent.ACTION_UP } // a key-up keeps it
+        val armed = selectAllWord.armed && event.action == KeyEvent.ACTION_UP // a key-up keeps it
         flushSelection()
-        settled = word
+        selectAllWord.armed = armed
         if (cell && !engine.editingCell) return true
         trace("sendKeyEvent(" + "event.action=" + event.action + " " + "event.keyCode=" + event.keyCode + ")")
         if (event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || event.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) {

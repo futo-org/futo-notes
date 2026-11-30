@@ -161,7 +161,27 @@ class TextFirstKeyboardShortcutsTest {
      * Shortcuts made while the note is still opening (the quick first screens take input, the whole open is held) wait
      * for it in order: Paste reads the clipboard after the Cut before it, not when its key arrived.
      */
-    @Test fun aPasteMadeWhileTheNoteOpensPastesWhatTheCutBeforeItTook() = runBlocking {
+    @Test fun aPasteMadeWhileTheNoteOpensPastesWhatTheCutBeforeItTook() = whileTheNoteOpens({
+        for (code in listOf(KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_V)) ctrl(code)
+    }) { body, source ->
+        assertNotEquals("pasted the clipboard from before the Cut", "old", source)
+        assertEquals(body.trimEnd('\n'), source.trimEnd('\n'))
+    }
+
+    /** A word the keyboard commits in the batch of its Select all while the note opens still means that word. */
+    @Test fun aWordCommittedInTheBatchOfASelectAllWhileTheNoteOpensReplacesThatWord() {
+        for (menu in listOf(true, false)) whileTheNoteOpens({
+            beginBatchEdit(); setComposingText("wor", 1)
+            if (menu) performContextMenuAction(android.R.id.selectAll) else ctrl(KeyEvent.KEYCODE_A)
+            commitText("world", 1); endBatchEdit()
+        }) { body, source ->
+            assertTrue("menu=$menu: the note is still there: ${source.take(40)}", "Section 999" in source)
+            assertEquals("menu=$menu: the word, once", body.length + "world".length, source.length)
+        }
+    }
+
+    /** A long note opened with its whole open held; [input] runs in one keyboard turn, then [check] sees the opened source. */
+    private fun whileTheNoteOpens(input: InputConnection.() -> Unit, check: (String, String) -> Unit) = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "shortcut-open-${UUID.randomUUID()}").apply { check(mkdirs()) }
         val scenario = ActivityScenario.launch(ComponentActivity::class.java)
@@ -177,9 +197,8 @@ class TextFirstKeyboardShortcutsTest {
         try {
             val body = (0 until 1000).joinToString("") { "## Section $it\n\nProse $it with **bold** words.\n\n" }
             store.createNote("long", "", body)
-            val clipboard = context.getSystemService(ClipboardManager::class.java)
             withContext(Dispatchers.Main) {
-                clipboard.setPrimaryClip(ClipData.newPlainText(null, "old"))
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, "old"))
                 suspendCancellableCoroutine<Unit> { done ->
                     scenario.onActivity { activity ->
                         controller = createTextFirstController(activity, { store }, root, gate)
@@ -194,18 +213,11 @@ class TextFirstKeyboardShortcutsTest {
             assertFalse("still opening", withContext(Dispatchers.Main) { controller.opened })
             val connection = withContext(Dispatchers.Main) { controller.view.onCreateInputConnection(EditorInfo())!! }
             withContext(Dispatchers.Main) {
-                suspendCancellableCoroutine<Unit> { done ->
-                    connection.handler!!.post {
-                        for (code in listOf(KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_V)) connection.ctrl(code)
-                        done.resume(Unit)
-                    }
-                }
+                suspendCancellableCoroutine<Unit> { done -> connection.handler!!.post { connection.input(); done.resume(Unit) } }
             }
             release.complete(Unit)
             withTimeout(30_000) { while (!withContext(Dispatchers.Main) { controller.opened }) delay(5) }
-            val source = controller.sourceText()!!
-            assertNotEquals("pasted the clipboard from before the Cut", "old", source)
-            assertEquals(body.trimEnd('\n'), source.trimEnd('\n'))
+            check(body, controller.sourceText()!!)
         } finally {
             release.complete(Unit)
             if (initialized) withContext(Dispatchers.Main) { controller.discard(); controller.dispose() }
@@ -262,6 +274,15 @@ class TextFirstKeyboardShortcutsTest {
         c.select(0, 5)
         textFirstIme(c) { performContextMenuAction(android.R.id.cut); performContextMenuAction(android.R.id.paste); commitText("!", 1) }
         assertEquals("alpha! beta", c.sourceText())
+        // Paste as plain text keeps its place too: the Cut after it cuts what it pasted.
+        withContext(Dispatchers.Main) { clipboard.setPrimaryClip(ClipData.newPlainText(null, "old")) }
+        c.select(0, 6)
+        textFirstIme(c) {
+            performContextMenuAction(android.R.id.pasteAsPlainText)
+            performContextMenuAction(android.R.id.selectAll); performContextMenuAction(android.R.id.cut)
+        }
+        assertEquals("", c.sourceText())
+        assertEquals("old beta", withContext(Dispatchers.Main) { clipboard.primaryClip?.getItemAt(0)?.text?.toString() })
     }
 
     private fun InputConnection.ctrl(code: Int) {
