@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const RED_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -57,6 +60,25 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
 vi.mock('@tauri-apps/api/app', () => ({
   getVersion: vi.fn(() => Promise.resolve('0.0.0-test')),
 }));
+
+const SRC_TAURI = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../apps/tauri/src-tauri',
+);
+
+/** Whether the CSP a desktop config ships lets an `<img>` load `url`. Dev builds load the page
+ *  from Vite, outside Tauri's CSP, so a URL the CSP refuses still renders in `just tauri-dev`
+ *  and fails only in a packaged build (GH #65). */
+function cspAdmitsImage(configFile: string, url: string): boolean {
+  const csp: string = JSON.parse(readFileSync(resolve(SRC_TAURI, configFile), 'utf8')).app.security
+    .csp;
+  const directive = csp
+    .split(';')
+    .map((part) => part.trim().split(/\s+/))
+    .find(([name]) => name === 'img-src');
+  const scheme = `${url.slice(0, url.indexOf(':'))}:`;
+  return !!directive?.slice(1).includes(scheme);
+}
 
 const blobBytes = new Map<string, Uint8Array>();
 let assetSchemeServable = false;
@@ -142,6 +164,18 @@ describe('pasted image renders its real pixels (not pure white)', () => {
     expect(rendered).not.toBeNull();
     expect(rendered).toEqual(RED_PNG);
   });
+
+  /* The fallback is also what every vault outside the asset protocol's scope gets — a Windows
+   * network share (`\\server\share\notes`), a Linux vault outside $HOME or under a dot folder —
+   * so a CSP that refuses its URL leaves those vaults with no images at all (GH #65). */
+  it.each(['tauri.conf.json', 'tauri.dev.conf.json'])(
+    '(A) the fallback URL is one the %s CSP lets an <img> load',
+    async (configFile) => {
+      const { url } = await saveAndResolve();
+
+      expect(cspAdmitsImage(configFile, url)).toBe(true);
+    },
+  );
 
   it('(B) asset URL decodable (happy path): keeps the zero-copy asset protocol', async () => {
     assetSchemeServable = true;
