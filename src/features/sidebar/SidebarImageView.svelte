@@ -172,9 +172,13 @@
               }}
             ></button>
             <div class="sidebar-image-menu">
-              <button class="danger" disabled={vaultAvailability.unavailable} onclick={handleDelete}
-                >{localizedText('sidebar.images.delete')}</button
+              <button
+                class="danger"
+                disabled={vaultAvailability.unavailable}
+                onclick={handleDelete}
               >
+                {localizedText('sidebar.images.delete')}
+              </button>
             </div>
           {/if}
         </div>
@@ -214,9 +218,9 @@
             <div class="sidebar-image-thumb-placeholder"></div>
           {/await}
           <span class="sidebar-image-thumb-label">{image.filename}</span>
-          <span class="sidebar-image-thumb-meta"
-            >{localizedFileSize(image.size)} · {localizedRelativeTime(image.mtime)}</span
-          >
+          <span class="sidebar-image-thumb-meta">
+            {localizedFileSize(image.size)} · {localizedRelativeTime(image.mtime)}
+          </span>
         </button>
       {/each}
     </div>

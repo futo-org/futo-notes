@@ -19,15 +19,16 @@
   <Modal title={request.title} ondismiss={() => resolveConfirmDialog(false)} {verbs}>
     <p class="confirm-dialog-message">{request.message}</p>
     <div class="modal-actions">
-      <button class="modal-btn modal-btn-secondary" onclick={() => resolveConfirmDialog(false)}
-        >{localizedText('common.actions.cancel')}</button
-      >
+      <button class="modal-btn modal-btn-secondary" onclick={() => resolveConfirmDialog(false)}>
+        {localizedText('common.actions.cancel')}
+      </button>
       <button
         class="modal-btn modal-btn-primary"
         class:modal-btn-warning={request.kind === 'warning' || request.kind === 'error'}
         onclick={() => resolveConfirmDialog(true)}
-        >{localizedText(request.confirmLabelKey ?? 'common.actions.confirm')}</button
       >
+        {localizedText(request.confirmLabelKey ?? 'common.actions.confirm')}
+      </button>
     </div>
   </Modal>
 {/if}

@@ -24,11 +24,11 @@
 
 <div class="sidebar-header">
   <div class="sidebar-brand">
-    <button class="brand-text" onclick={onhome}
-      >{localizedText('app.name')}{#if import.meta.env.DEV}<span class="dev-badge"
-          >{localizedText('app.desktop.developmentBadge')}</span
-        >{/if}</button
-    >
+    <button class="brand-text" onclick={onhome}>
+      {localizedText('app.name')}{#if import.meta.env.DEV}<span class="dev-badge">
+          {localizedText('app.desktop.developmentBadge')}
+        </span>{/if}
+    </button>
     {#if developmentBranch}
       <span class="dev-branch" title={developmentBranch}>{developmentBranch}</span>
     {/if}

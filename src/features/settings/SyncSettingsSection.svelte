@@ -82,9 +82,9 @@
     />
 
     {#if !sync.connected}
-      <label class="settings-input-label" for="sync-password"
-        >{localizedText('sync.password')}</label
-      >
+      <label class="settings-input-label" for="sync-password">
+        {localizedText('sync.password')}
+      </label>
       <input
         id="sync-password"
         class="settings-input"
@@ -109,9 +109,9 @@
       </div>
     {:else}
       {#if !sync.passwordSaved}
-        <label class="settings-input-label" for="sync-password"
-          >{localizedText('sync.vaultPassword')}</label
-        >
+        <label class="settings-input-label" for="sync-password">
+          {localizedText('sync.vaultPassword')}
+        </label>
         <input
           id="sync-password"
           class="settings-input"
@@ -135,13 +135,13 @@
         </button>
       </div>
       {#if sync.passwordSaved}
-        <button class="settings-link-btn" onclick={() => void sync.forgetPassword()}
-          >{localizedText('sync.forgetPassword')}</button
-        >
+        <button class="settings-link-btn" onclick={() => void sync.forgetPassword()}>
+          {localizedText('sync.forgetPassword')}
+        </button>
       {/if}
-      <button class="settings-link-btn" onclick={() => void sync.resetConnection()}
-        >{localizedText('sync.resetConnection')}</button
-      >
+      <button class="settings-link-btn" onclick={() => void sync.resetConnection()}>
+        {localizedText('sync.resetConnection')}
+      </button>
     {/if}
 
     <p class="settings-btn-desc settings-hint">

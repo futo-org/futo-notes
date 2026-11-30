@@ -126,21 +126,27 @@
     type="button"
     disabled={!hasMatches}
     aria-label={localizedText('editor.find.previousMatch')}
-    onclick={() => onstep(-1)}><ChevronUp size={16} strokeWidth={2.25} /></button
+    onclick={() => onstep(-1)}
   >
+    <ChevronUp size={16} strokeWidth={2.25} />
+  </button>
   <button
     class="futo-find-button"
     type="button"
     disabled={!hasMatches}
     aria-label={localizedText('editor.find.nextMatch')}
-    onclick={() => onstep(1)}><ChevronDown size={16} strokeWidth={2.25} /></button
+    onclick={() => onstep(1)}
   >
+    <ChevronDown size={16} strokeWidth={2.25} />
+  </button>
   <button
     class="futo-find-button"
     type="button"
     aria-label={localizedText('editor.find.close')}
-    onclick={onclose}><X size={16} strokeWidth={2.25} /></button
+    onclick={onclose}
   >
+    <X size={16} strokeWidth={2.25} />
+  </button>
 </div>
 
 <style>

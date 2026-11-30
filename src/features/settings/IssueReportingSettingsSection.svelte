@@ -47,9 +47,9 @@
     onkeydown={(event) => event.key === 'Enter' && ontoggleenabled()}
   >
     <span class="settings-toggle-text">
-      <span class="settings-btn-label"
-        >{localizedText('settings.issueReporting.shareCrashReports')}</span
-      >
+      <span class="settings-btn-label">
+        {localizedText('settings.issueReporting.shareCrashReports')}
+      </span>
       <span class="settings-btn-desc">{localizedText('settings.issueReporting.shareHelp')}</span>
     </span>
     <div class="settings-switch" class:on={enabled}>
@@ -65,12 +65,12 @@
       onkeydown={(event) => event.key === 'Enter' && ontogglealwayssend()}
     >
       <span class="settings-toggle-text">
-        <span class="settings-btn-label"
-          >{localizedText('settings.issueReporting.sendAutomatically')}</span
-        >
-        <span class="settings-btn-desc"
-          >{localizedText('settings.issueReporting.sendWithoutAsking')}</span
-        >
+        <span class="settings-btn-label">
+          {localizedText('settings.issueReporting.sendAutomatically')}
+        </span>
+        <span class="settings-btn-desc">
+          {localizedText('settings.issueReporting.sendWithoutAsking')}
+        </span>
       </span>
       <div class="settings-switch" class:on={alwaysSend}>
         <div class="settings-switch-thumb"></div>
@@ -85,12 +85,12 @@
       onclick={() => (composing = !composing)}
     >
       <span class="settings-btn-text">
-        <span class="settings-btn-label"
-          >{localizedText('settings.issueReporting.sendFeedback')}</span
-        >
-        <span class="settings-btn-desc"
-          >{localizedText('settings.issueReporting.sendFeedbackDescription')}</span
-        >
+        <span class="settings-btn-label">
+          {localizedText('settings.issueReporting.sendFeedback')}
+        </span>
+        <span class="settings-btn-desc">
+          {localizedText('settings.issueReporting.sendFeedbackDescription')}
+        </span>
       </span>
       <svg
         class="settings-issue-chevron"

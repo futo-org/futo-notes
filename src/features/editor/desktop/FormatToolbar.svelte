@@ -134,8 +134,9 @@
       disabled={button?.disabled ?? false}
       onmousedown={(event) => event.preventDefault()}
       onclick={() => button && onblock(button.command)}
-      >{#if item.text}{item.text}{:else}<TextQuote size={16} strokeWidth={2.25} />{/if}</button
     >
+      {#if item.text}{item.text}{:else}<TextQuote size={16} strokeWidth={2.25} />{/if}
+    </button>
   {/each}
   <span class="separator"></span>
   {#each FORMATS as format (format)}
@@ -149,8 +150,10 @@
       aria-pressed={button?.lit ?? false}
       disabled={button?.disabled ?? false}
       onmousedown={(event) => event.preventDefault()}
-      onclick={() => ontoggle(format)}><Icon size={16} strokeWidth={2.25} /></button
+      onclick={() => ontoggle(format)}
     >
+      <Icon size={16} strokeWidth={2.25} />
+    </button>
   {/each}
   <button
     type="button"
@@ -160,8 +163,10 @@
     aria-pressed={toolbar?.link ?? false}
     disabled={toolbar?.linkDisabled ?? false}
     onmousedown={(event) => event.preventDefault()}
-    onclick={onlink}><Link size={16} strokeWidth={2.25} /></button
+    onclick={onlink}
   >
+    <Link size={16} strokeWidth={2.25} />
+  </button>
 </div>
 
 <style>

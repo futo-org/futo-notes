@@ -182,12 +182,12 @@
     </div>
 
     <div class="crash-actions">
-      <button class="crash-btn crash-btn-secondary" onclick={handleDiscard}
-        >{localizedText('crashReporting.dontSend')}</button
-      >
-      <button class="crash-btn crash-btn-primary" onclick={handleSend}
-        >{localizedText('crashReporting.sendReport')}</button
-      >
+      <button class="crash-btn crash-btn-secondary" onclick={handleDiscard}>
+        {localizedText('crashReporting.dontSend')}
+      </button>
+      <button class="crash-btn crash-btn-primary" onclick={handleSend}>
+        {localizedText('crashReporting.sendReport')}
+      </button>
     </div>
   </div>
 </div>

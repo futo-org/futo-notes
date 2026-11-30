@@ -99,15 +99,17 @@
     <div class="modal-error" role="alert">{resolveLocalizedMessage(shownError)}</div>
   {/if}
   <div class="modal-actions">
-    <button type="button" class="modal-btn modal-btn-secondary" onclick={oncancel}
-      >{localizedText('common.actions.cancel')}</button
-    >
+    <button type="button" class="modal-btn modal-btn-secondary" onclick={oncancel}>
+      {localizedText('common.actions.cancel')}
+    </button>
     <button
       type="button"
       class="modal-btn modal-btn-primary"
       onclick={handleSubmit}
       disabled={submitting || liveError !== null}
-      data-testid="create-folder-confirm">{resolvedConfirmLabel}</button
+      data-testid="create-folder-confirm"
     >
+      {resolvedConfirmLabel}
+    </button>
   </div>
 </Modal>

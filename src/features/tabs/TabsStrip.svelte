@@ -196,8 +196,10 @@
             e.preventDefault();
             tabsStore.closeTab(tab.id);
           }
-        }}>×</span
+        }}
       >
+        ×
+      </span>
     </button>
   {/each}
   <button
@@ -205,6 +207,8 @@
     class="tab-new-btn"
     aria-label={localizedText('tabs.newAccessibilityLabel')}
     title={localizedText('tabs.newAccessibilityLabel')}
-    onclick={onNewTabClick}>+</button
+    onclick={onNewTabClick}
   >
+    +
+  </button>
 </div>

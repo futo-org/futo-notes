@@ -40,14 +40,14 @@
       </p>
     {/if}
     <div class="settings-actions" style="margin-top: 10px">
-      <button class="settings-btn settings-btn-secondary" onclick={onchange}
-        >{localizedText('settings.storage.changeDirectory')}</button
-      >
+      <button class="settings-btn settings-btn-secondary" onclick={onchange}>
+        {localizedText('settings.storage.changeDirectory')}
+      </button>
     </div>
     {#if isCustomDirectory}
-      <button class="settings-link-btn" onclick={onreset}
-        >{localizedText('settings.storage.resetToDefault')}</button
-      >
+      <button class="settings-link-btn" onclick={onreset}>
+        {localizedText('settings.storage.resetToDefault')}
+      </button>
     {/if}
   </div>
 </section>

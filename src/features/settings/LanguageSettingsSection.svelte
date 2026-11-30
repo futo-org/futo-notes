@@ -136,9 +136,9 @@
         onclick={toggleLanguageOptions}
         onkeydown={handleLanguageTriggerKeydown}
       >
-        <span id="settings-language-current" class="settings-language-current"
-          >{selectedLanguageName}</span
-        >
+        <span id="settings-language-current" class="settings-language-current">
+          {selectedLanguageName}
+        </span>
         <ChevronDown
           class={languageOptionsOpen
             ? 'settings-language-chevron open'

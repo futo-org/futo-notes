@@ -107,14 +107,17 @@
           onclick={() =>
             void simulate(
               fakeSummary(scenario.failures, scenario.message, scenario.writeRefusal ?? null),
-            )}>{scenario.label()}</button
+            )}
         >
+          {scenario.label()}
+        </button>
       {/each}
       <button
         class="settings-btn settings-btn-inline"
         onclick={() => void simulate(fakeSummary([]), 'manual')}
-        >{localizedText('settings.debug.syncErrorTest.successfulSync')}</button
       >
+        {localizedText('settings.debug.syncErrorTest.successfulSync')}
+      </button>
     </div>
   </div>
 </section>

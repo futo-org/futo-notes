@@ -94,9 +94,9 @@
     {/each}
   </div>
   <div class="modal-actions">
-    <button type="button" class="modal-btn modal-btn-secondary" onclick={oncancel}
-      >{localizedText('common.actions.cancel')}</button
-    >
+    <button type="button" class="modal-btn modal-btn-secondary" onclick={oncancel}>
+      {localizedText('common.actions.cancel')}
+    </button>
   </div>
 </Modal>
 

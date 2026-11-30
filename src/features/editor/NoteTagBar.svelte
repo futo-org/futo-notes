@@ -232,7 +232,9 @@
     <button
       class="tag-add-btn"
       aria-label={localizedText('editor.tags.addTag')}
-      onclick={startAdding}>{localizedText('editor.tags.addTagShort')}</button
+      onclick={startAdding}
     >
+      {localizedText('editor.tags.addTagShort')}
+    </button>
   {/if}
 </div>

@@ -30,9 +30,9 @@
   {#if error}
     <div class="connect-sync-error">{error}</div>
     {#if oncancel}
-      <button class="connect-sync-cancel" onclick={oncancel}
-        >{localizedText('common.actions.close')}</button
-      >
+      <button class="connect-sync-cancel" onclick={oncancel}>
+        {localizedText('common.actions.close')}
+      </button>
     {/if}
   {:else}
     <div class="connect-sync-spinner"></div>

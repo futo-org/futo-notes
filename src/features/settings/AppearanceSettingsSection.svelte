@@ -40,20 +40,26 @@
         class="settings-segment"
         class:active={preference === 'auto'}
         onclick={() => onchange('auto')}
-        aria-pressed={preference === 'auto'}>{localizedText('settings.appearance.auto')}</button
+        aria-pressed={preference === 'auto'}
       >
+        {localizedText('settings.appearance.auto')}
+      </button>
       <button
         class="settings-segment"
         class:active={preference === 'dark'}
         onclick={() => onchange('dark')}
-        aria-pressed={preference === 'dark'}>{localizedText('settings.appearance.dark')}</button
+        aria-pressed={preference === 'dark'}
       >
+        {localizedText('settings.appearance.dark')}
+      </button>
       <button
         class="settings-segment"
         class:active={preference === 'light'}
         onclick={() => onchange('light')}
-        aria-pressed={preference === 'light'}>{localizedText('settings.appearance.light')}</button
+        aria-pressed={preference === 'light'}
       >
+        {localizedText('settings.appearance.light')}
+      </button>
     </div>
     <p class="settings-btn-desc settings-hint">{localizedText('settings.appearance.autoHint')}</p>
   </div>

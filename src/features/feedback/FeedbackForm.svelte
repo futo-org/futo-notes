@@ -104,8 +104,10 @@
           <button
             class="feedback-attachment-remove"
             aria-label={localizedText('feedback.removeScreenshot', { index: index + 1 })}
-            onclick={() => form.removeAttachment(index)}>×</button
+            onclick={() => form.removeAttachment(index)}
           >
+            ×
+          </button>
         </div>
       {/each}
     </div>
@@ -120,10 +122,9 @@
       class="settings-btn settings-btn-inline feedback-send"
       disabled={!form.canSend}
       onclick={() => void form.send()}
-      >{form.sending
-        ? localizedText('feedback.sending')
-        : localizedText('common.actions.send')}</button
     >
+      {form.sending ? localizedText('feedback.sending') : localizedText('common.actions.send')}
+    </button>
   </div>
 
   {#if import.meta.env.DEV}

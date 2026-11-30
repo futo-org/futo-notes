@@ -255,8 +255,10 @@
       <button
         class="settings-close"
         aria-label={localizedText('settings.closeAccessibilityLabel')}
-        onclick={close}>×</button
+        onclick={close}
       >
+        ×
+      </button>
     </header>
 
     <div class="settings-content">

@@ -85,7 +85,8 @@
     : localizedText('editor.linkPrompt.updateAccessibilityLabel')}
   onmousedown={preventFocus}
   onclick={commit}
-  >{applyLabel === 'Add'
-    ? localizedText('editor.linkPrompt.add')
-    : localizedText('editor.linkPrompt.update')}</button
 >
+  {applyLabel === 'Add'
+    ? localizedText('editor.linkPrompt.add')
+    : localizedText('editor.linkPrompt.update')}
+</button>

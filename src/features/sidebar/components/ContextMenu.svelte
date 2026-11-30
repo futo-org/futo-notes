@@ -88,8 +88,10 @@
       class="menu-item"
       class:destructive={item.destructive}
       disabled={item.disabled}
-      onclick={() => handleItemClick(item)}>{resolveLocalizedMessage(item.label)}</button
+      onclick={() => handleItemClick(item)}
     >
+      {resolveLocalizedMessage(item.label)}
+    </button>
   {/each}
 </div>
 
