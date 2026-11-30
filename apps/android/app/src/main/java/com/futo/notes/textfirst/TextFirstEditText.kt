@@ -363,6 +363,10 @@ internal class TextFirstEditText(
         post { onTextContextMenuItem(id) }
     }
 
+    override fun chordKey(event: KeyEvent) {
+        post { onKeyDown(event.keyCode, event) }
+    }
+
     override fun imageContent(info: android.view.inputmethod.InputContentInfo, flags: Int) =
         clipboard.commitContent(info, flags) { post(it) }
 

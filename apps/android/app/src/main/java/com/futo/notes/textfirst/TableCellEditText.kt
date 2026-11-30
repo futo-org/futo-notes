@@ -226,6 +226,7 @@ internal class TableCellEditText(context: Context, private val editor: EditorEng
     val clipboard = TextFirstClipboard(context, { e -> e.command { e.cellRange?.let { range -> e.select(range.first, range.last, false) } } }) { editor }
     override fun onTextContextMenuItem(id: Int): Boolean = clipboard.handle(id) || super.onTextContextMenuItem(id)
     override fun contextMenuAction(id: Int) { post { onTextContextMenuItem(id) } }
+    override fun chordKey(event: KeyEvent) { post { onKeyDown(event.keyCode, event) } }
     override fun imageContent(info: android.view.inputmethod.InputContentInfo, flags: Int) = false
     override fun navigationKey(event: KeyEvent) {
         post {

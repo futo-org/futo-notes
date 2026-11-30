@@ -2,6 +2,9 @@ package com.futo.notes.textfirst
 
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Test
 import uniffi.futo_notes_ffi.EditorInlineFormat
@@ -209,4 +212,57 @@ class TextFirstSelectionKeysTest {
         }
     }
 
+    /**
+     * github#68: FUTO Keyboard's Select all, Copy, Paste, Undo and Redo keys send Ctrl chords through the input
+     * connection, as a hardware keyboard would; the connection dropped them, so none of them did anything.
+     */
+    @Test fun theKeyboardsCtrlChordsAreTheNotesShortcutsInTheNoteAndCell() {
+        for (cell in listOf(false, true)) {
+            val source = if (cell) "| Meeting | Owner |\n| --- | --- |\n" else "Meeting **room**\n"
+            textFirstSession(source) { c ->
+                val clipboard = c.view.context.getSystemService(android.content.ClipboardManager::class.java)
+                withContext(Dispatchers.Main) { clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, "old")) }
+                if (cell) {
+                    assertTrue(c.selectDisplayRange(2, 9))
+                    val field = c.cellView!!
+                    (c.view.parent as android.view.ViewGroup).addView(field,
+                        android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+                    field.requestFocus()
+                    field.measure(android.view.View.MeasureSpec.makeMeasureSpec(c.view.width, android.view.View.MeasureSpec.EXACTLY),
+                        android.view.View.MeasureSpec.makeMeasureSpec(c.view.height, android.view.View.MeasureSpec.AT_MOST))
+                    field.layout(0, 0, field.measuredWidth, field.measuredHeight)
+                } else c.select(0)
+                val connection = (if (cell) c.cellView!! else c.view).onCreateInputConnection(EditorInfo())!!
+                // FUTO Keyboard's sendDownUpKeyEvent: a virtual key carrying only META_CTRL_ON.
+                suspend fun chord(code: Int) = textFirstIme(c, cell, connection) {
+                    for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                        sendKeyEvent(KeyEvent(0, 0, action, code, 0, KeyEvent.META_CTRL_ON,
+                            android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE))
+                    }
+                }
+                suspend fun clip(): String? = withContext(Dispatchers.Main) { clipboard.primaryClip?.getItemAt(0)?.text?.toString() }
+                suspend fun until(what: String, done: suspend () -> Boolean) {
+                    val deadline = System.currentTimeMillis() + 5_000
+                    while (!done()) { assertTrue("cell=$cell: never $what (${c.sourceText()}, clipboard ${clip()})", System.currentTimeMillis() < deadline); delay(20) }
+                }
+                if (cell) textFirstIme(c, cell, connection) { setSelection(0, 7) } else {
+                    chord(KeyEvent.KEYCODE_A)
+                    until("selected all") { c.view.selectionStart == 0 && c.view.selectionEnd >= "Meeting room".length }
+                }
+                chord(KeyEvent.KEYCODE_C)
+                until("copied") { clip() != "old" }
+                assertEquals(if (cell) "Meeting" else "Meeting **room**", clip()?.trimEnd('\n'))
+                assertEquals(source, c.sourceText())
+                if (cell) textFirstIme(c, cell, connection) { setSelection(7, 7) } else c.select(0)
+                chord(KeyEvent.KEYCODE_V)
+                val pasted = if (cell) "| MeetingMeeting | Owner |\n| --- | --- |\n" else "Meeting **room**Meeting **room**\n"
+                until("pasted") { c.sourceText() == pasted }
+                chord(KeyEvent.KEYCODE_Z)
+                until("undone") { c.sourceText() == source }
+                chord(KeyEvent.KEYCODE_Y)
+                until("redone") { c.sourceText() == pasted }
+            }
+        }
+    }
 }

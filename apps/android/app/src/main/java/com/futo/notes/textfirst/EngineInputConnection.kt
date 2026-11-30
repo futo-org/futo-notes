@@ -21,7 +21,7 @@ import uniffi.futo_notes_ffi.EditorParagraphKey
  * run ahead of the engine's acceptance.
  *
  * Methods that need the view (context-menu actions, hardware-style key events
- * that move the caret) are forwarded to the UI thread through [view].
+ * that move the caret, Ctrl chords) are forwarded to the UI thread through [view].
  */
 internal open class EngineInputConnection(
     protected val engine: EditorEngine,
@@ -31,6 +31,8 @@ internal open class EngineInputConnection(
     interface ViewSide {
         fun contextMenuAction(id: Int)
         fun navigationKey(event: KeyEvent)
+        /** A Ctrl chord the keyboard sent (FUTO Keyboard's Select all, Copy, Paste, Undo): the view's own shortcut. */
+        fun chordKey(event: KeyEvent)
         fun imageContent(info: InputContentInfo, flags: Int): Boolean
 
         /** The image or code block a tap selected as one object, while that is still the whole selection. */
@@ -343,6 +345,7 @@ internal open class EngineInputConnection(
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END,
             KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> view.navigationKey(event)
             else -> {
+                if (event.isCtrlPressed) { view.chordKey(event); return true }
                 val char = event.unicodeChar
                 if (char != 0) engine.imeCommit(String(Character.toChars(char)))
             }
