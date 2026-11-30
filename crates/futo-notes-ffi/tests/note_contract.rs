@@ -1,8 +1,8 @@
 use std::fs;
 
 use futo_notes_ffi::{
-    make_preview, make_rich_preview, NoteBootstrap, NoteError, NoteSnapshot, NoteSortKey,
-    NoteSortOrder, NoteStore, RenamePair, SortDirection,
+    make_preview, make_rich_preview, vault_image_path, NoteBootstrap, NoteError, NoteSnapshot,
+    NoteSortKey, NoteSortOrder, NoteStore, RenamePair, SortDirection,
 };
 
 #[path = "note_contract/flush_draft.rs"]
@@ -403,4 +403,22 @@ fn the_shell_hands_its_persisted_order_to_bootstrap_and_can_change_it_afterwards
         .unwrap();
     assert_eq!(titles(&flipped), ["beta", "alpha"]);
     assert_eq!(titles(&store.scan()), ["beta", "alpha"]);
+}
+
+/// iOS and Android load a note's image through this export alone: it answers the shared
+/// goldens (tests/conformance/vault-image-references.json), as desktop's commands do.
+#[test]
+fn vault_image_path_answers_the_shared_goldens() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/conformance/vault-image-references.json"
+    ))
+    .unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let reference = case["reference"].as_str().unwrap();
+        assert_eq!(
+            vault_image_path(reference.to_owned()).as_deref(),
+            case["file"].as_str(),
+            "{reference}"
+        );
+    }
 }

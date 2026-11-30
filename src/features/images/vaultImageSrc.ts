@@ -12,8 +12,8 @@
 const vaultImageUrls = new Map<string, string>();
 
 /**
- * How THIS host turns one vault filename into a loadable URL. Only Tauri desktop
- * has one (`PlatformFS.getImageUrl` — asset protocol, or a `blob:` when the asset
+ * How THIS host turns one note image reference into a loadable URL. Only Tauri desktop
+ * has one (`PlatformFS.getImageReferenceUrl` — asset protocol, or a `blob:` when the asset
  * protocol cannot decode).
  */
 type VaultImageUrlResolver = (filename: string) => Promise<string>;
@@ -26,7 +26,7 @@ const inFlight = new Map<string, Promise<boolean>>();
 
 /**
  * Live renderers that must re-resolve when the mapping changes. A drawn picture
- * has no other way to hear about it: a desktop `getImageUrl` resolves
+ * has no other way to hear about it: a desktop `getImageReferenceUrl` resolves
  * asynchronously, after the content, and no edit accompanies it, so nothing
  * would otherwise redraw the image.
  */

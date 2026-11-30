@@ -12,16 +12,37 @@ const RED_PNG = new Uint8Array([
   0x44, 0xae, 0x42, 0x60, 0x82,
 ]);
 
+const ROOT = '/home/user/Documents/futo-notes';
 const disk = new Map<string, Uint8Array>();
+/** Rust's answer for an image (`image_commands::VaultImage`): the file it names. A literal
+ *  `{ path }` names `ROOT/path` unless placed otherwise. */
+const imageFiles = new Map<string, string>();
+type VaultImage = { reference: string } | { path: string };
+
+function rustFileFor(image: VaultImage): string {
+  const placed = imageFiles.get(JSON.stringify(image));
+  if (placed) return placed;
+  if ('path' in image && disk.has(`${ROOT}/${image.path}`)) return `${ROOT}/${image.path}`;
+  throw 'not a vault image';
+}
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(
-    async (cmd: string, body?: ArrayBuffer, options?: { headers: Record<string, string> }) => {
-      if (cmd === 'resolve_default_notes_root') return '/home/user/Documents/futo-notes';
+    async (
+      cmd: string,
+      body?: ArrayBuffer | { image: VaultImage },
+      options?: { headers: Record<string, string> },
+    ) => {
+      if (cmd === 'resolve_default_notes_root') return ROOT;
       if (cmd === 'notes_dir_override_load') return null;
+      if (cmd === 'fs_image_path') return rustFileFor((body as { image: VaultImage }).image);
+      if (cmd === 'fs_read_image') {
+        const bytes = disk.get(rustFileFor((body as { image: VaultImage }).image))!;
+        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      }
       if (cmd === 'fs_save_image') {
         const filename = `image-1.${options!.headers['image-extension']}`;
-        disk.set(`/home/user/Documents/futo-notes/${filename}`, new Uint8Array(body!));
+        disk.set(`${ROOT}/${filename}`, new Uint8Array(body as ArrayBuffer));
         return filename;
       }
       return null;
@@ -81,7 +102,10 @@ function cspAdmitsImage(configFile: string, url: string): boolean {
 }
 
 const blobBytes = new Map<string, Uint8Array>();
-let assetSchemeServable = false;
+/** The files whose asset URL this webview can decode; the rest it cannot (outside the asset
+ *  protocol's scope, or a webview that paints it blank). */
+const assetServable = new Set<string>();
+const assetUrlOf = (path: string) => `asset://localhost/${encodeURI(path)}`;
 
 class FakeImage {
   onload: (() => void) | null = null;
@@ -91,7 +115,10 @@ class FakeImage {
   set src(value: string) {
     this._src = value;
     queueMicrotask(() => {
-      if (value.startsWith('asset://') ? assetSchemeServable : true) {
+      const servable = value.startsWith('asset://')
+        ? [...assetServable].some((path) => assetUrlOf(path) === value)
+        : true;
+      if (servable) {
         this.naturalWidth = 1;
         this.onload?.();
       } else {
@@ -105,23 +132,46 @@ class FakeImage {
 }
 
 async function bytesRenderedFrom(url: string): Promise<Uint8Array | null> {
-  if (url.startsWith('blob:')) {
-    return blobBytes.get(url) ?? null;
-  }
-  if (url.startsWith('data:')) {
-    const buf = await (await fetch(url)).arrayBuffer();
-    return new Uint8Array(buf);
-  }
-  if (assetSchemeServable) return blobBytes.get(url) ?? null;
-  return null;
+  if (url.startsWith('blob:')) return blobBytes.get(url) ?? null;
+  const served = [...assetServable].find((path) => assetUrlOf(path) === url);
+  return served ? (disk.get(served) ?? null) : null;
 }
 
+/** The bytes each Blob was made from. */
+const made = new WeakMap<Blob, Uint8Array>();
+
+/** The page as it is in the app: blobs keep what they were made from, images decode. */
+function stubPage(): void {
+  let n = 0;
+  vi.stubGlobal('URL', {
+    ...URL,
+    createObjectURL: vi.fn((blob: Blob) => {
+      const url = `blob:nodedata:${n++}`;
+      blobBytes.set(url, made.get(blob)!);
+      return url;
+    }),
+    revokeObjectURL: vi.fn(),
+  });
+  const RealBlob = Blob;
+  vi.stubGlobal(
+    'Blob',
+    class extends RealBlob {
+      constructor(parts: BlobPart[], options?: BlobPropertyBag) {
+        super(parts, options);
+        made.set(this, parts[0] as Uint8Array);
+      }
+    },
+  );
+  vi.stubGlobal('Image', FakeImage);
+}
 beforeEach(() => {
   disk.clear();
+  imageFiles.clear();
   blobBytes.clear();
-  assetSchemeServable = false;
+  assetServable.clear();
   vi.unstubAllGlobals();
   vi.resetModules();
+  vi.clearAllMocks();
 });
 
 afterEach(() => {
@@ -132,26 +182,12 @@ async function saveAndResolve(): Promise<{ url: string; assetUrl: string }> {
   const { tauriFS } = await import('../tauri');
 
   const filename = await tauriFS.saveImageBytes!(RED_PNG.buffer.slice(0) as ArrayBuffer, 'png');
-  const path = `/home/user/Documents/futo-notes/${filename}`;
+  const path = `${ROOT}/${filename}`;
   expect(disk.get(path)).toEqual(RED_PNG);
 
-  const assetUrl = `asset://localhost/${encodeURI(path)}`;
-
-  let n = 0;
-  vi.stubGlobal('URL', {
-    ...URL,
-    createObjectURL: vi.fn((blob: Blob) => {
-      const url = `blob:nodedata:${n++}`;
-      expect(blob.size).toBe(RED_PNG.byteLength);
-      blobBytes.set(url, RED_PNG);
-      return url;
-    }),
-    revokeObjectURL: vi.fn(),
-  });
-  vi.stubGlobal('Image', FakeImage);
-
+  stubPage();
   const url = await tauriFS.getImageUrl(filename);
-  return { url, assetUrl };
+  return { url, assetUrl: assetUrlOf(path) };
 }
 
 describe('pasted image renders its real pixels (not pure white)', () => {
@@ -178,14 +214,90 @@ describe('pasted image renders its real pixels (not pure white)', () => {
   );
 
   it('(B) asset URL decodable (happy path): keeps the zero-copy asset protocol', async () => {
-    assetSchemeServable = true;
+    assetServable.add(`${ROOT}/image-1.png`);
 
     const { url, assetUrl } = await saveAndResolve();
-    blobBytes.set(assetUrl, RED_PNG);
 
     expect(url).toBe(assetUrl);
 
     const rendered = await bytesRenderedFrom(url);
     expect(rendered).toEqual(RED_PNG);
+  });
+});
+
+/* A note keeps an image reference as it was written, often by another app: `my%20photo.png`
+ * (a URL-encoded space), `./img.png`. Which file that names is Rust's rule
+ * (`futo_notes_image::vault_image_path`, as on iOS and Android), answered by `fs_image_path`
+ * with the platform's own separators; a file's own name on disk is taken literally (GH #65). */
+describe('a vault image loads the file Rust says it names', () => {
+  const SPACED = new Uint8Array([1, 2, 3]);
+  const PERCENT = new Uint8Array([4, 5, 6]);
+
+  function place(image: VaultImage, file: string, bytes: Uint8Array): void {
+    imageFiles.set(JSON.stringify(image), file);
+    disk.set(file, bytes);
+  }
+
+  /* The Images view lists files by their names on disk; a note references them in Markdown.
+   * With both `my photo.png` and `my%20photo.png` in the vault, each row shows its own file. */
+  it('a reference and a file name each load their own file', async () => {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const { tauriFS } = await import('../tauri');
+    place({ reference: 'my%20photo.png' }, `${ROOT}/my photo.png`, SPACED);
+    place({ path: 'my%20photo.png' }, `${ROOT}/my%20photo.png`, PERCENT);
+    place({ path: 'my photo.png' }, `${ROOT}/my photo.png`, SPACED);
+    stubPage();
+
+    const referenced = await tauriFS.getImageReferenceUrl('my%20photo.png');
+    const listed = await tauriFS.getImageUrl('my%20photo.png');
+    const listedSpaced = await tauriFS.getImageUrl('my photo.png');
+
+    expect(await bytesRenderedFrom(referenced)).toEqual(SPACED);
+    expect(await bytesRenderedFrom(listed)).toEqual(PERCENT);
+    expect(await bytesRenderedFrom(listedSpaced)).toEqual(SPACED);
+    expect(invoke).toHaveBeenCalledWith('fs_read_image', {
+      image: { reference: 'my%20photo.png' },
+    });
+    expect(invoke).toHaveBeenCalledWith('fs_read_image', { image: { path: 'my%20photo.png' } });
+  });
+
+  it.each([
+    String.raw`\\server\share\notes\sub\img.png`,
+    String.raw`\\?\UNC\server\share\notes\img.png`,
+  ])('a vault on a network share loads %s as Rust spelled it', async (file) => {
+    const { convertFileSrc, invoke } = await import('@tauri-apps/api/core');
+    const { readFile } = await import('@tauri-apps/plugin-fs');
+    const { tauriFS } = await import('../tauri');
+    place({ reference: 'img.png' }, file, RED_PNG);
+    stubPage();
+
+    const url = await tauriFS.getImageReferenceUrl('img.png');
+
+    expect(convertFileSrc).toHaveBeenLastCalledWith(file);
+    // Outside the asset protocol's scope: the bytes come from Rust's checked read.
+    expect(invoke).toHaveBeenLastCalledWith('fs_read_image', { image: { reference: 'img.png' } });
+    expect(readFile).not.toHaveBeenCalled();
+    expect(await bytesRenderedFrom(url)).toEqual(RED_PNG);
+  });
+
+  /* One vault can hold both: whichever file is asked for first must not decide how the
+   * other loads. */
+  it.each([
+    ['in scope first', ['inside.png', 'outside.png']],
+    ['out of scope first', ['outside.png', 'inside.png']],
+  ])('each file picks its own transport (%s)', async (_order, names) => {
+    const { tauriFS } = await import('../tauri');
+    place({ reference: 'inside.png' }, `${ROOT}/inside.png`, SPACED);
+    place({ reference: 'outside.png' }, `/mnt/share/outside.png`, PERCENT);
+    assetServable.add(`${ROOT}/inside.png`);
+    stubPage();
+
+    const urls: Record<string, string> = {};
+    for (const name of names) urls[name] = await tauriFS.getImageReferenceUrl(name);
+
+    expect(urls['inside.png']).toBe(assetUrlOf(`${ROOT}/inside.png`));
+    expect(urls['outside.png']!.startsWith('blob:')).toBe(true);
+    expect(await bytesRenderedFrom(urls['inside.png']!)).toEqual(SPACED);
+    expect(await bytesRenderedFrom(urls['outside.png']!)).toEqual(PERCENT);
   });
 });

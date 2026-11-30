@@ -1,6 +1,7 @@
-//! Tauri commands for image import and clipboard paste.
+//! Tauri commands for image import, clipboard paste, and showing a vault image.
 
-use std::path::Path;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
 use tauri::ipc::InvokeBody;
@@ -121,6 +122,74 @@ pub async fn fs_paste_clipboard_image(app: AppHandle) -> Result<String, String> 
     .await
 }
 
+/// Which vault image the webview means. A note's Markdown `Reference` (`my%20photo.png`)
+/// names the file `futo_notes_image::vault_image_path` decodes it to; a `Path` is a file's
+/// own vault-relative name as it is on disk (the Images view, an image just saved), taken
+/// literally. Kept apart so `my%20photo.png` the file and `my%20photo.png` the reference
+/// never stand for each other.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VaultImage {
+    Reference(String),
+    Path(String),
+}
+
+impl VaultImage {
+    fn relative(&self) -> Result<String, String> {
+        match self {
+            Self::Reference(reference) => futo_notes_core::image::vault_image_path(reference),
+            Self::Path(path) => {
+                futo_notes_core::image::is_image_filename(path).then(|| path.clone())
+            }
+        }
+        .ok_or_else(|| "not a vault image".to_owned())
+    }
+}
+
+/// Where a checked vault-relative file is on disk, joined with this platform's separators:
+/// a `/` joined onto a Windows `\\?\UNC\server\share` root would name no file.
+fn on_disk(root: &Path, relative: &str) -> PathBuf {
+    let mut path = root.to_owned();
+    path.extend(relative.split('/'));
+    path
+}
+
+/// The image `image` names, opened as `vault_fs::open_regular_file` opens it — a regular
+/// file inside the vault with no link on the way — and where it is on disk.
+fn open_image(root: &Path, image: &VaultImage) -> Result<(PathBuf, std::fs::File), String> {
+    let relative = image.relative()?;
+    let file = vault_fs::open_regular_file(root, &relative)?;
+    Ok((on_disk(root, &relative), file))
+}
+
+/// Where a vault image is on disk, for the asset protocol: answered only for one that
+/// `fs_read_image` would also serve.
+#[tauri::command]
+pub async fn fs_image_path(app: AppHandle, image: VaultImage) -> Result<String, String> {
+    blocking(move || {
+        let (path, _) = open_image(&crate::vault_location::root(&app)?, &image)?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// A vault image's bytes, read from the handle that was checked, for a webview that cannot
+/// load it through the asset protocol (a vault outside that protocol's scope).
+#[tauri::command]
+pub async fn fs_read_image(
+    app: AppHandle,
+    image: VaultImage,
+) -> Result<tauri::ipc::Response, String> {
+    blocking(move || {
+        let (_, mut file) = open_image(&crate::vault_location::root(&app)?, &image)?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)
+            .map_err(|error| format!("read image: {error}"))?;
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     //! Tests for image import and validation commands.
@@ -139,6 +208,127 @@ mod tests {
         ));
         fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    fn read_image(root: &Path, image: VaultImage) -> Result<Vec<u8>, String> {
+        let (path, mut file) = open_image(root, &image)?;
+        assert!(path.starts_with(root));
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        Ok(bytes)
+    }
+
+    fn reference(text: &str) -> VaultImage {
+        VaultImage::Reference(text.to_owned())
+    }
+
+    fn literal(text: &str) -> VaultImage {
+        VaultImage::Path(text.to_owned())
+    }
+
+    /// GH #65: a reference loads the file it decodes to; a file's own name loads that file,
+    /// even when another file is named what the reference decodes to.
+    #[test]
+    fn a_reference_and_a_file_name_each_load_their_own_file() {
+        let root = temp_dir();
+        fs::create_dir(root.join("sub")).unwrap();
+        fs::write(root.join("my photo.png"), b"spaced").unwrap();
+        fs::write(root.join("my%20photo.png"), b"percent").unwrap();
+        fs::write(root.join("sub/img.png"), b"sub").unwrap();
+
+        assert_eq!(
+            read_image(&root, reference("my%20photo.png")).unwrap(),
+            b"spaced"
+        );
+        assert_eq!(
+            read_image(&root, literal("my%20photo.png")).unwrap(),
+            b"percent"
+        );
+        assert_eq!(
+            read_image(&root, literal("my photo.png")).unwrap(),
+            b"spaced"
+        );
+        assert_eq!(
+            read_image(&root, reference("./sub/../sub/img.png")).unwrap(),
+            b"sub"
+        );
+        assert!(read_image(&root, reference("../my photo.png")).is_err());
+        assert!(read_image(&root, literal("./sub/img.png")).is_err());
+        assert!(read_image(&root, literal("../my photo.png")).is_err());
+        assert!(read_image(&root, literal("sub")).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// GH #65, the shared goldens over desktop's whole path: the engine projects the note's
+    /// Markdown, and the destination it hands the webview loads exactly the golden file
+    /// (`fs_read_image`'s open), or nothing, from a real vault holding every golden file.
+    #[test]
+    fn a_note_image_loads_the_file_the_shared_goldens_say() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/conformance/vault-image-references.json"
+        ))
+        .unwrap();
+        let cases = fixture["cases"].as_array().unwrap();
+        let on_this_platform =
+            |case: &serde_json::Value| !cfg!(windows) || case["windows"].as_bool() != Some(false);
+        let root = temp_dir();
+        for case in cases.iter().filter(|case| on_this_platform(case)) {
+            if let Some(file) = case["file"].as_str() {
+                let path = on_disk(&root, file);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, file.as_bytes()).unwrap();
+            }
+        }
+        for case in cases {
+            let markdown = case["markdown"].as_str().unwrap();
+            let session = futo_notes_editor::EditorSession::open(markdown);
+            let whole = futo_notes_editor::DisplayRange {
+                start: futo_notes_editor::DisplayOffset(0),
+                end: futo_notes_editor::DisplayOffset(session.display_len()),
+            };
+            let projected = session.project(session.revision(), whole).unwrap();
+            let image = projected.atoms.first().and_then(|atom| atom.image.as_ref());
+            let image = image.unwrap_or_else(|| panic!("no image projected from {markdown}"));
+            assert_eq!(
+                image.destination,
+                case["reference"].as_str().unwrap(),
+                "{markdown}"
+            );
+            let loaded = read_image(&root, reference(&image.destination)).ok();
+            let expected = case["file"]
+                .as_str()
+                .filter(|_| on_this_platform(case))
+                .map(|file| file.as_bytes().to_vec());
+            assert_eq!(loaded, expected, "{markdown}");
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// An image-named link must not hand out what it points at.
+    #[cfg(unix)]
+    #[test]
+    fn an_image_named_link_out_of_the_vault_is_refused() {
+        let root = temp_dir();
+        let outside = temp_dir();
+        fs::write(outside.join("secret.txt"), b"secret").unwrap();
+        std::os::unix::fs::symlink(outside.join("secret.txt"), root.join("evil.png")).unwrap();
+        assert!(read_image(&root, reference("evil.png")).is_err());
+        assert!(read_image(&root, literal("evil.png")).is_err());
+        fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(outside).unwrap();
+    }
+
+    /// GH #65: a vault on a network share. `\\?\UNC\` turns off Windows path
+    /// normalization, so a `/` joined onto it would name no file.
+    #[cfg(windows)]
+    #[test]
+    fn an_image_on_a_network_share_vault_gets_a_native_path() {
+        for root in [r"\\server\share\notes", r"\\?\UNC\server\share\notes"] {
+            assert_eq!(
+                on_disk(Path::new(root), "sub/my photo.png"),
+                PathBuf::from(format!(r"{root}\sub\my photo.png"))
+            );
+        }
     }
 
     #[test]

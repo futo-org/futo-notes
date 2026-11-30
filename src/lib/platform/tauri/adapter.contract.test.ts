@@ -140,18 +140,13 @@ describe('Tauri adapter public contract', () => {
     ]);
   });
 
-  it('rejects image and delete paths that leave the vault, before plugin I/O', async () => {
+  it('rejects delete paths that leave the vault, before plugin I/O', async () => {
     const { tauriFS } = await import('../tauri');
 
     await expect(tauriFS.deleteFile('../secret.png')).rejects.toThrow('path traversal blocked');
-    await expect(tauriFS.getImageUrl('notes.txt')).rejects.toThrow('not an image filename');
-    await expect(tauriFS.getImageUrl('../outside/image.png')).rejects.toThrow(
-      'path traversal blocked',
-    );
     expect(native.invoke).not.toHaveBeenCalled();
     expect(native.mkdir).not.toHaveBeenCalled();
     expect(native.remove).not.toHaveBeenCalled();
-    expect(native.readFile).not.toHaveBeenCalled();
   });
 
   it('delegates native capabilities and preserves command failures', async () => {
@@ -354,5 +349,24 @@ describe('Tauri adapter app-data writes', () => {
       'create temporary file for vault path .app-state.json',
     );
     expect(failed).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Tauri adapter vault images', () => {
+  // Rust (`fs_image_path`) owns which file an image names and refuses one that leaves the
+  // vault, is not an image, or is not a regular file; nothing is loaded for a refused one.
+  it('loads no image Rust refuses', async () => {
+    const { tauriFS } = await import('../tauri');
+    native.invoke.mockRejectedValueOnce('not a vault image');
+
+    await expect(tauriFS.getImageReferenceUrl('../outside/image.png')).rejects.toBe(
+      'not a vault image',
+    );
+    expect(native.invoke).toHaveBeenCalledWith('fs_image_path', {
+      image: { reference: '../outside/image.png' },
+    });
+    expect(native.invoke).not.toHaveBeenCalledWith('fs_read_image', expect.anything());
+    expect(native.convertFileSrc).not.toHaveBeenCalled();
+    expect(native.readFile).not.toHaveBeenCalled();
   });
 });

@@ -59,7 +59,7 @@ export function createTauriAdapter() {
   }
 
   const storage = createTauriStorage({ getNotesRoot });
-  const images = createTauriImages({ getNotesRoot });
+  const images = createTauriImages();
 
   const fs: PlatformFS = {
     ...storage,

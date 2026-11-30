@@ -157,7 +157,7 @@ internal fun TextFirstEditText.requestImageLoads(from: Int = 0, to: Int = Int.MA
     for (span in e.getSpans(from, minOf(to, e.length), TfImage::class.java)) {
         if (span.bitmap != null || span.failed) continue
         val width = contentWidth()
-        images.load(span.destination, span.vault, span.remote, width) { bitmap ->
+        images.load(span.destination, span.remote, width) { bitmap ->
             val current = editableText
             val s = current.getSpanStart(span)
             // A decode for a width the view no longer has: the load asked for at the new width lands instead.

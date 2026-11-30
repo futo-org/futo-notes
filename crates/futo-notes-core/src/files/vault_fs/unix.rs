@@ -409,6 +409,28 @@ pub(super) fn read(root: &Path, relative: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+pub(super) fn open_regular_file(root: &Path, relative: &str) -> Result<File, String> {
+    let parent = open_parent(root, relative, false).map_err(OpenParentError::message)?;
+    // NONBLOCK: opening a pipe for reading would otherwise wait for a writer.
+    let file = File::from(
+        openat(
+            &parent.directory,
+            &parent.leaf,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(|error| context("open", relative, error))?,
+    );
+    // std's fstat, not rustix's: see `entry_type` on 32-bit Android.
+    let metadata = file
+        .metadata()
+        .map_err(|error| context("open", relative, error))?;
+    if !metadata.is_file() {
+        return Err(context("open", relative, "not a regular file"));
+    }
+    Ok(file)
+}
+
 pub(super) fn read_optional(root: &Path, relative: &str) -> Result<Option<Vec<u8>>, String> {
     let Some(mut file) = open_optional(root, relative)? else {
         return Ok(None);

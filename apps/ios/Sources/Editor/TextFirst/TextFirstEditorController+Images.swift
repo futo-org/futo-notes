@@ -120,7 +120,7 @@ final class TextFirstImages {
                 return
             }
         } else if let failed = atom.failedAt {
-            let wait = atom.vault ? Self.vaultRetry : Self.remoteRetry
+            let wait = atom.remote ? Self.remoteRetry : Self.vaultRetry
             guard Date().timeIntervalSince(failed) > wait else { return }
         }
         atom.loading = true

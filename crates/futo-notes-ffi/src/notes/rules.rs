@@ -47,6 +47,13 @@ pub fn image_extensions() -> Vec<String> {
         .collect()
 }
 
+/// The vault-relative file a note's image reference names, or none: the one rule
+/// every shell resolves an image reference with (`futo_notes_image::vault_image_path`).
+#[uniffi::export]
+pub fn vault_image_path(reference: String) -> Option<String> {
+    futo_notes_core::image::vault_image_path(&reference)
+}
+
 #[uniffi::export]
 pub fn validate_title(title: String) -> Vec<TitleIssue> {
     model::validate_title(&title)

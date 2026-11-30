@@ -202,6 +202,36 @@ pub(super) fn read(root: &Path, relative: &str) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|error| context("read", relative, error))
 }
 
+pub(super) fn open_regular_file(root: &Path, relative: &str) -> Result<std::fs::File, String> {
+    let path = checked_path(root, relative, false).map_err(OpenParentError::message)?;
+    let not_regular = || context("open", relative, "not a regular file");
+    // Checked by name first, so a pipe is never opened (that would wait for a
+    // writer); the handle is checked again below, since the name can change.
+    let named =
+        std::fs::symlink_metadata(&path).map_err(|error| context("open", relative, error))?;
+    if !named.is_file() || super::is_link(&named) {
+        return Err(not_regular());
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_FLAG_OPEN_REPARSE_POINT: open a link or junction itself, never its target.
+        options.custom_flags(0x0020_0000);
+    }
+    let file = options
+        .open(&path)
+        .map_err(|error| context("open", relative, error))?;
+    let opened = file
+        .metadata()
+        .map_err(|error| context("open", relative, error))?;
+    if !opened.is_file() || super::is_link(&opened) {
+        return Err(not_regular());
+    }
+    Ok(file)
+}
+
 pub(super) fn write_atomic(root: &Path, relative: &str, bytes: &[u8]) -> Result<(), String> {
     let path = checked_path(root, relative, true).map_err(OpenParentError::message)?;
     crate::files::atomic_write::write_atomic_bytes_reporting(&path, bytes, &|error| {

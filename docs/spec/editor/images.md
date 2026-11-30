@@ -22,12 +22,37 @@ mobile behavior is specified in [mobile images](mobile/images.md).
   `pasteFromNativeClipboard`;
   `apps/tauri/src-tauri/src/image_commands.rs` `fs_save_image` /
   `fs_paste_clipboard_image`
-- Images render inline via the Tauri asset protocol, with a
-  `readFile`→blob-URL fallback when the asset protocol can't actually decode an
-  `<img>` (macOS WKWebView / Linux WebKitGTK answer the request but paint a
-  blank white box; the gate is a real image-decode probe, not a HEAD probe).
-  → `src/lib/platform/tauri/images.ts` `getImageUrl` / `canDecodeImageUrl`.
-  _(Tauri)_
+- **Which file a note's image loads is one rule, the same on every platform**
+  (`futo_notes_image::vault_image_path`; desktop through `fs_image_path` /
+  `fs_read_image`, iOS and Android through UniFFI). A destination that is not a
+  remote `http(s)` address is read from the vault root, never the note's folder:
+  - percent-decoded as a URL path is — `%` and two ASCII hex digits is one byte, so
+    `my%20photo.png` loads `my photo.png` and `photo%2Epng` loads `photo.png`;
+  - a reference with any other `%` (`100%.png`), or whose decoded bytes are not
+    UTF-8 (`bad%FF.png`), is taken literally, undecoded;
+  - `.` and empty segments are dropped and `..` steps back one folder; one that
+    steps above the vault root, is absolute, holds a `\` or a NUL, or is not an
+    image filename loads nothing;
+  - a `:` is an ordinary character (`12:30.png`), except on Windows, whose
+    filesystem boundary refuses it (`C:` is a drive there, `name:stream` a data
+    stream);
+  - only a regular file inside the vault loads: never through a symlink or
+    junction, never a folder, pipe or device;
+  - whether a destination is a vault image is decided by this rule at load time,
+    never by the engine's per-keystroke classification of the undecoded spelling.
+    Hand-reviewed goldens every shell is held to:
+    `tests/conformance/vault-image-references.json`. → crates/futo-notes-image/src/lib.rs,
+    crates/futo-notes-core/src/files/vault_fs.rs `open_regular_file`,
+    apps/tauri/src-tauri/src/image_commands.rs, crates/futo-notes-ffi/src/notes/rules.rs
+- Images render inline via the Tauri asset protocol, falling back, per file, to the
+  bytes Rust reads from the file it checked (`fs_read_image`) as a `blob:` URL, which
+  the shipped CSP admits. The fallback serves a vault outside the asset protocol's
+  scope (a Windows network share, a Linux folder outside `$HOME` or under a dot
+  folder) and a webview that answers the asset request but paints a blank box (macOS
+  WKWebView, some WebKitGTK); the gate is a real image-decode probe, not a HEAD probe,
+  and is made for each file, so one vault can use both.
+  → `src/lib/platform/tauri/images.ts` `vaultImageUrl` / `canDecodeImageUrl`,
+  apps/tauri/src-tauri/tauri.conf.json `img-src`. _(Tauri)_
 - Inline image rendering depends on the referenced file existing in the vault.
   That file is delivered across devices by sync — the image binary syncs
   alongside its note, so `![](image-…)` resolves on every device, not just the
@@ -44,7 +69,7 @@ mobile behavior is specified in [mobile images](mobile/images.md).
   → src/features/editor/desktop/pictureLoading.ts, features/images/vaultImageSrc.ts
   `onVaultImageSrcChange`
 - Tauri desktop resolves each file through
-  `PlatformFS.getImageUrl`, which the editor installs at mount as the per-file resolver. The
+  `PlatformFS.getImageReferenceUrl`, which the editor installs at mount as the per-file resolver. The
   editor asks per image RENDERED rather than scanning the document, so a large note only
   pays for the images someone looks at (M5). A file that will not resolve — it has not
   synced in yet — is retried by a later render rather than remembered as failed.
