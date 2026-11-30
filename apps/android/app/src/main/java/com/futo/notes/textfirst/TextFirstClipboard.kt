@@ -64,7 +64,7 @@ internal class TextFirstClipboard(
                 val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.toString() else null
                 if (!text.isNullOrEmpty()) engine.pasteNow(text)
             }
-            android.R.id.selectAll -> engine.commandNow { selectAll(engine) }
+            android.R.id.selectAll -> engine.commandNow { engine.settleCompositionForSelectAll(restartKeyboard = false); selectAll(engine) }
             android.R.id.undo -> engine.commandNow { engine.undoNow() }
             android.R.id.redo -> engine.commandNow { engine.redoNow() }
         }

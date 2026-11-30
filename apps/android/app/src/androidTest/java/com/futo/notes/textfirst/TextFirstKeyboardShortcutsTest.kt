@@ -128,11 +128,12 @@ class TextFirstKeyboardShortcutsTest {
     }
 
     /**
-     * Select all over a word the keyboard is still composing ("prefix wor") commits that word and restarts the keyboard
-     * once, by every route (a hardware Ctrl+A, the text menu's Select all, the keyboard's own Ctrl+A), so the keyboard's
-     * old connection cannot commit its word over the whole selection.
+     * Select all over a word the keyboard is still composing ("prefix wor") commits that word. A hardware Ctrl+A or the
+     * text menu's Select all restarts the keyboard once, so its old connection cannot commit its word over the whole
+     * selection; the keyboard's own Ctrl+A does not restart the connection that sent it, which would drop the rest of
+     * its batch (a Copy after it).
      */
-    @Test fun selectAllOverAComposingWordRestartsTheKeyboardOnce() {
+    @Test fun selectAllOverAComposingWordRestartsTheKeyboardOnlyWhenTheKeyboardDidNotSendIt() {
         for (route in listOf("hardware", "menu", "keyboard")) textFirstSession("prefix ") { c ->
             c.select(7)
             val connection = c.view.onCreateInputConnection(EditorInfo())!!
@@ -143,11 +144,15 @@ class TextFirstKeyboardShortcutsTest {
                     c.view.onKeyDown(KeyEvent.KEYCODE_A, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, 0, KeyEvent.META_CTRL_ON))
                 }
                 "menu" -> withContext(Dispatchers.Main) { c.view.onTextContextMenuItem(android.R.id.selectAll) }
-                else -> textFirstIme(c, connection = connection) { ctrl(KeyEvent.KEYCODE_A) }
+                else -> textFirstIme(c, connection = connection) { beginBatchEdit(); ctrl(KeyEvent.KEYCODE_A); ctrl(KeyEvent.KEYCODE_C); endBatchEdit() }
+            }
+            if (route == "keyboard") {
+                val clipboard = c.view.context.getSystemService(ClipboardManager::class.java)
+                assertEquals("prefix wor", withContext(Dispatchers.Main) { clipboard.primaryClip?.getItemAt(0)?.text?.toString() })
             }
             withTimeout(5_000) { while (c.view.selectionStart != 0 || c.view.selectionEnd != "prefix wor".length) delay(20) }
             textFirstIme(c, connection = connection) {} // the reset is posted to the UI thread before this returns
-            assertEquals(route, before + 1, c.imeResets)
+            assertEquals(route, before + if (route == "keyboard") 0 else 1, c.imeResets)
             assertEquals(route, "prefix wor", c.sourceText())
         }
     }

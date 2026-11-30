@@ -36,10 +36,12 @@ internal fun EditorEngine.selectAllNow() {
 /**
  * Select all commits the keyboard's word first: a selection that is exactly the marked text would leave it composing,
  * and Copy, which commits it, would then find a caret. As when a selection leaves the marked text (select), the
- * keyboard restarts, so its old connection cannot commit the word over the selection.
+ * keyboard restarts, so its old connection cannot commit the word over the selection. [restartKeyboard] false: the
+ * keyboard sent this Select all itself; restarting would drop the rest of its batch (a Copy after it), and the
+ * committed word and new selection reach it as an ordinary selection update.
  */
-internal fun EditorEngine.settleCompositionForSelectAll() {
+internal fun EditorEngine.settleCompositionForSelectAll(restartKeyboard: Boolean = true) {
     if (mirror.overlay == null) return
     commitComposition(null)
-    ui.post { sink.onImeReset() }
+    if (restartKeyboard) ui.post { sink.onImeReset() }
 }
