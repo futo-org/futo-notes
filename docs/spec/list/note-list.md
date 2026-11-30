@@ -143,17 +143,17 @@
   > preview at all. The single-line, markdown-opaque `make_preview` snippet
   > appears on the For-You feed cards (`ForYouPage.svelte`), not in the sidebar
   > rows. The rich multi-line preview is native-only (iOS + Android) for now.
-- _(Android)_ User text takes each paragraph's direction from its first strong
-  character and lines up from that side, as the note body does: a note row's
-  title, folder and preview, a folder row's name, the move picker's folder
-  names, the search field and the new/rename folder field. A Persian preview
-  sits on the row's right with its sentence's period on the left and its •
-  bullet on the right, English stays left to right from the left, and the
-  row's timestamp keeps its place. Catalog text keeps the interface's direction
-  even when it starts with a right-to-left value ("{device} should unlock in a
-  moment." with a Persian device name stays an English sentence). →
-  apps/android/app/src/main/java/com/futo/notes/ui/theme/Type.kt `userText`,
-  NoteCard.kt, apps/android/app/src/androidTest/java/com/futo/notes/ui/RtlUserTextTest.kt
+- _(Android)_ A note row's title, folder and preview each take their direction
+  from their first strong character and line up from that side, as the note
+  body does: Persian sits on the row's right, English stays left to right from
+  the left, and the row's timestamp keeps its place after the title. →
+  NoteCard.kt, apps/android/app/src/androidTest/java/com/futo/notes/ui/RtlUserTextTest.kt `aRightToLeftCardsTitleAndFolderSitOnTheRightBesideItsTimestamp`
+  / `anEnglishCardStaysLeftToRightFromTheLeft`
+- _(Android)_ A right-to-left preview line draws its sentence's closing period on
+  its left and a • bullet on its right. → NoteCard.kt,
+  apps/android/app/src/androidTest/java/com/futo/notes/ui/RtlUserTextTest.kt `aRightToLeftPreviewPutsItsPeriodOnTheLeftAndItsBulletOnTheRight`
+- _(Android)_ A folder row's name takes its direction from its first strong
+  character, a Persian name sitting on the row's right. → NoteListCards.kt
 - An embedded image stands in as a single 🖼️ in **every** preview — the
   rich multi-line one and the single-line `make_preview` snippet alike — never
   as raw `![alt](target)` markdown and never dropped. Surrounding text is kept,

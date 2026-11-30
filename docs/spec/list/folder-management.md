@@ -24,6 +24,9 @@
   "Folder created". A hard guard in `createFolder` also blocks the
   idempotent `create_dir_all` from silently merging into an existing folder. →
   folderOperations.ts, NewFolderDialog.kt, NoteListView.swift
+- _(Android)_ The create/rename folder field lays a name out in the direction of
+  its first strong character, a Persian name sitting on the field's right. →
+  NewFolderDialog.kt
 
 - A folder can be renamed; the rename updates every note path beneath it and
   rewrites wikilinks pointing at those notes. Every folder row exposes the same
@@ -55,6 +58,9 @@
   NoteListView.swift, FolderPickerSheet.kt
   Moving a note creates its destination directory as part of the same Rust
   workflow; native folder pickers do not issue a separate create-folder call.
+- _(Android)_ The move picker lays each folder name out in the direction of its
+  first strong character, a Persian name sitting on its row's right; Root keeps
+  the interface's direction. → FolderPickerSheet.kt `SheetRow`
 - A folder can be **deleted**, behind a destructive confirmation ("Delete
   this folder? Notes inside it will be moved to the parent folder."), with
   **one converged semantic on every surface**: non-destructive move-up —

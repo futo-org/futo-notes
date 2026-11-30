@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.futo.notes.NoteItem
@@ -153,10 +155,17 @@ class RtlUserTextTest {
         }
     }
 
-    /** The app's theme and catalog, at font scale 1 so a glyph check does not depend on the device's text size. */
+    /**
+     * The app's theme and English catalog in an English (left-to-right) UI,
+     * whatever the device's locale, at font scale 1 so a glyph check does not
+     * depend on the device's text size.
+     */
     private fun setThemed(content: @Composable () -> Unit) = compose.setContent {
         val density = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, fontScale = 1f),
+            LocalLayoutDirection provides LayoutDirection.Ltr,
+        ) {
             FutoNotesTheme(darkTheme = false) {
                 CompositionLocalProvider(LocalLocalization provides localization, content = content)
             }

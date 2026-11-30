@@ -67,6 +67,9 @@ desktop, iOS, and Android query that owner through thin adapters.
 - Empty-query UI behavior remains surface-specific: desktop and Android show
   eight recent notes; iOS shows the normal current-folder list.
 - Result rows show title, preview, and a folder badge for foldered notes.
+- _(Android)_ The search field lays a query out in the direction of its first
+  strong character, a Persian query sitting on the field's right beside the
+  clear button. → SearchScreen.kt
 
 ## Ownership and consistency
 

@@ -1,5 +1,7 @@
 package com.futo.notes.ui
 
+import com.futo.notes.ui.theme.userText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -133,6 +135,7 @@ fun CrashReportDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
+                    textStyle = LocalTextStyle.current.userText(),
                     label = {
                         Text(localization.localizedText("crashReporting.activityPromptOptional"))
                     },

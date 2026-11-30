@@ -1,5 +1,6 @@
 package com.futo.notes.ui
 
+import com.futo.notes.ui.theme.userText
 import android.content.Context
 import android.net.Uri
 import android.graphics.BitmapFactory
@@ -280,7 +281,7 @@ private fun MessageField(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            textStyle = FutoType.body.copy(color = c.textPrimary),
+            textStyle = FutoType.body.copy(color = c.textPrimary).userText(),
             cursorBrush = SolidColor(c.accent),
             interactionSource = interaction,
             modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),

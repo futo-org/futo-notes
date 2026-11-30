@@ -21,6 +21,12 @@ editor resolve from the catalogs on desktop, Android, and iOS.
   those controls remain fixed English diagnostics.
 - Right-to-left language metadata mirrors application chrome. It does not change
   the direction of user-authored note content.
+- _(Android)_ Catalog text keeps the interface's direction even when it starts
+  with a right-to-left value: "{device} should unlock in a moment." with a
+  Persian device name stays an English sentence, the name on the left. Only
+  user data opts into its own direction. →
+  apps/android/app/src/main/java/com/futo/notes/ui/theme/Type.kt `userText`,
+  apps/android/app/src/androidTest/java/com/futo/notes/ui/RtlUserTextTest.kt `anEnglishMessageThatStartsWithAPersianValueStaysLeftToRight`
 
 ## Authored catalogs
 
