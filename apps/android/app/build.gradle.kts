@@ -278,7 +278,7 @@ dependencies {
     // Keep the BOM on the Compose train that activity-compose pulls in
     // transitively, so material3/foundation/ui stay consistent (a stale BOM
     // once left material3 on 1.3.x against foundation 1.9.2 — skew).
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
     // enableEdgeToEdge() only stops calling the deprecated
     // Window.setStatusBarColor/setNavigationBarColor internally on API 35 as of
@@ -299,10 +299,10 @@ dependencies {
     // (Theme.Material3.DayNight.NoActionBar) used as the Activity window theme.
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     // LocalLifecycleOwner: the hosted wizard watches pause/resume to notice the
     // person coming back from a Custom Tab (which has no dismissal callback).
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
 
     // Pairing's camera (ADR 0003 decision 5): CameraX for the preview and the
     // frame stream, ZXing for both halves of the QR code — drawing the one this
@@ -316,10 +316,10 @@ dependencies {
     // exactly the people this repo cares most about. ZXing core is plain Java
     // with no Google dependency at all, so the scanner behaves identically on a
     // device with no Play services.
-    implementation("androidx.camera:camera-core:1.6.2")
-    implementation("androidx.camera:camera-camera2:1.6.2")
-    implementation("androidx.camera:camera-lifecycle:1.6.2")
-    implementation("androidx.camera:camera-view:1.6.2")
+    implementation("androidx.camera:camera-core:1.7.0")
+    implementation("androidx.camera:camera-camera2:1.7.0")
+    implementation("androidx.camera:camera-lifecycle:1.7.0")
+    implementation("androidx.camera:camera-view:1.7.0")
     implementation("com.google.zxing:core:3.5.4")
 
     // UniFFI-generated Kotlin bindings use JNA to call libfuto_notes_ffi.so.
