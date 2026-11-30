@@ -79,18 +79,6 @@
             return windows.compactMap(\.rootViewController).contains(where: moving)
         }
 
-        /// Whether a touch at the view's centre lands on it, or is taken by something drawn
-        /// over it: a view under a sheet or a dialog is not there to aim at.
-        static func reaches(_ view: UIView) -> Bool {
-            guard let window = view.window, let scene = window.windowScene else { return false }
-            let reader = Reader(scene)
-            let centre = view.convert(
-                CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: window.screen.coordinateSpace
-            )
-            guard let hit = reader.hit(centre) else { return false }
-            return hit === view || hit.isDescendant(of: view)
-        }
-
         /// `{section, up, down, left, right}` for where more content is, plus `first`, `last`
         /// (1-based) and `total` when the container is a list whose rows can be counted.
         private static func describe(_ scroll: Scroll) -> [String: Any] {

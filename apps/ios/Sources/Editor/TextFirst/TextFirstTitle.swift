@@ -33,7 +33,7 @@ enum TextFirstTitle {
             !store.notes.contains(where: { $0.id != current && collisionKey(id: $0.id) == key })
         else { return .duplicate }
         switch await store.rename(
-            oldId: current, newId: target, draft: nil, ownerToken: ownerToken)
+            oldId: current, newId: target, ownerToken: ownerToken)
         {
         case .committed(let committed):
             controller.adoptIdentity(committed.id)
