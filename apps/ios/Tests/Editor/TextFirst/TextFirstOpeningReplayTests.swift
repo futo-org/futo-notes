@@ -155,6 +155,39 @@
             typed(o, hasPrefix: "the\n\nSection 0")
         }
 
+        @Test func aKeyboardsMultiLineInsertWhileOpeningPastesAsTheOpenEditorDoes() throws {
+            // A keyboard asks the delegate first, as UIKeyboardImpl does, then inserts.
+            let o = try expectOpeningMatchesWhole(
+                "**abcd**\n\n" + Self.note(), select: NSRange(location: 2, length: 0)
+            ) { tv in
+                if tv.delegate?.textView?(
+                    tv, shouldChangeTextIn: tv.selectedRange, replacementText: "x\ny") ?? true
+                {
+                    tv.insertText("x\ny")
+                }
+            }
+            #expect(try o.controller.session.sourceText().hasPrefix("**abx**\n**ycd**\n"))
+        }
+
+        /// Only a keyboard's plain insert is pasted on replay: a UIKit replacement keeps the
+        /// OS-replacement path it would have taken.
+        @Test func aMultiLineReplacementWhileOpeningReplaysAsAReplacement() throws {
+            let source = "**teh**\n\n" + Self.note()
+            let o = try Opening(source)
+            let range = try #require(
+                o.tv.textRange(
+                    from: o.tv.position(from: o.tv.beginningOfDocument, offset: 0)!,
+                    to: o.tv.position(from: o.tv.beginningOfDocument, offset: 3)!))
+            o.tv.replace(range, withText: "a\nb")
+            try o.land()
+            let h = TextFirstHarness(source, id: "long")
+            h.controller.report(NSRange(location: 0, length: 3), "a\nb", applied: false)
+            let replaced = try h.controller.session.sourceText()
+            #expect(try o.controller.session.sourceText() == replaced)
+            // A paste would have closed and opened the bold around the break.
+            #expect(!replaced.hasPrefix("**a**\n**b**"))
+        }
+
         // MARK: composition (marked text) while opening
 
         /// A view with "hello" and the caret after it, still opening.

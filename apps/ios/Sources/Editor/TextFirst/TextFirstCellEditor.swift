@@ -285,6 +285,12 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
             move(.enter)
             return false
         }
+        if TextFirstEditorController.isKeyboardPaste(text) {
+            pending = nil
+            controller.pasteFromKeyboard(text, range: shifted(range))
+            refresh()
+            return false
+        }
         pending = (range, text)
         return true
     }

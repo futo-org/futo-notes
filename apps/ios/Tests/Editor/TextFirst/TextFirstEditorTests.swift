@@ -85,6 +85,67 @@
             #expect(h.controller.divergences.isEmpty)
         }
 
+        /// A keyboard's clipboard hands its text over as one insert, the delegate asked first.
+        private func keyboardInsert(_ h: TextFirstHarness, _ text: String) {
+            if h.tv.delegate?.textView?(
+                h.tv, shouldChangeTextIn: h.tv.selectedRange, replacementText: text) ?? true
+            {
+                h.tv.insertText(text)
+            }
+        }
+
+        private func caretBefore(_ h: TextFirstHarness, _ text: String) {
+            let at = (h.display as NSString).range(of: text).location
+            h.select(at, at)
+        }
+
+        @Test func aKeyboardsMultiLineInsertLandsAsThePasteMenusPaste() throws {
+            for (raw, text, expected) in [
+                ("- abcd", "- x\n- y", "- ab\n- x\n- y\n- cd"),
+                ("**abcd**", "x\ny", "**abx**\n**ycd**"),
+            ] {
+                let menu = TextFirstHarness(raw)
+                caretBefore(menu, "cd")
+                UIPasteboard.general.string = text
+                menu.tv.paste(nil)
+                #expect(menu.source == expected)
+                let keyboard = TextFirstHarness(raw)
+                caretBefore(keyboard, "cd")
+                keyboardInsert(keyboard, text)
+                #expect(keyboard.source == expected)
+                #expect(keyboard.tv.text == (try keyboard.controller.session.displayText()))
+                #expect(keyboard.controller.divergences.isEmpty)
+            }
+        }
+
+        @Test func aCopiedListItemWithItsNextMarkerPastesAsThePasteMenuDoes() throws {
+            let menu = TextFirstHarness("- abcd")
+            caretBefore(menu, "cd")
+            UIPasteboard.general.string = "- x\n- "
+            menu.tv.paste(nil)
+            let keyboard = TextFirstHarness("- abcd")
+            caretBefore(keyboard, "cd")
+            keyboardInsert(keyboard, "- x\n- ")
+            #expect(keyboard.source == menu.source)
+            #expect(keyboard.controller.divergences.isEmpty)
+        }
+
+        @Test func aKeyboardInsertWhoseLineBreakEndsItStaysTypedWithItsBreak() throws {
+            let h = TextFirstHarness("abcd")
+            caretBefore(h, "cd")
+            keyboardInsert(h, "word\n")
+            #expect(h.source == "abword\ncd")
+            #expect(h.controller.divergences.isEmpty)
+        }
+
+        @Test func aKeyboardsOneLineInsertLandsAsTyped() throws {
+            let h = TextFirstHarness("abcd")
+            caretBefore(h, "cd")
+            keyboardInsert(h, "# T")
+            #expect(h.source == "ab# Tcd")
+            #expect(h.controller.divergences.isEmpty)
+        }
+
         @Test func displayTextOnlyHoldsNoMarkers() throws {
             let h = TextFirstHarness("**bold** and `code` and [link](u)")
             #expect(h.display == "bold and code and link")

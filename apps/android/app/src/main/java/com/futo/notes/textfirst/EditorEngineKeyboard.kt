@@ -32,9 +32,15 @@ internal fun EditorEngine.imeCommit(value: String) = input {
         }
         o != null -> commitComposition(value)
         value == "\n" -> key(EditorParagraphKey.ENTER)
+        // A line break between other text (a keyboard's clipboard chip or panel, feedback #109) is pasted as the
+        // Paste menu pastes it; line breaks only at the start or end stay typed.
+        isKeyboardPaste(value) -> session?.pasteMarkdown(rev, mirror.byteRange(mirror.selStart, mirror.selEnd), value)?.let(::accept)
         else -> replace(mirror.selStart, mirror.selEnd, value, typedAction(value))
     }
 }
+
+/** iOS's `isKeyboardPaste` is the same rule: a line break between other text, and no U+FFFC placeholder. */
+private fun isKeyboardPaste(value: String): Boolean = '\n' in value.trim('\r', '\n') && '\uFFFC' !in value
 
 /** The pair key a composition's commit ends with, after at least one other character; null otherwise. */
 private fun pairKeyAfterCorrection(value: String): String? {
@@ -46,7 +52,8 @@ private fun pairKeyAfterCorrection(value: String): String? {
 /**
  * The one place a phone decides how text it was handed was typed: one character with no composition open is a plain
  * typed key, so it goes as paired typing (a backtick, `*`, `~`, `[`, `]` pair; the engine types anything else as
- * typing). A longer commit is typed as given; compositions, paste and text-service replacements go their own ways.
+ * typing). A longer one-line commit is typed as given; compositions, paste and text-service replacements go their own
+ * ways.
  */
 private fun typedAction(value: String): EditorInputAction =
     if (value.codePointCount(0, value.length) == 1) EditorInputAction.PAIRED_TYPING else EditorInputAction.TYPING

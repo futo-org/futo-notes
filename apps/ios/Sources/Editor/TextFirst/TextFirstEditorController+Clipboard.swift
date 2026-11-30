@@ -52,6 +52,20 @@ extension TextFirstEditorController {
         return cut.markdown
     }
 
+    /// Text a keyboard commits with a line break between other text (a keyboard's clipboard
+    /// chip or panel, feedback #109) is pasted as the Paste menu pastes it; line breaks only at
+    /// its start or end, and a dictation placeholder, leave it to the typing path.
+    static func isKeyboardPaste(_ text: String) -> Bool {
+        let inner = text.trimmingCharacters(in: CharacterSet(charactersIn: "\r\n"))
+        return inner.unicodeScalars.contains("\n") && !text.unicodeScalars.contains("\u{FFFC}")
+    }
+
+    func pasteFromKeyboard(_ text: String, range: NSRange) {
+        do {
+            try pasteMarkdown(text, range: range)
+        } catch { recover(error, context: "paste") }
+    }
+
     func pasteMarkdown(_ text: String, range: NSRange? = nil) throws {
         finishComposition()
         if let change = try session.pasteMarkdown(

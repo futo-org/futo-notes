@@ -14,11 +14,18 @@ extension TextFirstEditorController: UITextViewDelegate {
         guard applying == 0, !closed else { return true }
         // The engine has not landed: the view keeps its text, and the input waits its turn.
         if opening {
-            queueWhileOpening(range, text)
+            let plain = openingMarked == nil && textView.markedTextRange == nil
+            queueWhileOpening(range, text, inserted: plain)
             return false
         }
         // A large command is running on the engine; keys made meanwhile are not applied.
         if commandRunning { return false }
+        if Self.isKeyboardPaste(text), textView.markedTextRange == nil, !engineComposing {
+            pendingEdit = nil
+            let clipped = selectAllClipped && range == textView.selectedRange
+            pasteFromKeyboard(text, range: clipped ? engineSelection : range)
+            return false
+        }
         // The view's selection stands for a larger one, the engine's: the key replaces that.
         if selectAllClipped, range == textView.selectedRange {
             if text == "\n" {

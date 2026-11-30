@@ -16,8 +16,10 @@ import UIKit
 /// does not change meanwhile, so every key is asked against the same text, and only their
 /// offsets from the selection say what each means (Backspace is the unit before the caret).
 /// A deletion also carries the frozen text it removes (how many characters it asked for).
+/// `inserted` marks a keyboard's plain insert, not a composition's commit or a UIKit
+/// replacement: only that can be a keyboard's clipboard paste.
 enum OpeningOp: Equatable {
-    case replace(range: NSRange, text: String, selection: NSRange, deleted: String)
+    case replace(range: NSRange, text: String, selection: NSRange, deleted: String, inserted: Bool)
     case key(EditorParagraphKey, range: NSRange, selection: NSRange)
     case select(NSRange)
 }
@@ -44,7 +46,7 @@ extension TextFirstEditorController {
 
     // MARK: input while opening
 
-    func queueWhileOpening(_ range: NSRange, _ text: String) {
+    func queueWhileOpening(_ range: NSRange, _ text: String, inserted: Bool = false) {
         let selection = textView.selectedRange
         if text == "\n" {
             openingOps.append(.key(.enter, range: range, selection: selection))
@@ -54,7 +56,9 @@ extension TextFirstEditorController {
                 text.isEmpty && NSMaxRange(range) <= frozen.length
                 ? frozen.substring(with: range) : ""
             openingOps.append(
-                .replace(range: range, text: text, selection: selection, deleted: deleted))
+                .replace(
+                    range: range, text: text, selection: selection, deleted: deleted,
+                    inserted: inserted))
         }
     }
 
@@ -81,8 +85,9 @@ extension TextFirstEditorController {
     /// Text inserted while a composition is held replaces it (a pinyin candidate).
     func insertWhileOpening(_ text: String) {
         let start = openingMarked?.selection ?? textView.selectedRange
+        let plain = openingMarked == nil
         openingMarked = nil
-        queueWhileOpening(start, text)
+        queueWhileOpening(start, text, inserted: plain)
     }
 
     /// A Backspace or forward Delete the keyboard made on the frozen view: the selection, or
@@ -168,17 +173,21 @@ extension TextFirstEditorController {
         // The engine's selection starts at the view's: a key before any tap acts where the
         // caret already was.
         switch ops.first {
-        case .replace(_, _, let selection, _)?, .key(_, _, let selection)?:
+        case .replace(_, _, let selection, _, _)?, .key(_, _, let selection)?:
             if selection != engineSelection { reportSelection(selection) }
         default: break
         }
         for op in ops {
             switch op {
             case .select(let range): reportSelection(mapped(range))
-            case .replace(let range, let text, let selection, let deleted):
+            case .replace(let range, let text, let selection, let deleted, let inserted):
                 let target = atCaret(range, selection, deleted: text.isEmpty ? deleted : nil)
                 replayNear = target.location
-                report(target, text, applied: false)
+                if inserted, Self.isKeyboardPaste(text) {
+                    pasteFromKeyboard(text, range: target)
+                } else {
+                    report(target, text, applied: false)
+                }
             case .key(let key, let range, let selection):
                 let target = atCaret(range, selection, deleted: nil)
                 replayNear = target.location
