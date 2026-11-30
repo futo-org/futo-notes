@@ -75,7 +75,7 @@ pub enum OpenNoteDisposition {
     /// `base` does two jobs with one value, because every shell assigns it to
     /// its `savedContent`: it tracks whether the editor is dirty, AND it is the
     /// expected-previous the next `flush_draft` is conditioned on (desktop
-    /// `updateNote({ base })`, iOS/Android `PendingDraft(base:)`). So it must
+    /// `updateNote({ base })`, the iOS `PendingDraft(base:)`). So it must
     /// always be bytes the editor actually holds — never the peer's, however
     /// current those are on disk. [`KeepDraftReason`] says which value each arm
     /// carries and what breaks when it is the wrong one (#89).

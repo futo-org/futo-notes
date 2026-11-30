@@ -2,7 +2,7 @@
 //! that split a surrogate pair are rejected, never clamped or widened.
 use crate::{
     DisplayOffset, DisplayRange, DisplayUtf16Offset, DisplayUtf16Range, EditorError, EditorSession,
-    Revision, SelectionChange, SourceEdit, SourceRange, SourceUtf16Range, ViewChange,
+    Revision, SelectionChange, SourceEdit, ViewChange,
 };
 
 impl EditorSession {
@@ -30,22 +30,6 @@ impl EditorSession {
         range: DisplayRange,
     ) -> Result<DisplayUtf16Range, EditorError> {
         self.engine().display_to_utf16(expected, range)
-    }
-
-    pub fn source_from_utf16(
-        &self,
-        expected: Revision,
-        range: SourceUtf16Range,
-    ) -> Result<SourceRange, EditorError> {
-        self.engine().source_from_utf16(expected, range)
-    }
-
-    pub fn source_to_utf16(
-        &self,
-        expected: Revision,
-        range: SourceRange,
-    ) -> Result<SourceUtf16Range, EditorError> {
-        self.engine().source_to_utf16(expected, range)
     }
 
     pub fn select_utf16(

@@ -251,13 +251,4 @@ pub(super) fn check_positions(engine: &Engine, context: &str) {
         }
     };
     check16(&display, &|at| engine.display_from16(at));
-    check16(&source, &|at| engine.source_from16(at));
-    for at in 0..=source.len() {
-        let got = engine.source16(at);
-        if source.is_char_boundary(at) {
-            assert_eq!(got, Ok(source[..at].encode_utf16().count()), "{context}");
-        } else {
-            assert_eq!(got, Err(EditorError::InvalidRange), "{context}");
-        }
-    }
 }

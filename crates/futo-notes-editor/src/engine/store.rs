@@ -64,9 +64,6 @@ pub(crate) fn source(size: &Size) -> usize {
 pub(crate) fn display(size: &Size) -> usize {
     size.display
 }
-pub(crate) fn source16(size: &Size) -> usize {
-    size.source16
-}
 pub(crate) fn display16(size: &Size) -> usize {
     size.display16
 }

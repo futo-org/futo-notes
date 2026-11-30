@@ -202,7 +202,7 @@ fn parked_backup_fallback_cleans_up_and_recovers_interruption() {
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
     platform::force_backup(true);
     assert!(write_atomic_local(root.path(), "note.md", b"interrupted").is_err());
-    let _ = crate::files::recover_parked_backups(root.path());
+    let _ = crate::files::parked_backup::recover_parked_backups(root.path());
     assert_eq!(read(root.path(), "note.md").unwrap(), b"edited");
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
 }

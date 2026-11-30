@@ -312,12 +312,9 @@ impl EditorSession {
         })
     }
 
-    /// Replay accepts only a record that matches both revision and exact bytes.
-    pub fn replay(&mut self, edit: &SourceEdit) -> Result<ViewChange, EditorError> {
-        self.replay_with_accept(edit, &mut |_| Ok(()))
-    }
-
-    /// Validate exact source before host acceptance; failed records leave state intact.
+    /// Replay accepts only a record that matches both revision and exact
+    /// bytes. Validate exact source before host acceptance; failed records
+    /// leave state intact.
     pub fn replay_with_accept(
         &mut self,
         edit: &SourceEdit,

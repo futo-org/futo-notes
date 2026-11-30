@@ -112,12 +112,6 @@ impl<'a> Draft<'a> {
         self.rewrites.insert(index, Rewrite { written, line });
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.rewrites
-            .iter()
-            .all(|(index, rewrite)| rewrite.written.body == self.engine.line(*index).body())
-    }
-
     /// Where source offset `at` (before the command) lands after it
     /// (`Written::map` in a rewritten line).
     pub fn map(&self, at: usize) -> usize {

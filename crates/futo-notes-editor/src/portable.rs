@@ -85,19 +85,6 @@ pub struct RelinkOffer {
     pub source: String,
 }
 
-impl HostRequest {
-    pub fn accepted(&self, accepted: Revision) -> HostAck {
-        HostAck {
-            token: self.token,
-            sequence: self.sequence,
-            accepted,
-            paused: false,
-            error: None,
-            relink: None,
-        }
-    }
-}
-
 /// One applied input: the view change to show now and the request the caller
 /// must send to the worker.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

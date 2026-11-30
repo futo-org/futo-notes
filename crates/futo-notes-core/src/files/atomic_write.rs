@@ -214,10 +214,13 @@ pub fn write_atomic_text(path: &Path, content: &str) -> Result<(), String> {
     write_atomic_bytes(path, content.as_bytes())
 }
 
-pub fn create_new_atomic(path: &Path, bytes: &[u8]) -> Result<bool, String> {
+#[cfg(test)]
+pub(crate) fn create_new_atomic(path: &Path, bytes: &[u8]) -> Result<bool, String> {
     create_new_atomic_reporting(path, bytes, &|_| {})
 }
 
+/// Ships only in the Windows `vault_fs` fallback; Unix creates through `openat`.
+#[cfg(any(test, not(unix)))]
 pub(crate) fn create_new_atomic_reporting(
     path: &Path,
     bytes: &[u8],
@@ -230,6 +233,7 @@ pub(crate) fn create_new_atomic_reporting(
     create_new_atomic_in_existing_parent_reporting(path, bytes, on_create_failure)
 }
 
+#[cfg(any(test, not(unix)))]
 pub(crate) fn create_new_atomic_in_existing_parent_reporting(
     path: &Path,
     bytes: &[u8],
