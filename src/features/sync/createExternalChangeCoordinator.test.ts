@@ -276,3 +276,145 @@ describe('save, composition, and watcher ordering', () => {
     bundle.coordinator.stop();
   });
 });
+
+// Crash #1845: the vault folder deleted while the app runs fails every handler.
+describe('a vault that went missing mid-session', () => {
+  const VAULT_GONE = "Can't find your vault folder at /gone. Please reconfigure in settings.";
+
+  it('runs the rest of a bulk watcher batch, and its saved notice, after one handler fails', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    noteMocks.handleExternalFileChange.mockRejectedValueOnce(VAULT_GONE);
+    const bundle = makeCoordinator();
+
+    bundle.coordinator.watcherBatch.enqueue({ type: 'change', filename: 'active.md' });
+    for (let index = 0; index < 10; index += 1) {
+      bundle.coordinator.watcherBatch.enqueue({ type: 'change', filename: `bg-${index}.md` });
+    }
+    bundle.coordinator.watcherBatch.enqueue({
+      type: 'rename',
+      filename: 'renamed.md',
+      from: 'active.md',
+    });
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(noteMocks.handleExternalFileChange.mock.calls).toEqual([['active.md'], ['renamed.md']]);
+    expect(bundle.notifySaved).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(expect.any(String), VAULT_GONE);
+    bundle.coordinator.stop();
+    warn.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('keeps a deferral whose save failed for the next blur', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    syncMocks.classifyOpenNote
+      .mockResolvedValueOnce({ kind: 'deferAdopt' })
+      .mockResolvedValueOnce({ kind: 'adopt', content: 'peer' });
+    const bundle = makeCoordinator(makeSession({ editorFocused: true }));
+    vi.mocked(bundle.session.flushSave).mockRejectedValueOnce(VAULT_GONE);
+
+    await bundle.coordinator.reconcileOpenNote('active');
+    bundle.state.editorFocused = false;
+    await expect(bundle.coordinator.handleEditorFocusChange(false)).resolves.toBeUndefined();
+    expect(bundle.applyExternalContent).not.toHaveBeenCalled();
+
+    await bundle.coordinator.handleEditorFocusChange(false);
+    expect(bundle.applyExternalContent).toHaveBeenCalledExactlyOnceWith('peer');
+    bundle.coordinator.stop();
+    warn.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('asks for no auto-push when the only change in a bulk batch was one that failed', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    noteMocks.handleExternalFileChange.mockRejectedValueOnce(VAULT_GONE);
+    const bundle = makeCoordinator();
+
+    bundle.coordinator.watcherBatch.enqueue({ type: 'change', filename: 'active.md' });
+    for (let index = 0; index < 10; index += 1) {
+      bundle.coordinator.watcherBatch.enqueue({ type: 'unlink', filename: `bg-${index}.md` });
+    }
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(noteMocks.handleExternalFileChange).toHaveBeenCalledWith('active.md');
+    expect(bundle.notifySaved).not.toHaveBeenCalled();
+    bundle.coordinator.stop();
+    warn.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('drops a deferral whose note was switched away from during its save', async () => {
+    vi.useFakeTimers();
+    syncMocks.classifyOpenNote
+      .mockResolvedValueOnce({ kind: 'deferAdopt' })
+      .mockResolvedValueOnce({ kind: 'adopt', content: 'peer' });
+    const bundle = makeCoordinator(makeSession({ editorFocused: true }));
+    vi.mocked(bundle.session.flushSave).mockImplementationOnce(async () => {
+      bundle.state.originalId = 'other';
+    });
+
+    await bundle.coordinator.reconcileOpenNote('active');
+    bundle.state.editorFocused = false;
+    await bundle.coordinator.handleEditorFocusChange(false);
+
+    // Back on the note: the obsolete deferral is gone, so nothing is adopted.
+    bundle.state.originalId = 'active';
+    await bundle.coordinator.handleEditorFocusChange(false);
+    expect(syncMocks.classifyOpenNote).toHaveBeenCalledOnce();
+    expect(bundle.applyExternalContent).not.toHaveBeenCalled();
+    bundle.coordinator.stop();
+    vi.useRealTimers();
+  });
+
+  it('leaves a deferral that arrived during its save for that deferral to settle', async () => {
+    vi.useFakeTimers();
+    syncMocks.classifyOpenNote
+      .mockResolvedValueOnce({ kind: 'deferAdopt' })
+      .mockResolvedValueOnce({ kind: 'deferAdopt' });
+    const bundle = makeCoordinator(makeSession({ editorFocused: true }));
+    vi.mocked(bundle.session.flushSave).mockImplementationOnce(async () => {
+      await bundle.coordinator.reconcileOpenNote('active', { editedDuringCycle: true });
+    });
+
+    await bundle.coordinator.reconcileOpenNote('active');
+    bundle.state.editorFocused = false;
+    await bundle.coordinator.handleEditorFocusChange(false);
+    expect(syncMocks.classifyOpenNote).toHaveBeenCalledTimes(2);
+
+    await bundle.coordinator.handleEditorFocusChange(false);
+    expect(syncMocks.classifyOpenNote).toHaveBeenCalledTimes(3);
+    expect(syncMocks.classifyOpenNote).toHaveBeenLastCalledWith(
+      expect.objectContaining({ editedDuringCycle: true }),
+    );
+    bundle.coordinator.stop();
+    vi.useRealTimers();
+  });
+
+  it('drops a deferral whose note was switched away from during a save that failed', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    syncMocks.classifyOpenNote
+      .mockResolvedValueOnce({ kind: 'deferAdopt' })
+      .mockResolvedValueOnce({ kind: 'adopt', content: 'peer' });
+    const bundle = makeCoordinator(makeSession({ editorFocused: true }));
+    vi.mocked(bundle.session.flushSave).mockImplementationOnce(async () => {
+      bundle.state.originalId = 'other';
+      throw VAULT_GONE;
+    });
+
+    await bundle.coordinator.reconcileOpenNote('active');
+    bundle.state.editorFocused = false;
+    await bundle.coordinator.handleEditorFocusChange(false);
+
+    bundle.state.originalId = 'active';
+    await bundle.coordinator.handleEditorFocusChange(false);
+    expect(syncMocks.classifyOpenNote).toHaveBeenCalledOnce();
+    expect(bundle.applyExternalContent).not.toHaveBeenCalled();
+    bundle.coordinator.stop();
+    warn.mockRestore();
+    vi.useRealTimers();
+  });
+});

@@ -28,6 +28,7 @@
     "scripts/drift-registry/mobile-app-icon-identities.json",
     "scripts/drift-registry/tauri-cli-pin.json",
     "scripts/drift-registry/puppet-control-verb-label.json",
-    "scripts/drift-registry/qa-claim-owner-lookup.json"
+    "scripts/drift-registry/qa-claim-owner-lookup.json",
+    "scripts/drift-registry/vault-unavailable-message.json"
   ]
 }

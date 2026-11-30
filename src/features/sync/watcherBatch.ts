@@ -1,5 +1,6 @@
 import type { FileChangeEvent } from '$lib/platform/types';
 import type { WriteSuppressor } from '$lib/platform/writeSuppression';
+import { reportExternalChangeFailure } from './externalChangeFailure';
 
 export interface WatcherBatchOptions {
   onEvent: (event: FileChangeEvent) => Promise<void>;
@@ -18,6 +19,16 @@ export interface WatcherBatch {
 }
 
 const RENAME_DETECT_WINDOW_MS = 500;
+
+// Nothing awaits a batch, so a handler's failure stops here and the rest of the
+// batch still runs (crash #1845).
+async function runHandler(handler: () => Promise<void>): Promise<void> {
+  try {
+    await handler();
+  } catch (error) {
+    reportExternalChangeFailure(error);
+  }
+}
 
 export function createWatcherBatch(options: WatcherBatchOptions): WatcherBatch {
   const { onEvent, onBulkRefresh, suppressor, getFileHash, computeFileHash, isDrainExempt } =
@@ -111,10 +122,10 @@ export function createWatcherBatch(options: WatcherBatchOptions): WatcherBatch {
         events.reverse();
 
         if (events.length > 10) {
-          await onBulkRefresh(events);
+          await runHandler(() => onBulkRefresh(events));
         } else {
           for (const ev of events) {
-            await onEvent(ev);
+            await runHandler(() => onEvent(ev));
           }
         }
       }
@@ -132,7 +143,7 @@ export function createWatcherBatch(options: WatcherBatchOptions): WatcherBatch {
       );
       pendingWatcherEvents = [];
       if (unhandled.length > 0) {
-        await onBulkRefresh(unhandled);
+        await runHandler(() => onBulkRefresh(unhandled));
       }
     }, 500);
   }

@@ -2,7 +2,8 @@
 // PKT-7 gate 3 / findings F7, F21). Reads the SAME
 // tests/conformance/constants.json the Rust side is pinned to
 // (crates/futo-notes-model/tests/conformance.rs's `constants_conformance`,
-// apps/tauri/src-tauri/src/filesystem_watcher.rs's suppression-window test)
+// apps/tauri/src-tauri/src/filesystem_watcher.rs's suppression-window test,
+// apps/tauri/src-tauri/src/vault_location.rs's vault-unavailable opening test)
 // and asserts the TS copies agree. A copy drifting in either language fails
 // here or there.
 
@@ -13,6 +14,7 @@ import { dirname, join } from 'node:path';
 
 import { MAX_TITLE_LENGTH } from '@futo-notes/editor';
 import { SYNC_WRITE_TTL_MS } from '$lib/platform/writeSuppression';
+import { VAULT_UNAVAILABLE_OPENING } from '$lib/platform/tauri/vaultCommands';
 
 const CONSTANTS_PATH = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -29,5 +31,9 @@ describe('cross-language constants conformance', () => {
   it('writeSuppression TTL matches the fixture and Rust watcher window', () => {
     expect(SYNC_WRITE_TTL_MS).toBe(constants.writeSuppressionSyncTtlMs);
     expect(SYNC_WRITE_TTL_MS).toBe(constants.watcherSuppressionWindowMs);
+  });
+
+  it('the vault-unavailable error opening matches the fixture and Rust vault_location', () => {
+    expect(VAULT_UNAVAILABLE_OPENING).toBe(constants.vaultUnavailableMessageOpening);
   });
 });

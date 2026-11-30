@@ -21,3 +21,17 @@ export function invokeVaultCommand<T>(
     throw error;
   });
 }
+
+/** How a command that resolves the vault root (`local_notes_snapshot`, the other note
+ *  and app-data commands) fails once a custom vault folder is gone: Rust
+ *  `vault_location::VAULT_UNAVAILABLE`, kept equal by tests/conformance/constants.json.
+ *  They return a plain string, so the opening is the only marker. */
+export const VAULT_UNAVAILABLE_OPENING = "Can't find your vault folder at";
+
+/** The vault folder is gone: an expected state the unusable-vault banner reports,
+ *  not a bug. Decided from the failure itself, never from the cached vault status,
+ *  which is re-read asynchronously after the failure. */
+export function isVaultUnavailableError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : error;
+  return typeof message === 'string' && message.startsWith(VAULT_UNAVAILABLE_OPENING);
+}

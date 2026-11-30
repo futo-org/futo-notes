@@ -95,6 +95,11 @@ function captureError(
   }
 }
 
+/** Files an error that was caught so the work around it could go on, but is still a bug. */
+export function reportCaughtError(error: unknown): void {
+  captureError(errorText(error), error instanceof Error ? error.stack : undefined, 'js_error');
+}
+
 export function installGlobalHandlers(): void {
   const existingErrorHandler = window.onerror;
   window.onerror = (message, source, lineno, colno, error) => {

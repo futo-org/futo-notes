@@ -241,6 +241,108 @@ describe('watcherBatch drainPostSync', () => {
   });
 });
 
+// Crash #1845: the vault folder deleted while the app ran. The watcher reports the
+// deletion, every handler's vault read rejects with the vault-unavailable error, and
+// nothing awaits a batch, so the rejection reached the crash reporter as a crash.
+describe('watcherBatch handler failures', () => {
+  const VAULT_GONE = "Can't find your vault folder at /gone. Please reconfigure in settings.";
+
+  async function unhandledRejectionsDuring(run: () => Promise<void>): Promise<unknown[]> {
+    const reasons: unknown[] = [];
+    const listener = (reason: unknown) => reasons.push(reason);
+    process.on('unhandledRejection', listener);
+    try {
+      await run();
+      // Node reports an unhandled rejection after the microtask queue drains.
+      await new Promise<void>((resolve) => process.nextTick(resolve));
+      await vi.advanceTimersByTimeAsync(0);
+    } finally {
+      process.off('unhandledRejection', listener);
+    }
+    return reasons;
+  }
+
+  it('keeps a rejected event handler out of the unhandled rejections and runs the rest of the batch', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const onEvent = vi.fn(async (event: FileChangeEvent) => {
+      if (event.filename === 'alpha.md') throw VAULT_GONE;
+    });
+    const batch = createWatcherBatch(makeOptions({ onEvent }));
+
+    const reasons = await unhandledRejectionsDuring(async () => {
+      batch.enqueue({ type: 'unlink', filename: 'alpha.md' });
+      batch.enqueue({ type: 'unlink', filename: 'beta.md' });
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(reasons).toEqual([]);
+    expect(onEvent.mock.calls.map(([event]) => event.filename)).toEqual(['alpha.md', 'beta.md']);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), VAULT_GONE);
+    batch.destroy();
+    warn.mockRestore();
+  });
+
+  it('files an unrelated handler failure as a crash but keeps a missing vault out of the crash queue', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    window.localStorage.removeItem('futo_crash_queue');
+    // As each arrives over IPC: a vault command's string, an editor save's
+    // EditorCheckpointError, a JS bug.
+    const failures: Record<string, unknown> = {
+      'alpha.md': VAULT_GONE,
+      'gamma.md': { kind: 'failed', message: 'Checkpoint("disk full")' },
+      'delta.md': new Error('projection broke'),
+    };
+    const onEvent = vi.fn(async (event: FileChangeEvent) => {
+      if (event.filename in failures) throw failures[event.filename];
+    });
+    const batch = createWatcherBatch(makeOptions({ onEvent }));
+
+    const reasons = await unhandledRejectionsDuring(async () => {
+      for (const filename of [...Object.keys(failures), 'epsilon.md']) {
+        batch.enqueue({ type: 'change', filename });
+      }
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(reasons).toEqual([]);
+    expect(onEvent).toHaveBeenCalledTimes(4);
+    const filed = JSON.parse(window.localStorage.getItem('futo_crash_queue') ?? '[]') as {
+      error: string;
+    }[];
+    expect(filed.map((report) => report.error)).toEqual([
+      'Checkpoint("disk full")',
+      'projection broke',
+    ]);
+    batch.destroy();
+    window.localStorage.removeItem('futo_crash_queue');
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
+  it('keeps a rejected post-sync bulk refresh out of the unhandled rejections', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const onBulkRefresh = vi.fn(async () => {
+      throw VAULT_GONE;
+    });
+    const batch = createWatcherBatch(makeOptions({ onBulkRefresh }));
+
+    const reasons = await unhandledRejectionsDuring(async () => {
+      batch.setSyncActive(true);
+      batch.enqueue({ type: 'unlink', filename: 'alpha.md' });
+      batch.setSyncActive(false);
+      batch.drainPostSync();
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    expect(reasons).toEqual([]);
+    expect(onBulkRefresh).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), VAULT_GONE);
+    batch.destroy();
+    warn.mockRestore();
+  });
+});
+
 describe('watcherBatch destroy', () => {
   it('clears all timers and queues', async () => {
     const onEvent = vi.fn(async () => {});

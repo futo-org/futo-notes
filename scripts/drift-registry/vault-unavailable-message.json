@@ -1,0 +1,29 @@
+{
+  "concept": "vault-unavailable-message",
+  "description": "A desktop command that resolves the vault root through vault_location::root (local_notes_snapshot, the watcher-driven refresh in crash #1845, and the other local-note and app-data commands) fails with a plain String opening vault_location::VAULT_UNAVAILABLE once a custom vault folder is gone. isVaultUnavailableError (src/lib/platform/tauri/vaultCommands.ts) matches that opening to keep the expected state out of the crash reporter; a reword without the TS copy would file it as a crash again. Locked through tests/conformance/constants.json, asserted by vault_location.rs's vault_unavailable_opening_matches_cross_language_constant and by src/lib/constantsConformance.test.ts.",
+  "lockStatus": "locked",
+  "copies": [
+    {
+      "location": "apps/tauri/src-tauri/src/vault_location.rs",
+      "pattern": "const VAULT_UNAVAILABLE: &str = \"Can't find your vault folder at\""
+    },
+    {
+      "location": "src/lib/platform/tauri/vaultCommands.ts",
+      "pattern": "VAULT_UNAVAILABLE_OPENING = \"Can't find your vault folder at\""
+    }
+  ],
+  "locks": [
+    {
+      "path": "tests/conformance/constants.json",
+      "kind": "fixture"
+    },
+    {
+      "path": "apps/tauri/src-tauri/src/vault_location.rs",
+      "kind": "test"
+    },
+    {
+      "path": "src/lib/constantsConformance.test.ts",
+      "kind": "test"
+    }
+  ]
+}

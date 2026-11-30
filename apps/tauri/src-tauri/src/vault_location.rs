@@ -314,6 +314,21 @@ mod tests {
         ))
     }
 
+    /// The frontend tells an expected missing vault from a bug by this opening
+    /// (`isVaultUnavailableError` in src/lib/platform/tauri/vaultCommands.ts), so
+    /// both sides are pinned to tests/conformance/constants.json.
+    #[test]
+    fn vault_unavailable_opening_matches_cross_language_constant() {
+        let json: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../tests/conformance/constants.json"))
+                .expect("fixture is valid JSON");
+        assert_eq!(
+            Some(VAULT_UNAVAILABLE),
+            json["vaultUnavailableMessageOpening"].as_str(),
+            "VAULT_UNAVAILABLE drifted from tests/conformance/constants.json"
+        );
+    }
+
     #[test]
     fn a_missing_custom_root_is_reported_unavailable_not_recreated() {
         let vanished = scratch("vanished");

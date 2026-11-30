@@ -7,6 +7,7 @@ import {
   type OpenNoteDispositionOutput,
   type OpenNoteRequestInput,
 } from './syncServiceE2ee';
+import { reportExternalChangeFailure } from './externalChangeFailure';
 import { createWatcherBatch } from './watcherBatch';
 import type { WriteSuppressor } from '$lib/platform/writeSuppression';
 import type { ToastMessage } from '$shared/notifications/toastBus.svelte';
@@ -239,7 +240,10 @@ export function createExternalChangeCoordinator(dependencies: ExternalChangeDepe
 
   async function settleDeferredAdopt(): Promise<void> {
     if (!pendingReconcile || disposed) return;
-    const { id, options } = pendingReconcile;
+    // This settle owns only the deferral it found: one assigned while its save
+    // awaits is newer and settles on its own edge.
+    const deferral = pendingReconcile;
+    const { id, options } = deferral;
     if (dependencies.session.originalId !== id) {
       pendingReconcile = null;
       return;
@@ -259,11 +263,29 @@ export function createExternalChangeCoordinator(dependencies: ExternalChangeDepe
       return;
     }
     compositionRetries = 0;
-    await dependencies.session.flushSave();
-    if (disposed) return;
-    if (dependencies.session.originalId !== id || dependencies.session.dirty) return;
-    pendingReconcile = null;
-    await reconcileOpenNote(id, options);
+    let consumed = false;
+    try {
+      await dependencies.session.flushSave();
+      if (disposed || pendingReconcile !== deferral) return;
+      if (dependencies.session.originalId !== id) {
+        pendingReconcile = null;
+        return;
+      }
+      if (dependencies.session.dirty) return;
+      pendingReconcile = null;
+      consumed = true;
+      await reconcileOpenNote(id, options);
+    } catch (error) {
+      // A failed save leaves the deferral for the next blur or composition end: one
+      // this settle had taken goes back, unless something newer took its place. A
+      // note switched away from meanwhile has nothing left to settle.
+      const stillOnNote = dependencies.session.originalId === id;
+      if (pendingReconcile === deferral && !stillOnNote) pendingReconcile = null;
+      if (consumed && pendingReconcile === null && stillOnNote && !disposed) {
+        pendingReconcile = deferral;
+      }
+      reportExternalChangeFailure(error);
+    }
   }
 
   // A deferral assigned while the editor is already blurred and not composing
@@ -369,6 +391,7 @@ export function createExternalChangeCoordinator(dependencies: ExternalChangeDepe
     scheduleRescan(250);
     const suppressor = dependencies.writeSuppressor;
     const activeFilenames = new Set<string>();
+    const failed = new Set<FileChangeEvent>();
     for (const event of events) {
       const activeId = dependencies.session.originalId;
       if (activeId === null) continue;
@@ -378,11 +401,17 @@ export function createExternalChangeCoordinator(dependencies: ExternalChangeDepe
         event.filename === activeFilename ||
         (event.type === 'rename' && event.from === activeFilename)
       ) {
-        await handleFileChange(event, false);
+        try {
+          await handleFileChange(event, false);
+        } catch (error) {
+          failed.add(event);
+          reportExternalChangeFailure(error);
+        }
       }
     }
 
     const shouldNotifySaved = events.some((event) => {
+      if (failed.has(event)) return false;
       if (event.type !== 'add' && event.type !== 'change' && event.type !== 'rename') return false;
       if (event.type === 'change' && activeFilenames.has(event.filename)) return true;
       if (suppressor.isRecentSyncWrite(event.filename)) return false;
