@@ -230,7 +230,12 @@ function prune({ file, stale }) {
   // YAML reads a key with no entries as null, which pnpm 12.23+ refuses to load.
   const kept = tidy.some((line) => idIn(line))
     ? tidy
-    : tidy.map((line) => line.replace(/^(\s*ignoreGhsas:)\s*$/, '$1 []'));
+    : tidy.map((line) =>
+        line.replace(
+          /^(\s*ignoreGhsas:)\s*(#.*)?$/,
+          (_, key, note) => `${key} []${note ? ` ${note}` : ''}`,
+        ),
+      );
   fs.writeFileSync(full, `${kept.join('\n').replace(/\n+$/, '')}\n`);
 }
 
