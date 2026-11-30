@@ -1,6 +1,9 @@
 package com.futo.notes.textfirst
 
-internal fun EditorEngine.paste(markdown: String) = command {
+internal fun EditorEngine.paste(markdown: String) = command { pasteNow(markdown) }
+
+/** Paste, on this thread. */
+internal fun EditorEngine.pasteNow(markdown: String) {
     if (mirror.overlay != null) commitComposition(null)
     keyed = true
     try { session?.pasteMarkdown(rev, mirror.byteRange(mirror.selStart, mirror.selEnd), markdown)?.let(::accept) } finally { keyed = false }
@@ -10,12 +13,21 @@ internal fun EditorEngine.paste(markdown: String) = command {
  * [deliver] runs on this thread and says whether the clipboard took the text. A cut
  * removes the selection only after it did: the system clipboard refuses a large one.
  */
-internal fun EditorEngine.copy(cut: Boolean, deliver: (String) -> Boolean) = command {
+internal fun EditorEngine.copy(cut: Boolean, deliver: (String) -> Boolean) = command { copyNow(cut, deliver) }
+
+/** Copy or cut, on this thread. */
+internal fun EditorEngine.copyNow(cut: Boolean, deliver: (String) -> Boolean) {
     if (mirror.overlay != null) commitComposition(null)
-    val s = session ?: return@command
+    val s = session ?: return
     // An empty block selected as one object is a collapsed range that is still something to copy.
-    if (mirror.selStart == mirror.selEnd && mirror.selectedBlock == null) return@command
+    if (mirror.selStart == mirror.selEnd && mirror.selectedBlock == null) return
     val range = mirror.byteRange(mirror.selStart, mirror.selEnd)
-    if (!deliver(s.copyMarkdown(rev, range)) || !cut) return@command
+    if (!deliver(s.copyMarkdown(rev, range)) || !cut) return
     s.cutMarkdown(rev, range).change?.let(::accept)
+}
+
+/** Select all, on this thread. */
+internal fun EditorEngine.selectAllNow() {
+    select(0, mirror.text.length, fromView = false, finishTail = false)
+    streamTail(0)
 }

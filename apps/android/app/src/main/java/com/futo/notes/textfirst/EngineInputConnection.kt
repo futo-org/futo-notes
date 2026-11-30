@@ -21,7 +21,8 @@ import uniffi.futo_notes_ffi.EditorParagraphKey
  * run ahead of the engine's acceptance.
  *
  * Methods that need the view (context-menu actions, hardware-style key events
- * that move the caret, Ctrl chords) are forwarded to the UI thread through [view].
+ * that move the caret) are forwarded to the UI thread through [view]; a Ctrl
+ * shortcut runs here, through [ViewSide.keyboardShortcut], in input order.
  */
 internal open class EngineInputConnection(
     protected val engine: EditorEngine,
@@ -31,8 +32,10 @@ internal open class EngineInputConnection(
     interface ViewSide {
         fun contextMenuAction(id: Int)
         fun navigationKey(event: KeyEvent)
-        /** A Ctrl chord the keyboard sent (FUTO Keyboard's Select all, Copy, Paste, Undo): the view's own shortcut. */
-        fun chordKey(event: KeyEvent)
+        /** A keyboard's Ctrl shortcut ([imeShortcut]'s menu id), run on the editor thread before its next input. */
+        fun keyboardShortcut(engine: EditorEngine, id: Int)
+        /** A cell's Ctrl+Enter: leave the table for the line after it. */
+        fun leaveTable() {}
         fun imageContent(info: InputContentInfo, flags: Int): Boolean
 
         /** The image or code block a tap selected as one object, while that is still the whole selection. */
@@ -339,13 +342,15 @@ internal open class EngineInputConnection(
             KeyEvent.KEYCODE_DEL -> engine.key(EditorParagraphKey.BACKSPACE)
             KeyEvent.KEYCODE_FORWARD_DEL -> engine.key(EditorParagraphKey.DELETE)
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
-                engine.key(if (event.isShiftPressed) EditorParagraphKey.SHIFT_ENTER else EditorParagraphKey.ENTER)
+                if (cell && event.isCtrlPressed) view.leaveTable()
+                else engine.key(if (event.isShiftPressed) EditorParagraphKey.SHIFT_ENTER else EditorParagraphKey.ENTER)
             KeyEvent.KEYCODE_TAB -> engine.key(if (event.isShiftPressed) EditorParagraphKey.SHIFT_TAB else EditorParagraphKey.TAB)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END,
             KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> view.navigationKey(event)
             else -> {
-                if (event.isCtrlPressed) { view.chordKey(event); return true }
+                // A Ctrl or Meta chord is never a character: the shortcuts the note takes run, any other does nothing.
+                if (event.isCtrlPressed || event.isMetaPressed) { imeShortcut(event)?.let { view.keyboardShortcut(engine, it) }; return true }
                 val char = event.unicodeChar
                 if (char != 0) engine.imeCommit(String(Character.toChars(char)))
             }
@@ -360,4 +365,22 @@ internal open class EngineInputConnection(
     override fun closeConnection() { flushSelection(); engine.imeFinishComposing() }
     override fun commitContent(inputContentInfo: InputContentInfo, flags: Int, opts: Bundle?): Boolean = view.imageContent(inputContentInfo, flags)
 
+}
+
+/**
+ * The Ctrl shortcuts a keyboard can send the note (FUTO Keyboard's Select all, Copy, Cut, Paste, Undo and Redo keys),
+ * as the context-menu id of each, matched on their exact modifiers: Ctrl+Alt+X or Ctrl+Meta+C is none of them.
+ */
+internal fun imeShortcut(event: KeyEvent): Int? = when {
+    event.hasModifiers(KeyEvent.META_CTRL_ON) -> when (event.keyCode) {
+        KeyEvent.KEYCODE_A -> android.R.id.selectAll
+        KeyEvent.KEYCODE_C -> android.R.id.copy
+        KeyEvent.KEYCODE_X -> android.R.id.cut
+        KeyEvent.KEYCODE_V -> android.R.id.paste
+        KeyEvent.KEYCODE_Z -> android.R.id.undo
+        KeyEvent.KEYCODE_Y -> android.R.id.redo
+        else -> null
+    }
+    event.hasModifiers(KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON) && event.keyCode == KeyEvent.KEYCODE_Z -> android.R.id.redo
+    else -> null
 }

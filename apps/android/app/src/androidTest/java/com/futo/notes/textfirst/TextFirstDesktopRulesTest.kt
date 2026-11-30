@@ -68,7 +68,7 @@ class TextFirstDesktopRulesTest {
         assertEquals(1, opened)
     }
 
-    private suspend fun ctrlEnterInACell(c: TextFirstController, typed: String = "z", cellText: String = "c "): String? {
+    private suspend fun ctrlEnterInACell(c: TextFirstController, typed: String = "z", cellText: String = "c ", fromKeyboard: Boolean = false): String? {
         val view = c.view
         view.isFocusableInTouchMode = true
         view.requestFocus()
@@ -80,7 +80,8 @@ class TextFirstDesktopRulesTest {
         val opened = runCatching { withTimeout(5_000) { while (c.cellView == null) delay(20) } }.isSuccess
         org.junit.Assert.assertTrue("no cell opened; table rows drawn: $rows", opened)
         val field = c.cellView!!
-        field.onKeyDown(KeyEvent.KEYCODE_ENTER, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0, KeyEvent.META_CTRL_ON))
+        val enter = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0, KeyEvent.META_CTRL_ON)
+        if (fromKeyboard) textFirstIme(c, cell = true) { sendKeyEvent(enter) } else field.onKeyDown(KeyEvent.KEYCODE_ENTER, enter)
         withTimeout(5_000) { while (c.cellView != null) delay(20) }
         delay(200)
         textFirstIme(c) { commitText(typed, 1) }
@@ -89,6 +90,11 @@ class TextFirstDesktopRulesTest {
 
     @Test fun ctrlEnterInACellGoesToTheEmptyLineAfterTheTable() = textFirstSession("| a | b |\n| - | - |\n| c | d |\n\nafter") { c ->
         assertEquals("| a | b |\n| - | - |\n| c | d |\nz\nafter", ctrlEnterInACell(c))
+    }
+
+    /** A keyboard's Ctrl+Enter (through the input connection) leaves the table as a hardware one does. */
+    @Test fun aKeyboardsCtrlEnterInACellLeavesTheTable() = textFirstSession("| a | b |\n| - | - |\n| c | d |\n\nafter") { c ->
+        assertEquals("| a | b |\n| - | - |\n| c | d |\nz\nafter", ctrlEnterInACell(c, fromKeyboard = true))
     }
 
     @Test fun ctrlEnterInACellOpensALineBeforeTextRightAfterTheTable() = textFirstSession("| a | b |\n| - | - |\n| c | d |\nafter") { c ->

@@ -23,13 +23,19 @@ internal fun EditorEngine.blockCommand(command: EditorBlockCommand) = toolbarCom
 }
 
 /** [onNoChange] hears, on the UI thread, that there was nothing to undo. */
-internal fun EditorEngine.undo(onNoChange: () -> Unit = {}) = toolbarCommands.post {
+internal fun EditorEngine.undo(onNoChange: () -> Unit = {}) = toolbarCommands.post { undoNow(onNoChange) }
+
+internal fun EditorEngine.redo(onNoChange: () -> Unit = {}) = toolbarCommands.post { redoNow(onNoChange) }
+
+/** Undo, on this thread. */
+internal fun EditorEngine.undoNow(onNoChange: () -> Unit = {}) {
     if (mirror.overlay != null) commitComposition(null)
     val change = session?.undo(rev)
     if (change != null) acceptHistoryChange(change) else ui.post(onNoChange)
 }
 
-internal fun EditorEngine.redo(onNoChange: () -> Unit = {}) = toolbarCommands.post {
+/** Redo, on this thread. */
+internal fun EditorEngine.redoNow(onNoChange: () -> Unit = {}) {
     if (mirror.overlay != null) commitComposition(null)
     val change = session?.redo(rev)
     if (change != null) acceptHistoryChange(change) else ui.post(onNoChange)
