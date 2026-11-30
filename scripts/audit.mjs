@@ -232,8 +232,8 @@ function prune({ file, stale }) {
     ? tidy
     : tidy.map((line) =>
         line.replace(
-          /^(\s*ignoreGhsas:)\s*(#.*)?$/,
-          (_, key, note) => `${key} []${note ? ` ${note}` : ''}`,
+          /^(\s*ignoreGhsas:)[ \t]*(#[^\r]*)?(\r?)$/,
+          (_, key, note, cr) => `${key} []${note ? ` ${note}` : ''}${cr}`,
         ),
       );
   fs.writeFileSync(full, `${kept.join('\n').replace(/\n+$/, '')}\n`);
