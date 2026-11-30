@@ -30,14 +30,16 @@
 use super::super::super::command::{Command, Edit};
 use super::super::super::Engine;
 use super::super::blocks::Joined;
-use super::super::fences::{leading, line_after_closing};
+use super::super::fences::line_after_closing;
 use super::super::lists::{parts, Parts};
 use super::super::marks::split;
 use super::code_paste::PastedCode;
 use super::inline_code::code_text;
-use crate::lines::block::OpenFence;
 use crate::lines::{block, line_spans, Carry, FenceRole, Kind, Line, SpanKind};
 use crate::{DisplayRange, EditorError, InputAction};
+use tail::{closes_block, ends_in_block, joined_tail, open_fence, open_line_before_tail};
+
+mod tail;
 
 /// Where the caret lands after a shaped paste.
 enum Landing {
@@ -405,83 +407,4 @@ fn text_start(
     let content = if own_line { 0 } else { part.content.min(len) };
     let ahead = matches!(line.kind, Kind::Plain { .. }) && (part.quote..content).contains(&caret);
     (if ahead { caret } else { content }, ahead)
-}
-
-/// Whether the last pasted line, `text`, is a block to the text after the
-/// caret on `line`: a quote line of a plain caret line's own quote depth,
-/// after other pasted lines, is not, and the text carries on in it, as in
-/// the text it was cut from.
-fn ends_in_block(line: &Line, text: &str, after_others: bool) -> bool {
-    let last = read_alone(text);
-    let carries_on = after_others
-        && matches!(last.kind, Kind::Plain { .. } | Kind::Blank)
-        && matches!(line.kind, Kind::Plain { .. } | Kind::Blank)
-        && last.quote == line.quote;
-    is_block(&last) && !carries_on
-}
-
-/// `tail` joined to the last pasted line, the caret's marks opening again
-/// where its pasted `text` starts. A bare quote marker gains the space the
-/// quote needs before the text (whether it did).
-fn joined_tail(written: &mut String, text: &str, opens: &str, tail: &str) -> bool {
-    let from = written.len() - text.len();
-    let start = from + read_alone(&written[from..]).content.start;
-    written.insert_str(start.min(written.len()), opens);
-    let bare_quote = is_quoted(text) && matches!(read_alone(text).kind, Kind::Blank);
-    let spaced = bare_quote && !written.ends_with([' ', '\t']) && !tail.starts_with([' ', '\t']);
-    if spaced && !tail.is_empty() {
-        written.push(' ');
-    }
-    written.push_str(tail);
-    spaced && !tail.is_empty()
-}
-
-/// The tail line after closing fence `lines[closing]`, when it opens a block
-/// of its own, gets an empty line before it at the fence's indent: the
-/// caret's column on that line. `None` for any other tail, where the caret
-/// goes to the tail's own text start, after its markers.
-fn open_line_before_tail(lines: &mut Vec<String>, closing: usize) -> Option<usize> {
-    let tail = lines.len() - 1;
-    if !matches!(read_alone(&lines[tail]).kind, Kind::Fence { .. }) {
-        return None;
-    }
-    let indent = leading(&lines[closing]).to_owned();
-    let column = indent.len();
-    lines.insert(tail, indent);
-    Some(column)
-}
-
-/// Whether the last of `lines` (read after `carry`) closes a code block.
-fn closes_block(carry: &Carry, lines: &[String]) -> bool {
-    let mut carry = carry.clone();
-    let mut last = None;
-    for text in lines {
-        last = Some(block::read_line(&mut carry, text, 0).kind);
-    }
-    matches!(
-        last,
-        Some(Kind::Fence {
-            role: FenceRole::Close,
-            ..
-        })
-    )
-}
-
-/// The fence `lines` (read after `carry`) leave open that was not open
-/// before them, and its opening line's indent.
-fn open_fence(carry: &Carry, lines: &[String]) -> Option<(OpenFence, String)> {
-    if carry.fence.is_some() {
-        return None;
-    }
-    let mut carry = carry.clone();
-    let mut opened = None;
-    for text in lines {
-        let was = carry.fence.is_some();
-        block::read_line(&mut carry, text, 0);
-        if !was && carry.fence.is_some() {
-            opened =
-                Some(text[..text.len() - text.trim_start_matches([' ', '\t']).len()].to_owned());
-        }
-    }
-    Some((carry.fence?, opened?))
 }
