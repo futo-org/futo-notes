@@ -61,3 +61,39 @@ fn a_line_of_unclosed_openers_opens_quickly() {
     opens_and_takes_a_key_quickly("bracket openers", &"[".repeat(300_000));
     opens_and_takes_a_key_quickly("angle openers", &"<a ".repeat(100_000));
 }
+
+/// Enter, or a two-line paste, at `at` in `line`, inside half a second.
+fn splits_quickly(name: &str, line: &str, at: usize, pasted: Option<&str>) {
+    let mut session = EditorSession::open(line);
+    let started = Instant::now();
+    let changed = match pasted {
+        Some(text) => session.paste_markdown(session.revision(), caret(at), text, &mut |_| Ok(())),
+        None => session.paragraph_key(
+            session.revision(),
+            caret(at),
+            futo_notes_editor::ParagraphKey::Enter,
+            &mut |_| Ok(()),
+        ),
+    };
+    let elapsed = started.elapsed();
+    assert!(changed.unwrap().is_some(), "{name}");
+    assert!(elapsed < Duration::from_millis(500), "{name}: {elapsed:?}");
+}
+
+#[test]
+fn a_split_before_many_formatted_spans_is_quick() {
+    // Splitting a line reads the marks it reopens, not every mark after it.
+    let after = format!("{}end", "*z* ".repeat(16_384));
+    splits_quickly("enter in text", &format!("ab {after}"), 2, None);
+    splits_quickly(
+        "paste in bold",
+        &format!("**ab cd** {after}"),
+        2,
+        Some("x\ny"),
+    );
+    splits_quickly("enter in bold", &format!("**ab cd** {after}"), 2, None);
+    // The marks reopened span the whole line: their reading is linear too.
+    let inside = format!("**ab {}end**", "*z* ".repeat(16_384));
+    splits_quickly("enter in a long bold", &inside, 2, None);
+    splits_quickly("paste in a long bold", &inside, 2, Some("x\ny"));
+}

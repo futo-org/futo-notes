@@ -13,7 +13,7 @@ mod table;
 use super::super::command::{kept_line, Command, Edit};
 use super::super::line::Entry;
 use super::super::Engine;
-use super::marks::split;
+use super::marks::{reopened, split, Opens};
 use crate::lines::{block, line_spans, Carry, Kind, Line, Span};
 use crate::{BlockCommand, DisplayRange, EditorError, ParagraphKey};
 
@@ -411,7 +411,7 @@ fn right_side(
     carry: &Carry,
     quote: &str,
     depth: usize,
-    opens: &str,
+    opens: &Opens,
     rest: &str,
 ) -> (String, usize) {
     let prefix = if depth > 0 {
@@ -419,8 +419,11 @@ fn right_side(
     } else {
         String::new()
     };
-    let line = kept_line(carry, &prefix, &format!("{opens}{rest}"), |read| {
-        plain(read, depth)
-    });
+    let keep = |text: &str| kept_line(carry, &prefix, text, |read| plain(read, depth));
+    let main = keep(&format!("{opens}{rest}"));
+    let line = reopened(opens, &prefix, rest, &main)
+        .map(|text| (keep(&text), format!("{prefix}{text}")))
+        .filter(|(kept, line)| kept == line)
+        .map_or(main, |(kept, _)| kept);
     (line, prefix.len() + opens.len())
 }

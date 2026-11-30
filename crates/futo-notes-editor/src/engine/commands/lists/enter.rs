@@ -2,7 +2,7 @@
 use super::super::super::command::{Command, Edit};
 use super::super::super::line::{Cut, Entry};
 use super::super::super::Engine;
-use super::super::marks::split;
+use super::super::marks::{reopened, split};
 use super::draft::{diff, Draft};
 use super::number::{ordinal, spell, Level};
 use super::{is_item, parts, Parts};
@@ -86,7 +86,6 @@ impl Engine {
             "" => self.empty_line_ending(first),
             ending => ending.to_owned(),
         };
-        let (right, opens) = right_part(entry, selected.end - start);
         let at_start = range.start.0 == text_start;
         let (text, caret) = if at_start {
             // An empty item above; this one keeps its state and moves down.
@@ -95,11 +94,13 @@ impl Engine {
                 Some(next) => numbered_prefix(body, &part, next),
                 None => body[..part.content].to_owned(),
             };
+            let (right, opens) = right_part(entry, selected.end - start, &here);
             let caret = above.len() + ending.len() + here.len() + opens;
             (format!("{above}{ending}{here}{right}"), caret)
         } else {
             let left = left_part(entry, selected.start - start);
             let below = item_prefix(body, &entry.line, &part, next);
+            let (right, opens) = right_part(entry, selected.end - start, &below);
             let caret = left.len() + ending.len() + below.len() + opens;
             (format!("{left}{ending}{below}{right}"), caret)
         };
@@ -141,7 +142,7 @@ impl Engine {
         let (right, opens) = if b.line.content.is_empty() {
             (b.body()[end.max(kept)..].to_owned(), 0)
         } else {
-            right_part(b, end)
+            right_part(b, end, &b.body()[..kept])
         };
         let text = format!("{left}{}{}{right}", a.ending(), &b.body()[..kept]);
         let old = self.source_slice(start..b_start + b.body_len());
@@ -209,12 +210,15 @@ fn left_part(entry: &Entry, at: usize) -> String {
 }
 
 /// The line's text after line offset `at`, with the marks that run across
-/// `at` opened again first; also where `at` is in it (after the marks
-/// written first, and after marks that open at `at`).
-fn right_part(entry: &Entry, at: usize) -> (String, usize) {
+/// `at` opened again first, for a new line starting with `head`; also where
+/// `at` is in it (after the marks written first, and after marks that open
+/// at `at`).
+fn right_part(entry: &Entry, at: usize, head: &str) -> (String, usize) {
     let body = entry.body();
     let at = at.min(body.len());
     let (split_at, _, opens) = split(body, &entry.line, &entry.spans, at);
-    let caret = opens.len() + at.saturating_sub(split_at);
-    (format!("{opens}{}", &body[split_at..]), caret)
+    let rest = &body[split_at..];
+    let right = reopened(&opens, head, rest, &format!("{head}{opens}{rest}"))
+        .unwrap_or_else(|| format!("{opens}{rest}"));
+    (right, opens.len() + at.saturating_sub(split_at))
 }

@@ -7,6 +7,8 @@ mod common;
 mod fenced;
 #[path = "clipboard/in_place.rs"]
 mod in_place;
+#[path = "clipboard/reopened_marks.rs"]
+mod reopened_marks;
 use common::ReferenceView;
 
 fn range(start: usize, end: usize) -> DisplayRange {

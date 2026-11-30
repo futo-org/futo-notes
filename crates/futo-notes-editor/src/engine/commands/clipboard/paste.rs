@@ -32,7 +32,7 @@ use super::super::super::Engine;
 use super::super::blocks::Joined;
 use super::super::fences::line_after_closing;
 use super::super::lists::{parts, Parts};
-use super::super::marks::split;
+use super::super::marks::{reopened, split, Opens};
 use super::code_paste::PastedCode;
 use super::inline_code::code_text;
 use crate::lines::{block, line_spans, Carry, FenceRole, Kind, Line, SpanKind};
@@ -315,7 +315,7 @@ fn shape(joined: &Joined, pasted: &[&str], first: &Line, newline: &str) -> (Stri
         format!("{quote}{lead_indent}")
     };
     let (at, closes, opens) = if own_line || ahead {
-        (caret, String::new(), String::new())
+        (caret, String::new(), Opens::default())
     } else {
         split(body, line, &joined.spans, caret)
     };
@@ -365,10 +365,12 @@ fn shape(joined: &Joined, pasted: &[&str], first: &Line, newline: &str) -> (Stri
         lines.push(format!("{indent}{run}"));
     }
     if alone {
-        lines.push(format!("{head}{opens}{tail}"));
+        let written = format!("{head}{opens}{tail}");
+        let line =
+            reopened(&opens, head, tail, &written).map_or(written, |text| format!("{head}{text}"));
+        lines.push(line);
     } else if !tail.is_empty() || !opens.is_empty() {
-        let spaced = joined_tail(&mut lines[last], pasted[pasted.len() - 1], &opens, tail);
-        caret_line.1 += opens.len() + usize::from(spaced);
+        caret_line.1 += joined_tail(&mut lines[last], pasted[pasted.len() - 1], &opens, tail);
     }
     let ends_block = closes_block(&joined.carry, &lines[..=last]);
     if ends_block && alone {

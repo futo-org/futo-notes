@@ -99,6 +99,7 @@
   {"name": "enter continues a quote", "before": "> quote|", "command": "Enter", "after": "> quote\n> |"},
   {"name": "enter splits a quoted line", "before": "> quo|te", "command": "Enter", "after": "> quo\n> |te"},
   {"name": "enter splits bold in a quote", "before": "> **a|b**", "command": "Enter", "after": "> **a**\n> **|b**"},
+  {"name": "enter splits bold in a quote before a space, the new line starting at the bold text", "before": "> **bold| words**", "command": "Enter", "after": "> **bold**\n> **|words**"},
   {"name": "enter keeps a nested quote's spelling", "before": ">> a|b", "command": "Enter", "after": ">> a\n>> |b"},
   {"name": "enter on an empty quote line leaves the quote", "before": "> quote\n> |", "command": "Enter", "after": "> quote\n|"},
   {"name": "enter on an empty nested quote line leaves one level", "before": "> > x\n> > |", "command": "Enter", "after": "> > x\n> |"},

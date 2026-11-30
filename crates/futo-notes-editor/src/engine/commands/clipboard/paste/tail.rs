@@ -2,6 +2,7 @@
 //! pasted line or keeps a line of its own, and the fences and marks around
 //! it.
 use super::super::super::fences::leading;
+use super::super::super::marks::{reopened, Opens};
 use super::{is_block, is_quoted, read_alone};
 use crate::lines::block::OpenFence;
 use crate::lines::{block, Carry, FenceRole, Kind, Line};
@@ -19,20 +20,50 @@ pub(super) fn ends_in_block(line: &Line, text: &str, after_others: bool) -> bool
     is_block(&last) && !carries_on
 }
 
-/// `tail` joined to the last pasted line, the caret's marks opening again
-/// where its pasted `text` starts. A bare quote marker gains the space the
-/// quote needs before the text (whether it did).
-pub(super) fn joined_tail(written: &mut String, text: &str, opens: &str, tail: &str) -> bool {
+/// The last pasted line, `written`, which ends with pasted `text`, joined
+/// by `tail`, with the marks `opens` opens again where the pasted text
+/// starts, after its markers. A bare pasted quote marker gains the space the
+/// quote needs before the tail. Where nothing was pasted on the line and the
+/// marks are bold, italic and strikethrough alone, the tail starts the line's
+/// text and the marks open at its text, its leading whitespace left out
+/// (`marks::reopened`). How far the end of the pasted text moved: the marks
+/// written before it, and that space.
+pub(super) fn joined_tail(written: &mut String, text: &str, opens: &Opens, tail: &str) -> usize {
     let from = written.len() - text.len();
-    let start = from + read_alone(&written[from..]).content.start;
-    written.insert_str(start.min(written.len()), opens);
+    let start = (from + read_alone(&written[from..]).content.start).min(written.len());
     let bare_quote = is_quoted(text) && matches!(read_alone(text).kind, Kind::Blank);
-    let spaced = bare_quote && !written.ends_with([' ', '\t']) && !tail.starts_with([' ', '\t']);
-    if spaced && !tail.is_empty() {
+    if start == written.len() && opens.emphasis_only() {
+        let mut main = written.clone();
+        as_written(&mut main, start, bare_quote, opens, tail);
+        let spaced = bare_quote && !tail.is_empty() && !written.ends_with([' ', '\t']);
+        let head = format!("{written}{}", if spaced { " " } else { "" });
+        if let Some(out) = reopened(opens, &head, tail, &main) {
+            *written = format!("{head}{out}");
+            return opens.len() + usize::from(spaced);
+        }
+    }
+    as_written(written, start, bare_quote, opens, tail)
+}
+
+/// `joined_tail` as main writes it: the marks at the pasted text's start
+/// (`start`), the space a bare quote marker needs, then the tail.
+fn as_written(
+    written: &mut String,
+    start: usize,
+    bare_quote: bool,
+    opens: &str,
+    tail: &str,
+) -> usize {
+    written.insert_str(start, opens);
+    let spaced = bare_quote
+        && !tail.is_empty()
+        && !written.ends_with([' ', '\t'])
+        && !tail.starts_with([' ', '\t']);
+    if spaced {
         written.push(' ');
     }
     written.push_str(tail);
-    spaced && !tail.is_empty()
+    opens.len() + usize::from(spaced)
 }
 
 /// The tail line after closing fence `lines[closing]`, when it opens a block
