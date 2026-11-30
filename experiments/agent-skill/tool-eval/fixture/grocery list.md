@@ -1,4 +1,0 @@
-- milk
-- eggs
-- bread
-- [ ] coffee

@@ -5,8 +5,8 @@ repository's friction log (`.papercuts.jsonl`), fixes up to five that are
 tooling-, docs-, or recipe-shaped in a dedicated worktree, marks them resolved,
 and opens **one draft MR**. Nothing is ever merged by it.
 
-This is the "papercuts get a weekly owner" half of `docs/plan/agent-dx.md`
-(P1.5). The filing half is `docs/agents/papercuts.md`.
+This is the "papercuts get a weekly owner" half of the papercuts loop.
+The filing half is `docs/agents/papercuts.md`.
 
 ## Files
 

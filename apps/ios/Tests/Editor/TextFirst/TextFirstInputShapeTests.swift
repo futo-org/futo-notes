@@ -4,7 +4,7 @@
 
     @testable import FutoNotesNative
 
-    // C3b (docs/plan/text-first-editor-proof/claims.md): the UITextInput calls the simulator's
+    // The UITextInput calls the simulator's
     // keyboard cannot make, sent straight to the text-first view. Every sequence also runs in a
     // control, a plain UITextView holding the same display text. The editor's display must end
     // equal to the control's text (or a row's listed conversion), the source must equal the
