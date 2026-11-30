@@ -215,6 +215,55 @@ class TextFirstKeyboardShortcutsTest {
         }
     }
 
+    /** The note "prefix " (caret at its end) or a cell holding "Meeting" (caret at its end), and its input connection. */
+    private suspend fun field(c: TextFirstController, cell: Boolean): InputConnection = withContext(Dispatchers.Main) {
+        if (cell) {
+            assertTrue(c.selectDisplayRange(9, 9))
+            val field = c.cellView!!
+            (c.view.parent as android.view.ViewGroup).addView(field, android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+            field.requestFocus()
+            field.onCreateInputConnection(EditorInfo())!!
+        } else { c.select(7); c.view.onCreateInputConnection(EditorInfo())!! }
+    }
+
+    /**
+     * The keyboard's Ctrl+A while it composes a word, then its commit of that word in the same batch (the update it sent
+     * before it saw the selection): the word is replaced, as in a stock TextView, not the whole note or cell.
+     */
+    @Test fun aWordTheKeyboardCommitsInTheBatchOfItsSelectAllReplacesThatWord() {
+        for (cell in listOf(false, true)) {
+            for (followUp in listOf("commit", "compose")) {
+                val source = if (cell) "| Meeting | Owner |\n| --- | --- |\n" else "prefix "
+                textFirstSession(source) { c ->
+                    val connection = field(c, cell)
+                    val word = if (cell) "s" else "wor"
+                    val next = if (cell) "ss" else "world"
+                    textFirstIme(c, cell, connection) {
+                        beginBatchEdit(); setComposingText(word, 1); ctrl(KeyEvent.KEYCODE_A)
+                        if (followUp == "commit") commitText(next, 1) else setComposingText(next, 1)
+                        endBatchEdit()
+                    }
+                    textFirstIme(c, cell, connection) { finishComposingText() }
+                    val expected = if (cell) "| Meetingss | Owner |\n| --- | --- |\n" else "prefix world"
+                    assertEquals("cell=$cell $followUp", expected, c.sourceText())
+                }
+            }
+        }
+    }
+
+    /** The keyboard's Select all as a context-menu action, then its Ctrl+C in the same turn: the Copy sees the whole note. */
+    @Test fun aContextMenuSelectAllIsInOrderWithTheKeyboardsShortcuts() = textFirstSession("alpha beta") { c ->
+        val clipboard = c.view.context.getSystemService(ClipboardManager::class.java)
+        withContext(Dispatchers.Main) { clipboard.setPrimaryClip(ClipData.newPlainText(null, "old")) }
+        c.select(0)
+        textFirstIme(c) { performContextMenuAction(android.R.id.selectAll); ctrl(KeyEvent.KEYCODE_C) }
+        assertEquals("alpha beta", withContext(Dispatchers.Main) { clipboard.primaryClip?.getItemAt(0)?.text?.toString() })
+        c.select(0, 5)
+        textFirstIme(c) { performContextMenuAction(android.R.id.cut); performContextMenuAction(android.R.id.paste); commitText("!", 1) }
+        assertEquals("alpha! beta", c.sourceText())
+    }
+
     private fun InputConnection.ctrl(code: Int) {
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
             sendKeyEvent(KeyEvent(0, 0, action, code, 0, KeyEvent.META_CTRL_ON,
