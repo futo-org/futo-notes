@@ -2,9 +2,14 @@ package com.futo.notes.textfirst
 
 import android.view.KeyEvent
 
-/** The context-menu actions a keyboard sends that run in order with its other input, as its Ctrl shortcuts do. */
-internal val ORDERED_MENU_ACTIONS =
-    setOf(android.R.id.selectAll, android.R.id.cut, android.R.id.copy, android.R.id.paste, android.R.id.pasteAsPlainText)
+/**
+ * The context-menu actions a keyboard sends that run in order with its other input, as its Ctrl shortcuts do: every one
+ * that edits the text or the selection. The rest (Replace, Share, Autofill) only open the view's own UI.
+ */
+internal val ORDERED_MENU_ACTIONS = setOf(
+    android.R.id.selectAll, android.R.id.cut, android.R.id.copy, android.R.id.paste, android.R.id.pasteAsPlainText,
+    android.R.id.undo, android.R.id.redo,
+)
 
 /**
  * The Ctrl shortcuts a keyboard can send the note (FUTO Keyboard's Select all, Copy, Cut, Paste, Undo and Redo keys),

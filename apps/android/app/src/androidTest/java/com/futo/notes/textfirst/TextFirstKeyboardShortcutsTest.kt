@@ -285,6 +285,20 @@ class TextFirstKeyboardShortcutsTest {
         assertEquals("old beta", withContext(Dispatchers.Main) { clipboard.primaryClip?.getItemAt(0)?.text?.toString() })
     }
 
+    /** The keyboard's Undo and Redo menu actions keep their place before a paste in the same turn. */
+    @Test fun aContextMenuUndoOrRedoIsInOrderWithAPasteAfterIt() = textFirstSession("a") { c ->
+        val clipboard = c.view.context.getSystemService(ClipboardManager::class.java)
+        withContext(Dispatchers.Main) { clipboard.setPrimaryClip(ClipData.newPlainText(null, "P")) }
+        c.select(1)
+        textFirstIme(c) { commitText("x", 1) }
+        textFirstIme(c) { performContextMenuAction(android.R.id.undo); performContextMenuAction(android.R.id.pasteAsPlainText) }
+        assertEquals("aP", c.sourceText())
+        textFirstIme(c) { performContextMenuAction(android.R.id.undo) }
+        assertEquals("a", c.sourceText())
+        textFirstIme(c) { performContextMenuAction(android.R.id.redo); performContextMenuAction(android.R.id.pasteAsPlainText) }
+        assertEquals("aPP", c.sourceText())
+    }
+
     private fun InputConnection.ctrl(code: Int) {
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
             sendKeyEvent(KeyEvent(0, 0, action, code, 0, KeyEvent.META_CTRL_ON,
