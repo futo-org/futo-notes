@@ -227,7 +227,11 @@ function prune({ file, stale }) {
     if (next === undefined || /^\s*[\]}]/.test(next)) return false;
     return previous.trim() !== '' && !/[:[]$/.test(previous.trimEnd());
   });
-  fs.writeFileSync(full, `${tidy.join('\n').replace(/\n+$/, '')}\n`);
+  // YAML reads a key with no entries as null, which pnpm 12.23+ refuses to load.
+  const kept = tidy.some((line) => idIn(line))
+    ? tidy
+    : tidy.map((line) => line.replace(/^(\s*ignoreGhsas:)\s*$/, '$1 []'));
+  fs.writeFileSync(full, `${kept.join('\n').replace(/\n+$/, '')}\n`);
 }
 
 // Read through `idIn`, the same matcher prune deletes with, so everything listed is prunable.

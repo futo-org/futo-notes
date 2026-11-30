@@ -5,7 +5,7 @@ packages:
 # Advisories `pnpm audit --prod` should not fail on — see .cargo/audit.toml for the policy. Add the id with a comment saying why; `node scripts/audit.mjs --fix` removes
 # entries whose advisory is gone.
 auditConfig:
-  ignoreGhsas:
+  ignoreGhsas: []
 
 allowBuilds:
   esbuild: true
