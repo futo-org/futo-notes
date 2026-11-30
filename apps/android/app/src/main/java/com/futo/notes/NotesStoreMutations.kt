@@ -63,15 +63,12 @@ suspend fun NotesStore.delete(id: String, ownerToken: Long? = null): NoteMutatio
     }
 }
 
-suspend fun NotesStore.rename(oldId: String, newId: String, draft: PendingDraft? = null, ownerToken: Long? = null): NoteMutationOutcome<CommittedNote> {
+suspend fun NotesStore.rename(oldId: String, newId: String, ownerToken: Long? = null): NoteMutationOutcome<CommittedNote> {
     if (ownerToken != null && !editorDraftOwnership.owns(ownerToken)) return NoteMutationOutcome.Failed
     currentCoroutineContext().ensureActive()
     return try {
         runMutationTransaction {
-            val mutation = withCore {
-                if (draft == null) core.rename(oldId, newId)
-                else core.saveDraftAs(oldId, newId, draft.base, draft.content)
-            }
+            val mutation = withCore { core.rename(oldId, newId) }
             val finalId = mutation.finalId ?: oldId
             applyMutation(mutation)
             signalLocalChange()
@@ -88,20 +85,13 @@ suspend fun NotesStore.rename(oldId: String, newId: String, draft: PendingDraft?
 suspend fun NotesStore.moveNote(
     id: String,
     toFolder: String,
-    draft: PendingDraft? = null,
     ownerToken: Long? = null,
 ): NoteMutationOutcome<CommittedNote> {
     if (ownerToken != null && !editorDraftOwnership.owns(ownerToken)) return NoteMutationOutcome.Failed
     currentCoroutineContext().ensureActive()
     return try {
         runMutationTransaction {
-            val mutation = withCore {
-                if (draft != null) {
-                    core.moveDraft(id, toFolder, draft.base, draft.content)
-                } else {
-                    core.moveNote(id, toFolder)
-                }
-            }
+            val mutation = withCore { core.moveNote(id, toFolder) }
             val finalId = mutation.finalId ?: id
             applyMutation(mutation)
             signalLocalChange()

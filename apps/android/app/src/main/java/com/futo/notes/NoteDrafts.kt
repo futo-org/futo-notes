@@ -1,8 +1,5 @@
 package com.futo.notes
 
-/** A snapshot supplied explicitly to a Rust note mutation. */
-data class PendingDraft(val id: String, val base: String, val content: String)
-
 /** Reset retirement for native editor-owned mutations, independent of rendering. */
 internal class EditorDraftOwnership {
     private var seq = 0L

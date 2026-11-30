@@ -3,7 +3,6 @@ package com.futo.notes.sync.hosted
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import com.futo.notes.browser.hasCustomTabsProvider
 import com.futo.notes.browser.openInCustomTab
 
 /**
@@ -41,10 +40,6 @@ class CustomTabsAuthSheet(private val activity: Activity) {
 
     private var phase = Phase.IDLE
     private var onDismiss: (() -> Unit)? = null
-
-    /** True when this device has no Custom Tabs provider, so [open] uses `ACTION_VIEW`. */
-    fun hasCustomTabsProvider(): Boolean =
-        hasCustomTabsProvider(activity)
 
     @Throws(ActivityNotFoundException::class)
     fun open(url: String, onDismiss: () -> Unit) {

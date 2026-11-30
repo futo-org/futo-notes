@@ -78,7 +78,7 @@
   `ImagePicker.present`
 - _(mobile)_ Camera opens the system camera: Android's capture intent, iOS's
   `UIImagePickerController` camera. Where iOS has no camera (the simulator) it
-  opens PHPicker instead. → ImagePicker.kt `captureCamera`, EditorImages.swift
+  opens PHPicker instead. → ImagePicker.kt `captureCameraForNote`, EditorImages.swift
   `ImagePicker.present`
 - _(mobile)_ Either button takes the editor session's image claim when tapped. The
   chosen image is saved into the vault root under a generated space-free
