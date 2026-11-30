@@ -1,5 +1,7 @@
 package com.futo.notes.textfirst
 
+import com.futo.notes.ui.theme.userText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,8 +80,9 @@ internal fun TextFirstCompletions(controller: TextFirstController) {
                 Column(Modifier.fillMaxWidth().background(if (index == highlighted) colors.surfaceSunken else Color.Transparent).clickable {
                     scope.launch { controller.acceptCompletion(draft, candidate.noteId) }
                 }.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(candidate.label, color = colors.textPrimary)
-                    candidate.detail?.let { Text(it, color = colors.textSecondary) }
+                    // A note's title and its folder: user data, at the row's full width.
+                    Text(candidate.label, color = colors.textPrimary, style = LocalTextStyle.current.userText(), modifier = Modifier.fillMaxWidth())
+                    candidate.detail?.let { Text(it, color = colors.textSecondary, style = LocalTextStyle.current.userText(), modifier = Modifier.fillMaxWidth()) }
                 }
             }
         }

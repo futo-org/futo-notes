@@ -1,5 +1,6 @@
 package com.futo.notes.ui.components
 
+import com.futo.notes.ui.theme.userText
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -95,7 +96,7 @@ fun NoteCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = note.title,
-                    style = FutoType.title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                    style = FutoType.title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold).userText(),
                     color = c.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -112,7 +113,7 @@ fun NoteCard(
 
             if (showFolder && note.folder.isNotEmpty()) {
                 Spacer(Modifier.height(2.dp))
-                Text(note.folder, style = FutoType.caption, color = c.textMuted, maxLines = 1)
+                Text(note.folder, style = FutoType.caption.userText(), color = c.textMuted, maxLines = 1, modifier = Modifier.fillMaxWidth())
             }
 
             if (note.richPreview.isNotBlank()) {
@@ -123,10 +124,12 @@ fun NoteCard(
                 // shared Rust `make_rich_preview`. Mirrors the iOS NoteRow.
                 Text(
                     text = parseInlinePreview(note.richPreview, codeColor = c.accent),
-                    style = FutoType.small,
+                    style = FutoType.small.userText(),
                     color = c.textTertiary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
+                    // Full width, so a right-to-left line sits on the card's right.
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 

@@ -114,6 +114,12 @@ source ownership, checkpoints, merge adoption and leave handling follow
 - An empty title shows the placeholder "Untitled"; the title field strips
   newlines. Leaving with an empty title keeps the note's current name: the body
   still saves and Back leaves normally.
+- _(Android)_ The title field lays a title out in the direction of its first
+  strong character and lines it up from that side: a Persian title, loaded or
+  typed into an empty field, sits on the field's right, while the "Untitled"
+  placeholder keeps the interface's direction. →
+  apps/android/app/src/main/java/com/futo/notes/ui/NoteTitleField.kt,
+  apps/android/app/src/androidTest/java/com/futo/notes/ui/RtlUserTextTest.kt
 - A refused title (empty, illegal, or a duplicate) is never a save failure; only
   a rename the store attempted and failed keeps the editor open with the
   "Couldn't save note" banner. → apps/android/app/src/main/java/com/futo/notes/ui/EditorTitleCommit.kt

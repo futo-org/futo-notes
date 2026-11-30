@@ -1,5 +1,6 @@
 package com.futo.notes.ui
 
+import com.futo.notes.ui.theme.userText
 import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
@@ -276,19 +277,20 @@ private fun LostNotes(titles: List<String>) {
             .background(colors.error.copy(alpha = 0.08f))
             .padding(vertical = 4.dp),
     ) {
-        titles.take(LISTED_TITLES).forEach { LostNoteRow(Icons.Filled.Description, it, muted = false) }
+        titles.take(LISTED_TITLES).forEach { LostNoteRow(Icons.Filled.Description, it, muted = false, userText = true) }
         if (titles.size > LISTED_TITLES) {
             LostNoteRow(
                 Icons.Filled.MoreHoriz,
                 localization.localizedText("folders.delete.andMore", mapOf("count" to (titles.size - LISTED_TITLES).toLong())),
                 muted = true,
+                userText = false,
             )
         }
     }
 }
 
 @Composable
-private fun LostNoteRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, muted: Boolean) {
+private fun LostNoteRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, muted: Boolean, userText: Boolean) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -298,10 +300,11 @@ private fun LostNoteRow(icon: androidx.compose.ui.graphics.vector.ImageVector, t
         Spacer(Modifier.width(12.dp))
         Text(
             text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.let { if (userText) it.userText() else it },
             color = if (muted) colors.onSurfaceVariant else colors.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
     }
 }

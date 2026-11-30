@@ -1,5 +1,6 @@
 package com.futo.notes.ui.components
 
+import com.futo.notes.ui.theme.userText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,11 +92,12 @@ fun FolderPickerSheet(
             SheetRow(
                 path = "",
                 label = localization.localizedText("folders.root"),
+                userText = false,
                 icon = Icons.Filled.Home,
                 onClick = { onPick("") },
             )
             destinations.forEach { folder ->
-                SheetRow(path = folder, label = folder, icon = Icons.Filled.Folder, onClick = { onPick(folder) })
+                SheetRow(path = folder, label = folder, userText = true, icon = Icons.Filled.Folder, onClick = { onPick(folder) })
             }
         }
     }
@@ -110,7 +112,7 @@ internal fun eligibleFolderDestinations(
 
 /** One destination row, tagged with its folder ("" is the Root row) as the list's rows are. */
 @Composable
-private fun SheetRow(path: String, label: String, icon: ImageVector, onClick: () -> Unit) {
+private fun SheetRow(path: String, label: String, userText: Boolean, icon: ImageVector, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -121,7 +123,12 @@ private fun SheetRow(path: String, label: String, icon: ImageVector, onClick: ()
     ) {
         Icon(icon, contentDescription = null, tint = FutoTheme.colors.textMuted, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(14.dp))
-        Text(label, style = FutoType.body, color = FutoTheme.colors.textPrimary)
+        Text(
+            label,
+            style = if (userText) FutoType.body.userText() else FutoType.body,
+            color = FutoTheme.colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

@@ -3,6 +3,7 @@ package com.futo.notes.ui.theme
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
@@ -65,3 +66,13 @@ val FutoTypography = Typography(
     labelMedium    = FutoType.small,
     labelSmall     = FutoType.micro,
 )
+
+/**
+ * This style for user data (a title, a preview, a folder name, a tag): each
+ * paragraph takes its direction from its first strong character, as the note
+ * body's do, so Persian reads right to left in an English UI. Compose would
+ * lay it out in the UI's direction instead. Catalog text keeps the UI's
+ * direction, so a message that starts with a right-to-left value stays an
+ * English sentence (feedback #101).
+ */
+fun TextStyle.userText(): TextStyle = copy(textDirection = TextDirection.Content)

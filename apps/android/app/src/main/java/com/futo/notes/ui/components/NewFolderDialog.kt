@@ -1,5 +1,7 @@
 package com.futo.notes.ui.components
 
+import com.futo.notes.ui.theme.userText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -147,6 +149,7 @@ fun NewFolderDialog(
                     value = field,
                     onValueChange = { type(it) },
                     label = { Text(localization.localizedText("folders.nameFieldShort")) },
+                    textStyle = LocalTextStyle.current.userText(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { confirm() }),

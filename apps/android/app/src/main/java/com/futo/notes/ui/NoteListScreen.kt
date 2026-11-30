@@ -1,5 +1,6 @@
 package com.futo.notes.ui
 
+import com.futo.notes.ui.theme.userText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -228,7 +229,8 @@ internal fun NoteListScreen(
         containerColor = c.surface,
         topBar = {
             TopBar(
-                title = { Text(title, style = FutoType.title, color = c.textPrimary) },
+                // Below the root the title is the folder's name, user data.
+                title = { Text(title, style = if (isRoot) FutoType.title else FutoType.title.userText(), color = c.textPrimary) },
                 navigationIcon = {
                     // The root folder is the stack floor [nav.md], so it shows no
                     // up affordance; a pushed folder pops exactly like Back.

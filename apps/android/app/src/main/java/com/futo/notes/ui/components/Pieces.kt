@@ -1,5 +1,6 @@
 package com.futo.notes.ui.components
 
+import com.futo.notes.ui.theme.userText
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
@@ -39,7 +40,7 @@ fun TagPill(tag: String, modifier: Modifier = Modifier) {
     ) {
         Text(
             text = "#$tag",
-            style = FutoType.caption,
+            style = FutoType.caption.userText(),
             color = FutoTheme.colors.textTertiary,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )

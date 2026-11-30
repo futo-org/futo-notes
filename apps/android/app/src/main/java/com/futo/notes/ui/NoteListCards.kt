@@ -1,5 +1,6 @@
 package com.futo.notes.ui
 
+import com.futo.notes.ui.theme.userText
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -107,7 +108,7 @@ internal fun FolderCard(
             Spacer(Modifier.width(12.dp))
             Text(
                 text = name,
-                style = FutoType.title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                style = FutoType.title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold).userText(),
                 color = c.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

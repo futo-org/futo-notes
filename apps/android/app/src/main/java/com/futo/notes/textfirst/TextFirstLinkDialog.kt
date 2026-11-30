@@ -1,5 +1,7 @@
 package com.futo.notes.textfirst
 
+import com.futo.notes.ui.theme.userText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -77,7 +79,7 @@ internal fun TextFirstLinkDialog(
         text = {
             Column {
                 if (asksLabel) OutlinedTextField(modifier = Modifier.focusRequester(labelFocus), value = label, onValueChange = { label = it }, enabled = !busy,
-                    singleLine = true, label = { Text(localization.localizedText("editor.linkPrompt.label")) })
+                    textStyle = LocalTextStyle.current.userText(), singleLine = true, label = { Text(localization.localizedText("editor.linkPrompt.label")) })
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(modifier = Modifier.focusRequester(destinationFocus), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), value = destination, onValueChange = { destination = it }, enabled = !busy,
                     singleLine = true, label = { Text(localization.localizedText("editor.linkPrompt.urlAccessibilityLabel")) })

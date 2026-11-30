@@ -1,5 +1,6 @@
 package com.futo.notes.ui
 
+import com.futo.notes.ui.theme.userText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -128,7 +129,7 @@ fun SearchScreen(
                             value = query,
                             onValueChange = onQueryChange,
                             singleLine = true,
-                            textStyle = FutoType.body.copy(color = c.textPrimary),
+                            textStyle = FutoType.body.copy(color = c.textPrimary).userText(),
                             cursorBrush = SolidColor(c.accent),
                             modifier = Modifier.fillMaxWidth(),
                         )

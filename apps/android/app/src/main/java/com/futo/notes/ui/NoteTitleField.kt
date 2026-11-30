@@ -1,5 +1,6 @@
 package com.futo.notes.ui
 
+import com.futo.notes.ui.theme.userText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -154,7 +155,7 @@ internal fun NoteTitleField(
         lineLimits = TextFieldLineLimits.SingleLine,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
         onKeyboardAction = { onReturn() },
-        textStyle = FutoType.h3.copy(fontWeight = FontWeight.SemiBold, color = c.textPrimary),
+        textStyle = FutoType.h3.copy(fontWeight = FontWeight.SemiBold, color = c.textPrimary).userText(),
         cursorBrush = SolidColor(c.accent),
         // A hardware Enter is a key event, not an IME action. Both halves of the
         // press are consumed so neither reaches the field.
@@ -164,7 +165,8 @@ internal fun NoteTitleField(
             isEnter
         },
         decorator = TextFieldDecorator { inner ->
-            Box {
+            // The text spans the field, so a right-to-left title sits on its right.
+            Box(propagateMinConstraints = true) {
                 if (state.text.isEmpty()) {
                     Text(
                         placeholder,
