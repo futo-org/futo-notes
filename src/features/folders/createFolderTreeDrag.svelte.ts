@@ -11,8 +11,6 @@ const NOTE_MIME = 'application/futo-note-id';
 const FOLDER_MIME = 'application/futo-folder-path';
 
 interface FolderTreeDragCallbacks {
-  onNoteDragStart: (id: string, event: DragEvent) => void;
-  onFolderDragStart: (path: string, event: DragEvent) => void;
   onDropNoteOnFolder: (noteId: string, folderPath: string) => void;
   onDropFolderOnFolder: (folderPath: string, targetPath: string) => void;
   onDropNoteOnRoot: (noteId: string) => void;
@@ -67,7 +65,6 @@ export function createFolderTreeDrag(callbacks: FolderTreeDragCallbacks) {
     sourceFolderPath = null;
     sourceNoteId = id;
     dragMirror.setDragImage(event);
-    callbacks.onNoteDragStart(id, event);
   }
 
   function handleFolderDragStart(event: DragEvent, path: string): void {
@@ -78,7 +75,6 @@ export function createFolderTreeDrag(callbacks: FolderTreeDragCallbacks) {
     sourceFolderPath = path;
     sourceNoteId = null;
     dragMirror.setDragImage(event);
-    callbacks.onFolderDragStart(path, event);
   }
 
   function handleDragEnd(): void {

@@ -1,11 +1,5 @@
 import { getLocalNoteStoreSync } from '$lib/localNoteStore';
-import {
-  _injectTestNote,
-  createNote,
-  deleteNote,
-  getAllNotes,
-  moveNote,
-} from '$features/notes/notes.svelte';
+import { createNote, deleteNote, getAllNotes, moveNote } from '$features/notes/notes.svelte';
 import { installTestSync } from '$features/sync/testSync';
 import { installPerfCourse } from '$shared/perf/installPerfCourse';
 
@@ -20,7 +14,6 @@ export async function installDevelopmentHooks(): Promise<void> {
     __testNotes: {
       createNote,
       getAllNotes,
-      _injectTestNote,
       listNoteFiles: async () =>
         (await notes.inventory()).map((file) => ({
           name: file.name,

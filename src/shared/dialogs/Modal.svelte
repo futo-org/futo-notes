@@ -31,23 +31,13 @@
     labelledBy?: string;
     /** Extra classes for the card (e.g. `modal-card-scroll`). */
     cardClass?: string;
-    /** Whether clicking the backdrop dismisses. Off for dialogs that must be answered. */
-    dismissOnBackdrop?: boolean;
     ondismiss: () => void;
     /** The dialog's controls as puppet verbs: registered here, they are what `actions` offers while it is up. */
     verbs?: () => PuppetVerb[];
     children: Snippet;
   }
 
-  let {
-    title,
-    labelledBy,
-    cardClass = '',
-    dismissOnBackdrop = true,
-    ondismiss,
-    verbs,
-    children,
-  }: Props = $props();
+  let { title, labelledBy, cardClass = '', ondismiss, verbs, children }: Props = $props();
 
   const titleId = `modal-title-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -111,12 +101,7 @@
      is reachable by Tab. -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div
-  use:portal
-  use:dismissable={{ ondismiss }}
-  class="modal-backdrop"
-  onclick={() => dismissOnBackdrop && ondismiss()}
->
+<div use:portal use:dismissable={{ ondismiss }} class="modal-backdrop" onclick={() => ondismiss()}>
   <div
     bind:this={card}
     class="modal-card {cardClass}"

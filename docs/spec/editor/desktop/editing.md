@@ -26,8 +26,7 @@ DOM, one element per display line; it holds no Markdown rules of its own.
 - Bold, italic, strikethrough and inline code draw where the engine's runs say, in body text
   and headings alike, and compose: bold is one step heavier than its line (700 in body text
   and a 500 heading, 800 in a 600 or 700 heading), italic slants, strikethrough strikes, and
-  inline code is Martian Mono at 0.75em on a tint of the text colour (the `--color-code-bg`
-  shade), so a selection shows through it, its row still one line unit and the text beside it on the same baseline. Links, wikilinks, tags and the other inline constructs still draw as plain text.
+  inline code is Martian Mono at 0.75em on a 12% tint of the text colour, so a selection shows through it, its row still one line unit and the text beside it on the same baseline. Links, wikilinks, tags and the other inline constructs still draw as plain text.
   → src/features/editor/desktop/lineModel.ts `applyBlocks`, lineElements.ts `drawLine`,
   desktopEditor.css, tests/desktop-editor-heading-stories.mjs
 - Mod+B bold, Mod+I italic, Mod+E inline code and Mod+Alt+X strikethrough toggle that format
