@@ -46,13 +46,17 @@ val stageCoinAssets = tasks.register<Copy>("stageCoinAssets") {
 
 android {
     namespace = "com.futo.notes"
-    // compileSdk 37 is the floor required by the androidx stack (Compose 1.12,
-    // core 1.19, lifecycle 2.11). It only changes which APIs we compile against;
-    // runtime behavior follows targetSdk. targetSdk 36 is required for Play
-    // updates from 2026-08-31; targeting it accepts mandatory edge-to-edge,
-    // predictive back by default, and ignored orientation/resizability
-    // restrictions on large screens.
-    compileSdk = 37
+    // compileSdk 37.1 is the floor required by the androidx stack (Compose 1.13
+    // needs the 37.1 minor API level; core 1.19 and lifecycle 2.11 need 37). It
+    // only changes which APIs we compile against; runtime behavior follows
+    // targetSdk. CI provisions the matching platforms;android-37.1 in
+    // ci/android.Dockerfile. targetSdk 36 is required for Play updates from
+    // 2026-08-31; targeting it accepts mandatory edge-to-edge, predictive back
+    // by default, and ignored orientation/resizability restrictions on large
+    // screens.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     // Pin the NDK AGP uses for native lib stripping + debug-symbol extraction
     // (the release build's debugSymbolLevel below). Without this AGP looks for
@@ -284,7 +288,7 @@ dependencies {
     // Keep the BOM on the Compose train that activity-compose pulls in
     // transitively, so material3/foundation/ui stay consistent (a stale BOM
     // once left material3 on 1.3.x against foundation 1.9.2 — skew).
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
     // enableEdgeToEdge() only stops calling the deprecated
     // Window.setStatusBarColor/setNavigationBarColor internally on API 35 as of
