@@ -4,8 +4,8 @@
   `GET /api/billing`) and shows the email, the region, how much is stored, the
   subscription state in words ("Active", "Payment failed. In 4 days, sync
   pauses.", "Expired"), where it was bought, the signed-in devices, "Manage
-  subscription", "Change vault password", "New recovery key", Sign out and
-  Delete account. The app writes no billing state. One bought in the App Store
+  subscription", "Manage FUTO account", "Change vault password", "New recovery
+  key", Sign out and Delete account. The app writes no billing state. One bought in the App Store
   or on Play is managed in that store: the build that sells through it opens the
   store's own screen from "Manage subscription" (`AppStore.showManageSubscriptions`
   on iOS, Play's subscriptions page on Android `play`), and any other build says
@@ -182,6 +182,31 @@
   confirmation first. The notes on disk are untouched. There is no
   locked-but-signed-in halfway state. → `hosted/vault/session.rs` `sign_out`,
   `syncServiceE2ee.ts` `disconnectE2ee` / `forgetHostedE2ee`
+- **Sign out also signs the browser out of the FUTO account.** The account
+  provider (Clerk) has no logout endpoint, so once this device is signed out the
+  app opens the server's `/account/sign-out` page in the browser it signs in with
+  — the iOS auth sheet (shared web session) and the Android Custom Tab, which the
+  page hands back on `tech.futo.notes[.dev]:/return` so the sheet closes or the
+  tab pops; the system browser on desktop, where the page simply says it is done.
+  It is best-effort: no browser, or closing it, leaves this device as signed out.
+  The confirmation says both ("Sign out of FUTO Notes on this device, and of your
+  FUTO account in your browser?"). → `hosted/pages.rs` `signed_out_page`,
+  `createHostedSyncSettings.svelte.ts` `signOut` _(desktop)_,
+  `HostedSetupModel.signOut` _(iOS, Android)_; `HostedSetupAccountTest.kt`,
+  `createHostedSyncSettings.test.ts`
+  > **Gap:** not yet run against the server's real page or Clerk on any
+  > platform.
+- **The sign-in after a sign-out asks for credentials.** Signing out, "Forget
+  this vault" and revoking this device leave one flag in the secret store; the
+  next sign-in sends `prompt=login`, and only a completed sign-in clears the flag.
+  → `hosted/sign_in.rs` `begin_sign_in`; `tests/hosted_scenarios/wizard_lifecycle.rs`
+  (`the_sign_in_after_signing_out_asks_for_credentials`)
+- **"Manage FUTO account" opens the account provider's own account screen** in
+  the sign-in browser: the server's `/account?sub=` page, for the `sub` that
+  `GET /api/account` names, with the same return address on the phones for its
+  Done button. → `hosted/pages.rs` `account_page`, `e2ee_hosted_account_page`
+  _(desktop)_, `HostedSetupModel.manageFutoAccount` _(iOS, Android)_, Puppet
+  `ManageFutoAccount`
 - **"Forget this vault" lets a revoked device change accounts.** A device
   signed out from another one keeps its vault key and the account that key
   belongs to, so a sign-in to any other account is refused ("This device's vault
@@ -207,7 +232,8 @@
   hosted server and notes root; the vault password is never stored.** They are the 32-byte vault key and
   the FUTO account it belongs to, the session token, the rotating storage refresh
   token and its region's address, and, while the browser is open, the sign-in in
-  progress. A device set up by password and one set up by recovery key are
+  progress — and, not a secret, whether the next sign-in must ask for
+  credentials. A device set up by password and one set up by recovery key are
   indistinguishable afterwards, and neither is asked for a password again.
   Every platform names each one `<slot>|<server>|<root>`, so a setup pointed at
   any other server finds nothing to send there; the phones take the server from

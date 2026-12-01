@@ -148,6 +148,18 @@ Clean up: `hosted-stack.sh down` with the same variables, remove the server work
      (`ConfirmDialog`). The button goes away; the notes stay in the list. Signing in as
      the other user now reaches **Choose where your notes are stored**.
 
+### 5c. Signing out reaches the browser (needs the server's `/account` pages and Clerk)
+
+12d. On the account card, **Manage FUTO account** (`ManageFutoAccount`) opens the auth
+     sheet on the account provider's own screen for this account; **Done** closes the sheet.
+12e. **Sign out** → the confirmation names FUTO Notes and the FUTO account in your
+     browser → **Sign out**. The wizard is back at **Log in with FUTO**, then the sheet
+     opens on the sign-out page and closes itself. Closing it by hand changes nothing.
+12f. **Log in with FUTO** asks for the email and password again rather than going straight
+     through. The sign-in after that one goes straight through again.
+
+Never run: the server pages ship with the Clerk move (2026-12-01).
+
 ### 6. Things only a phone can show
 
 13. **The app killed during a token exchange.** Sign in, and terminate the app the

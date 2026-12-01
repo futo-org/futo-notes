@@ -92,7 +92,8 @@ App Store or Play sheet, OS UI: it starts the purchase and answers), with
 {vaultPassword}` or `UnlockVault {recoveryKey}` (whichever field is open), or
 `ShowPairingCode` and `CancelPairing` for another device to scan. Signed in:
 `ManageSubscription` (the web portal, or the store's own screen for a store
-subscription), `OpenVaultPasswordChange` (then `ChangeVaultPassword {vaultPassword,
+subscription), `ManageFutoAccount` (the account provider's page, in the sign-in browser),
+`OpenVaultPasswordChange` (then `ChangeVaultPassword {vaultPassword,
 repeat?}` or `CancelVaultPasswordChange`), `ReplaceRecoveryKey` (the old key stops working,
 with no question asked), `SignOutOfFuto {answer?}`, and on the phones `OpenScanner`: the
 scanner's `ScanPairingCode {code, answer?}` stands in for the camera with the string it

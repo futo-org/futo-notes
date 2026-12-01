@@ -15,7 +15,8 @@ and `docs/Hosted launch plan.md` ("the launch plan").
 
 ## Decisions
 
-1. **Sign-in is OIDC with PKCE, back to the app on a redirect.** Rust begins it
+1. **Sign-in is OIDC with PKCE, back to the app on a redirect.** The API signs in against FUTO's
+   account provider, Clerk (since 2026-12-01), over plain OIDC. Rust begins it
    (`begin_sign_in(redirect_uri, reauthenticate)` answers the URL of `GET /api/auth/oidc/start`)
    and completes it (`complete_sign_in(callback_url, device_name)` checks the redirect and swaps
    its one-time code at `POST /api/auth/oidc/token`). Shells open the URL and hand back the
@@ -69,7 +70,8 @@ and `docs/Hosted launch plan.md` ("the launch plan").
    contract `putCollectionKey`). Recovery-key format and vault-password rules (ADR 0003 decisions 6
    and 7) stand.
 
-8. **Billing.** One plan, sold on the web, in the App Store and on Play (launch plan, Decisions).
+8. **Billing.** One plan, sold on the web (Stripe), in the App Store and on Play (launch plan,
+   Decisions).
    - The account card reads `GET /api/billing`: entitlement, status, source, renewal,
      `store_account_token` and the rails the deployment offers.
    - Web checkout and the web portal open in the system browser; `409 already_subscribed` and
@@ -119,7 +121,8 @@ and `docs/Hosted launch plan.md` ("the launch plan").
     `delete_account`, `restore_account`, `sessions`, `revoke_session`, `billing_status`,
     `begin_checkout`, `await_entitled`, `billing_portal`, `submit_app_store_transaction`,
     `submit_play_purchase`, `hosted_purchase_surface`, `hosted_portal_surface`, the three vault
-    doors, pairing, `connect_sync` / `sign_out`, and `holds_vault` / `forget_vault` (decision 18).
+    doors, pairing, `connect_sync` / `sign_out`, `holds_vault` / `forget_vault` (decision 18), and
+    `signed_out_page` / `account_page` (decisions 21 and 22).
 
 15. **Tests run against the server's own test stack.** A server release ships `api`, `storage`
     and `mock-oidc` plus a compose bundle; tests sign in through mock-oidc's `/test/authorize?sub=`
@@ -176,6 +179,29 @@ and `docs/Hosted launch plan.md` ("the launch plan").
 20. **Self-hosted keeps its own token in the webview** (product owner, 2026-11-17). The self-hosted
     flow still hands its session token to the desktop webview (`e2ee_session_token_get`); only
     hosted secrets stay in Rust (decision 5).
+
+21. **Signing out reaches the browser, and the next sign-in asks for credentials** (2026-12-01).
+    Clerk has no logout endpoint, so signing out of the app left the sign-in browser signed in to
+    the FUTO account and the next sign-in went straight back into it.
+    - Signing out, forgetting the vault and revoking this device record that the next sign-in
+      must ask for credentials; `begin_sign_in` then adds `prompt=login`, and only a completed
+      sign-in clears it. The flag lives with the hosted secrets (slot `sign-in-fresh`, decision
+      16), outlives the sign-out that sets it, and failing to read or write it never fails a
+      sign-out or a sign-in.
+    - After Sign out the shell opens the server's `/account/sign-out` page (Rust's
+      `signed_out_page`), which ends the Clerk session in that browser: in the non-ephemeral iOS
+      auth sheet and the Android Custom Tab the person signs in with, handing the browser back on
+      `tech.futo.notes[.dev]:/return` (`app_return_uri`), which closes the sheet or pops the tab
+      and completes nothing; on desktop in the system browser with no `redirect_uri`, because the
+      loopback listener is one-shot and completes sign-ins. It opens once this device is signed
+      out, and nothing here depends on it loading.
+
+22. **Manage FUTO account** (2026-12-01). The account card on every platform opens the server's
+    `/account?sub=` page (`account_page`) in that same browser, which opens Clerk's account screen
+    once it has checked the browser is signed in as `sub` — the new `sub` of `GET /api/account`.
+    The phones pass the same return address for its Done button; desktop passes none. A server
+    that sends no `sub` still reads as an account (an empty `sub`), and the button then opens
+    nothing.
 
 ADR 0003 decision 13 (the build-time flag) stands.
 

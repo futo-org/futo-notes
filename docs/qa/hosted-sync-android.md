@@ -122,6 +122,20 @@ Clean up: `adb reverse --remove` each port you added, stop the stack, `just qa-r
      step. On `play`, Manage subscription on a web subscription is plain text naming the
      website (Rust's `hosted_portal_surface`); on `direct` it opens the portal.
 
+### 5c. Signing out reaches the browser (needs the server's `/account` pages and Clerk)
+
+12d. **Manage FUTO account** (`ManageFutoAccount`) opens a Custom Tab on the account
+     provider's own screen for this account; **Done** pops the tab back to the app, which
+     shows no error and starts no sign-in.
+12e. **Sign out** → confirm. The wizard is back at **Log in with FUTO**, then a Custom
+     Tab opens on the sign-out page and pops itself. Chrome may refuse a script's
+     navigation to the app's scheme without a tap; if the tab stays, closing it changes
+     nothing here.
+12f. **Log in with FUTO** asks for the email and password again; the sign-in after that
+     one goes straight through.
+
+Never run: the server pages ship with the Clerk move (2026-12-01).
+
 ### 6. Things only a phone can show
 
 13. **The process dies while the browser is open.** Start a sign-in, let the system kill
