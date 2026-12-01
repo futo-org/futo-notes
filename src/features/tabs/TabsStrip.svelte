@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Plus } from '@lucide/svelte';
   import { tabsStore, type Tab } from './tabsStore.svelte';
   import type { NotePreview } from '$shared/types/note';
   import { idLeaf } from '$lib/platform/pathSafety';
@@ -209,6 +210,6 @@
     title={localizedText('tabs.newAccessibilityLabel')}
     onclick={onNewTabClick}
   >
-    +
+    <Plus size={12} aria-hidden="true" />
   </button>
 </div>

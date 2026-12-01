@@ -158,6 +158,8 @@
 /* "+" button — a floating icon button on the same center line as the pills,
      with the same corner radius so the whole row reads as one family. */
 .tab-new-btn {
+  display: grid;
+  place-items: center;
   flex: 0 0 auto;
   width: var(--tab-height);
   height: var(--tab-height);
@@ -166,8 +168,6 @@
   border: none;
   background: transparent;
   color: var(--color-muted, #888);
-  font-size: 18px;
-  line-height: 1;
   cursor: pointer;
 }
 
