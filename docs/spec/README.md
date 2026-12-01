@@ -50,6 +50,7 @@ satisfy it yet — that's what makes gaps visible.
 | [settings.md](settings.md) | Settings (behavior) |
 | [settings-visual.md](settings-visual.md) | Settings (visual recreation spec, from desktop/Tauri) |
 | [sync.md](sync.md) | E2EE sync |
+| [text-size.md](text-size.md) | Text size and Bold Text on the phones |
 
 ## Layering (don't confuse these)
 
