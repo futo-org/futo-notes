@@ -89,12 +89,12 @@ internal fun TextFirstToolbarSlot(controller: TextFirstController, onPickImage: 
             awaitPointerEventScope { while (true) touched = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } }
         },
         scrollState = scroll,
-        onListLine = caret.list != null,
+        onListLine = caret.onListLine,
         inContainer = true,
         // Until the whole open lands the note shows read-only: nothing edits it.
         // Block items and pictures cannot go in a cell: the engine does not dim them there, so the host does.
         disabledFormats = (if (controller.opened) caret.disabled else editItems) + if (cellOpen) cellDisabledItems else emptySet(),
-        activeFormats = toolbarActive(caret),
+        activeFormats = caret.active,
         hiddenItems = setOf("paragraph"),
         perform = { item ->
             // A grip's menu is showing: the toolbar behind it is inert.
@@ -133,25 +133,6 @@ private val cellDisabledItems: Set<String> = setOf(
 /** Every toolbar item that changes the note: all but Dismiss. */
 private val editItems: Set<String> = ToolbarSpec.groups.flatten()
     .filter { it.action != ToolbarItemAction.Dismiss }.mapTo(mutableSetOf()) { it.id }
-
-/** The toolbar ids lit at the caret (ToolbarSpec ids). */
-internal fun toolbarActive(caret: CaretState): Set<String> = buildSet {
-    if (EditorInlineFormat.BOLD in caret.formats) add("bold")
-    if (EditorInlineFormat.ITALIC in caret.formats) add("italic")
-    if (EditorInlineFormat.STRIKE in caret.formats) add("strikethrough")
-    when {
-        caret.code -> add("code-block")
-        caret.heading in 1..3 -> add("heading-${caret.heading}")
-        !caret.mixed && caret.list == null && !caret.quote -> add("paragraph")
-    }
-    if (caret.quote) add("quote")
-    when (caret.list) {
-        ListMarker.Bullet -> add("bullet-list")
-        ListMarker.Ordered -> add("ordered-list")
-        ListMarker.Task -> add("task-list")
-        null -> Unit
-    }
-}
 
 /** Toolbar item → engine command. The engine owns every rule; this is a name map. */
 internal fun runToolbar(controller: TextFirstController, id: String) {
