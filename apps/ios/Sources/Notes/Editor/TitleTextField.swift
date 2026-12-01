@@ -27,13 +27,16 @@ struct TitleTextField: UIViewRepresentable {
     var onForbidden: () -> Void = {}
     /// Return transfers focus to the editor that owns this title field.
     var onSubmit: () -> Void = {}
+    /// Read so a change of text size or Bold Text runs `updateUIView`, which re-reads the font.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.legibilityWeight) private var legibilityWeight
 
     func makeUIView(context: Context) -> UITextField {
         let tf = UITextField()
         tf.delegate = context.coordinator
         tf.text = text
         tf.placeholder = placeholder
-        tf.font = .systemFont(ofSize: 22, weight: .semibold)
+        tf.font = Typography.noteTitle
         tf.textColor = .label
         tf.returnKeyType = .done
         tf.clearButtonMode = .never
@@ -50,6 +53,7 @@ struct TitleTextField: UIViewRepresentable {
     func updateUIView(_ uiView: UITextField, context: Context) {
         context.coordinator.parent = self
         uiView.placeholder = placeholder
+        uiView.font = Typography.noteTitle
         // Adopt external title changes (a debounced/remote rename rewrote it)
         // WITHOUT stomping what the user is actively typing.
         if !uiView.isFirstResponder, uiView.text != text {

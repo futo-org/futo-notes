@@ -134,6 +134,14 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
     }
 
     /// Put the field over its cell: the drawn row's position, this table's scroll, the row height.
+    /// The text size or Bold Text changed: the field takes the cell's font afresh.
+    func typographyChanged() {
+        field.font = TextFirstTableMetrics.font(header: header)
+        styled = ""
+        styleInline()
+        reposition()
+    }
+
     func reposition() {
         guard !finished, let frame = controller.cellFrame(start: cellStart) else { return }
         if field.frame != frame { field.frame = frame }

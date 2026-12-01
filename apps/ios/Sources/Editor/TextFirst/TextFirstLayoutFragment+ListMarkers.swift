@@ -50,7 +50,7 @@ extension TextFirstLayoutFragment {
 
     private func checkboxRect(_ unit: (rect: CGRect, rightToLeft: Bool), row: Row) -> CGRect {
         let side = TextFirstMetrics.checkboxSide
-        let x = fromTextSide(unit, 8)
+        let x = fromTextSide(unit, Typography.metric(8))
         return CGRect(
             x: unit.rightToLeft ? x : x - side, y: markerCenterY(row) - side / 2, width: side,
             height: side)
@@ -62,17 +62,18 @@ extension TextFirstLayoutFragment {
         switch list.marker {
         case .task:
             let r = checkboxRect(unit, row: row).offsetBy(dx: point.x, dy: point.y)
-            let path = UIBezierPath(roundedRect: r, cornerRadius: 4)
+            let k = r.width / 18  // the tick and corner are drawn for an 18 pt box
+            let path = UIBezierPath(roundedRect: r, cornerRadius: 4 * k)
             context.saveGState()
             if list.checked {
                 accent.setFill()
                 path.fill()
                 UIColor.white.setStroke()
                 let tick = UIBezierPath()
-                tick.move(to: CGPoint(x: r.minX + 4.5, y: r.midY + 0.5))
-                tick.addLine(to: CGPoint(x: r.minX + 7.7, y: r.maxY - 5))
-                tick.addLine(to: CGPoint(x: r.maxX - 4, y: r.minY + 5))
-                tick.lineWidth = 2
+                tick.move(to: CGPoint(x: r.minX + 4.5 * k, y: r.midY + 0.5 * k))
+                tick.addLine(to: CGPoint(x: r.minX + 7.7 * k, y: r.maxY - 5 * k))
+                tick.addLine(to: CGPoint(x: r.maxX - 4 * k, y: r.minY + 5 * k))
+                tick.lineWidth = 2 * k
                 tick.lineCapStyle = .round
                 tick.lineJoinStyle = .round
                 tick.stroke()
@@ -110,9 +111,9 @@ extension TextFirstLayoutFragment {
             }
             context.restoreGState()
         case .bullet:
-            let d: CGFloat = 6
+            let d = Typography.metric(6)
             let r = CGRect(
-                x: point.x + fromTextSide(unit, 14) - d / 2,
+                x: point.x + fromTextSide(unit, Typography.metric(14)) - d / 2,
                 y: point.y + markerCenterY(row) - d / 2,
                 width: d, height: d)
             switch list.level % 3 {

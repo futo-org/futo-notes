@@ -55,12 +55,14 @@ typealias TextFirstListRow = (
 
 enum TextFirstMetrics {
     /// The engine's nesting level determines layout, independent of source whitespace.
-    static let listLevel: CGFloat = 24
+    /// Every size here scales with the text (`Typography.metric`), so list indents, marker
+    /// columns and quote bars keep their proportion to the text at every size.
+    static var listLevel: CGFloat { Typography.metric(24) }
     /// A bullet's or checkbox's column, and the narrowest a number's.
-    static let markerStep: CGFloat = 30
+    static var markerStep: CGFloat { Typography.metric(30) }
     /// The gap between a number and its item's text.
-    static let numberGap: CGFloat = 6
-    static let numberFont = UIFont.monospacedDigitSystemFont(ofSize: 17, weight: .regular)
+    static var numberGap: CGFloat { Typography.metric(6) }
+    static var numberFont: UIFont { Typography.listNumber }
 
     static func listIndent(_ row: TextFirstListRow) -> CGFloat {
         // An indented plain line continues the item a level out: it hangs at that item's text.
@@ -82,9 +84,9 @@ enum TextFirstMetrics {
         }
     }
     static func quoteIndent(depth: Int) -> CGFloat {
-        depth > 0 ? 14 + CGFloat(depth - 1) * 14 : 0
+        depth > 0 ? Typography.metric(14) + CGFloat(depth - 1) * Typography.metric(14) : 0
     }
-    static let checkboxSide: CGFloat = 18
+    static var checkboxSide: CGFloat { Typography.metric(18) }
 }
 
 final class TextFirstLayoutFragment: NSTextLayoutFragment {
@@ -303,7 +305,7 @@ final class TextFirstLayoutFragment: NSTextLayoutFragment {
             let label = NSAttributedString(
                 string: language,
                 attributes: [
-                    .font: UIFont.monospacedSystemFont(ofSize: 11, weight: .medium),
+                    .font: Typography.codeHeader,
                     .foregroundColor: UIColor.secondaryLabel,
                 ])
             let width = max(0, min(label.size().width, containerWidth / 2 - 6))
@@ -329,7 +331,8 @@ final class TextFirstLayoutFragment: NSTextLayoutFragment {
         if block.quoteDepth > 0 {
             UIColor.opaqueSeparator.setFill()
             for i in 0..<block.quoteDepth {
-                let x = point.x + 2 + CGFloat(i) * 14
+                let step = Typography.metric(14)
+                let x = point.x + 2 + CGFloat(i) * step
                 context.fill(decorationRect(at: point, row: row, x: x, width: 3))
             }
         }

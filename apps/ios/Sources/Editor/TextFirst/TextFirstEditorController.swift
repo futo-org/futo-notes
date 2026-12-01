@@ -174,10 +174,10 @@ final class TextFirstEditorController: NSObject {
     let io = DispatchQueue(label: "futo.textfirst.io", qos: .userInitiated)
     var saveTimer: Timer?
 
-    static let bodyFont = UIFont.systemFont(ofSize: 17)
+    static var bodyFont: UIFont { Typography.body }
     static var baseAttributes: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 4
+        paragraph.lineSpacing = Typography.lineSpacing
         return [.font: bodyFont, .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
     }
 
@@ -216,6 +216,7 @@ final class TextFirstEditorController: NSObject {
             NSAttributedString(string: display, attributes: Self.baseAttributes))
         configureTextView()
         installTapRecognizer()
+        observeTextAppearance()
         if let quick = quickView {
             styleQuickView(quick)
         } else {

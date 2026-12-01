@@ -11,6 +11,8 @@ import UIKit
 /// which the native renderer routes to Rust editor commands.
 struct EditorToolbarView: View {
     @Environment(\.displayScale) private var displayScale
+    /// Read so a change of text size re-reads `ToolbarMetrics`.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject var state: EditorToolbarState
     @ObservedObject var toolbarLocalization: EditorToolbarLocalization
     /// Manifest ids this editor leaves out (the text-first toolbar has no Text control).
@@ -71,7 +73,7 @@ struct EditorToolbarView: View {
     /// width; the edge fades soften that peek.
     private var scrollingItems: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
+            HStack(spacing: Typography.cappedScaled(2)) {
                 ForEach(Array(ToolbarSpec.groups.enumerated()), id: \.offset) { index, group in
                     if index > 0 {
                         separator
@@ -186,7 +188,7 @@ struct EditorToolbarView: View {
         Rectangle()
             .fill(Color(UIColor.separator))
             .frame(width: 1, height: ToolbarMetrics.separatorHeight)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, Typography.cappedScaled(4))
     }
 
     private func label(for item: ToolbarItemSpec) -> String {
@@ -213,7 +215,7 @@ struct EditorToolbarView: View {
                     Image(systemName: item.sfSymbol)
                 }
             }
-            .font(.system(size: 17, weight: .medium))
+            .font(.system(size: ToolbarMetrics.iconSize, weight: .medium))
             // Theme.primary, not Color.accentColor: there is no AccentColor
             // asset, so accentColor falls back to iOS system blue — and a
             // view-root `.tint()` does not retarget an explicit
@@ -231,9 +233,9 @@ struct EditorToolbarView: View {
             .frame(width: ToolbarMetrics.buttonWidth, height: ToolbarMetrics.buttonHeight)
             .background {
                 if isActive {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: Typography.cappedScaled(8), style: .continuous)
                         .fill(Theme.primary.opacity(0.15))
-                        .padding(4)
+                        .padding(Typography.cappedScaled(4))
                 }
             }
             .contentShape(Rectangle())
@@ -244,6 +246,7 @@ struct EditorToolbarView: View {
         // dimmed look above; never just a visual treatment.
         .disabled(isDisabled)
         .accessibilityLabel(label(for: item))
+        .futoLargeContent(label(for: item), systemImage: item.text == nil ? item.sfSymbol : nil)
     }
 }
 

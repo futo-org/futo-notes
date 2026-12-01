@@ -40,6 +40,20 @@ extension TextFirstEditorController {
         }
     }
 
+    /// Style the whole note again from its first character, in one go: the text size or Bold
+    /// Text changed, and every font and metric is read afresh. What a slice would take a frame
+    /// each to repaint is done before the next frame, so no line is left in the old size.
+    func restyleWholeNote() {
+        styledThrough = 0
+        styleSlice(units: Self.firstSlice)
+        while styledThrough < mirrorLength, !engineBusy, !closed {
+            let before = styledThrough
+            styleSlice(units: Self.laterSlice)
+            if styledThrough == before { break }
+        }
+        scheduleNextSlice()
+    }
+
     /// A slice waits while a finger is on the note or its edit menu shows (the platform hides
     /// the menu and handles on a text change), and never follows another without a gap, so
     /// touches, scrolling and drawing run between slices.

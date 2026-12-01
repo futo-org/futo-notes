@@ -5,8 +5,7 @@ import UIKit
 /// Lists, checkboxes, dividers and quote bars are M3; links' taps are M4.
 @MainActor
 enum TextFirstStyler {
-    static let headingSizes: [CGFloat] = [28, 24, 21, 19, 17, 16]
-    static var mono: UIFont { .monospacedSystemFont(ofSize: 15, weight: .regular) }
+    static var mono: UIFont { Typography.code }
 
     /// Reset `window` to the base look, then apply `specs` (spans of the whole display).
     static func apply(
@@ -98,14 +97,12 @@ enum TextFirstStyler {
         return attributes
     }
 
-    static func headingFont(level: Int) -> UIFont {
-        .systemFont(ofSize: headingSizes[min(max(level, 1), 6) - 1], weight: .bold)
-    }
+    static func headingFont(level: Int) -> UIFont { Typography.heading(level: level) }
 
     private static func headingParagraph(level: Int) -> NSParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 4
-        paragraph.paragraphSpacingBefore = level <= 2 ? 6 : 2
+        paragraph.lineSpacing = Typography.lineSpacing
+        paragraph.paragraphSpacingBefore = Typography.metric(level <= 2 ? 6 : 2)
         return paragraph
     }
 
@@ -152,7 +149,7 @@ enum TextFirstStyler {
             guard let r = range(start, end, length) else { return }
             block(storage, r).divider = true
             let paragraph = NSMutableParagraphStyle()
-            paragraph.minimumLineHeight = 28
+            paragraph.minimumLineHeight = Typography.metric(28)
             storage.addAttributes(
                 [.paragraphStyle: paragraph, .foregroundColor: UIColor.clear], range: r)
         case .listMarker(let start, let end):
@@ -275,9 +272,10 @@ enum TextFirstStyler {
         if b.isItem {
             // Empty paragraphs omit TextKit's inter-line spacing. Reserve the same line
             // height for an empty item as a typed one instead of changing its marker baseline.
-            paragraph.minimumLineHeight = TextFirstEditorController.bodyFont.lineHeight + 4
+            paragraph.minimumLineHeight =
+                TextFirstEditorController.bodyFont.lineHeight + Typography.lineSpacing
         } else {
-            paragraph.lineSpacing = 4
+            paragraph.lineSpacing = Typography.lineSpacing
         }
         // The first row starts at the marker unit, which is as wide as the marker column.
         paragraph.firstLineHeadIndent = indent - b.markerColumn
@@ -285,22 +283,22 @@ enum TextFirstStyler {
         return paragraph
     }
 
+    /// The font of an inline span (`Typography.inline`); code is two points under a heading's
+    /// size and the code size elsewhere.
     private static func restyleFont(
         _ storage: NSTextStorage, _ r: NSRange, _ bold: Bool, _ italic: Bool, _ code: Bool
     ) {
         storage.enumerateAttribute(.font, in: r) { value, sub, _ in
             let old = (value as? UIFont) ?? TextFirstEditorController.bodyFont
-            var traits = old.fontDescriptor.symbolicTraits
-            if bold { traits.insert(.traitBold) }
-            if italic { traits.insert(.traitItalic) }
-            var base = old
-            if code {
-                base = .monospacedSystemFont(ofSize: old.pointSize - 2, weight: .regular)
-            }
-            let descriptor =
-                base.fontDescriptor.withSymbolicTraits(traits) ?? base.fontDescriptor
+            let inHeading =
+                storage.attribute(.tfHeading, at: sub.location, effectiveRange: nil) != nil
             storage.addAttribute(
-                .font, value: UIFont(descriptor: descriptor, size: base.pointSize), range: sub)
+                .font,
+                value: Typography.inline(
+                    old, bold: bold, italic: italic,
+                    codeSize: code
+                        ? (inHeading ? old.pointSize - 2 : Typography.code.pointSize) : nil),
+                range: sub)
         }
     }
 }
