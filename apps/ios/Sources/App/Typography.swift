@@ -54,6 +54,19 @@ enum Typography {
     /// has (one step up) unless `old` is already heavier, and italic keeps the weight.
     /// `codeSize` makes it the monospaced face at that size.
     static func inline(_ old: UIFont, bold: Bool, italic: Bool, codeSize: CGFloat?) -> UIFont {
+        MainActor.assumeIsolated {
+            let key = InlineKey(old: old, bold: bold, italic: italic, codeSize: codeSize)
+            let cache = caches
+            if let font = cache.inlines[key] { return font }
+            let font = makeInline(old, bold: bold, italic: italic, codeSize: codeSize)
+            cache.inlines[key] = font
+            return font
+        }
+    }
+
+    private static func makeInline(
+        _ old: UIFont, bold: Bool, italic: Bool, codeSize: CGFloat?
+    ) -> UIFont {
         guard boldText else {
             var traits = old.fontDescriptor.symbolicTraits
             if bold { traits.insert(.traitBold) }
@@ -136,6 +149,69 @@ enum Typography {
         UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory
     }
 
+    // MARK: Font cache
+
+    /// Scaled fonts per text size and Bold Text: styling a note reads the same few fonts for
+    /// every span, and building one (metrics, descriptors) is the slowest part of a span.
+    /// Keyed by the current size category and weight setting, so a change of either simply
+    /// misses and fills afresh; the old entries are dropped with it.
+    @MainActor private enum FontCache {
+        struct Key: Hashable {
+            let family: String
+            let base: CGFloat
+            let weight: CGFloat
+            let style: UIFont.TextStyle
+        }
+        static var appearance: Appearance?
+        static var fonts: [Key: UIFont] = [:]
+        static var inlines: [InlineKey: UIFont] = [:]
+    }
+
+    /// What the fonts depend on: the text size and Bold Text. Two reads that agree need no
+    /// restyle between them.
+    struct Appearance: Equatable {
+        let category: UIContentSizeCategory
+        let bold: Bool
+
+        @MainActor static var current: Appearance {
+            Appearance(
+                category: UIApplication.shared.preferredContentSizeCategory, bold: boldText)
+        }
+    }
+
+    private struct InlineKey: Hashable {
+        let old: UIFont
+        let bold: Bool
+        let italic: Bool
+        let codeSize: CGFloat?
+    }
+
+    /// The caches, emptied if the size or Bold Text changed since they were filled.
+    @MainActor private static var caches: FontCache.Type {
+        let now = Appearance.current
+        if FontCache.appearance != now {
+            FontCache.appearance = now
+            FontCache.fonts = [:]
+            FontCache.inlines = [:]
+        }
+        return FontCache.self
+    }
+
+    private static func cachedFont(
+        _ family: String, _ base: CGFloat, _ weight: UIFont.Weight, _ style: UIFont.TextStyle,
+        make: () -> UIFont
+    ) -> UIFont {
+        MainActor.assumeIsolated {
+            let key = FontCache.Key(
+                family: family, base: base, weight: weight.rawValue, style: style)
+            let cache = caches
+            if let font = cache.fonts[key] { return font }
+            let font = make()
+            cache.fonts[key] = font
+            return font
+        }
+    }
+
     private static func scale(_ font: UIFont, _ style: UIFont.TextStyle) -> UIFont {
         UIFontMetrics(forTextStyle: style).scaledFont(for: font)
     }
@@ -144,13 +220,17 @@ enum Typography {
     static func font(
         _ base: CGFloat, _ weight: UIFont.Weight = .regular, _ style: UIFont.TextStyle
     ) -> UIFont {
-        scale(.systemFont(ofSize: base, weight: Self.weight(weight)), style)
+        cachedFont("system", base, weight, style) {
+            scale(.systemFont(ofSize: base, weight: Self.weight(weight)), style)
+        }
     }
 
     static func monoFont(
         _ base: CGFloat, _ weight: UIFont.Weight = .regular, _ style: UIFont.TextStyle
     ) -> UIFont {
-        scale(.monospacedSystemFont(ofSize: base, weight: Self.weight(weight)), style)
+        cachedFont("mono", base, weight, style) {
+            scale(.monospacedSystemFont(ofSize: base, weight: Self.weight(weight)), style)
+        }
     }
 
     // MARK: Editor text
@@ -170,7 +250,9 @@ enum Typography {
     static var tableCell: UIFont { font(16, .regular, .callout) }
     static var tableHeader: UIFont { font(16, .semibold, .callout) }
     static var listNumber: UIFont {
-        scale(.monospacedDigitSystemFont(ofSize: 17, weight: weight(.regular)), .body)
+        cachedFont("digits", 17, .regular, .body) {
+            scale(.monospacedDigitSystemFont(ofSize: 17, weight: weight(.regular)), .body)
+        }
     }
     static var codeHeader: UIFont { monoFont(11, .medium, .caption2) }
     static var embed: UIFont { font(13, .regular, .footnote) }
@@ -181,6 +263,11 @@ enum Typography {
 
     static var lineSpacing: CGFloat { scaled(4) }
     static func metric(_ value: CGFloat) -> CGFloat { scaled(value) }
+    /// An indent or marker column: grows with the text to xxxL and stops there, so at the
+    /// accessibility sizes the gutters do not take the text column (the text itself keeps growing).
+    static func gutter(_ value: CGFloat) -> CGFloat {
+        MainActor.assumeIsolated { cappedScaled(value) }
+    }
 
     // MARK: Changes
 

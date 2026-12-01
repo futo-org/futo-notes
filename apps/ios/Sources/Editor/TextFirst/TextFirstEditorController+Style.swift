@@ -40,18 +40,18 @@ extension TextFirstEditorController {
         }
     }
 
-    /// Style the whole note again from its first character, in one go: the text size or Bold
-    /// Text changed, and every font and metric is read afresh. What a slice would take a frame
-    /// each to repaint is done before the next frame, so no line is left in the old size.
+    /// Style the whole note again: the text size or Bold Text changed, and every font and
+    /// metric is read afresh. A short note is styled at once; a long one around the viewport
+    /// at once and the rest in the ordinary slices, each keeping the first visible line where
+    /// it was (`appearance.restyling`), so a big note never stalls input for the whole pass.
     func restyleWholeNote() {
         styledThrough = 0
-        styleSlice(units: Self.firstSlice)
-        while styledThrough < mirrorLength, !engineBusy, !closed {
-            let before = styledThrough
-            styleSlice(units: Self.laterSlice)
-            if styledThrough == before { break }
+        if mirrorLength <= Self.firstSlice {
+            styleSlice(units: Self.firstSlice)
+            return
         }
-        scheduleNextSlice()
+        appearance.restyling = true
+        restyleProgressively(from: 0, to: mirrorLength)
     }
 
     /// A slice waits while a finger is on the note or its edit menu shows (the platform hides
@@ -77,7 +77,16 @@ extension TextFirstEditorController {
                 // Typing and composing come first; a slice waits for the next turn.
                 if !self.engineComposing, self.textView.markedTextRange == nil {
                     let began = CACurrentMediaTime()
+                    let anchor = self.appearance.restyling ? self.captureScrollAnchor() : nil
                     self.styleSlice(units: Self.laterSlice)
+                    if self.appearance.restyling {
+                        if self.styledThrough >= self.mirrorLength {
+                            self.appearance.restyling = false
+                            self.refreshTypingAttributes()
+                        }
+                        self.textView.layoutIfNeeded()
+                        self.restoreScrollAnchor(anchor)
+                    }
                     took = CACurrentMediaTime() - began
                 }
                 self.scheduleNextSlice(after: max(Self.sliceGap, took))
@@ -107,7 +116,28 @@ extension TextFirstEditorController {
                 $0.range.start <= line.range.start && line.range.start <= $0.range.end
             }
             block?.codeLanguage = code.first ? codeBlock?.language : nil
+            if code.first, let language = codeBlock?.language, !language.isEmpty {
+                reserveCodeHeader(at: at)
+            }
         }
+    }
+
+    /// The language label is drawn over the first code row's top right. At the default size it
+    /// floats beside the code; once the label is as tall as the code itself (the accessibility
+    /// sizes) it would sit on the first line, so that row is made taller by the label's height
+    /// and the code starts below it.
+    private func reserveCodeHeader(at index: Int) {
+        guard Typography.isAccessibilitySize, index < storage.length else { return }
+        let line = (storage.string as NSString).paragraphRange(
+            for: NSRange(location: index, length: 0))
+        guard
+            let old = storage.attribute(.paragraphStyle, at: index, effectiveRange: nil)
+                as? NSParagraphStyle
+        else { return }
+        let paragraph = old.mutableCopy() as! NSMutableParagraphStyle
+        paragraph.minimumLineHeight =
+            Typography.code.lineHeight + Typography.codeHeader.lineHeight + 4
+        storage.addAttribute(.paragraphStyle, value: paragraph, range: line)
     }
 
     /// Keep the styled prefix in step with an edit inside it. An edit that starts exactly where

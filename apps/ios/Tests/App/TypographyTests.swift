@@ -66,5 +66,19 @@
                 Typography.weight(of: inHeading).rawValue
                     >= Typography.weight(of: heading).rawValue)
         }
+
+        @Test func scaledFontsAreBuiltOncePerSizeAndWeight() {
+            #expect(Typography.body === Typography.body)
+            #expect(Typography.heading(level: 2) === Typography.heading(level: 2))
+            let body = Typography.body
+            let bold = Typography.inline(body, bold: true, italic: false, codeSize: nil)
+            #expect(bold === Typography.inline(body, bold: true, italic: false, codeSize: nil))
+        }
+
+        @Test func gutterStopsGrowingAtTheLargestStandardSize() {
+            let capped = Typography.cappedScaled(24)
+            #expect(Typography.gutter(24) == capped)
+            #expect(Typography.gutter(24) <= Typography.metric(24))
+        }
     }
 #endif
