@@ -38,7 +38,6 @@ import com.futo.notes.storage.storageRecoveryMessage
 import com.futo.notes.testhook.DebugHostedServer
 import com.futo.notes.sync.hosted.HostedSyncBuild
 import com.futo.notes.sync.hosted.SignInRedirectGate
-import uniffi.futo_notes_ffi.hostedRedirectUri
 import com.futo.notes.testhook.TestHooks
 import com.futo.notes.ui.components.ClearFocusOnImeDismiss
 import com.futo.notes.ui.components.imeTargetVisible
@@ -373,11 +372,6 @@ class MainActivity : ComponentActivity() {
 
     private fun routeOf(intent: Intent?): IntentRoute =
         intentRouteOf(intent?.action, intent?.data?.toString(), hostedRedirectScheme)
-
-    /** This build's sign-in redirect scheme, from the engine's rule. */
-    private val hostedRedirectScheme: String by lazy {
-        hostedRedirectUri(BuildConfig.HOSTED_DEV_REDIRECT).substringBefore(':')
-    }
 
     override fun onDestroy() {
         TestHooks.uninstall(this)
