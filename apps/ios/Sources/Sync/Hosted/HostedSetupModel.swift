@@ -221,6 +221,13 @@ final class HostedSetupModel: ObservableObject {
 
     /// Called only after the confirmation dialog: the confirmation is a view
     /// modifier on iOS, so the view owns it and this owns what it does.
+    ///
+    /// Then the auth sheet opens the page that signs the shared web session
+    /// out of the FUTO account too: the identity provider has no logout
+    /// endpoint, so otherwise the next sign-in would walk straight back in.
+    /// The page hands the browser back on this build's scheme, which closes the
+    /// sheet. Best-effort — a sheet that fails to present, or a person who
+    /// closes it, leaves this device exactly as signed out.
     func signOut() async {
         deleteAfterSignIn = false
         cancelPairing()
@@ -229,8 +236,20 @@ final class HostedSetupModel: ObservableObject {
         recoveryKeyReplaced = false
         await step { setup in
             try await self.signOutEffect(setup)
+            self.openAccountPage { try setup.signedOutPage(redirectUri: Self.returnUri) }
             try await self.readStep(setup)
         }
+    }
+
+    /// Opens one of the FUTO account's pages in the auth sheet the person signs
+    /// in with, so it reaches that web session; the sheet closes when the page
+    /// hands the browser back. A page that cannot be built opens nothing.
+    func openAccountPage(_ page: () throws -> String) {
+        guard let built = try? page(), let url = URL(string: built) else {
+            NSLog("[hosted] the FUTO account page could not be built")
+            return
+        }
+        shell.openSignInSheet(url, callbackScheme: Self.callbackScheme) { _ in }
     }
 
     /// "Forget this vault", after the view's confirmation: Rust forgets this

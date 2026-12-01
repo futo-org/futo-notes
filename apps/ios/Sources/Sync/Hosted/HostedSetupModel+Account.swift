@@ -46,6 +46,14 @@ extension HostedSetupModel {
         await storePurchase.manage()
     }
 
+    /// The FUTO account's own management page (profile, email, password) for
+    /// the account this device is signed in to, in the auth sheet so it finds
+    /// that web session. Its Done button closes the sheet.
+    func manageFutoAccount() {
+        guard let sub = account?.sub, !sub.isEmpty, let setup else { return }
+        openAccountPage { try setup.accountPage(sub: sub, redirectUri: Self.returnUri) }
+    }
+
     /// Schedules the account's deletion, after the view's confirmation. The
     /// server wants a sign-in from the last ten minutes: when it says so, the
     /// sign-in opens with `reauthenticate`, and the delete runs again once the

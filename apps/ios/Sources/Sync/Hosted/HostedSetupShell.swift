@@ -16,7 +16,8 @@ import Foundation
 @MainActor
 protocol HostedSetupShell: AnyObject {
     var deviceName: String { get }
-    /// Opens a sign-in. `onFinish` gets the redirect to `callbackScheme`, or
+    /// Opens a sign-in, or a FUTO account page that hands the browser back on
+    /// the same scheme. `onFinish` gets the redirect to `callbackScheme`, or
     /// nil when the person closed the sheet. Whatever it gets goes to Rust
     /// unread: the shell decides nothing about a redirect.
     func openSignInSheet(

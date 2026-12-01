@@ -288,6 +288,7 @@ struct HostedSyncSections: View {
                 syncStatus: sync.localizedStatus(localization),
                 busy: model.busy,
                 onManage: model.managesInStore ? { await model.manageSubscription() } : nil,
+                onManageAccount: { model.manageFutoAccount() },
                 onChangeVaultPassword: { model.beginChangeVaultPassword() },
                 onNewRecoveryKey: { await model.newRecoveryKey() },
                 onScan: { model.openScanner() },

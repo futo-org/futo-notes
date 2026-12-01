@@ -20,6 +20,8 @@ struct HostedAccountCardView: View {
     let busy: Bool
     /// Nil where the portal may not be linked to (ADR 0005, 0014).
     let onManage: (() async -> Void)?
+    /// The FUTO account's own page, in the auth sheet.
+    let onManageAccount: () -> Void
     let onChangeVaultPassword: () -> Void
     let onNewRecoveryKey: () async -> Void
     /// Opens the scanner, which the Sync screen pushes (see ScanAnotherDeviceView).
@@ -85,6 +87,13 @@ struct HostedAccountCardView: View {
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
         }
+
+        Button(
+            localization.localizedText("sync.hosted.account.manageAccount"),
+            action: onManageAccount
+        )
+        .disabled(busy)
+        .accessibilityIdentifier("hosted-manage-account")
 
         // Neither asks for a current secret: this device already holds the
         // vault key, and one set up by scanning a code never knew the vault
@@ -201,6 +210,10 @@ struct HostedAccountCardView: View {
                 })
         }
         return verbs + [
+            PuppetVerbs.Verb("ManageFutoAccount", controls: ["sync.hosted.account.manageAccount"]) {
+                try unlessBusy()
+                onManageAccount()
+            },
             PuppetVerbs.Verb(
                 "OpenVaultPasswordChange", controls: ["sync.hosted.account.changeVaultPassword"]
             ) {

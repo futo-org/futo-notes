@@ -90,6 +90,10 @@ extension HostedSetupModel {
     /// by side never claim each other's redirects.
     static var redirectUri: String { hostedRedirectUri(devBuild: devBuild) }
 
+    /// Where the FUTO account pages hand the browser back: this build's scheme
+    /// on a path that is no sign-in, so the sheet closes and nothing completes.
+    static var returnUri: String { hostedReturnUri(devBuild: devBuild) }
+
     static var callbackScheme: String {
         String(redirectUri.prefix { $0 != ":" })
     }
