@@ -180,6 +180,7 @@ struct SettingsView: View {
                         Text(localization.localizedText("settings.about.version"))
                         Spacer()
                         Text(appVersion).foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                     }
                 }
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ANSWER_PARAM, throughConfirmation } from '$app/puppet/puppetConfirm';
   import { puppetRefusal, puppetVerb } from '$app/puppet/puppetRegistry';
-  import { isTauri } from '$lib/platform';
+  import { getPlatformFS, isTauri } from '$lib/platform';
   import { vaultStatus } from '$lib/platform/tauri';
   import { applyThemePreference } from '$features/system/theme';
   import { getAppVersion } from '$features/system/crashHandler';
@@ -167,6 +167,15 @@
     }
   }
 
+  async function copyVersion(): Promise<void> {
+    try {
+      await (await getPlatformFS()).writeClipboardText(getAppVersion());
+      showGlobalToast({ path: 'settings.about.versionCopied' });
+    } catch (error) {
+      console.warn('Failed to copy version:', error);
+    }
+  }
+
   function changeTheme(theme: AppPreferences['appearance']['theme']): void {
     preferences.appearance.theme = theme;
     void applyThemePreference(theme);
@@ -312,9 +321,9 @@
         <DevSyncErrorSettingsSection simulate={onsimulatesync} />
       {/if}
       <DangerSettingsSection {resetting} onreset={confirmFullReset} />
-      <div class="settings-version">
+      <button type="button" class="settings-version" onclick={copyVersion}>
         {localizedText('settings.about.versionLine', { version: getAppVersion() })}
-      </div>
+      </button>
     </div>
   </div>
 

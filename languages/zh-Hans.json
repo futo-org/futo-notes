@@ -117,7 +117,8 @@
       "about": {
         "openSource": "开源代码",
         "version": "版本",
-        "versionLine": "FUTO 笔记 v{version}"
+        "versionLine": "FUTO 笔记 v{version}",
+        "versionCopied": "版本号已复制"
       },
       "danger": {
         "fullReset": "完全重置",

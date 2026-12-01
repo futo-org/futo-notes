@@ -117,7 +117,8 @@
       "about": {
         "openSource": "Open source",
         "version": "Version",
-        "versionLine": "FUTO Notes v{version}"
+        "versionLine": "FUTO Notes v{version}",
+        "versionCopied": "Version number copied"
       },
       "danger": {
         "fullReset": "Full reset",
