@@ -180,6 +180,12 @@
     "after": "- **ab**\n- **‸cd**"
   },
   {
+    "name": "Enter inside bold before a space starts the new item at the bold text",
+    "before": "- **bold‸ words**",
+    "command": "Enter",
+    "after": "- **bold**\n- **‸words**"
+  },
+  {
     "name": "Enter splits formatting in a CRLF list",
     "before": "* __a‸b__\r\n\r\n+ keep",
     "command": "Enter",
