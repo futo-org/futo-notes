@@ -77,6 +77,8 @@ just qa-claim ios                  # THE way in a shared/parallel session: claim
                                    # this worktree's pooled sim, boots it, prints
                                    # `export SIM=<udid>` — set it in every Bash block
 just sim-boot                      # solo alternative: boots "iPhone 17 Pro"
+just sim-boot small                # the 375 pt iPhone SE (3rd gen), made on first use: text-size and
+                                   # layout checks (QA_SIM_DEVICE_TYPE=small makes pool sims that model)
 just sim-udid                      # $SIM if set, else the single booted UDID
                                    # (errors when several sims are booted — claim instead)
 ```

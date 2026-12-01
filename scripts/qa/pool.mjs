@@ -19,7 +19,11 @@ const ANDROID_HOME =
 export const EMULATOR = path.join(ANDROID_HOME, 'emulator/emulator');
 export const AVDMANAGER = path.join(ANDROID_HOME, 'cmdline-tools/latest/bin/avdmanager');
 export const SDKMANAGER = path.join(ANDROID_HOME, 'cmdline-tools/latest/bin/sdkmanager');
-export const SIM_DEVICE_TYPE = process.env.QA_SIM_DEVICE_TYPE || 'iPhone 17 Pro';
+// The model of pool simulators created from now on. `small` is the iPhone SE (3rd generation),
+// the narrowest phone the runtime offers (375 pt): the one to check text sizes and layouts on.
+const SIM_DEVICE_ALIASES = { small: 'iPhone SE (3rd generation)' };
+export const simDeviceType = (name) => SIM_DEVICE_ALIASES[name] || name || 'iPhone 17 Pro';
+export const SIM_DEVICE_TYPE = simDeviceType(process.env.QA_SIM_DEVICE_TYPE);
 export const AVD_DIR = path.join(process.env.ANDROID_AVD_HOME || path.join(HOME, '.android/avd'));
 
 export const info = (msg) => process.stderr.write(msg + '\n');

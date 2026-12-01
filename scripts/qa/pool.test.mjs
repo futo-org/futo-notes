@@ -7,6 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // pc_4bc25890e000: a pool device keeps the debug app's vault across claims, so
 // qa.mjs wipes it when the device changes hands — and must not when the same
 // worktree claims again mid-session, or it would erase that session's state.
+describe('simDeviceType', () => {
+  it('names the small phone, and passes any other model through', async () => {
+    const { simDeviceType } = await import('./pool.mjs');
+    expect(simDeviceType('small')).toBe('iPhone SE (3rd generation)');
+    expect(simDeviceType('iPhone 17')).toBe('iPhone 17');
+    expect(simDeviceType(undefined)).toBe('iPhone 17 Pro');
+  });
+});
+
 describe('claimPoolName', () => {
   let home;
   let root;

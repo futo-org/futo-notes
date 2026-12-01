@@ -77,11 +77,19 @@ papercut-sweep *args:
 
 # ── Simulator / emulator QA helpers (mechanics; judgment lives in /verify's references/) ──
 
-# Boot an iOS simulator by name (no-op if already booted) and wait for it.
+# Boot an iOS simulator by name (no-op if already booted) and wait for it. `small` is the
+# 375 pt iPhone SE (3rd generation), made on first use, for text-size and layout checks.
 sim-boot name="iPhone 17 Pro":
   #!/usr/bin/env bash
   set -euo pipefail
-  xcrun simctl boot '{{name}}' 2>/dev/null || true  # "already booted" is fine
+  name='{{name}}'
+  if [ "$name" = small ]; then
+    name=futo-small-se
+    existing=$(xcrun simctl list devices)
+    [[ "$existing" == *" $name ("* ]] \
+      || xcrun simctl create "$name" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation >/dev/null
+  fi
+  xcrun simctl boot "$name" 2>/dev/null || true  # "already booted" is fine
   # SHOW=1 foregrounds Simulator.app; headless by default. Xcode 27 ships no
   # Simulator.app — its replacement, DeviceHub, takes the touchscreen of EVERY
   # booted simulator while it runs, so refuse instead of opening it.
