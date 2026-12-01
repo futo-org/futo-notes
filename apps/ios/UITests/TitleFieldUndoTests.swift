@@ -57,7 +57,7 @@ private func openNewNoteTitle() -> (XCUIApplication, XCUIElement) {
     let create = app.buttons["nav-create"].firstMatch
     XCTAssertTrue(create.waitForExistence(timeout: 5))
     create.tap()
-    let title = app.textFields.firstMatch
+    let title = app.textViews["note-title-field"]
     XCTAssertTrue(title.waitForExistence(timeout: 5))
     title.tap()
     return (app, title)

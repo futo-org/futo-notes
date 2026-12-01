@@ -37,6 +37,17 @@ struct TitleTextFieldLayoutTests {
         #expect(measuredWidth(title: Self.longTitle) <= Self.proposedWidth)
     }
 
+    @Test("a long title wraps onto more lines instead of staying one line tall")
+    func longTitleWraps() {
+        let oneLine = hosted("todo").sizeThatFits(
+            in: CGSize(width: Self.proposedWidth, height: .greatestFiniteMagnitude)
+        ).height
+        let wrapped = hosted(Self.longTitle).sizeThatFits(
+            in: CGSize(width: Self.proposedWidth, height: .greatestFiniteMagnitude)
+        ).height
+        #expect(wrapped > oneLine * 1.5)
+    }
+
     @Test("a short title fills the proposed width instead of hugging its text")
     func shortTitleFillsProposedWidth() {
         #expect(measuredWidth(title: "todo") == Self.proposedWidth)

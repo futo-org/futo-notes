@@ -21,8 +21,7 @@ final class TextFirstSelectionUITests: XCTestCase {
         row.tap()
         let editor = app.textViews["text-first-editor"]
         XCTAssertTrue(editor.waitForExistence(timeout: 15))
-        let title = app.textFields.matching(NSPredicate(format: "value == %@", "title-return"))
-            .firstMatch
+        let title = app.textViews["note-title-field"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         title.tap()
         app.typeText("\nQ")

@@ -14,7 +14,7 @@ struct TitleTextFieldUndoTests {
     private final class ForbiddenFlag { var raised = false }
 
     private func focusedTitleField(flag: ForbiddenFlag = ForbiddenFlag()) throws -> (
-        UIWindow, UITextField
+        UIWindow, UITextView
     ) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
         window.rootViewController = UIHostingController(
@@ -29,21 +29,21 @@ struct TitleTextFieldUndoTests {
         return (window, field)
     }
 
-    private static func firstTextField(in view: UIView) -> UITextField? {
-        if let field = view as? UITextField { return field }
+    private static func firstTextField(in view: UIView) -> UITextView? {
+        if let field = view as? TitleTextView { return field }
         return view.subviews.lazy.compactMap(firstTextField(in:)).first
     }
 
     /// Delivers `text` at the caret the way the keyboard and paste do: ask the
     /// delegate first and apply the edit only if it allows it. A bare
     /// `insertText` skips the delegate entirely.
-    private func userEnters(_ text: String, into field: UITextField) async throws {
+    private func userEnters(_ text: String, into field: UITextView) async throws {
         let selection = field.selectedTextRange!
         let range = NSRange(
             location: field.offset(from: field.beginningOfDocument, to: selection.start),
             length: field.offset(from: selection.start, to: selection.end))
-        if field.delegate?.textField?(
-            field, shouldChangeCharactersIn: range, replacementString: text) ?? true
+        if field.delegate?.textView?(
+            field, shouldChangeTextIn: range, replacementText: text) ?? true
         {
             field.insertText(text)
         }
@@ -52,7 +52,7 @@ struct TitleTextFieldUndoTests {
         try await Task.sleep(for: .milliseconds(20))
     }
 
-    private func select(_ range: NSRange, in field: UITextField) {
+    private func select(_ range: NSRange, in field: UITextView) {
         let start = field.position(from: field.beginningOfDocument, offset: range.location)!
         let end = field.position(from: start, offset: range.length)!
         field.selectedTextRange = field.textRange(from: start, to: end)
@@ -132,8 +132,8 @@ struct TitleTextFieldUndoTests {
         try await userEnters(full, into: field)
         select(NSRange(location: TitleSpec.maxLength - 3 + 2, length: 1), in: field)
         try await userEnters("YZ", into: field)
-        #expect(field.text?.count == TitleSpec.maxLength)
-        #expect(field.text?.hasSuffix("\u{1F1E6}Y\u{1F1E7}") == true)
+        #expect(field.text.count == TitleSpec.maxLength)
+        #expect(field.text.hasSuffix("\u{1F1E6}Y\u{1F1E7}") == true)
         field.undoManager?.undo()
         #expect(field.text == full)
         _ = window
@@ -145,9 +145,9 @@ struct TitleTextFieldUndoTests {
         try await userEnters("abc", into: field)
         select(NSRange(location: 1, length: 1), in: field)
         // The delegate refuses "x/y" and defers "xy"; an accepted edit lands first.
-        let refused = field.delegate?.textField?(
-            field, shouldChangeCharactersIn: NSRange(location: 1, length: 1),
-            replacementString: "x/y")
+        let refused = field.delegate?.textView?(
+            field, shouldChangeTextIn: NSRange(location: 1, length: 1),
+            replacementText: "x/y")
         #expect(refused == false)
         field.insertText("Z")
         try await Task.sleep(for: .milliseconds(20))
@@ -174,9 +174,9 @@ struct TitleTextFieldUndoTests {
         let (window, field) = try focusedTitleField()
         try await userEnters("e\u{0301}bc", into: field)
         select(NSRange(location: 2, length: 1), in: field)
-        let refused = field.delegate?.textField?(
-            field, shouldChangeCharactersIn: NSRange(location: 2, length: 1),
-            replacementString: "x/y")
+        let refused = field.delegate?.textView?(
+            field, shouldChangeTextIn: NSRange(location: 2, length: 1),
+            replacementText: "x/y")
         #expect(refused == false)
         select(NSRange(location: 0, length: 2), in: field)
         field.insertText("\u{00E9}")
