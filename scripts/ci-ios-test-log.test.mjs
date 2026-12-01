@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+
+import { tempDir } from './lib/test-temp-dirs.mjs';
 
 const SCRIPT = new URL('./ci-ios-test-log.sh', import.meta.url).pathname;
 
@@ -26,7 +27,7 @@ const PASSING = [
 ];
 
 function verdict(lines) {
-  const dir = mkdtempSync(join(tmpdir(), 'ios-test-log-'));
+  const dir = tempDir('ios-test-log-');
   writeFileSync(
     join(dir, 'AppStorePurchaseTests.swift'),
     'final class AppStorePurchaseTests: XCTestCase {}\n',
@@ -100,7 +101,7 @@ describe('ci-ios-test-log.sh verdict', () => {
   });
 
   it('fails on a missing or empty log', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ios-test-log-'));
+    const dir = tempDir('ios-test-log-');
     writeFileSync(join(dir, 'empty.log'), '');
     expect(run(['verdict', join(dir, 'empty.log')]).status).toBe(1);
     expect(run(['verdict', join(dir, 'absent.log')]).status).toBe(1);

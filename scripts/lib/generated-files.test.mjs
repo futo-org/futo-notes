@@ -1,11 +1,16 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { updateGeneratedFiles } from './generated-files.ts';
 
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'futo-generated-files-'));
+// Made in beforeAll, not at import: a -t filter that matches nothing here skips
+// beforeAll and afterAll together, so nothing is created and nothing is left.
+let scratch;
+beforeAll(() => {
+  scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'futo-generated-files-'));
+});
 
 afterAll(() => fs.rmSync(scratch, { recursive: true }));
 

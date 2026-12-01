@@ -68,6 +68,7 @@ const GATES = {
   'puppet-first': ['node', ['scripts/check-puppet-first.mjs']],
   'rust-dependency-boundaries': ['node', ['scripts/check-rust-dependency-boundaries.mjs']],
   'cargo-cache-freshness': ['node', ['scripts/__fixtures__/gate-redproofs/cargo-cache-target.mjs']],
+  'vitest-tmp-guard': ['node', ['scripts/__fixtures__/gate-redproofs/tmp-guard-target.mjs']],
 };
 
 // Gates whose proof needs a Rust toolchain. Kept out of the default run so the

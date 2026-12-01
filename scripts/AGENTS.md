@@ -61,6 +61,10 @@ Most scripts have a co-located `*.test.mjs`. `vitest.config.ts` includes `script
 so `just check-full` (via `pnpm run test:full`) and a bare `just test-unit` run all of them; `just check`
 runs the ones a change reaches through imports, plus every test that reads files directly.
 
+Vitest runs with `TMPDIR` pointed at one fresh directory (`lib/vitest-tmp-guard.mjs`) and fails the run
+if a test leaves anything in it. Make a test's temp directory with `tempDir(prefix)` from
+`lib/test-temp-dirs.mjs`, which removes it after the file's tests.
+
 ```bash
 just test-unit scripts/qa-target.test.mjs   # only the tests you name
 node scripts/gate-redproofs.mjs --include-cargo   # only when you changed a gate

@@ -14,6 +14,7 @@ import {
   realpathSync,
   readdirSync,
   mkdtempSync,
+  rmSync,
 } from 'node:fs';
 import { sourceProvenance, assertBuildIdentity } from '../ios-capture-fixture.mjs';
 import {
@@ -116,37 +117,41 @@ function verifySignatures({ app, runner, receipt, selection, run, plist }) {
     throw new Error('Four signed fixture signatures required');
   // Fresh private extraction paths keep verification from mutating approved products.
   const certificates = mkdtempSync(join(realpathSync(tmpdir()), 'editor294-verify-'));
-  for (const [index, path] of bundles.entries()) {
-    if (plist(join(path, 'Info.plist')).CFBundleIdentifier !== IDs[index])
-      throw new Error('Compiled fixture bundle identity differs');
-    run('/usr/bin/codesign', ['--verify', '--strict', '--deep', path]);
-    const prefix = join(certificates, `certificate-${index}-`);
-    run('/usr/bin/codesign', ['--display', `--extract-certificates=${prefix}`, path]);
-    if (hash(fixtureFile(`${prefix}0`), 'sha1').toUpperCase() !== selection.identitySHA1)
-      throw new Error('Actual signing certificate differs');
-    const actual = JSON.parse(
-      run('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '-'], {
-        input: run('/usr/bin/codesign', ['--display', '--entitlements', ':-', path]),
-      }),
-    );
-    const entitlements = {
-      'application-identifier': `${selection.teamID}.${IDs[index]}`,
-      'com.apple.developer.team-identifier': selection.teamID,
-      'get-task-allow': true,
-    };
-    const matchesEntitlements = (value) =>
-      exact(value, Object.keys(entitlements)) &&
-      Object.entries(entitlements).every(([key, expected]) => value[key] === expected);
-    const signature = receipt.signatures[index];
-    if (
-      !matchesEntitlements(actual) ||
-      !exact(signature, ['bundleID', 'certificateSHA1', 'entitlements']) ||
-      signature.bundleID !== IDs[index] ||
-      signature.certificateSHA1 !== selection.identitySHA1 ||
-      !matchesEntitlements(signature.entitlements) ||
-      hash(fixtureFile(join(path, 'embedded.mobileprovision'))) !== selection.profileSHA256
-    )
-      throw new Error('Actual signed entitlements, profile or receipt differ');
+  try {
+    for (const [index, path] of bundles.entries()) {
+      if (plist(join(path, 'Info.plist')).CFBundleIdentifier !== IDs[index])
+        throw new Error('Compiled fixture bundle identity differs');
+      run('/usr/bin/codesign', ['--verify', '--strict', '--deep', path]);
+      const prefix = join(certificates, `certificate-${index}-`);
+      run('/usr/bin/codesign', ['--display', `--extract-certificates=${prefix}`, path]);
+      if (hash(fixtureFile(`${prefix}0`), 'sha1').toUpperCase() !== selection.identitySHA1)
+        throw new Error('Actual signing certificate differs');
+      const actual = JSON.parse(
+        run('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '-'], {
+          input: run('/usr/bin/codesign', ['--display', '--entitlements', ':-', path]),
+        }),
+      );
+      const entitlements = {
+        'application-identifier': `${selection.teamID}.${IDs[index]}`,
+        'com.apple.developer.team-identifier': selection.teamID,
+        'get-task-allow': true,
+      };
+      const matchesEntitlements = (value) =>
+        exact(value, Object.keys(entitlements)) &&
+        Object.entries(entitlements).every(([key, expected]) => value[key] === expected);
+      const signature = receipt.signatures[index];
+      if (
+        !matchesEntitlements(actual) ||
+        !exact(signature, ['bundleID', 'certificateSHA1', 'entitlements']) ||
+        signature.bundleID !== IDs[index] ||
+        signature.certificateSHA1 !== selection.identitySHA1 ||
+        !matchesEntitlements(signature.entitlements) ||
+        hash(fixtureFile(join(path, 'embedded.mobileprovision'))) !== selection.profileSHA256
+      )
+        throw new Error('Actual signed entitlements, profile or receipt differ');
+    }
+  } finally {
+    rmSync(certificates, { recursive: true, force: true });
   }
 }
 

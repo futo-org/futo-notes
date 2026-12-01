@@ -15,6 +15,12 @@ export default defineConfig({
     projects: [{ extends: true, test: { name: 'app' } }, 'packages/editor'],
     env: { VITE_DEV_CRASHLOG_PORT: String(portsFor(import.meta.dirname).crashlog) },
     globals: true,
+    // Fresh TMPDIR per run; fails the run if a test leaves temp entries behind.
+    globalSetup: ['./scripts/lib/vitest-tmp-guard.mjs'],
+    setupFiles: [
+      './scripts/lib/vitest-cleanup-setup.mjs',
+      './src/lib/platform/__test__/cleanupTestFS.ts',
+    ],
     include: [
       'src/**/*.test.ts',
       'scripts/**/*.test.mjs',

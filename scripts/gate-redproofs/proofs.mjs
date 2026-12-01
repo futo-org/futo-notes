@@ -28,6 +28,16 @@ import { PUPPET_PROOFS } from './puppet.mjs';
 
 export const PROOFS = [
   {
+    gate: 'vitest-tmp-guard',
+    id: 'leaked-temp-dir',
+    seeded:
+      'a test in the throwaway vitest project mkdtemps a seeded-leak-* dir and never removes it',
+    claim: 'a vitest run that leaves an entry in TMPDIR must fail and name the leaked entry',
+    inject: (wt) => seed.write(wt, 'scripts/__fixtures__/gate-redproofs/tmp-guard-leak.seed', ''),
+    expect: ['Tests leaked 1 temp entry in TMPDIR', 'seeded-leak-'],
+    fix: 'scripts/lib/vitest-tmp-guard.mjs must throw from its teardown when TMPDIR is non-empty on a full (unfiltered) run, naming each leaked entry',
+  },
+  {
     gate: 'cargo-cache-freshness',
     id: 'unstamped-absolute-target',
     seeded: 'created an artifact in the selected absolute cache without a source stamp',

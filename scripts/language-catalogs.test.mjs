@@ -1,6 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -10,12 +8,12 @@ import {
   inspectMessageTemplate,
   validateLanguageCatalogs,
 } from './language-catalogs.mjs';
+import { tempDir } from './lib/test-temp-dirs.mjs';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..');
 
 function temporaryCatalogDirectory() {
-  const directory = path.join(os.tmpdir(), `futo-language-catalogs-${randomUUID()}`);
-  mkdirSync(directory, { recursive: true });
+  const directory = tempDir('futo-language-catalogs-');
   writeFileSync(
     path.join(directory, 'catalog.schema.json'),
     readFileSync(path.join(repositoryRoot, 'languages/catalog.schema.json')),

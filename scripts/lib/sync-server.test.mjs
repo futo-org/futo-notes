@@ -3,7 +3,7 @@
 // the cross-platform suite, `just qa-server`, a standalone start script and
 // two CI jobs at once, and one of them was still red days later. The fix was a
 // single owner (sync-server.mjs) plus a pinned release; these tests hold both.
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { GITLAB_CI, readGitlabCiSource } from './gitlab-ci.mjs';
+import { tempDir } from './test-temp-dirs.mjs';
 
 import {
   PINNED_SERVER_VERSION,
@@ -51,8 +52,8 @@ describe('server environment', () => {
   it('gives each server its own SQLite database and blob dir', () => {
     // This is what replaced a shared Postgres database and the per-scenario
     // TRUNCATE that wiped a concurrent run's sessions.
-    const a = mkdtempSync(join(tmpdir(), 'sync-server-env-'));
-    const b = mkdtempSync(join(tmpdir(), 'sync-server-env-'));
+    const a = tempDir('sync-server-env-');
+    const b = tempDir('sync-server-env-');
     const envA = syncServerEnv({ port: 3100, dataDir: a });
     const envB = syncServerEnv({ port: 3101, dataDir: b });
 
@@ -70,7 +71,7 @@ describe('server environment', () => {
   it('gives the Rust integration suite the dev login it asserts on', () => {
     // server_integration.rs asserts `info.auth_mode == "dev"` and posts to
     // /api/auth/dev/login; a password-mode server answers those unauthorized.
-    const dir = mkdtempSync(join(tmpdir(), 'sync-server-env-'));
+    const dir = tempDir('sync-server-env-');
     const env = syncServerEnv({ port: 3150, dataDir: dir, mode: 'dev' });
     expect(env.AUTH_MODE).toBe('dev');
     expect(env.FUTO_NOTES_PASSWORD).toBeUndefined();
@@ -81,7 +82,7 @@ describe('server environment', () => {
     // OIDC_* is a boot FAILURE, not an override (the server's ADR 0009). A
     // launcher inherits the shell's environment, so the patch has to name each
     // one as undefined for serverProcessEnv to delete it.
-    const dir = mkdtempSync(join(tmpdir(), 'sync-server-env-'));
+    const dir = tempDir('sync-server-env-');
     const env = syncServerEnv({ port: 3200, dataDir: dir, mode: 'standin' });
     expect(env.STANDIN_MODE).toBe('true');
     for (const name of STANDIN_REFUSED_VARS) {
@@ -91,7 +92,7 @@ describe('server environment', () => {
   });
 
   it('refuses a mode nobody implements rather than starting the wrong server', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'sync-server-env-'));
+    const dir = tempDir('sync-server-env-');
     expect(() => syncServerEnv({ port: 3200, dataDir: dir, mode: 'hosted' })).toThrow(
       /Unknown sync server mode 'hosted'/,
     );
@@ -167,7 +168,7 @@ describe('resolution', () => {
   it('tells a stale TypeScript checkout what is actually wrong', async () => {
     // The papercut this closes: the harness probed for package.json and said
     // "server repo not found" about a checkout that was sitting right there.
-    process.env.FUTO_NOTES_E2EE_SERVER_REPO = mkdtempSync(join(tmpdir(), 'not-a-go-server-'));
+    process.env.FUTO_NOTES_E2EE_SERVER_REPO = tempDir('not-a-go-server-');
     try {
       await expect(syncServerBinary()).rejects.toThrow(/no go\.mod[\s\S]*Go project since/);
     } finally {

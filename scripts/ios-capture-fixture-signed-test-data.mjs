@@ -1,8 +1,8 @@
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { tempDir } from './lib/test-temp-dirs.mjs';
 import { sourceProvenance } from './ios-capture-fixture.mjs';
 
 export const selection = {
@@ -33,7 +33,7 @@ export const profile = {
 };
 
 export function sandbox() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'editor294-signed-')));
+  const root = realpathSync(tempDir('editor294-signed-'));
   const write = (path, data) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, data);
