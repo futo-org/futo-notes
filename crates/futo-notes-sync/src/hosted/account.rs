@@ -44,6 +44,10 @@ pub struct AccountUsage {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
     pub user_id: String,
+    /// The account's subject at the identity provider (OIDC `sub`): what the
+    /// account page ([`HostedSetup::account_page`]) checks the browser is
+    /// signed in as. Empty from a server too old to send it.
+    pub sub: String,
     pub email: String,
     pub name: String,
     /// `None` until a region is chosen.

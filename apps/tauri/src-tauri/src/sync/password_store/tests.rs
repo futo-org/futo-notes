@@ -151,6 +151,11 @@ fn every_hosted_secret_round_trips_in_its_own_slot() {
         secrets.pending_sign_in().unwrap().as_deref(),
         Some("{pending}")
     );
+    assert!(!secrets.fresh_sign_in().unwrap());
+    secrets.set_fresh_sign_in(true).unwrap();
+    assert!(secrets.fresh_sign_in().unwrap());
+    secrets.set_fresh_sign_in(false).unwrap();
+    assert!(!secrets.fresh_sign_in().unwrap());
     let accounts: std::collections::HashSet<_> = HostedSlot::ALL
         .iter()
         .map(|slot| slot.account(SERVER, Path::new("/vault")))

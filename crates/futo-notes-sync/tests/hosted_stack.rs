@@ -66,6 +66,7 @@ against_the_stack! {
     a_second_device_unlocks_with_the_recovery_key,
     quitting_mid_wizard_resumes_at_the_right_step,
     signing_out_forgets_the_key_the_token_and_the_live_state,
+    the_sign_in_after_signing_out_asks_for_credentials,
     a_set_up_vault_starts_syncing,
     a_locked_device_cannot_start_syncing,
     finishing_hosted_setup_clears_the_self_hosted_password,

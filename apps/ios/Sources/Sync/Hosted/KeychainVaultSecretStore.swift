@@ -108,6 +108,20 @@ final class KeychainVaultSecretStore: VaultSecretStore {
         try write { try Keychain.forget(secret(.pendingSignIn)) }
     }
 
+    func freshSignIn() throws -> Bool {
+        try read { try Keychain.keptString(secret(.freshSignIn)) != nil }
+    }
+
+    func setFreshSignIn(due: Bool) throws {
+        try write {
+            if due {
+                try Keychain.keep("1", secret(.freshSignIn))
+            } else {
+                try Keychain.forget(secret(.freshSignIn))
+            }
+        }
+    }
+
     func deleteSyncPassword() throws {
         try refusal { try Keychain.deleteSyncPassword() }
     }

@@ -92,6 +92,52 @@ pub async fn signing_out_forgets_the_key_the_token_and_the_live_state(base: &str
     std::fs::remove_dir_all(&root).ok();
 }
 
+/// The identity provider remembers the browser after this app signs out, so
+/// the sign-in after a sign-out asks it for credentials (`prompt=login`), and
+/// only that one: once a sign-in completes, the next goes through as before.
+pub async fn the_sign_in_after_signing_out_asks_for_credentials(base: &str) {
+    let prompts = |url: &str| {
+        url::Url::parse(url)
+            .expect("a sign-in URL")
+            .query_pairs()
+            .any(|(name, value)| name == "prompt" && value == "login")
+    };
+    let secrets = DeviceSecrets::new();
+    let phone = signed_in_device(base, &secrets).await;
+    let before = phone
+        .begin_sign_in(&accounts::redirect_uri(), false)
+        .await
+        .expect("begin sign in");
+    assert!(
+        !prompts(&before),
+        "asked for credentials before any sign-out"
+    );
+
+    let root = live_vault();
+    phone
+        .sign_out(&SyncSession::new(), &root)
+        .await
+        .expect("sign out");
+    let phone = reopened(base, &secrets);
+    let after = phone
+        .begin_sign_in(&accounts::redirect_uri(), false)
+        .await
+        .expect("begin sign in");
+    assert!(prompts(&after), "the sign-in after a sign-out: {after}");
+
+    let back = browse_to_redirect(&after, &accounts::this_account(), None).await;
+    phone
+        .complete_sign_in(&back, accounts::DEVICE_NAME)
+        .await
+        .expect("complete sign in");
+    let next = phone
+        .begin_sign_in(&accounts::redirect_uri(), false)
+        .await
+        .expect("begin sign in");
+    assert!(!prompts(&next), "still asking after a completed sign-in");
+    std::fs::remove_dir_all(&root).ok();
+}
+
 /// The end of the wizard is a running sync, not a set-up vault that sits
 /// there: a device holding the vault key and the session token hands both to
 /// the sync engine and is connected, with the checkpoint on disk to prove it.

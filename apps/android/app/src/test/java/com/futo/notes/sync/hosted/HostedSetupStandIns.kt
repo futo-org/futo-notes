@@ -85,8 +85,11 @@ internal class StandInSetup : HostedSetupClientInterface {
         DeviceSession("other", "", "", "", "ua", "iPhone", false),
     )
 
+    /** The identity provider's subject `GET /api/account` names. */
+    var sub = "user_2abc"
+
     private fun accountNow() = Account(
-        signedInAs.userId, signedInAs.email, signedInAs.name, region, deletion,
+        signedInAs.userId, sub, signedInAs.email, signedInAs.name, region, deletion,
         AccountUsage(0u, 0u, 0u),
     )
 
@@ -265,6 +268,17 @@ internal class StandInSetup : HostedSetupClientInterface {
         error("the shell sends through ScannedPairing")
 
     override suspend fun signOut(sync: SyncClient) = error("the shell builds the target")
+
+    /** What Rust's page rules answer; the address is the stand-in server's. */
+    override fun signedOutPage(redirectUri: String?): String {
+        record("signedOutPage")
+        return "${serverUrl()}/account/sign-out?redirect_uri=$redirectUri"
+    }
+
+    override fun accountPage(sub: String, redirectUri: String?): String {
+        record("accountPage:$sub")
+        return "${serverUrl()}/account?sub=$sub&redirect_uri=$redirectUri"
+    }
 
     override suspend fun connectSync(sync: SyncClient) =
         error("the shell builds the target")

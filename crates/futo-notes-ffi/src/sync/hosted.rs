@@ -22,12 +22,12 @@ use secrets::engine_secrets;
 use secrets::ShellSecrets;
 pub use secrets::VaultSecretStore;
 pub use types::{
-    hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri, hosted_server_url,
-    hosted_subscription_product_id, min_vault_password_length, probe_sign_in_flow, Account,
-    AccountDeletion, AccountUsage, BillingRails, BillingSource, BillingStatus, DeviceSession,
-    EntitlementOutcome, HostedDistribution, HostedPortalSurface, HostedPurchaseSurface,
-    HostedSession, PairingCode, PairingOutcome, PairingRequest, Region, RevokeOutcome, SetupStep,
-    SignInFlow,
+    hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri, hosted_return_uri,
+    hosted_server_url, hosted_subscription_product_id, min_vault_password_length,
+    probe_sign_in_flow, Account, AccountDeletion, AccountUsage, BillingRails, BillingSource,
+    BillingStatus, DeviceSession, EntitlementOutcome, HostedDistribution, HostedPortalSurface,
+    HostedPurchaseSurface, HostedSession, PairingCode, PairingOutcome, PairingRequest, Region,
+    RevokeOutcome, SetupStep, SignInFlow,
 };
 
 /// One hosted setup attempt.
@@ -323,6 +323,24 @@ impl HostedSetupClient {
             Ok(self.setup.sign_out(session, root).await?)
         })
         .await
+    }
+
+    /// The page that signs the sign-in browser out of the FUTO account, to
+    /// open in the auth sheet after `sign_out`. `redirect_uri` is
+    /// `hosted_return_uri(dev_build)`, which ends the sheet. Nothing about this
+    /// device depends on it loading.
+    pub fn signed_out_page(&self, redirect_uri: Option<String>) -> Result<String, HostedError> {
+        Ok(self.setup.signed_out_page(redirect_uri.as_deref())?)
+    }
+
+    /// The FUTO account's management page for `sub` (`Account.sub`), to open
+    /// in the auth sheet; its Done button goes to `redirect_uri`.
+    pub fn account_page(
+        &self,
+        sub: String,
+        redirect_uri: Option<String>,
+    ) -> Result<String, HostedError> {
+        Ok(self.setup.account_page(&sub, redirect_uri.as_deref())?)
     }
 
     /// Whether this device holds any part of a hosted vault (its key, the

@@ -62,6 +62,7 @@ pub struct DeviceSecrets {
     pending_sign_in: Mutex<Option<String>>,
     vault_account: Mutex<Option<String>>,
     sync_password: Mutex<Option<String>>,
+    fresh_sign_in: Mutex<bool>,
     written: Mutex<Vec<String>>,
 }
 
@@ -204,6 +205,15 @@ impl VaultSecrets for DeviceSecrets {
 
     fn delete_vault_account(&self) -> Result<(), String> {
         *self.vault_account.lock().unwrap() = None;
+        Ok(())
+    }
+
+    fn fresh_sign_in(&self) -> Result<bool, String> {
+        Ok(*self.fresh_sign_in.lock().unwrap())
+    }
+
+    fn set_fresh_sign_in(&self, due: bool) -> Result<(), String> {
+        *self.fresh_sign_in.lock().unwrap() = due;
         Ok(())
     }
 }

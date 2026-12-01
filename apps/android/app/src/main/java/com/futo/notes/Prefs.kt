@@ -43,6 +43,10 @@ object Prefs {
     const val PENDING_SIGN_IN_CT = "pending_sign_in_ct"
     const val VAULT_ACCOUNT_IV = "vault_account_iv"
     const val VAULT_ACCOUNT_CT = "vault_account_ct"
+    // Present while the next sign-in must ask for credentials: signing out
+    // sets it, a completed sign-in clears it. Not a secret; kept beside them.
+    const val FRESH_SIGN_IN_IV = "fresh_sign_in_iv"
+    const val FRESH_SIGN_IN_CT = "fresh_sign_in_ct"
 
     // Crash reporting [settings.md:43]. Enabled defaults ON; always-send OFF.
     const val CRASH_ENABLED = "crash_reporting_enabled"

@@ -1,5 +1,6 @@
 //! The hosted refusals and bodies, pinned against the contract.
 
+use super::account::AccountBody;
 use super::billing::BillingBody;
 use super::*;
 
@@ -52,6 +53,26 @@ fn a_store_subscription_says_where_it_is_managed() {
     assert_eq!(billing.status.as_deref(), Some("grace"));
     assert_eq!(billing.grace_until.as_deref(), Some("2026-12-17T00:00:00Z"));
     assert!(billing.will_renew);
+}
+
+/// `GET /api/account` carries the identity provider's subject beside the
+/// user, which the account page checks the browser against. A server from
+/// before it still reads as an account, with no subject.
+#[test]
+fn the_account_carries_its_subject() {
+    let body = |sub: &str| {
+        format!(
+            r#"{{"user":{{"id":"u1","email":"a@futo.org","name":"A"}}{sub},
+                "region":null,"deletion":null,
+                "usage":{{"collections":0,"blobs":0,"stored_bytes":0}}}}"#
+        )
+    };
+    let account =
+        Account::from(serde_json::from_str::<AccountBody>(&body(r#","sub":"user_2abc""#)).unwrap());
+    assert_eq!(account.user_id, "u1");
+    assert_eq!(account.sub, "user_2abc");
+    let older = Account::from(serde_json::from_str::<AccountBody>(&body("")).unwrap());
+    assert_eq!(older.sub, "");
 }
 
 fn refused(status: u16, body: serde_json::Value) -> HostedError {

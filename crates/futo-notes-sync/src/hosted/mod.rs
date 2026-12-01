@@ -17,6 +17,7 @@ mod address;
 mod billing;
 mod capability;
 mod error;
+mod pages;
 mod pairing;
 mod poll;
 pub(crate) mod secrets;
@@ -40,6 +41,7 @@ pub use billing::{
 };
 pub use capability::{probe_sign_in_flow, SignInFlow};
 pub use error::HostedError;
+pub use pages::app_return_uri;
 pub use pairing::{PairingCode, PairingOutcome, PairingRequest};
 pub use poll::PollSchedule;
 pub use secrets::VaultSecrets;

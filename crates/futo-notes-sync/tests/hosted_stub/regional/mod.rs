@@ -113,6 +113,7 @@ impl Regional {
     pub(super) fn account_json(&self, user: &str) -> serde_json::Value {
         json!({
             "user": State::user_json(user),
+            "sub": format!("oidc-{user}"),
             "region": self.region.as_ref().map(|_| self.region_json()),
             "deletion": self.deletion.as_ref().map(|(requested_at, purge_at)| {
                 json!({ "requested_at": requested_at, "purge_at": purge_at })

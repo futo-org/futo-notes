@@ -12,7 +12,9 @@ use super::*;
 /// writes the replacement before it uses the access token that came with it.
 /// `pending_sign_in` holds the PKCE verifier while the browser is open, so it
 /// is a credential too. `vault_account` is which account the vault key
-/// belongs to, so a sign-in to another one is refused.
+/// belongs to, so a sign-in to another one is refused. `fresh_sign_in` is not
+/// a secret: whether the next sign-in asks for credentials because the person
+/// signed out here; sign-out sets it, a completed sign-in clears it.
 ///
 /// A missing entry is `null`, never an error — a device that has not been set
 /// up is the ordinary case — and deleting something absent succeeds. These
@@ -40,6 +42,8 @@ pub trait VaultSecretStore: Send + Sync {
     fn pending_sign_in(&self) -> Result<Option<String>, SecretStoreError>;
     fn set_pending_sign_in(&self, pending: String) -> Result<(), SecretStoreError>;
     fn delete_pending_sign_in(&self) -> Result<(), SecretStoreError>;
+    fn fresh_sign_in(&self) -> Result<bool, SecretStoreError>;
+    fn set_fresh_sign_in(&self, due: bool) -> Result<(), SecretStoreError>;
     fn delete_sync_password(&self) -> Result<(), SecretStoreError>;
 }
 
@@ -132,6 +136,16 @@ impl VaultSecrets for ShellSecrets {
     fn delete_pending_sign_in(&self) -> Result<(), String> {
         self.0
             .delete_pending_sign_in()
+            .map_err(|error| error.to_string())
+    }
+
+    fn fresh_sign_in(&self) -> Result<bool, String> {
+        self.0.fresh_sign_in().map_err(|error| error.to_string())
+    }
+
+    fn set_fresh_sign_in(&self, due: bool) -> Result<(), String> {
+        self.0
+            .set_fresh_sign_in(due)
             .map_err(|error| error.to_string())
     }
 

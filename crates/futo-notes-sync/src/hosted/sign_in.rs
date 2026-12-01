@@ -32,6 +32,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use url::Url;
 
+use std::sync::Arc;
+
 use super::vault::blocking_secrets;
 use super::{HostedError, HostedSession, HostedSetup};
 
@@ -100,6 +102,12 @@ impl HostedSetup {
     /// credentials even when it remembers the person, which is what deleting
     /// the account needs ([`HostedError::ReauthenticationRequired`]).
     ///
+    /// After the person signed out on this device, the URL also carries
+    /// `prompt=login` until a sign-in completes
+    /// ([`super::VaultSecrets::fresh_sign_in`]): the provider still remembers the
+    /// browser, and the next sign-in must not walk straight back into the
+    /// account that was just left.
+    ///
     /// The verifier and `state` are in the secret store before the URL is
     /// returned, so a process that dies while the browser is open can still
     /// complete the sign-in. Calling this again replaces them: the person
@@ -129,9 +137,18 @@ impl HostedSetup {
             url.query_pairs_mut().append_pair("reauthenticate", "true");
         }
 
+        let secrets = self.secrets()?;
+        // Unreadable reads as "not due": a flag that cannot be read is no
+        // reason to refuse a sign-in.
+        let fresh = blocking_secrets(Arc::clone(&secrets), |store| store.fresh_sign_in())
+            .await
+            .unwrap_or(false);
+        if fresh {
+            url.query_pairs_mut().append_pair("prompt", "login");
+        }
+
         let kept = serde_json::to_string(&pending)
             .map_err(|error| HostedError::SecretStore(error.to_string()))?;
-        let secrets = self.secrets()?;
         blocking_secrets(secrets, move |store| {
             let _writes = crate::hosted::secrets::secret_writes();
             store.set_pending_sign_in(&kept)
@@ -225,6 +242,9 @@ impl HostedSetup {
             .await;
         // The code is spent whether or not the session could be kept.
         self.forget_pending_sign_in(&state).await;
+        if kept.is_ok() {
+            self.fresh_sign_in_done().await;
+        }
         kept
     }
 
@@ -254,6 +274,15 @@ impl HostedSetup {
             store.delete_pending_sign_in()
         })
         .await
+    }
+
+    /// A sign-in completed, so the one after it may go through the
+    /// provider's remembered session again. Best-effort: failing to clear it
+    /// only means one more credentials prompt.
+    async fn fresh_sign_in_done(&self) {
+        if let Ok(secrets) = self.secrets() {
+            let _ = blocking_secrets(secrets, |store| store.set_fresh_sign_in(false)).await;
+        }
     }
 
     /// Forgets the sign-in this call was finishing — and only that one: a
@@ -299,7 +328,7 @@ fn oauth_error_code(error: &str) -> String {
 /// fails before a browser opens rather than on the API's error page: one of
 /// the two app schemes, or loopback `http` on an IP literal with a port
 /// (RFC 8252 section 7.3), with no fragment and no user info.
-fn allowed_redirect(redirect_uri: &str) -> Result<Url, HostedError> {
+pub(super) fn allowed_redirect(redirect_uri: &str) -> Result<Url, HostedError> {
     let refused = || {
         HostedError::Server(format!(
             "{redirect_uri} is not a redirect address this app can sign in with"

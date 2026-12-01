@@ -50,6 +50,14 @@ pub fn hosted_redirect_uri(dev_build: bool) -> String {
     sync::app_redirect_uri(dev_build)
 }
 
+/// Where the account pages (`signed_out_page`, `account_page`) send the
+/// browser back to on a phone: the same scheme as the sign-in, on a path that
+/// is not a sign-in, so the shell brings the app back and completes nothing.
+#[uniffi::export]
+pub fn hosted_return_uri(dev_build: bool) -> String {
+    sync::app_return_uri(dev_build)
+}
+
 /// How the app should log in to a server, read from its capability document.
 #[derive(uniffi::Enum)]
 pub enum SignInFlow {
@@ -140,6 +148,9 @@ pub struct AccountUsage {
 #[derive(uniffi::Record)]
 pub struct Account {
     pub user_id: String,
+    /// The identity provider's subject, for `account_page`. Empty from a
+    /// server too old to send it.
+    pub sub: String,
     pub email: String,
     pub name: String,
     pub region: Option<Region>,
@@ -151,6 +162,7 @@ impl From<sync::Account> for Account {
     fn from(account: sync::Account) -> Self {
         Self {
             user_id: account.user_id,
+            sub: account.sub,
             email: account.email,
             name: account.name,
             region: account.region.map(Into::into),

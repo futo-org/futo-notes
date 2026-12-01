@@ -133,3 +133,67 @@ async fn the_pending_redirect_is_offered_while_it_can_still_be_finished() {
     secrets.set_pending_sign_in(&kept.to_string()).unwrap();
     assert_eq!(setup.pending_sign_in_redirect().await.unwrap(), None);
 }
+
+fn prompts_for_login(url: &str) -> bool {
+    url::Url::parse(url)
+        .unwrap()
+        .query_pairs()
+        .any(|(name, value)| name == "prompt" && value == "login")
+}
+
+/// Signing out (or forgetting the vault) leaves one thing behind on purpose:
+/// that the next sign-in asks the provider for credentials. Nothing listens on
+/// port 9, so the server's half of the sign-out is the best-effort it is.
+#[tokio::test]
+async fn signing_out_makes_the_next_sign_in_ask_for_credentials() {
+    for forget in [false, true] {
+        let secrets = Arc::new(TestSecrets::default());
+        let setup = HostedSetup::at("http://127.0.0.1:9")
+            .unwrap()
+            .with_secrets(Arc::clone(&secrets) as Arc<dyn VaultSecrets>);
+        let url = setup
+            .begin_sign_in(&app_redirect_uri(false), false)
+            .await
+            .unwrap();
+        assert!(!prompts_for_login(&url), "{url}");
+
+        let root = super::temp_root();
+        let sync = crate::SyncSession::new();
+        if forget {
+            setup.forget_vault(&sync, &root).await.unwrap();
+        } else {
+            setup.sign_out(&sync, &root).await.unwrap();
+        }
+        assert!(secrets.fresh_sign_in().unwrap());
+        let url = setup
+            .begin_sign_in(&app_redirect_uri(false), true)
+            .await
+            .unwrap();
+        assert!(prompts_for_login(&url), "{url}");
+        assert!(url.contains("reauthenticate=true"), "{url}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+/// A sign-in that ends without a session leaves the flag where it was: the
+/// person has still not got past the provider's credentials prompt.
+#[tokio::test]
+async fn only_a_completed_sign_in_stops_asking_for_credentials() {
+    let secrets = Arc::new(TestSecrets::default());
+    secrets.set_fresh_sign_in(true).unwrap();
+    let setup = HostedSetup::at("http://127.0.0.1:9")
+        .unwrap()
+        .with_secrets(Arc::clone(&secrets) as Arc<dyn VaultSecrets>);
+    let url = setup
+        .begin_sign_in(&app_redirect_uri(false), false)
+        .await
+        .unwrap();
+    let refused = format!(
+        "tech.futo.notes:/sign-in?error=access_denied&state={}",
+        state_of(&url)
+    );
+    assert!(setup.complete_sign_in(&refused, "phone").await.is_err());
+    assert!(secrets.fresh_sign_in().unwrap());
+    setup.cancel_sign_in().await.unwrap();
+    assert!(secrets.fresh_sign_in().unwrap());
+}

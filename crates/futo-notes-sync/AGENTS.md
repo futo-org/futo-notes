@@ -2,8 +2,8 @@
 
 Root `AGENTS.md` and `docs/spec/sync.md` apply. This crate owns connection/session state,
 push/pull planning, conflicts, checkpoints, the SSE live loop, and the hosted setup sequence
-(`hosted/`: OIDC sign-in, the account and its region, billing, the three vault doors, and sign
-out). Shells
+(`hosted/`: OIDC sign-in, the account and its region, billing, the three vault doors, sign
+out, and the URLs of the server's FUTO account pages). Shells
 project all of it; they never hold an ordering rule of their own.
 
 ## CRITICAL invariant

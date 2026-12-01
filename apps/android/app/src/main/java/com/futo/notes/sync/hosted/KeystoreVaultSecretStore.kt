@@ -79,6 +79,11 @@ class KeystoreVaultSecretStore(
 
     override fun deletePendingSignIn() = write { secure.clearHosted(PENDING, server, notesRoot) }
 
+    override fun freshSignIn(): Boolean = readString(FRESH) != null
+
+    override fun setFreshSignIn(due: Boolean) =
+        if (due) writeString(FRESH, "1") else write { secure.clearHosted(FRESH, server, notesRoot) }
+
     override fun deleteSyncPassword() = refusal { secure.clearPassword() }
 
     private fun readString(slot: SecureStore.HostedSecret): String? =
@@ -139,6 +144,7 @@ class KeystoreVaultSecretStore(
         val REFRESH = SecureStore.HostedSecret.STORAGE_REFRESH_TOKEN
         val ACCOUNT = SecureStore.HostedSecret.VAULT_ACCOUNT
         val PENDING = SecureStore.HostedSecret.PENDING_SIGN_IN
+        val FRESH = SecureStore.HostedSecret.FRESH_SIGN_IN
     }
 }
 

@@ -158,6 +158,12 @@ impl VaultSecretStore for StubSecrets {
     fn delete_pending_sign_in(&self) -> Result<(), SecretStoreError> {
         Ok(())
     }
+    fn fresh_sign_in(&self) -> Result<bool, SecretStoreError> {
+        Ok(false)
+    }
+    fn set_fresh_sign_in(&self, _due: bool) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
     fn delete_sync_password(&self) -> Result<(), SecretStoreError> {
         Ok(())
     }

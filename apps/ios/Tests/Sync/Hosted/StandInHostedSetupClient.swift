@@ -74,7 +74,8 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
 
     private var accountNow: Account {
         Account(
-            userId: signedInAs.userId, email: signedInAs.email, name: signedInAs.name,
+            userId: signedInAs.userId, sub: "user_2abc", email: signedInAs.email,
+            name: signedInAs.name,
             region: region, deletion: deletion,
             usage: AccountUsage(collections: 0, blobs: 0, storedBytes: 0))
     }
@@ -238,6 +239,16 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
         try record("signOut")
         signedIn = false
         deviceHoldsKey = false
+    }
+
+    func signedOutPage(redirectUri: String?) throws -> String {
+        try record("signedOutPage")
+        return "\(serverUrl())/account/sign-out"
+    }
+
+    func accountPage(sub: String, redirectUri: String?) throws -> String {
+        try record("accountPage")
+        return "\(serverUrl())/account?sub=\(sub)"
     }
 
     func holdsVault() async throws -> Bool {

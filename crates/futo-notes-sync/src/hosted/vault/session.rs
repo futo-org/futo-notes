@@ -193,7 +193,10 @@ impl HostedSetup {
     /// refresh token bound to it), forget every hosted secret, and
     /// demote this vault's sync state exactly as disconnect does — one action,
     /// with no locked-but-signed-in halfway state left behind (ADR 0003,
-    /// decision 9). The notes on disk are untouched.
+    /// decision 9). The notes on disk are untouched. The next sign-in on this
+    /// device asks for credentials (`prompt=login`); the shell then ends the
+    /// identity provider's session in its browser
+    /// ([`HostedSetup::signed_out_page`]).
     ///
     /// The server call is best-effort. A person who taps Sign out on a plane
     /// is signed out of this device either way; the session ages out on its
@@ -263,6 +266,10 @@ impl HostedSetup {
             let refresh = store.delete_storage_refresh_token();
             let endpoint = store.delete_region_endpoint();
             let pending = store.delete_pending_sign_in();
+            // The person chose to leave: the next sign-in asks for
+            // credentials. Best-effort, and never a reason to report the
+            // sign-out failed.
+            let _ = store.set_fresh_sign_in(true);
             key.and(account)
                 .and(token)
                 .and(refresh)

@@ -36,8 +36,12 @@ struct UsageBody {
 }
 
 #[derive(Deserialize)]
-struct AccountBody {
+pub(super) struct AccountBody {
     user: UserBody,
+    /// Required by the contract; defaulted so a server from before it still
+    /// reads as an account rather than failing every step that reads one.
+    #[serde(default)]
+    sub: String,
     region: Option<RegionBody>,
     deletion: Option<DeletionBody>,
     usage: UsageBody,
@@ -47,6 +51,7 @@ impl From<AccountBody> for Account {
     fn from(body: AccountBody) -> Self {
         Self {
             user_id: body.user.id,
+            sub: body.sub,
             email: body.user.email,
             name: body.user.name,
             region: body.region.map(Into::into),

@@ -3,7 +3,8 @@
 //! Three secrets survive the wizard: the 32-byte vault key, the session token,
 //! and the rotating storage refresh token the regional hosted service hands
 //! out at sign-in, with the region endpoint beside it. A fourth lives only
-//! while the browser is open: the sign-in in progress.
+//! while the browser is open: the sign-in in progress. One flag outlives a
+//! sign-out on purpose: that the next sign-in must ask for credentials.
 //! The vault password is not one of them — it is typed
 //! once, unwraps the key, and is forgotten, which is what lets a device set up
 //! by recovery key or by a paired device be indistinguishable afterwards.
@@ -115,6 +116,23 @@ pub trait VaultSecrets: Send + Sync + 'static {
         Err("this build cannot keep a sign-in in progress".into())
     }
     fn delete_pending_sign_in(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Whether the next sign-in must ask for credentials (`prompt=login`)
+    /// because the person signed out here. Signing out of the app does not
+    /// reliably end the identity provider's session in the browser, so
+    /// without this the next "Sign in with FUTO" would go straight back into
+    /// the account just left. Not a secret, but it lives beside the hosted
+    /// secrets and, unlike them, survives the sign-out that sets it; a
+    /// finished sign-in clears it.
+    ///
+    /// The defaults keep nothing; such a device never asks for credentials
+    /// on its own.
+    fn fresh_sign_in(&self) -> Result<bool, String> {
+        Ok(false)
+    }
+    fn set_fresh_sign_in(&self, _due: bool) -> Result<(), String> {
         Ok(())
     }
 

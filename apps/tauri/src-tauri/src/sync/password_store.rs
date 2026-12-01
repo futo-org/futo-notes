@@ -207,16 +207,20 @@ enum HostedSlot {
     VaultAccount,
     /// The sign-in in progress: PKCE verifier, `state` and redirect address.
     PendingSignIn,
+    /// Present while the next sign-in must ask for credentials: set by
+    /// signing out, cleared by a completed sign-in. Not a secret.
+    FreshSignIn,
 }
 
 impl HostedSlot {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::VaultKey,
         Self::Session,
         Self::StorageRefreshToken,
         Self::RegionEndpoint,
         Self::VaultAccount,
         Self::PendingSignIn,
+        Self::FreshSignIn,
     ];
 
     fn prefix(self) -> &'static str {
@@ -227,6 +231,7 @@ impl HostedSlot {
             Self::RegionEndpoint => "region-endpoint",
             Self::VaultAccount => "vault-account",
             Self::PendingSignIn => "sign-in-pending",
+            Self::FreshSignIn => "sign-in-fresh",
         }
     }
 
@@ -390,6 +395,18 @@ impl futo_notes_sync::VaultSecrets for KeyringVaultSecrets {
 
     fn delete_pending_sign_in(&self) -> Result<(), String> {
         self.delete(HostedSlot::PendingSignIn)
+    }
+
+    fn fresh_sign_in(&self) -> Result<bool, String> {
+        Ok(self.get(HostedSlot::FreshSignIn)?.is_some())
+    }
+
+    fn set_fresh_sign_in(&self, due: bool) -> Result<(), String> {
+        if due {
+            self.set(HostedSlot::FreshSignIn, "1")
+        } else {
+            self.delete(HostedSlot::FreshSignIn)
+        }
     }
 
     /// The same per-vault entries the `e2ee_password_*` and

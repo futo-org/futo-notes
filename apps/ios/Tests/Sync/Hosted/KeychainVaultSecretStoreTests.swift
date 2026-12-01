@@ -156,6 +156,19 @@ struct KeychainVaultSecretStoreTests {
         try store.deleteStorageRefreshToken()
     }
 
+    @Test("the fresh-sign-in flag is kept until cleared, and clearing it twice succeeds")
+    func freshSignInFlag() throws {
+        let store = makeStore(uniqueRoot())
+        defer { try? store.setFreshSignIn(due: false) }
+        #expect(try store.freshSignIn() == false)
+        try store.setFreshSignIn(due: true)
+        try store.setFreshSignIn(due: true)
+        #expect(try store.freshSignIn() == true)
+        try store.setFreshSignIn(due: false)
+        #expect(try store.freshSignIn() == false)
+        try store.setFreshSignIn(due: false)
+    }
+
     @Test("every hosted secret is backup-restorable and never synced")
     func hostedSecretsRestoreFromABackup() throws {
         let root = uniqueRoot()
