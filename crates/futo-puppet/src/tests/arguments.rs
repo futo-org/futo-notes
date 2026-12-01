@@ -91,6 +91,19 @@ fn gestures_and_screenshots_parse_as_their_own_invocations() {
         Invocation::Relaunch
     ));
     assert!(matches!(
+        parse_invocation(&strings(&["background"])).unwrap(),
+        Invocation::Background(_)
+    ));
+    assert!(matches!(
+        parse_invocation(&strings(&["background", r#"{"seconds":8}"#])).unwrap(),
+        Invocation::Background(_)
+    ));
+    // Away for no time, forever, or with an argument it does not take: refused up front.
+    assert!(parse_invocation(&strings(&["background", r#"{"seconds":0}"#])).is_err());
+    assert!(parse_invocation(&strings(&["background", r#"{"seconds":600}"#])).is_err());
+    assert!(parse_invocation(&strings(&["background", r#"{"seconds":1e100}"#])).is_err());
+    assert!(parse_invocation(&strings(&["background", r#"{"secs":3}"#])).is_err());
+    assert!(matches!(
         parse_invocation(&strings(&["events", r#"{"since":3}"#])).unwrap(),
         Invocation::Query(command, _) if command == "events"
     ));

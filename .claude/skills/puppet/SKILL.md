@@ -97,6 +97,7 @@ just puppet elements                 # the screen as an outline: sections, each 
 just puppet do <Verb> '{…}'          # act; a JSON array of [Verb, args] pairs is one batch
 just puppet doc                      # the open note's lines on screen: positions, kind, text, saved markdown
 just puppet relaunch                 # phones: close the app and open it again; answers with `look`
+just puppet background '{"seconds":5}'  # phones: leave for the home screen 5 s and come back
 ```
 
 `look` is for the start, after `relaunch`, and when you are lost: `state` without the stored
@@ -173,7 +174,7 @@ nothing to trim:
 - A key pressed N times is one action: `press {"key":"Backspace","count":14}`.
 - To find one row, search a read: `elements | grep standup`.
 
-That covers every action (`do`, `tap`, `click`, `drag`, `scroll`, `hover`, `type`, `press`, `relaunch`)
+That covers every action (`do`, `tap`, `click`, `drag`, `scroll`, `hover`, `type`, `press`, `relaunch`, `background`)
 and `look`: no `head`, `tail`, `grep` or `/dev/null` after one. In Claude Code a hook refuses one
 that has it.
 

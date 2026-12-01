@@ -124,6 +124,7 @@ const USAGE: &str = "usage:
   futo-puppet step [<Verb> ['<json args>']]   one turn for a program: act once, then observe everything (JSON)
   futo-puppet screenshot                     the screen as a PNG in .puppet/screens/: a colour, a layout, what only pixels say
   futo-puppet relaunch                       (ios, android) close the app and open it again; answers with `look`
+  futo-puppet background ['{\"seconds\":N}']    (ios, android) go to the home screen for N s (default 3), open the app again; says whether the same process came back, then `look`
 Editing verbs take the text, not only offsets: Replace {\"find\":\"old\",\"text\":\"new\"},
 Select {\"find\":\"word\"}, Insert {\"after\":\"line\",\"text\":\"…\"} — an anchor cannot go stale.
 Add {\"json\":true} to any args for the raw typed form.
@@ -208,6 +209,8 @@ enum Invocation {
     Look,
     /// Close the app and open it again, then `look`.
     Relaunch,
+    /// Leave the app for the home screen and come back to it, then `look`.
+    Background(Value),
 }
 
 fn fail(message: impl std::fmt::Display) -> ExitCode {
@@ -333,6 +336,11 @@ fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
         Some("screenshot") => Ok(Invocation::Screenshot),
         Some("look") => Ok(Invocation::Look),
         Some("relaunch") => Ok(Invocation::Relaunch),
+        Some("background") => {
+            let args = parse_json_object(rest.first().map(String::as_str), "background")?;
+            background_duration(&args)?;
+            Ok(Invocation::Background(args))
+        }
         _ => Err(USAGE.to_string()),
     }
 }

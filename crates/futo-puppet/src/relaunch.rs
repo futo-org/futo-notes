@@ -1,4 +1,5 @@
 //! `relaunch`: close the phone app and open it again, then `look`.
+//! `background`: send it to the home screen and bring the same app back, then `look`.
 
 use super::*;
 
@@ -91,6 +92,154 @@ pub(crate) fn relaunch(target: &Target) -> Result<String, String> {
     Ok(format!(
         "OK relaunch · {:.1} s\n{}",
         started.elapsed().as_secs_f64(),
+        look(target)?
+    ))
+}
+
+/// How long `background` leaves the app away when not told.
+const BACKGROUND_DEFAULT: Duration = Duration::from_secs(3);
+/// The longest `background` leaves it: past this, use `relaunch` or wait yourself.
+const BACKGROUND_CEILING: Duration = Duration::from_secs(120);
+
+/// The seconds `background` takes: `{"seconds":N}`, 0 < N <= 120, or nothing for the default.
+pub(crate) fn background_duration(args: &Value) -> Result<Duration, String> {
+    if let Some(extra) = args
+        .as_object()
+        .and_then(|object| object.keys().find(|key| *key != "seconds"))
+    {
+        return Err(format!(
+            "background takes only \"seconds\"; `{extra}` is not one"
+        ));
+    }
+    let Some(seconds) = args.get("seconds") else {
+        return Ok(BACKGROUND_DEFAULT);
+    };
+    let seconds = seconds
+        .as_f64()
+        .filter(|seconds| *seconds > 0.0)
+        .ok_or("background takes {\"seconds\":N}, a number above 0")?;
+    // Checked before the conversion, which panics on a value too large for a Duration.
+    if seconds > BACKGROUND_CEILING.as_secs_f64() {
+        return Err(format!(
+            "background leaves the app away at most {}s",
+            BACKGROUND_CEILING.as_secs()
+        ));
+    }
+    Ok(Duration::from_secs_f64(seconds))
+}
+
+/// The running debug app's process, if any: what says whether coming back resumed it or the OS
+/// had ended it while it was away.
+fn phone_pid(platform: NativePlatform, device: &str) -> Option<String> {
+    let output = match platform {
+        NativePlatform::Android => Command::new("adb")
+            .args(["-s", device, "shell", "pidof", PHONE_BUNDLE])
+            .output()
+            .ok()?,
+        NativePlatform::Ios => Command::new("xcrun")
+            .args(["simctl", "spawn", device, "launchctl", "list"])
+            .output()
+            .ok()?,
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    match platform {
+        NativePlatform::Android => Some(text.trim().to_string()).filter(|pid| !pid.is_empty()),
+        NativePlatform::Ios => text
+            .lines()
+            .find(|line| line.contains(&format!("UIKitApplication:{PHONE_BUNDLE}[")))
+            .and_then(|line| line.split_whitespace().next())
+            .filter(|pid| *pid != "-")
+            .map(str::to_string),
+    }
+}
+
+/// `background`: go to the home screen as a person does, stay away `seconds`, then open the
+/// app again from the launcher — the same process when the OS kept it, which the receipt says —
+/// and answer with `look` once it answers. What an app does on leaving and returning (live sync
+/// paused and resumed, a save on the way out) runs exactly as it does for a person.
+pub(crate) fn background(target: &Target, args: &Value) -> Result<String, String> {
+    let Target::Native(platform, port, device) = target else {
+        return Err("background is the phones' for now".into());
+    };
+    let away = background_duration(args)?;
+    let started = Instant::now();
+    let run = |command: &mut Command| -> Result<(), String> {
+        let output = command.output().map_err(|e| e.to_string())?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        }
+    };
+    let before = phone_pid(*platform, device)
+        .ok_or("the app is not running: launch it first (or `relaunch`)")?;
+    match platform {
+        NativePlatform::Android => {
+            run(Command::new("adb").args([
+                "-s",
+                device,
+                "shell",
+                "am",
+                "start",
+                "-W",
+                "-a",
+                "android.intent.action.MAIN",
+                "-c",
+                "android.intent.category.HOME",
+            ]))
+            .map_err(|e| format!("adb am start HOME: {e}"))?;
+            std::thread::sleep(away);
+            // What tapping the launcher icon sends: the app's existing task comes to the front.
+            run(Command::new("adb").args([
+                "-s",
+                device,
+                "shell",
+                "am",
+                "start",
+                "-W",
+                "-a",
+                "android.intent.action.MAIN",
+                "-c",
+                "android.intent.category.LAUNCHER",
+                "-f",
+                "0x10200000",
+                "-n",
+                ANDROID_ACTIVITY,
+            ]))
+            .map_err(|e| format!("adb am start: {e}"))?;
+        }
+        NativePlatform::Ios => {
+            // Opening another app is how a person leaves one on a phone.
+            run(Command::new("xcrun").args(["simctl", "launch", device, "com.apple.Preferences"]))
+                .map_err(|e| format!("simctl launch Settings: {e}"))?;
+            std::thread::sleep(away);
+            // Brings the running app to the front; only an app the OS ended starts again,
+            // and that one needs its listener's port (apps/ios/run.sh).
+            run(Command::new("xcrun")
+                .args(["simctl", "launch", device, PHONE_BUNDLE])
+                .env("SIMCTL_CHILD_FUTO_PUPPET_PORT", port.to_string()))
+            .map_err(|e| format!("simctl launch: {e}"))?;
+        }
+    }
+    while !matches!(call(target, "state", &json!({})), Ok(reply) if reply.status == 200) {
+        if started.elapsed() > away + RELAUNCH_CEILING {
+            return Err(format!(
+                "the app did not answer within {}s of coming back",
+                RELAUNCH_CEILING.as_secs()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    screen::settle(target, &screen::view(target)?, false)?;
+    let after = phone_pid(*platform, device);
+    let process = match after {
+        Some(after) if after == before => format!("the same process came back (pid {after})"),
+        Some(after) => format!("the OS had ended it: a new process (pid {before} → {after})"),
+        None => "the app is not running after coming back".to_string(),
+    };
+    Ok(format!(
+        "OK background · away {:.1} s · {process}\n{}",
+        away.as_secs_f64(),
         look(target)?
     ))
 }

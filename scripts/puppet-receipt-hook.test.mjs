@@ -25,6 +25,7 @@ describe('the receipt hook', () => {
       `target/debug/futo-puppet press '{"key":"Enter"}' | cat`,
       `just puppet hover '{"text":"milk"}' | tail -3`,
       `FUTO_PUPPET_TARGET=android just puppet relaunch | tail -20`,
+      `FUTO_PUPPET_TARGET=ios just puppet background '{"seconds":5}' | tail -20`,
       `just puppet look | head -40`,
       `(just puppet do GoBack) | tail -3`,
       `cargo run -q -p futo-puppet -- do GoBack | head`,

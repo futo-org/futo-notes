@@ -48,6 +48,12 @@ pub(crate) fn run(args: &[String]) -> Result<ExitCode, String> {
             print!("{receipt}");
             Ok(ExitCode::SUCCESS)
         }
+        Invocation::Background(args) => {
+            let receipt = background(&target, &args)?;
+            append_trace("background", &json!({ "args": args, "receipt": receipt }));
+            print!("{receipt}");
+            Ok(ExitCode::SUCCESS)
+        }
     }
 }
 

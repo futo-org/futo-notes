@@ -1,6 +1,12 @@
 use super::*;
 
 #[test]
+fn background_on_desktop_is_refused() {
+    let error = background(&Target::Desktop(1), &json!({})).unwrap_err();
+    assert!(error.contains("phones"), "{error}");
+}
+
+#[test]
 fn relaunch_on_desktop_is_refused_with_what_to_do() {
     let error = relaunch(&Target::Desktop(1)).unwrap_err();
     assert!(error.contains("just tauri-dev"), "{error}");
