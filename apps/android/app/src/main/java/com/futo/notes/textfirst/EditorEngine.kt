@@ -135,7 +135,7 @@ internal class EditorEngine(
         if (change != null) accept(change) else if (keepStart != mirror.selStart || keepEnd != mirror.selEnd) postUpdate(emptyList(), emptyList())
     }
 
-    fun selectAll() = command { select(0, mirror.text.length, fromView = false, finishTail = false); streamTail(0) }
+    fun selectAll() = command { selectAllNow() }
 
     /** A selection the host chooses (restoring the caret after a reload). */
     fun hostSelect(start: Int, end: Int) = command { select(start, end, fromView = false) }
@@ -247,6 +247,9 @@ internal class EditorEngine(
     internal fun command(onUnavailable: () -> Unit = {}, block: () -> Unit) = handler.post {
         executeCommand(onUnavailable, block)
     }
+
+    /** A command run now, on this thread: a keyboard's shortcut, in order with its other input. */
+    internal fun commandNow(block: () -> Unit) = executeCommand({}, block)
 
     private fun executeCommand(onUnavailable: () -> Unit, block: () -> Unit) {
         if (deferredUntilOpen { executeCommand(onUnavailable, block) }) return

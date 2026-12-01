@@ -363,6 +363,8 @@ internal class TextFirstEditText(
         post { onTextContextMenuItem(id) }
     }
 
+    override fun keyboardShortcut(engine: EditorEngine, id: Int) = clipboard.keyboardShortcut(engine, id)
+
     override fun imageContent(info: android.view.inputmethod.InputContentInfo, flags: Int) =
         clipboard.commitContent(info, flags) { post(it) }
 

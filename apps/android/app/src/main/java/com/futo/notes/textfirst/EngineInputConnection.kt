@@ -21,7 +21,8 @@ import uniffi.futo_notes_ffi.EditorParagraphKey
  * run ahead of the engine's acceptance.
  *
  * Methods that need the view (context-menu actions, hardware-style key events
- * that move the caret) are forwarded to the UI thread through [view].
+ * that move the caret) are forwarded to the UI thread through [view]; a Ctrl
+ * shortcut runs here, through [ViewSide.keyboardShortcut], in input order.
  */
 internal open class EngineInputConnection(
     protected val engine: EditorEngine,
@@ -31,6 +32,8 @@ internal open class EngineInputConnection(
     interface ViewSide {
         fun contextMenuAction(id: Int)
         fun navigationKey(event: KeyEvent)
+        /** A keyboard's Ctrl shortcut ([imeShortcut]'s menu id), run on the editor thread before its next input. */
+        fun keyboardShortcut(engine: EditorEngine, id: Int)
         fun imageContent(info: InputContentInfo, flags: Int): Boolean
 
         /** The image or code block a tap selected as one object, while that is still the whole selection. */
@@ -53,6 +56,7 @@ internal open class EngineInputConnection(
     private var collapse: Collapse? = null
     private data class Replacement(val seq: Int, val revision: ULong, val caret: Int, val start: Int, val end: Int)
     private var replacement: Replacement? = null
+    private val selectAllWord = SelectAllWord(engine)
 
     private fun current(pending: Replacement): Boolean = pending.seq == engine.seq && pending.revision == engine.rev &&
         pending.caret == engine.selStart && pending.caret == engine.selEnd && engine.mirror.overlay == null
@@ -78,6 +82,7 @@ internal open class EngineInputConnection(
     }
 
     private fun flushSelection() {
+        selectAllWord.armed = false
         replacement?.let { pending ->
             replacement = null
             if (current(pending)) engine.selectFromView(pending.seq, pending.start, pending.end, force = true)
@@ -196,8 +201,10 @@ internal open class EngineInputConnection(
     }
 
     override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+        val afterSelectAll = selectAllWord.disarm()
         flushSelection()
         if (cell && !engine.editingCell) return true
+        if (afterSelectAll) engine.whenOpen { selectAllWord.take()?.let { engine.imeSetComposingRegion(it.start, it.end) } }
         trace("setComposingText(" + "textLength=" + text.length + " " + "newCursorPosition=" + newCursorPosition + ")")
         engine.imeSetComposing(text.toString())
         return true
@@ -220,6 +227,12 @@ internal open class EngineInputConnection(
     }
 
     override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+        if (selectAllWord.disarm()) {
+            flushSelection()
+            val value = text.toString()
+            if (!cell || engine.editingCell) engine.whenOpen { selectAllWord.take()?.let { engine.imeReplace(it.start, it.end, value) } ?: engine.imeCommit(value) }
+            return true
+        }
         val pending = replacement
         if (pending != null && (!current(pending) || (cell && !engine.editingCell))) {
             replacement = null
@@ -298,8 +311,13 @@ internal open class EngineInputConnection(
 
     override fun performContextMenuAction(id: Int): Boolean {
         flushSelection()
-        view.contextMenuAction(id)
+        if (id in ORDERED_MENU_ACTIONS) keyboardShortcut(id) else view.contextMenuAction(id)
         return true
+    }
+
+    private fun keyboardShortcut(id: Int) {
+        if (id == android.R.id.selectAll) selectAllWord.selectAll(batch > 0) { view.keyboardShortcut(engine, id) }
+        else view.keyboardShortcut(engine, id)
     }
 
     override fun beginBatchEdit(): Boolean { batch += 1; return true }
@@ -323,7 +341,9 @@ internal open class EngineInputConnection(
         cell && engine.selStart == engine.selEnd && engine.selStart == engine.delimiterRowFinishedAt
 
     override fun sendKeyEvent(event: KeyEvent): Boolean {
+        val armed = selectAllWord.armed && event.action == KeyEvent.ACTION_UP // a key-up keeps it
         flushSelection()
+        selectAllWord.armed = armed
         if (cell && !engine.editingCell) return true
         trace("sendKeyEvent(" + "event.action=" + event.action + " " + "event.keyCode=" + event.keyCode + ")")
         if (event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || event.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) {
@@ -343,6 +363,8 @@ internal open class EngineInputConnection(
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END,
             KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> view.navigationKey(event)
             else -> {
+                // A Ctrl or Meta chord is never a character: the note's shortcut, or nothing.
+                if (event.isCtrlPressed || event.isMetaPressed) { imeShortcut(event)?.let(::keyboardShortcut); return true }
                 val char = event.unicodeChar
                 if (char != 0) engine.imeCommit(String(Character.toChars(char)))
             }

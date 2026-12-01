@@ -16,7 +16,8 @@ import android.view.inputmethod.InputContentInfo
  */
 internal class TextFirstClipboard(
     private val context: Context,
-    private val selectAll: (EditorEngine) -> Unit = { it.selectAll() },
+    /** What Select all selects, run on the editor thread. */
+    private val selectAll: (EditorEngine) -> Unit = { it.selectAllNow() },
     private val engine: () -> EditorEngine?,
 ) {
     var onImageContent: ((Uri, () -> Unit) -> Boolean)? = null
@@ -38,12 +39,35 @@ internal class TextFirstClipboard(
                 val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.toString() else null
                 if (!text.isNullOrEmpty()) engine.paste(text)
             }
-            android.R.id.selectAll -> selectAll(engine)
+            android.R.id.selectAll -> engine.command { selectAll(engine) }
             android.R.id.undo -> engine.undo()
             android.R.id.redo -> engine.redo()
             else -> return false
         }
         return true
+    }
+
+    /**
+     * A keyboard's Ctrl shortcut (FUTO Keyboard's Select all, Copy, Cut, Paste, Undo and Redo keys), on the editor
+     * thread: it runs now, in order with the keyboard's other input, so text the keyboard sends after it lands after it.
+     */
+    fun keyboardShortcut(engine: EditorEngine, id: Int) {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        when (id) {
+            android.R.id.copy, android.R.id.cut ->
+                engine.commandNow { engine.copyNow(cut = id == android.R.id.cut) { deliver(clipboard, it) } }
+            // The clipboard is read when the paste runs: after a Cut before it that waited for the note to open.
+            android.R.id.paste, android.R.id.pasteAsPlainText -> engine.commandNow {
+                val clip = clipboard.primaryClip
+                val image = clipImageUri(clip, context.contentResolver)
+                if (image != null) { main.post { onImageContent?.invoke(image) {} }; return@commandNow }
+                val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.toString() else null
+                if (!text.isNullOrEmpty()) engine.pasteNow(text)
+            }
+            android.R.id.selectAll -> engine.commandNow { engine.settleCompositionForSelectAll(restartKeyboard = false); selectAll(engine) }
+            android.R.id.undo -> engine.commandNow { engine.undoNow() }
+            android.R.id.redo -> engine.commandNow { engine.redoNow() }
+        }
     }
 
     /** A block's copy glyph: its code from [start] to [end], no fences, onto the clipboard. */
