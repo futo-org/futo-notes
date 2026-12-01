@@ -281,11 +281,25 @@ impl NativeEditorSession {
                 return Ok(None);
             };
             let content = session.display_to_utf16(rev, cell.content)?;
+            let utf16_at = |offset: DisplayOffset| -> Result<u64, EditorSessionError> {
+                let at = DisplayRange {
+                    start: offset,
+                    end: offset,
+                };
+                Ok(session.display_to_utf16(rev, at)?.start.0 as u64)
+            };
+            let row_start = match table.row_lines.get(focus.row) {
+                Some(line) => utf16_at(line.start)?,
+                None => utf16_at(table.display.start)?,
+            };
             Ok(Some(EditorCellView {
                 row: focus.row as u32,
                 column: focus.column as u32,
                 start: content.start.0 as u64,
                 end: content.end.0 as u64,
+                row_start,
+                table_start: utf16_at(table.display.start)?,
+                controls: table.controls.map(Into::into),
             }))
         })
     }
@@ -296,8 +310,14 @@ impl NativeEditorSession {
 pub struct EditorCellView {
     pub row: u32,
     pub column: u32,
+    /// The cell's content range, in UTF-16 units of the whole display.
     pub start: u64,
     pub end: u64,
+    /// Where the cell's row line and its table begin, in UTF-16 units of the whole display.
+    pub row_start: u64,
+    pub table_start: u64,
+    /// What the row and column menus may do at this cell.
+    pub controls: Option<super::tables::EditorTableControls>,
 }
 
 /// Toolbar manifest ids to light and to dim for the current selection.
