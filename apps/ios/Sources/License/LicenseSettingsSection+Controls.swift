@@ -206,10 +206,9 @@ extension LicenseSettingsSection {
             Text(localization.localizedText(Self.copyPath(for: action)))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.primary)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 11)
+                .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .overlay(Capsule().stroke(Theme.primary, lineWidth: 1.5))
+                .modifier(PillShape(fill: nil, stroke: Theme.primary))
         }
         .buttonStyle(.plain)
         .disabled(license.appStoreBusy)
@@ -232,9 +231,8 @@ extension LicenseSettingsSection {
         Text(text)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 11)
-            .background(Theme.primary, in: Capsule())
+            .multilineTextAlignment(.center)
+            .modifier(PillShape(fill: Theme.primary, stroke: nil))
     }
 
     func textLabel(_ text: String) -> some View {
@@ -265,5 +263,30 @@ extension LicenseSettingsSection {
         case .buyInAppStore: return "license-buy-app-store"
         case .restorePurchases: return "license-restore-purchases"
         }
+    }
+}
+
+/// A button's pill: a capsule at one line, and at the accessibility sizes, where the label
+/// wraps, a rounded rectangle with room around the text so it never touches the edge.
+private struct PillShape: ViewModifier {
+    let fill: Color?
+    let stroke: Color?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var roomy: CGFloat = 17
+
+    func body(content: Content) -> some View {
+        let wraps = typeSize.isAccessibilitySize
+        let shape: AnyShape =
+            wraps ? AnyShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            : AnyShape(Capsule())
+        content
+            .padding(.horizontal, wraps ? 24 : 18)
+            .padding(.vertical, wraps ? roomy : 11)
+            .background {
+                if let fill { shape.fill(fill) }
+            }
+            .overlay {
+                if let stroke { shape.stroke(stroke, lineWidth: 1.5) }
+            }
     }
 }

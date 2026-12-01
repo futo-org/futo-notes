@@ -91,6 +91,9 @@ struct FindInNoteBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(localization.localizedText("editor.find.clearQuery"))
+                .futoLargeContent(
+                    localization.localizedText("editor.find.clearQuery"),
+                    systemImage: "xmark.circle.fill")
             }
         }
         .padding(.horizontal, Typography.cappedScaled(12))

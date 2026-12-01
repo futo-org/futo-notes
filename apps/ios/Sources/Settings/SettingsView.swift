@@ -15,7 +15,6 @@ struct SettingsView: View {
     @EnvironmentObject private var licenseStorefront: LicenseStorefront
     @Environment(\.dismiss) private var dismiss
     @Environment(\.localization) private var localization
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// "light" | "dark" | "auto". Applied app-wide by FutoNotesApp's
     /// appearanceOverride; the native editor follows automatically because
@@ -70,26 +69,7 @@ struct SettingsView: View {
                     Button {
                         navigation.sheet = .settingsSync
                     } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: sync.connected ? "checkmark.icloud.fill" : "icloud")
-                                .font(.title3)
-                                .foregroundStyle(Theme.primary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(localization.localizedText("settings.sync.label"))
-                                    .foregroundStyle(.primary)
-                                Text(
-                                    sync.connected
-                                        ? sync.localizedStatus(localization)
-                                        : localization.localizedText(
-                                            "settings.sync.localDescription")
-                                )
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                            }
-                            Spacer()
-                            syncBadge
-                        }
+                        SettingsSyncRow()
                     }
                 }
 
@@ -347,22 +327,6 @@ struct SettingsView: View {
                 // tint, so name the gray outright.
                 .foregroundStyle(Color(.secondaryLabel))
         }
-    }
-
-    /// SYNCED / LOCAL pill shown on the single "Sync" row.
-    private var syncBadge: some View {
-        Text(
-            sync.connected
-                ? localization.localizedText("settings.sync.syncedBadge")
-                : localization.localizedText("settings.sync.localBadge")
-        )
-        .font(.caption2.bold())
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .foregroundStyle(sync.connected ? Color.green : Color.secondary)
-        .background(
-            (sync.connected ? Color.green : Color.secondary).opacity(0.15),
-            in: Capsule())
     }
 
     private var appVersion: String {

@@ -50,7 +50,7 @@ extension TextFirstLayoutFragment {
 
     private func checkboxRect(_ unit: (rect: CGRect, rightToLeft: Bool), row: Row) -> CGRect {
         let side = TextFirstMetrics.checkboxSide
-        let x = fromTextSide(unit, Typography.metric(8))
+        let x = fromTextSide(unit, TextFirstMetrics.checkboxGap)
         return CGRect(
             x: unit.rightToLeft ? x : x - side, y: markerCenterY(row) - side / 2, width: side,
             height: side)
@@ -113,7 +113,7 @@ extension TextFirstLayoutFragment {
         case .bullet:
             let d = Typography.metric(6)
             let r = CGRect(
-                x: point.x + fromTextSide(unit, Typography.metric(14)) - d / 2,
+                x: point.x + fromTextSide(unit, Typography.gutter(14)) - d / 2,
                 y: point.y + markerCenterY(row) - d / 2,
                 width: d, height: d)
             switch list.level % 3 {

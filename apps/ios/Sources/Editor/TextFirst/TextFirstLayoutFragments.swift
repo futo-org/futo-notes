@@ -55,13 +55,13 @@ typealias TextFirstListRow = (
 
 enum TextFirstMetrics {
     /// The engine's nesting level determines layout, independent of source whitespace.
-    /// Every size here scales with the text (`Typography.metric`), so list indents, marker
-    /// columns and quote bars keep their proportion to the text at every size.
-    static var listLevel: CGFloat { Typography.metric(24) }
+    /// Indents, marker columns and gaps scale with the text up to xxxL and stop there
+    /// (`Typography.gutter`): beyond it they would take the text column. Quote bars scale fully.
+    static var listLevel: CGFloat { Typography.gutter(24) }
     /// A bullet's or checkbox's column, and the narrowest a number's.
-    static var markerStep: CGFloat { Typography.metric(30) }
+    static var markerStep: CGFloat { Typography.gutter(30) }
     /// The gap between a number and its item's text.
-    static var numberGap: CGFloat { Typography.metric(6) }
+    static var numberGap: CGFloat { Typography.gutter(6) }
     static var numberFont: UIFont { Typography.listNumber }
 
     static func listIndent(_ row: TextFirstListRow) -> CGFloat {
@@ -86,7 +86,10 @@ enum TextFirstMetrics {
     static func quoteIndent(depth: Int) -> CGFloat {
         depth > 0 ? Typography.metric(14) + CGFloat(depth - 1) * Typography.metric(14) : 0
     }
-    static var checkboxSide: CGFloat { Typography.metric(18) }
+    /// Grows with the text, but always leaves the gap before the item's text in its column.
+    static var checkboxSide: CGFloat { min(Typography.metric(18), markerStep - checkboxGap) }
+    /// Between a checkbox and its item's text.
+    static var checkboxGap: CGFloat { Typography.gutter(8) }
 }
 
 final class TextFirstLayoutFragment: NSTextLayoutFragment {

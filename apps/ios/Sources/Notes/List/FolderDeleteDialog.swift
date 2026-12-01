@@ -36,7 +36,7 @@ struct FolderDeleteDialog: View {
             ZStack {
                 Color.black.opacity(shown ? 0.18 : 0)
                     .ignoresSafeArea()
-                card(maxHeight: geometry.size.height * 0.9)
+                card(maxHeight: geometry.size.height * 0.8)
                     // 306 pt wide, and as wide as the screen allows at accessibility sizes.
                     .frame(width: typeSize.isAccessibilitySize ? nil : 306)
                     .frame(maxWidth: typeSize.isAccessibilitySize ? 420 : 306)
