@@ -6,7 +6,16 @@ package com.futo.notes.sync.hosted
 // [HostedSetupModel.forgetEffect]); the twin of iOS `HostedSetupModel.signOut`
 // and `forgetVault`.
 
-/** Called only after the confirmation dialog the account card owns. */
+/**
+ * Called only after the confirmation dialog the account card owns.
+ *
+ * Then the Custom Tab the person signs in with opens the page that signs that
+ * browser out of the FUTO account too: the identity provider has no logout
+ * endpoint, so otherwise the next sign-in would walk straight back in. It
+ * hands the browser back on [HostedSetupModel.returnUri], which pops the tab.
+ * Best-effort — no browser, or a person who closes the tab, leaves this device
+ * exactly as signed out.
+ */
 suspend fun HostedSetupModel.signOut() {
     deleteAfterSignIn = false
     cancelPairing()
@@ -15,8 +24,20 @@ suspend fun HostedSetupModel.signOut() {
     recoveryKeyReplaced = false
     step { setup ->
         signOutEffect(setup)
+        runCatching { shell.openAuthTab(setup.signedOutPage(returnUri())) {} }
+            .onFailure { log("opening the FUTO account sign-out page failed: $it") }
         readStep(setup)
     }
+}
+
+/**
+ * The FUTO account's own management page, for the account this device is
+ * signed in to, in the same Custom Tab as sign-in so it finds that session.
+ * Its Done button hands the browser back on [HostedSetupModel.returnUri].
+ */
+suspend fun HostedSetupModel.manageFutoAccount() {
+    val sub = account?.sub?.takeIf { it.isNotEmpty() } ?: return
+    step { setup -> shell.openAuthTab(setup.accountPage(sub, returnUri())) {} }
 }
 
 /**

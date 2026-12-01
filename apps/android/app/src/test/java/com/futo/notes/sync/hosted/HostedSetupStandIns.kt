@@ -332,7 +332,11 @@ internal class StandInShell : HostedSetupShell {
     var dismissImmediately = false
     private var onDismiss: (() -> Unit)? = null
 
+    /** Set to have opening a tab fail, as on a device with no browser. */
+    var openFailure: Exception? = null
+
     override fun openAuthTab(url: String, onDismiss: () -> Unit) {
+        openFailure?.let { throw it }
         openedUrls.add(url)
         this.onDismiss = onDismiss
         if (dismissImmediately) onDismiss()
@@ -413,6 +417,9 @@ internal suspend fun HostedSetupModel.signInThroughTheBrowser(@Suppress("UNUSED_
 
 internal const val REDIRECT = "tech.futo.notes.dev:/sign-in?code=c&state=s"
 
+/** Where an account page hands the browser back in a dev build. */
+internal const val RETURN = "tech.futo.notes.dev:/return"
+
 /** Rust's purchase rule for the `direct` flavor: the web link, where the deployment has it. */
 internal val directSurface: (BillingRails) -> HostedPurchaseSurface =
     { rails -> HostedPurchaseSurface(appStore = false, play = false, webCheckout = rails.web) }
@@ -451,6 +458,7 @@ internal fun model(
     probe = { flow },
     readMinimumVaultPasswordLength = { 12 },
     redirectUri = { "tech.futo.notes.dev:/sign-in" },
+    returnUri = { RETURN },
     log = {},
 )
 
@@ -478,6 +486,7 @@ internal fun model(
     parseScanned = { _, code -> parse(code) },
     readMinimumVaultPasswordLength = { 12 },
     redirectUri = { "tech.futo.notes.dev:/sign-in" },
+    returnUri = { RETURN },
     log = {},
 )
 

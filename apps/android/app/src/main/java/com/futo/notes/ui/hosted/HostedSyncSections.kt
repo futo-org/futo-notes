@@ -7,6 +7,7 @@ import com.futo.notes.sync.hosted.subscribe
 import com.futo.notes.sync.hosted.HostedStoreBilling
 import com.futo.notes.sync.hosted.HostedStoreEvents
 import com.futo.notes.sync.hosted.mayOpenPortal
+import com.futo.notes.sync.hosted.manageFutoAccount
 import com.futo.notes.sync.hosted.manageSubscription
 import com.futo.notes.sync.hosted.rereadAccount
 import com.futo.notes.sync.hosted.managesInStore
@@ -310,6 +311,7 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
             syncStatus = sync.localizedStatus(localization),
             busy = model.busy,
             onManage = if (model.mayOpenPortal || model.managesInStore) suspend { model.manageSubscription() } else null,
+            onManageAccount = { model.manageFutoAccount() },
             onChangeVaultPassword = { model.beginChangeVaultPassword() },
             onNewRecoveryKey = { model.newRecoveryKey() },
             onScanAnotherDevice = { model.openScanner() },

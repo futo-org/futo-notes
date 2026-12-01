@@ -21,12 +21,17 @@ sealed interface IntentRoute {
 /**
  * [hostedScheme] is this build's redirect scheme, from the engine's
  * `hostedRedirectUri`; a redirect for the other build's scheme is not this
- * app's and goes nowhere.
+ * app's and goes nowhere. [hostedReturn] is the engine's `hostedReturnUri`:
+ * an account page (signing the browser out, managing the account) handing
+ * the browser back. Arriving is all it does — the redirect activity has
+ * already brought the app back over the tab — so it goes nowhere either,
+ * and never reaches the wizard as a sign-in to complete.
  */
-fun intentRouteOf(action: String?, data: String?, hostedScheme: String): IntentRoute {
+fun intentRouteOf(action: String?, data: String?, hostedScheme: String, hostedReturn: String): IntentRoute {
     if (action != android.content.Intent.ACTION_VIEW || data.isNullOrEmpty()) return IntentRoute.None
     val scheme = data.substringBefore(':', missingDelimiterValue = "")
     return when {
+        data.substringBefore('?').equals(hostedReturn, ignoreCase = true) -> IntentRoute.None
         scheme.equals(hostedScheme, ignoreCase = true) -> IntentRoute.HostedSignIn(data)
         scheme.startsWith("tech.futo.notes", ignoreCase = true) -> IntentRoute.None
         else -> IntentRoute.License(data)

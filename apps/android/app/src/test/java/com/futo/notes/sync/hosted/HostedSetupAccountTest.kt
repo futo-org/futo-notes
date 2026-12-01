@@ -29,6 +29,66 @@ class HostedSetupAccountTest {
     }
 
     @Test
+    fun `signing out then signs the browser out of the FUTO account`() = runBlocking {
+        val setup = unlockedSetup()
+        val shell = StandInShell()
+        val wizard = model(setup, shell)
+
+        wizard.load()
+        wizard.signOut()
+
+        // After this device is signed out, never before: the page is the
+        // browser's half, and this device's half does not wait on it.
+        assertTrue(setup.calls.indexOf("signOut") < setup.calls.indexOf("signedOutPage"))
+        assertEquals(
+            listOf("https://notes-sync.example/account/sign-out?redirect_uri=$RETURN"),
+            shell.openedUrls,
+        )
+        assertEquals(HostedScreen.SIGN_IN, wizard.screen)
+    }
+
+    @Test
+    fun `a sign-out page that cannot open leaves the device signed out`() = runBlocking {
+        val setup = unlockedSetup()
+        val shell = StandInShell().apply { openFailure = IllegalStateException("no browser") }
+        val wizard = model(setup, shell)
+
+        wizard.load()
+        wizard.signOut()
+
+        assertEquals(HostedScreen.SIGN_IN, wizard.screen)
+        assertNull(wizard.errorMessage)
+    }
+
+    @Test
+    fun `manage FUTO account opens the account page for this account`() = runBlocking {
+        val setup = unlockedSetup()
+        val shell = StandInShell()
+        val wizard = model(setup, shell)
+
+        wizard.load()
+        wizard.manageFutoAccount()
+
+        assertTrue(setup.calls.contains("accountPage:user_2abc"))
+        assertEquals(
+            listOf("https://notes-sync.example/account?sub=user_2abc&redirect_uri=$RETURN"),
+            shell.openedUrls,
+        )
+    }
+
+    @Test
+    fun `manage FUTO account opens nothing for a server that names no subject`() = runBlocking {
+        val setup = unlockedSetup().apply { sub = "" }
+        val shell = StandInShell()
+        val wizard = model(setup, shell)
+
+        wizard.load()
+        wizard.manageFutoAccount()
+
+        assertTrue(shell.openedUrls.isEmpty())
+    }
+
+    @Test
     fun `a failure is reported as a sentence and does not leave the screen busy`() = runBlocking {
         val setup = StandInSetup().apply {
             vaultHasKeyMaterial = true

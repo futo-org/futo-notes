@@ -30,6 +30,7 @@ import uniffi.futo_notes_ffi.WriteRefusal
 import uniffi.futo_notes_ffi.hostedPortalSurface
 import uniffi.futo_notes_ffi.hostedPurchaseSurface
 import uniffi.futo_notes_ffi.hostedRedirectUri
+import uniffi.futo_notes_ffi.hostedReturnUri
 import uniffi.futo_notes_ffi.minVaultPasswordLength
 import uniffi.futo_notes_ffi.probeSignInFlow
 
@@ -146,7 +147,12 @@ class HostedSetupModel(
      * native library to ask.
      */
     internal val redirectUri: () -> String = { hostedRedirectUri(BuildConfig.HOSTED_DEV_REDIRECT) },
-    private val log: (String) -> Unit = { android.util.Log.e("FutoHosted", it) },
+    /**
+     * Where an account page hands the browser back (`hostedReturnUri`), which
+     * pops its tab and completes nothing. A parameter for the same reason.
+     */
+    internal val returnUri: () -> String = { hostedReturnUri(BuildConfig.HOSTED_DEV_REDIRECT) },
+    internal val log: (String) -> Unit = { android.util.Log.e("FutoHosted", it) },
 ) {
     var screen by mutableStateOf(HostedScreen.LOADING)
         internal set

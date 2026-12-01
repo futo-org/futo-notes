@@ -371,7 +371,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun routeOf(intent: Intent?): IntentRoute =
-        intentRouteOf(intent?.action, intent?.data?.toString(), hostedRedirectScheme)
+        intentRouteOf(intent?.action, intent?.data?.toString(), hostedRedirectScheme, hostedReturn)
 
     override fun onDestroy() {
         TestHooks.uninstall(this)

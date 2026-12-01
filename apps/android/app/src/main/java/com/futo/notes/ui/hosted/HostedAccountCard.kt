@@ -52,6 +52,8 @@ fun ColumnScope.HostedAccountCard(
     busy: Boolean,
     /** Null where the portal may not be linked to (ADR 0005, 0007, 0014). */
     onManage: (suspend () -> Unit)?,
+    /** The FUTO account's own page, in the sign-in browser. */
+    onManageAccount: suspend () -> Unit,
     onChangeVaultPassword: () -> Unit,
     onNewRecoveryKey: suspend () -> Unit,
     onScanAnotherDevice: () -> Unit,
@@ -94,6 +96,10 @@ fun ColumnScope.HostedAccountCard(
                         refuseWhileBusy(busy)
                         manage()
                     }
+                },
+                PuppetVerb("ManageFutoAccount", controls = listOf("sync.hosted.account.manageAccount")) {
+                    refuseWhileBusy(busy)
+                    onManageAccount()
                 },
                 PuppetVerb("OpenVaultPasswordChange", controls = listOf("sync.hosted.account.changeVaultPassword")) {
                     refuseWhileBusy(busy)
@@ -159,6 +165,17 @@ fun ColumnScope.HostedAccountCard(
     }
 
     Text(syncStatus, style = FutoType.small, color = c.textSecondary)
+
+    OutlinedButton(
+        enabled = !busy,
+        shape = RoundedCornerShape(FutoRadius.md),
+        onClick = { scope.launch { onManageAccount() } },
+    ) {
+        Text(
+            localization.localizedText("sync.hosted.account.manageAccount"),
+            color = c.textSecondary,
+        )
+    }
 
     // Neither asks for a current secret: this device already holds the vault
     // key, and one set up by scanning a code never knew the vault password
