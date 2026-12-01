@@ -42,6 +42,12 @@ describe('classifySyncError — desktop invoke() rejects with Rust reqwest strin
     expect(classifySyncError('connection refused')).toBe('transient');
     expect(classifySyncError('transport error: operation timed out')).toBe('transient');
   });
+
+  it('classifies a dropped live event stream as transient, so it waits out the grace', () => {
+    expect(classifySyncError('read: event stream closed')).toBe('transient');
+    expect(classifySyncError('read: event stream idle timeout')).toBe('transient');
+    expect(classifySyncError('read: error decoding response body')).toBe('transient');
+  });
 });
 
 describe('classifySyncError — real server/auth errors stay actionable', () => {

@@ -16,7 +16,10 @@
   cleared by the next clean sync) while a **stream** connect/read failure
   emits `status: "reconnecting"` (`live: false`, cleared when the stream
   reconnects or on dismiss — deliberately NOT by a clean poll, which proves
-  syncing works but not that the stream recovered). → futo-notes-sync
+  syncing works but not that the stream recovered). A stream that drops
+  mid-read (`read: event stream closed`, `read: event stream idle timeout`)
+  is transient like a refused connect: it toasts only if the stream stays
+  down past the reconnect grace, not on every proxy close. → futo-notes-sync
   `session/` (`SyncSessionListener::on_error`), `SyncClient::start_live`
   (native), `e2ee_start_live` + syncManager.svelte.ts (`handleLiveState`) +
   SyncStatusBar.svelte (desktop)

@@ -2,8 +2,10 @@ import { errorText } from '$shared/errorText';
 import type { LocalizedMessage } from '$shared/localization';
 import { sessionState } from './syncSessionState';
 
+// `read:` is the live event stream dropping mid-read (closed, idle timeout,
+// body error); the loop reconnects on its own (connected_stream.rs).
 const RUST_TRANSPORT_ERROR =
-  /^transport error:|error sending request|error trying to connect|connection refused|dns error|operation timed out|network is unreachable/i;
+  /^transport error:|^read: |error sending request|error trying to connect|connection refused|dns error|operation timed out|network is unreachable/i;
 const HTTP_STATUS_ERROR = /\bHTTP\s+\d{3}\b/i;
 
 export type SyncErrorClass = 'transient' | 'actionable';
