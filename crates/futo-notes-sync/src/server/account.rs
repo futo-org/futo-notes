@@ -147,6 +147,8 @@ impl Http {
                 // Keeps the 409 the caller dispatches on — only the body was
                 // unreadable — but still names why it was unreadable.
                 .map_err(|error| HttpError {
+                    purge_at: None,
+                    code: None,
                     status: Some(409),
                     message: error_chain(&error),
                 });

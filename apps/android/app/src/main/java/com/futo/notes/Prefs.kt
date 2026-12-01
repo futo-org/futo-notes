@@ -34,6 +34,20 @@ object Prefs {
     const val SESSION_TOKEN_IV = "session_token_iv"
     const val SESSION_TOKEN_CT = "session_token_ct"
 
+    // The regional service's rotating storage refresh token, the sign-in in
+    // progress (PKCE verifier and state, while the browser is open) and the
+    // account the vault key belongs to (client ADR 0014). Scoped the same way.
+    const val STORAGE_REFRESH_TOKEN_IV = "storage_refresh_token_iv"
+    const val STORAGE_REFRESH_TOKEN_CT = "storage_refresh_token_ct"
+    const val PENDING_SIGN_IN_IV = "pending_sign_in_iv"
+    const val PENDING_SIGN_IN_CT = "pending_sign_in_ct"
+    const val VAULT_ACCOUNT_IV = "vault_account_iv"
+    const val VAULT_ACCOUNT_CT = "vault_account_ct"
+    // Present while the next sign-in must ask for credentials: signing out
+    // sets it, a completed sign-in clears it. Not a secret; kept beside them.
+    const val FRESH_SIGN_IN_IV = "fresh_sign_in_iv"
+    const val FRESH_SIGN_IN_CT = "fresh_sign_in_ct"
+
     // Crash reporting [settings.md:43]. Enabled defaults ON; always-send OFF.
     const val CRASH_ENABLED = "crash_reporting_enabled"
     const val CRASH_ALWAYS_SEND = "crash_always_send"

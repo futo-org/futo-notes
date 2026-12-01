@@ -54,4 +54,23 @@ class SecureStoreKeyScopeTest {
         )
         assertEquals(3, keys.size)
     }
+
+    @Test
+    fun `a hosted secret is scoped to its server as well as its notes root`() {
+        // The desktop keyring's and the iOS Keychain's own shape.
+        val root = "/storage/emulated/0/Documents/FUTO Notes Dev"
+        assertEquals(
+            "storage_refresh_token_ct|https://notes.futo.cloud|$root",
+            SecureStore.hostedKey(Prefs.STORAGE_REFRESH_TOKEN_CT, "https://notes.futo.cloud", root),
+        )
+        assertNotEquals(
+            SecureStore.hostedKey(Prefs.VAULT_KEY_CT, "https://notes.futo.cloud", root),
+            SecureStore.hostedKey(Prefs.VAULT_KEY_CT, "http://127.0.0.1:3425", root),
+        )
+        // Never the pre-launch key it is adopted from.
+        assertNotEquals(
+            SecureStore.scopedKey(Prefs.VAULT_KEY_CT, root),
+            SecureStore.hostedKey(Prefs.VAULT_KEY_CT, "https://notes.futo.cloud", root),
+        )
+    }
 }

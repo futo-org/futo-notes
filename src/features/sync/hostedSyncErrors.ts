@@ -22,11 +22,36 @@ export function hostedErrorMessage(error: unknown): LocalizedMessage {
       return { path: 'sync.hosted.errors.notSignedIn' };
     case 'notHosted':
       return { path: 'sync.hosted.errors.notHosted' };
-    case 'rateLimited':
-      return {
-        path: 'sync.hosted.errors.rateLimited',
-        arguments: { seconds: variant.retryAfterSeconds },
-      };
+    case 'signInMismatch':
+      return { path: 'sync.hosted.errors.signInMismatch' };
+    case 'signInRefused':
+      return { path: 'sync.hosted.errors.signInRefused' };
+    case 'signUpNotAllowed':
+      return { path: 'sync.hosted.errors.signUpNotAllowed' };
+    case 'signInExpired':
+      return { path: 'sync.hosted.errors.signInExpired' };
+    case 'signInAccountChanged':
+      return { path: 'sync.hosted.errors.signInAccountChanged' };
+    case 'reauthenticationRequired':
+      return { path: 'sync.hosted.errors.reauthenticationRequired' };
+    case 'noRegion':
+      return { path: 'sync.hosted.errors.noRegion' };
+    case 'purgeStarted':
+      return { path: 'sync.hosted.errors.purgeStarted' };
+    case 'sessionNotFound':
+      return { path: 'sync.hosted.errors.sessionNotFound' };
+    case 'alreadySubscribed':
+      return { path: 'sync.hosted.errors.alreadySubscribed' };
+    case 'managedByStore':
+      return { path: 'sync.hosted.errors.managedByStore' };
+    case 'billingUnavailable':
+      return { path: 'sync.hosted.errors.billingUnavailable' };
+    case 'storeSubscriptionOwnedElsewhere':
+      return { path: 'sync.hosted.errors.storeSubscriptionOwnedElsewhere' };
+    case 'invalidPurchase':
+      return { path: 'sync.hosted.errors.invalidPurchase' };
+    case 'accountPendingDeletion':
+      return { path: 'sync.hosted.errors.accountPendingDeletion' };
     case 'server':
       return { path: 'sync.hosted.errors.server' };
     case 'network':

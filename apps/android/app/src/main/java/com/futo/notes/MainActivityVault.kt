@@ -4,6 +4,9 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.StorageMode
+import com.futo.notes.sync.hosted.HostedStoreBilling
+import com.futo.notes.sync.hosted.HostedSyncBuild
+import com.futo.notes.sync.hosted.hostedSetupForVault
 import com.futo.notes.ui.showToast
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +80,18 @@ internal fun MainActivity.initVault(root: File) {
     }
 
     store.value = s
+    restoreStorePurchases()
+}
+
+/**
+ * Hands every store purchase this account holds to the hosted server: on each
+ * start, and once the vault first opens. Nothing on `direct`, and nothing
+ * until this vault has a signed-in hosted setup.
+ */
+internal fun MainActivity.restoreStorePurchases() {
+    if (!HostedSyncBuild.isEnabled) return
+    val root = store.value?.rootPath ?: return
+    HostedStoreBilling.onForeground(this) { hostedSetupForVault(secure, root) }
 }
 
 // ── Storage-mode flows ──

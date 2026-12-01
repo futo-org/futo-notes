@@ -20,6 +20,14 @@
   `session/` (`SyncSessionListener::on_error`), `SyncClient::start_live`
   (native), `e2ee_start_live` + syncManager.svelte.ts (`handleLiveState`) +
   SyncStatusBar.svelte (desktop)
+- Live sync **stops** rather than reconnecting when the hosted account refuses
+  sync itself: a `403 account_pending_deletion` on the stream (by code — a bare
+  `403` from a proxy still reconnects), or a cycle ending in a pending deletion,
+  no region, or a revoked sign-in. Nothing a retry changes; the person restores
+  the account, chooses a region or signs in. A cycle that meets one of these on
+  any request ends there as that error, not as one failure per note.
+  → `session/live/connected_stream.rs` `classify_cycle_error`,
+  `session/live/runner.rs`; `a_pending_deletion_stops_sync_until_restored`
 - The `change` event is a doorbell only (`{collectionId, currentVersion}`, no
   content); the client always pulls from its persisted `max_version` cursor, so
   it is robust to missed/duplicated events.

@@ -298,6 +298,7 @@ pub(super) async fn pull_with_checkpoint_client(
     .await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn pull_with_checkpoint_protected_client(
     http: &crate::server::Http,
     state: &ConnectedState,

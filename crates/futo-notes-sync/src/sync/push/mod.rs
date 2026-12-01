@@ -165,7 +165,43 @@ pub(crate) async fn push_with_checkpoint(
     .await
 }
 
+/// A push, ended by any refusal about the account that its writes met
+/// (pending deletion, no region, a revoked sign-in): that outranks whatever
+/// the request that met it reported, and the pull does not run after it.
 pub(super) async fn push_with_checkpoint_client(
+    http: &Http,
+    state: &ConnectedState,
+    root: &Path,
+    progress: &Progress,
+    pre_write: &PreWrite,
+    save_checkpoint: &SaveCheckpoint,
+    held_back: &HashSet<String>,
+) -> Result<(SyncSummary, ConnectedState), CycleFailure> {
+    let pushed = push_files(
+        http,
+        state,
+        root,
+        progress,
+        pre_write,
+        save_checkpoint,
+        held_back,
+    )
+    .await;
+    let Some(stop) = http.take_account_stop() else {
+        return pushed;
+    };
+    let reached = match pushed {
+        Ok((_, reached)) | Err(CycleFailure { state: reached, .. }) => reached,
+    };
+    Err(CycleFailure {
+        kind: stop.into(),
+        state: reached,
+    })
+}
+
+// The same `CycleFailure` every push entry point returns.
+#[allow(clippy::result_large_err)]
+async fn push_files(
     http: &Http,
     state: &ConnectedState,
     root: &Path,

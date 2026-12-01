@@ -45,6 +45,11 @@ rand = "0.10"
 # device that scans this one's QR code. Already in the tree (x11rb pulls it on
 # Linux); a direct edge just makes it available on every desktop OS.
 gethostname = "1.1"
+# The hosted sign-in's loopback listener (sync/hosted_commands/loopback.rs) on
+# the runtime Tauri already runs; already in the tree through futo-notes-sync.
+tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros", "rt"] }
+# Parsing the sign-in redirect's port. Already in the tree through futo-notes-sync.
+url = "2.5"
 tauri-plugin-mcp-bridge = "0.13"
 # 2.6.3 floor: 2.6.2 does not compile on Linux (an `ini::ParseOption` struct literal misses
 # two fields rust-ini 0.21.3 has, E0063); 2.6.3 does.

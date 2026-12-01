@@ -107,6 +107,26 @@
             </intent-filter>
         </activity>
 
+        <!-- The hosted sign-in redirect (client ADR 0014, decision 1):
+             tech.futo.notes in release builds, tech.futo.notes.dev in dev
+             builds, so two installs side by side never take each other's
+             redirect. Scheme only, as for the license link: whether a redirect
+             belongs to the sign-in this device started is Rust's verdict
+             (complete_sign_in checks the address and state). PKCE is what makes
+             a redirect another app intercepted worthless to it. -->
+        <activity
+            android:name=".sync.hosted.HostedSignInRedirectActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${hostedRedirectScheme}" />
+            </intent-filter>
+        </activity>
+
         <activity-alias
             android:name="com.futo.notes.LauncherLightStandard"
             android:targetActivity=".MainActivity"

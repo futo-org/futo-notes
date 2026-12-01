@@ -77,15 +77,23 @@ sections below, `ToggleAutoUpdates`, the updates button as `CheckForUpdates`, `I
 Sidebar: `OpenLicenseSettings`, the license label at its foot.
 
 **Sync settings, every platform.** Each step of hosted sync offers its own controls, and
-only while it is up. Signing in: `SignInWithFuto`, `Subscribe`, then
-`CancelWaitingForBrowser` while the app waits on the page. A new vault: `CreateVault
+only while it is up. Signing in: `StartSignIn`, then `CancelWaitingForBrowser` while the
+app waits on the browser; a debug build signs in as a test-stack user with
+`DebugSignIn {sub}`, which begins a sign-in when none is waiting and finishes it without a
+browser. A device that still holds a vault offers `ForgetVault {answer?}` on
+the sign-in screen. Then `ChooseRegion {regionId}`, and
+`Subscribe` (the web checkout, where the build may link to it) or `SubscribeInStore` (the
+App Store or Play sheet, OS UI: it starts the purchase and answers), with
+`RestorePurchases` (iOS) and `CheckSubscription` beside them. A new vault: `CreateVault
 {vaultPassword, repeat?}`, then the recovery key — `CopyRecoveryKey`, `SaveRecoveryKey
 {path}` (desktop: the save dialog's file, never over an existing one), `ShareRecoveryKey`
 (phones), `SetRecoveryKeySaved {saved}`, `ContinueRecoveryKey`. An existing vault:
 `SelectUnlockMethod {method: vaultPassword｜recoveryKey｜anotherDevice}`, then `UnlockVault
 {vaultPassword}` or `UnlockVault {recoveryKey}` (whichever field is open), or
 `ShowPairingCode` and `CancelPairing` for another device to scan. Signed in:
-`ManageSubscription`, `OpenVaultPasswordChange` (then `ChangeVaultPassword {vaultPassword,
+`ManageSubscription` (the web portal, or the store's own screen for a store
+subscription), `ManageFutoAccount` (the account provider's page, in the sign-in browser),
+`OpenVaultPasswordChange` (then `ChangeVaultPassword {vaultPassword,
 repeat?}` or `CancelVaultPasswordChange`), `ReplaceRecoveryKey` (the old key stops working,
 with no question asked), `SignOutOfFuto {answer?}`, and on the phones `OpenScanner`: the
 scanner's `ScanPairingCode {code, answer?}` stands in for the camera with the string it

@@ -16,8 +16,10 @@ The desktop adapter is split by responsibility:
 
 - **`local_notes.rs`**: the complete `local_notes_*` projection over one `LocalNoteStore`, including desktop trash policy.
 - **`editor_host.rs`**: the `editor_*` commands for the text-first editor's portable page: one worker thread (`src-tauri/src/editor_host/worker.rs`) owns the attached note's `StoreEditorHost`, answers `HostRequest`s, checkpoints and renames (`editor_rename(title)`: one Store save-and-rename, named in the note's own folder) in order, and reports every save and every store-side move of the note (a watcher-seen rename included) as a stamped outcome (`editor:saved` or the command's reply); a switch opens the next note before releasing the previous one, and reloads the note it already holds (`editor_reload` reloads what a token holds); the Store refuses legacy `local_notes_save` writes to the attached note.
-- **`sync/`**: `mod.rs` is only the module map. `tauri_commands.rs` owns the stable `e2ee_*` command surface, `hosted_commands.rs` the `e2ee_hosted_*` one (hosted setup — sign-in, billing, checkout, create/unlock vault, sign out; the engine's `HostedSetup` owns the sequence and this holds the attempt in progress, building one over the keyring when a cold start has none), `cycle_runner.rs` wires manual/live push-first cycles, `frontend_contract.rs` owns serialization, `tauri_events.rs` translates callbacks, and `password_store.rs` keeps this device's E2EE sync secrets — vault password, vault key,
-  session token — in the OS keyring (never on disk; a debug build launched with `FUTO_QA_EPHEMERAL_SECRETS=1` keeps them in memory instead, so QA rebuilds raise no keychain prompt). The session itself is the `sync: SyncSession`
+- **`sync/`**: `mod.rs` is only the module map. `tauri_commands.rs` owns the stable `e2ee_*` command surface, `hosted_commands.rs` the `e2ee_hosted_*` one (hosted setup — sign-in, region, billing, checkout, create/unlock vault, account, devices, delete and restore, sign out; the engine's `HostedSetup` owns the sequence and this holds the attempt in progress, building one over the keyring when a cold start has none; `apps/tauri/src-tauri/src/sync/hosted_commands/loopback.rs` is the one-shot `127.0.0.1` listener the browser returns a sign-in to, which completes it in Rust), `cycle_runner.rs` wires manual/live push-first cycles, `frontend_contract.rs` owns serialization, `tauri_events.rs` translates callbacks, and `password_store.rs` keeps this device's E2EE sync secrets — the self-hosted password and
+  session token, and the hosted vault key, session and storage refresh tokens, region,
+  vault account and sign-in in progress — in the OS keyring (never on disk; a debug build launched with `FUTO_QA_EPHEMERAL_SECRETS=1` keeps them in memory instead, so QA rebuilds raise no keychain prompt), each overwritten
+  in place. The session itself is the `sync: SyncSession`
   field on `AppState` — there is no separate session-state bridge module.
 - **`vault_location.rs`**: the only authority for environment overrides, persisted custom roots, and the CRITICAL debug (`fake-notes`) / release (`futo-notes`) default split.
 - **`filesystem_watcher.rs`**: `notify` lifecycle, rename-cookie pairing, relative-path normalization, `fs:change` emission, and the typed one-shot `WatcherSuppression` service shared by note/folder/sync commands.
@@ -75,14 +77,20 @@ The test harnesses (`just test-cross-platform`, `tests/lib/tauri-test-client/`) 
 - `await window.__testSync.pauseAutoSync()`
 - `await window.__testSync.resumeAutoSync()`
 
-The hosted half (Log in with FUTO) is on the same object:
+The hosted half (Log in with FUTO) is on the same object. It sees who is signed in and
+never a session or storage token — no command hands one to the webview, in debug builds
+either:
 
-- `await window.__testSync.connectHosted({ serverUrl, vaultPassword, door, recoveryKey, stopAtStep })` —
+- `await window.__testSync.connectHosted({ serverUrl, regionId, vaultPassword, door, recoveryKey, stopAtStep })` —
   runs the wizard to a first sync, whichever shape the account is in
 - `window.__testSync.hostedProgress()` — which step it is on, the URL it is waiting
   on a browser to visit, the recovery key, a live pairing payload
-- `await window.__testSync.hostedAccount()` — email, billing, banner
-- `await window.__testSync.hostedSessionToken()` — for the stand-in server's `/standin/*` controls
+- `await window.__testSync.hostedAccount()` — email, region, pending purge, billing, banner
+- `window.__testSync.hostedRefusalBanner()` — the banner the last cycle earned, with no billing read
+- `await window.__testSync.hostedSubscribe()` — the paused-sync banner's checkout
+- `await window.__testSync.deleteHostedAccount()` / `.restoreHostedAccount()` — signs in
+  again (published on `hostedProgress()`) when the server wants a recent sign-in
+- `await window.__testSync.hostedDevices()` / `.revokeHostedDevice(id)`
 - `await window.__testSync.showPairingCode()` / `.acceptPairing(scanned)` — the two pairing sides
 - `await window.__testSync.hostedSignOut()` / `.forgetHosted()`
 
@@ -91,9 +99,14 @@ Notes:
 - `connect()` clears cached E2EE state first so sync state does not bleed across backend switches
 - The same test hooks are available in debug builds created with `VITE_INCLUDE_TEST_HOOKS=true`, which is how `just test-cross-platform` drives the app
 - `connectHosted()` never opens a browser: it publishes the URL on `hostedProgress()`
-  and keeps polling, so the caller visits it (`tests/lib/standin-browser.mjs` does,
-  with a cookie jar). `serverUrl` is required — the compiled-in hosted address is the
-  real service.
+  and waits, so the caller follows it (`tests/lib/hosted-stack-browser.mjs` does, as a
+  test user through mock-oidc's `/test/authorize`, ending at the app's loopback listener).
+  `serverUrl` is required — the compiled-in hosted address is the real service.
+- Puppet signs in the same way with `DebugSignIn {sub}`, which begins a sign-in without
+  opening the browser when none is waiting: the debug-only
+  `e2ee_hosted_debug_finish_sign_in` follows the sign-in URL through a local hosted test
+  stack and delivers the redirect to the listener. It refuses anything but loopback hops,
+  and a release build compiles none of it.
 
 ## Building & Testing
 

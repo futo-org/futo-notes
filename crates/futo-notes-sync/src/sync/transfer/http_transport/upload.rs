@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use tokio::task::{Id, JoinSet};
 
-use crate::server::{batch_write_frame_size, BatchMutation, Http, Mutation};
+use crate::server::{batch_write_frame_size, BatchMutation, Http, HttpError, Mutation};
 
 use crate::sync::chunking::{MAX_BATCH_ENTRIES, TARGET_CHUNK_BYTES};
 use crate::sync::transfer::{CandidateResult, CompletedUpload, UploadCandidate, UploadTarget};
@@ -149,6 +149,11 @@ impl UploadDispatcher {
                 UploadDispatch::Batch(candidate, mutation) => {
                     (candidate, map_batch_mutation(mutation))
                 }
+                // The account refused a write already (pending deletion, a
+                // revoked sign-in): the rest would only be refused too.
+                UploadDispatch::Classic(candidate) if self.http.account_stopped() => {
+                    (candidate, CandidateResult::Failed(None))
+                }
                 UploadDispatch::Classic(candidate) => {
                     let result =
                         execute_classic_upload(&self.http, &self.collection, &candidate).await;
@@ -207,7 +212,10 @@ fn dispatch_batch_outcome(
         BatchOutcome::Mutations(results) => candidates
             .into_iter()
             .zip(results)
-            .map(|(candidate, result)| UploadDispatch::Batch(candidate, result))
+            .map(|(candidate, result)| match result {
+                BatchMutation::Single => UploadDispatch::Classic(candidate),
+                result => UploadDispatch::Batch(candidate, result),
+            })
             .collect(),
         BatchOutcome::Classic => dispatch_classic(candidates),
     }
@@ -232,6 +240,8 @@ fn map_batch_mutation(result: BatchMutation) -> CandidateResult {
             futo_notes_core::log_to_stderr!("[sync] batch upload entry failed: {error}");
             CandidateResult::Failed(None)
         }
+        BatchMutation::ReceiptUsed => CandidateResult::ReceiptUsed,
+        BatchMutation::Single => unreachable!("dispatched on its own, never mapped"),
     }
 }
 
@@ -275,8 +285,20 @@ async fn normalize_create(
     {
         Ok(created) if created.replayed == Some(false) => CandidateResult::Created(created.write),
         Ok(created) => CandidateResult::Replayed(created.write),
-        Err(error) if error.is(413) => CandidateResult::TooLarge,
-        Err(error) => CandidateResult::Failed(error.status),
+        Err(error) => refused_write(error),
+    }
+}
+
+/// A write the server refused. The receipt refusals are told apart by code,
+/// because only they carry an instruction the engine must follow.
+fn refused_write(error: HttpError) -> CandidateResult {
+    match error.code.as_deref() {
+        Some("receipt_used") => CandidateResult::ReceiptUsed,
+        Some(
+            "receipt_invalid" | "receipt_expired" | "receipt_wrong_region" | "receipt_wrong_user",
+        ) => CandidateResult::ReceiptInvalid,
+        _ if error.is(413) => CandidateResult::TooLarge,
+        _ => CandidateResult::Failed(error.status),
     }
 }
 
@@ -293,7 +315,6 @@ async fn normalize_update(
     {
         Ok(Mutation::Written(write)) => CandidateResult::Updated(write),
         Ok(Mutation::Conflict(conflict)) => CandidateResult::Conflict(conflict),
-        Err(error) if error.is(413) => CandidateResult::TooLarge,
-        Err(error) => CandidateResult::Failed(error.status),
+        Err(error) => refused_write(error),
     }
 }

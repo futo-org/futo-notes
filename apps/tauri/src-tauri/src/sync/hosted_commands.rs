@@ -3,7 +3,10 @@
 //! The engine owns the sequence (`futo_notes_sync::HostedSetup`). These
 //! commands hold the one attempt in progress and forward to it, so the
 //! frontend's whole job is to open a URL in the system browser and render what
-//! comes back — there is no ordering rule on this side to get wrong.
+//! comes back — there is no ordering rule on this side to get wrong. The
+//! browser's return reaches Rust directly, on a loopback listener
+//! (`loopback.rs`), and no command hands the webview a session or storage
+//! token (ADR 0014; plan M3).
 
 use std::sync::{Arc, Mutex};
 
@@ -11,9 +14,8 @@ use futo_notes_sync::HostedSetup;
 use tauri::{AppHandle, State};
 
 use super::frontend_contract::{
-    BillingStatusOutput, CheckoutOutput, EntitlementOutcomeOutput, HostedErrorOutput,
-    HostedSessionOutput, PairingCodeOutput, PairingOutcomeOutput, ScannedPairingOutput,
-    SetupStepOutput, SignInFlowOutput, SignInHandoffOutput, SignInOutcomeOutput,
+    BillingStatusOutput, EntitlementOutcomeOutput, HostedErrorOutput, PairingCodeOutput,
+    PairingOutcomeOutput, ScannedPairingOutput, SetupStepOutput, SignInFlowOutput,
 };
 use super::password_store::KeyringVaultSecrets;
 use crate::application_state::AppState;
@@ -29,11 +31,41 @@ use crate::application_state::AppState;
 pub(crate) struct HostedSetupState {
     setup: Mutex<Option<Arc<HostedSetup>>>,
     scanned: Mutex<Option<futo_notes_sync::PairingRequest>>,
+    /// The sign-in waiting on the browser, if any. At most one: beginning
+    /// another closes this one's listener.
+    sign_in: Mutex<Option<loopback::LoopbackSignIn>>,
+    /// Held across binding a listener, keeping the sign-in in progress and
+    /// installing the listener, so two begins (or a begin and a resume) cannot
+    /// interleave into a listener waiting on the other one's `state`.
+    beginning: tokio::sync::Mutex<()>,
 }
 
 impl HostedSetupState {
     fn replace(&self, setup: Arc<HostedSetup>) {
         *self.setup.lock().expect("hosted setup lock") = Some(setup);
+    }
+
+    /// Makes `next` the sign-in waiting on the browser, closing whichever
+    /// one was. A sign-in whose redirect is already being completed is not cut
+    /// off halfway — its code may be spent and its session half kept — so this
+    /// waits for it to finish instead.
+    async fn replace_sign_in(&self, next: Option<loopback::LoopbackSignIn>) {
+        let previous = std::mem::replace(&mut *self.sign_in.lock().expect("sign-in lock"), next);
+        if let Some(mut finishing) = previous.and_then(loopback::LoopbackSignIn::stop) {
+            let _ = finishing
+                .wait_for(|state| *state != loopback::SignInState::Waiting)
+                .await;
+        }
+    }
+
+    /// Whether a sign-in is still waiting on the browser — not one that ended
+    /// and is only kept for whoever awaits its outcome.
+    fn waiting_sign_in(&self) -> bool {
+        self.sign_in
+            .lock()
+            .expect("sign-in lock")
+            .as_ref()
+            .is_some_and(|sign_in| *sign_in.subscribe().borrow() == loopback::SignInState::Waiting)
     }
 
     /// The running attempt. The guard is released before the caller awaits
@@ -95,15 +127,38 @@ fn vault_root(app: &AppHandle) -> Result<std::path::PathBuf, HostedErrorOutput> 
     })
 }
 
-/// A setup over this vault's keyring entries, so what it keeps survives a
-/// restart and stays scoped to one notes root (M3).
+/// A setup over this vault's keyring entries for its server, so what it keeps
+/// survives a restart, stays scoped to one notes root (M3), and is only ever
+/// sent back to the server that issued it.
 fn build(app: &AppHandle, server_url: Option<&str>) -> Result<HostedSetup, HostedErrorOutput> {
     let root = vault_root(app)?;
-    let setup = match server_url {
-        Some(url) => HostedSetup::at(url)?,
-        None => HostedSetup::hosted()?,
-    };
-    Ok(setup.with_secrets(Arc::new(KeyringVaultSecrets::for_vault(root))))
+    let setup = HostedSetup::at(&chosen_server(
+        cfg!(debug_assertions),
+        &futo_notes_sync::hosted_server(),
+        server_url,
+    )?)?;
+    let secrets = KeyringVaultSecrets::for_vault(root, setup.server_url())
+        .map_err(|reason| HostedErrorOutput::SecretStore { reason })?;
+    Ok(setup.with_secrets(Arc::new(secrets)))
+}
+
+/// The server a setup is for. The webview may name one in a debug build, which
+/// is how the test harness reaches a local stack; a release build syncs with
+/// its baked-in address and nothing else, so no script in the webview can
+/// point this vault's secrets at another server.
+fn chosen_server(
+    debug: bool,
+    baked: &str,
+    asked: Option<&str>,
+) -> Result<String, HostedErrorOutput> {
+    let normalized = |url: &str| url.trim().trim_end_matches('/').to_owned();
+    match asked {
+        None => Ok(baked.to_owned()),
+        Some(url) if debug || normalized(url) == normalized(baked) => Ok(url.to_owned()),
+        Some(_) => Err(HostedErrorOutput::NotHosted {
+            reason: format!("this build syncs with {baked} only"),
+        }),
+    }
 }
 
 /// Where hosted sync lives. Compiled in; a debug build can point elsewhere.
@@ -121,41 +176,6 @@ pub async fn e2ee_hosted_probe(server_url: String) -> Result<SignInFlowOutput, H
         .map_err(Into::into)
 }
 
-/// Starts an attempt and mints a Login Hand-off. Open the returned `url` in
-/// the system browser, then call `e2ee_hosted_await_sign_in` with the handoff.
-///
-/// Calling this again abandons the previous attempt, which is what a person
-/// pressing the button a second time means.
-#[tauri::command]
-pub async fn e2ee_hosted_begin_sign_in(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    server_url: Option<String>,
-) -> Result<SignInHandoffOutput, HostedErrorOutput> {
-    let setup = Arc::new(build(&app, server_url.as_deref())?);
-    state.hosted.replace(Arc::clone(&setup));
-    let handoff = setup.begin_sign_in().await?;
-    Ok(SignInHandoffOutput {
-        url: handoff.url,
-        ticket: handoff.ticket,
-    })
-}
-
-/// Waits for the person to finish in the browser.
-#[tauri::command]
-pub async fn e2ee_hosted_await_sign_in(
-    state: State<'_, AppState>,
-    handoff: SignInHandoffOutput,
-) -> Result<SignInOutcomeOutput, HostedErrorOutput> {
-    let setup = state.hosted.current()?;
-    let request = setup.request_wait();
-    let handoff = futo_notes_sync::SignInHandoff {
-        url: handoff.url,
-        ticket: handoff.ticket,
-    };
-    Ok(setup.await_sign_in(&handoff, request).await?.into())
-}
-
 /// Stops every wait asked for so far; see `HostedSetup::cancel_wait`.
 #[tauri::command]
 pub async fn e2ee_hosted_cancel_wait(state: State<'_, AppState>) -> Result<(), HostedErrorOutput> {
@@ -163,14 +183,6 @@ pub async fn e2ee_hosted_cancel_wait(state: State<'_, AppState>) -> Result<(), H
         setup.cancel_wait();
     }
     Ok(())
-}
-
-/// Who is signed in on this attempt.
-#[tauri::command]
-pub async fn e2ee_hosted_session(
-    state: State<'_, AppState>,
-) -> Result<Option<HostedSessionOutput>, HostedErrorOutput> {
-    Ok(state.hosted.current()?.session().map(Into::into))
 }
 
 #[tauri::command]
@@ -185,24 +197,19 @@ pub async fn e2ee_hosted_billing_status(
         .map_err(Into::into)
 }
 
-/// Starts a subscription. An account that may already write gets its billing
-/// status back instead of a URL.
+/// The web checkout URL, to open in the system browser. An account that is
+/// already entitled is `alreadySubscribed`.
 #[tauri::command]
 pub async fn e2ee_hosted_begin_checkout(
     state: State<'_, AppState>,
-) -> Result<CheckoutOutput, HostedErrorOutput> {
+) -> Result<String, HostedErrorOutput> {
     let setup = state.hosted.current()?;
-    setup
-        .begin_checkout()
-        .await
-        .map(Into::into)
-        .map_err(Into::into)
+    setup.begin_checkout().await.map_err(Into::into)
 }
 
-/// A URL for the payment provider's customer portal — what "Manage
-/// subscription" and the "Vault is full" banner's button open. Minted per
-/// press, so it is asked for at the moment the button is pressed rather than
-/// carried alongside the billing status.
+/// A URL for the web payment provider's portal — what "Manage subscription"
+/// opens. Minted per press. `managedByStore` means the subscription was
+/// bought in an app store and is managed there.
 #[tauri::command]
 pub async fn e2ee_hosted_billing_portal(
     state: State<'_, AppState>,
@@ -320,19 +327,40 @@ pub async fn e2ee_hosted_new_recovery_key(
     setup.new_recovery_key().await.map_err(Into::into)
 }
 
-/// What this computer calls itself on the other device's confirmation sheet.
+/// What this computer calls itself: on the other device's pairing
+/// confirmation sheet, and in the account's devices list.
 ///
 /// The shell's job, not the engine's: iOS and Android read a name a person set
-/// in Settings, and a desktop's equivalent is its hostname. A machine with no
-/// readable hostname still has to say something, because the sheet names the
-/// device it is about to hand a vault key to.
-fn this_computer() -> String {
-    gethostname::gethostname()
+/// in Settings, and a desktop's equivalent is its hostname, without the local
+/// domain a network appends (`giantmac.localdomain` reads as `giantmac`). The
+/// OS follows, since one person's laptop often runs two. A machine with no
+/// readable hostname still says something, because both places name the
+/// device a vault key or a session belongs to.
+fn desktop_device_name() -> String {
+    let host = gethostname::gethostname()
         .into_string()
         .ok()
+        .and_then(|name| name.trim().split('.').next().map(str::to_owned))
+        .filter(|name| !name.is_empty());
+    let os = if cfg!(target_os = "macos") {
+        "macOS"
+    } else if cfg!(target_os = "windows") {
+        "Windows"
+    } else {
+        "Linux"
+    };
+    match host {
+        Some(host) => format!("{host} ({os})"),
+        None => format!("Desktop ({os})"),
+    }
+}
+
+/// The name a person gave, or this computer's own.
+fn named_or_this_computer(device_name: Option<String>) -> String {
+    device_name
         .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "Desktop".to_owned())
+        .unwrap_or_else(desktop_device_name)
 }
 
 /// Opens a pairing and returns the code for this device to show as a QR.
@@ -348,10 +376,7 @@ pub async fn e2ee_hosted_begin_pairing(
     device_name: Option<String>,
 ) -> Result<PairingCodeOutput, HostedErrorOutput> {
     let setup = state.hosted.current()?;
-    let device_name = device_name
-        .map(|name| name.trim().to_owned())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(this_computer);
+    let device_name = named_or_this_computer(device_name);
     let code = setup.begin_pairing(&device_name).await?;
     Ok(PairingCodeOutput {
         payload: code.payload,
@@ -446,6 +471,11 @@ pub async fn e2ee_hosted_has_saved_vault(
 /// One action: revoke the session, forget both secrets, and demote this
 /// vault's sync state exactly as `e2ee_disconnect` does. The notes stay.
 ///
+/// Answers with the page that signs the browser out of the FUTO account too,
+/// for the frontend to open in the system browser. It carries no
+/// `redirect_uri`: the sign-in's loopback listener is one-shot and completes a
+/// sign-in, so nothing would be listening, and the page says it is done.
+///
 /// Like the step, this builds an attempt when the process has none. Sign out
 /// is offered from the account card at any time, including as the first thing
 /// after a restart, and refusing it there would leave the key and the token on
@@ -455,90 +485,20 @@ pub async fn e2ee_hosted_sign_out(
     app: AppHandle,
     state: State<'_, AppState>,
     server_url: Option<String>,
-) -> Result<(), HostedErrorOutput> {
+) -> Result<String, HostedErrorOutput> {
     let root = vault_root(&app)?;
+    state.hosted.replace_sign_in(None).await;
     let setup = state.hosted.adopt_or_build(&app, server_url.as_deref())?;
-    setup.sign_out(&state.sync, &root).await.map_err(Into::into)
+    setup.sign_out(&state.sync, &root).await?;
+    Ok(setup.signed_out_page(None)?)
 }
+
+pub(crate) mod account;
+#[cfg(debug_assertions)]
+mod debug_sign_in;
+pub(crate) mod forget;
+mod loopback;
+pub(crate) mod sign_in;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Every step that needs an attempt says so as a variant, rather than
-    /// panicking or reporting a network failure that never happened.
-    #[test]
-    fn a_step_before_sign_in_began_reports_not_signed_in() {
-        let state = HostedSetupState::default();
-        assert!(matches!(
-            state.current().err(),
-            Some(HostedErrorOutput::NotSignedIn)
-        ));
-    }
-
-    /// Pressing "Log in with FUTO" again replaces the attempt rather than
-    /// leaving two in flight.
-    #[test]
-    fn beginning_again_replaces_the_attempt() {
-        let state = HostedSetupState::default();
-        state.replace(Arc::new(
-            HostedSetup::at("https://one.example").expect("setup"),
-        ));
-        state.replace(Arc::new(
-            HostedSetup::at("https://two.example").expect("setup"),
-        ));
-        assert_eq!(
-            state.current().expect("an attempt").server_url(),
-            "https://two.example"
-        );
-    }
-
-    /// Confirming without having scanned anything has nothing to post, and is
-    /// refused rather than reaching the relay with whatever was last there.
-    #[test]
-    fn confirming_before_a_scan_has_nothing_to_send() {
-        let state = HostedSetupState::default();
-        assert!(matches!(
-            state.held_scan().err(),
-            Some(HostedErrorOutput::PairingNotStarted)
-        ));
-    }
-
-    /// A scan is held for exactly one confirmation. Pointing the camera
-    /// somewhere else replaces it, and a confirmation spends it — so a stale
-    /// sheet cannot re-post a vault key.
-    #[test]
-    fn a_held_scan_is_replaced_by_the_next_one_and_spent_by_a_confirm() {
-        let state = HostedSetupState::default();
-        let setup = HostedSetup::at("https://pairing.example").expect("setup");
-        let code = |name: &str| {
-            format!(
-                concat!(
-                    r#"{{"futo_notes_pairing":1,"id":"pairing-1","#,
-                    r#""public_key":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc","#,
-                    r#""device_name":"{}","platform":"desktop"}}"#,
-                ),
-                name
-            )
-        };
-
-        state.hold_scan(
-            setup
-                .complete_pairing(&code("Kitchen laptop"))
-                .expect("scan"),
-        );
-        assert_eq!(
-            state.held_scan().expect("held").device_name(),
-            "Kitchen laptop"
-        );
-
-        state.hold_scan(setup.complete_pairing(&code("Studio iMac")).expect("scan"));
-        assert_eq!(
-            state.held_scan().expect("held").device_name(),
-            "Studio iMac"
-        );
-
-        state.forget_scan();
-        assert!(state.held_scan().is_err());
-    }
-}
+mod tests;

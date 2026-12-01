@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbScope
 import com.futo.notes.localization.LocalLocalization
+import com.futo.notes.sync.hosted.subscriptionSourceMessage
 import com.futo.notes.sync.hosted.subscriptionStateMessage
 import com.futo.notes.ui.theme.FutoRadius
 import com.futo.notes.ui.theme.FutoTheme
@@ -27,8 +28,9 @@ import kotlinx.coroutines.launch
 import uniffi.futo_notes_ffi.BillingStatus
 
 /**
- * What a signed-in device shows: who is signed in, the subscription in words,
- * storage used against the quota, the payment provider's portal, and Sign out.
+ * What a signed-in device shows: who is signed in, where the notes are stored,
+ * the subscription in words, the payment provider's portal where this build may
+ * link to it, the devices list, Delete account, and Sign out.
  *
  * The app writes no billing state — cancellation, invoices, and cards live
  * behind the portal (ADR 0003, decision 8).
@@ -36,29 +38,48 @@ import uniffi.futo_notes_ffi.BillingStatus
 @Composable
 fun ColumnScope.HostedAccountCard(
     email: String,
+    regionName: String?,
     billing: BillingStatus?,
+    /** Said instead of a portal button when this build may not link to it. */
+    manageLine: String?,
     /**
      * What this vault's sync session is doing, in words the sync screen already
      * uses. Shown here because the end of the wizard is a running sync: a card
-     * that reported only the account would leave a person watching
-     * `0 B of 10 GB used` with no sign anything had started.
+     * that reported only the account would leave a person with no sign anything
+     * had started.
      */
     syncStatus: String,
     busy: Boolean,
-    onManage: suspend () -> Unit,
+    /** Null where the portal may not be linked to (ADR 0005, 0007, 0014). */
+    onManage: (suspend () -> Unit)?,
+    /** The FUTO account's own page, in the sign-in browser. */
+    onManageAccount: suspend () -> Unit,
     onChangeVaultPassword: () -> Unit,
     onNewRecoveryKey: suspend () -> Unit,
     onScanAnotherDevice: () -> Unit,
+    onDevices: suspend () -> Unit,
+    onDeleteAccount: suspend () -> Unit,
     onSignOut: suspend () -> Unit,
 ) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
     val scope = rememberCoroutineScope()
     var confirmingSignOut by remember { mutableStateOf(false) }
+    var confirmingDelete by remember { mutableStateOf(false) }
 
     // Sign out asks first: the confirmation's own ConfirmDialog or DismissDialog answers it.
     PuppetVerbScope {
-        if (confirmingSignOut) {
+        if (confirmingDelete) {
+            listOf(
+                PuppetVerb("ConfirmDialog", controls = listOf("sync.hosted.account.delete.confirmAction")) {
+                    confirmingDelete = false
+                    onDeleteAccount()
+                },
+                PuppetVerb("DismissDialog", controls = listOf("common.actions.cancel")) {
+                    confirmingDelete = false
+                },
+            )
+        } else if (confirmingSignOut) {
             listOf(
                 PuppetVerb("ConfirmDialog", controls = listOf("sync.hosted.account.signOut")) {
                     confirmingSignOut = false
@@ -69,10 +90,16 @@ fun ColumnScope.HostedAccountCard(
                 },
             )
         } else {
-            listOf(
-                PuppetVerb("ManageSubscription", controls = listOf("sync.hosted.account.manageSubscription")) {
+            listOfNotNull(
+                onManage?.let { manage ->
+                    PuppetVerb("ManageSubscription", controls = listOf("sync.hosted.account.manageSubscription")) {
+                        refuseWhileBusy(busy)
+                        manage()
+                    }
+                },
+                PuppetVerb("ManageFutoAccount", controls = listOf("sync.hosted.account.manageAccount")) {
                     refuseWhileBusy(busy)
-                    onManage()
+                    onManageAccount()
                 },
                 PuppetVerb("OpenVaultPasswordChange", controls = listOf("sync.hosted.account.changeVaultPassword")) {
                     refuseWhileBusy(busy)
@@ -85,6 +112,14 @@ fun ColumnScope.HostedAccountCard(
                 PuppetVerb("OpenScanner", controls = listOf("sync.hosted.pairing.scan.action")) {
                     refuseWhileBusy(busy)
                     onScanAnotherDevice()
+                },
+                PuppetVerb("OpenDevices", controls = listOf("sync.hosted.account.devices")) {
+                    refuseWhileBusy(busy)
+                    onDevices()
+                },
+                PuppetVerb("DeleteAccount", controls = listOf("sync.hosted.account.delete.button")) {
+                    refuseWhileBusy(busy)
+                    confirmingDelete = true
                 },
                 PuppetVerb(
                     "SignOutOfFuto",
@@ -104,6 +139,13 @@ fun ColumnScope.HostedAccountCard(
         color = c.textPrimary,
     )
     Text(email, style = FutoType.body, color = c.textPrimary)
+    if (regionName != null) {
+        Text(
+            localization.localizedText("sync.hosted.account.region", mapOf("region" to regionName)),
+            style = FutoType.small,
+            color = c.textSecondary,
+        )
+    }
 
     if (billing != null) {
         val state = subscriptionStateMessage(billing, localization::localizedRelativeTime)
@@ -112,20 +154,28 @@ fun ColumnScope.HostedAccountCard(
             style = FutoType.body,
             color = c.textSecondary,
         )
-        Text(
-            localization.localizedText(
-                "sync.hosted.account.storage",
-                mapOf(
-                    "used" to localization.localizedFileSize(billing.bytesUsed.toLong()),
-                    "quota" to localization.localizedFileSize(billing.storageQuotaBytes.toLong()),
-                ),
-            ),
-            style = FutoType.small,
-            color = c.textSecondary,
-        )
+        // Where it was bought, which is also where it is managed.
+        subscriptionSourceMessage(billing.source)?.let { source ->
+            Text(
+                localization.localizedText(source.path, source.arguments),
+                style = FutoType.small,
+                color = c.textSecondary,
+            )
+        }
     }
 
     Text(syncStatus, style = FutoType.small, color = c.textSecondary)
+
+    OutlinedButton(
+        enabled = !busy,
+        shape = RoundedCornerShape(FutoRadius.md),
+        onClick = { scope.launch { onManageAccount() } },
+    ) {
+        Text(
+            localization.localizedText("sync.hosted.account.manageAccount"),
+            color = c.textSecondary,
+        )
+    }
 
     // Neither asks for a current secret: this device already holds the vault
     // key, and one set up by scanning a code never knew the vault password
@@ -166,7 +216,7 @@ fun ColumnScope.HostedAccountCard(
         )
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (onManage != null) {
         OutlinedButton(
             enabled = !busy,
             shape = RoundedCornerShape(FutoRadius.md),
@@ -177,6 +227,19 @@ fun ColumnScope.HostedAccountCard(
                 color = c.textSecondary,
             )
         }
+    } else if (manageLine != null) {
+        Text(manageLine, style = FutoType.small, color = c.textSecondary)
+    }
+
+    OutlinedButton(
+        enabled = !busy,
+        shape = RoundedCornerShape(FutoRadius.md),
+        onClick = { scope.launch { onDevices() } },
+    ) {
+        Text(localization.localizedText("sync.hosted.account.devices"), color = c.textSecondary)
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(
             enabled = !busy,
             shape = RoundedCornerShape(FutoRadius.md),
@@ -184,6 +247,34 @@ fun ColumnScope.HostedAccountCard(
         ) {
             Text(localization.localizedText("sync.hosted.account.signOut"), color = c.danger)
         }
+        OutlinedButton(
+            enabled = !busy,
+            shape = RoundedCornerShape(FutoRadius.md),
+            onClick = { confirmingDelete = true },
+        ) {
+            Text(localization.localizedText("sync.hosted.account.delete.button"), color = c.danger)
+        }
+    }
+
+    if (confirmingDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            title = { Text(localization.localizedText("sync.hosted.account.delete.confirmationTitle")) },
+            text = { Text(localization.localizedText("sync.hosted.account.delete.confirmationBody")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingDelete = false
+                    scope.launch { onDeleteAccount() }
+                }) {
+                    Text(localization.localizedText("sync.hosted.account.delete.confirmAction"), color = c.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingDelete = false }) {
+                    Text(localization.localizedText("common.actions.cancel"))
+                }
+            },
+        )
     }
 
     if (confirmingSignOut) {

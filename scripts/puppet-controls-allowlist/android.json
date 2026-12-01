@@ -47,6 +47,10 @@
     "apps/android/app/src/main/java/com/futo/notes/textfirst/TextFirstCompletions.kt": {
       "count": 1,
       "why": "Existing-note completion rows use canonical note labels and full ids verbatim (user data, M2); AcceptWikilinkCompletion takes the chosen noteId."
+    },
+    "apps/android/app/src/main/java/com/futo/notes/ui/hosted/HostedAccountScreens.kt": {
+      "count": 1,
+      "why": "the region rows, labelled by the server's region names (ChooseRegion, by region id)"
     }
   },
   "noControl": {
@@ -74,7 +78,9 @@
     "android:SelectAppIcon": "an icon tile, labelled with the icon's name",
     "android:OpenAppIcons": "the app icon row, labelled with the chosen icon's name",
     "android:OpenLink": "The native text-first Link action uses the shared manifest-rendered EditorToolbar button; that renderer is allowlisted because its labels are dynamic manifest keys. OpenLink invokes the same handler as its Link button.",
-    "android:AcceptWikilinkCompletion": "Existing-note candidate rows are labelled with engine-delivered user titles and paths, not authored catalog text; the verb accepts their noteId through the same handler."
+    "android:AcceptWikilinkCompletion": "Existing-note candidate rows are labelled with engine-delivered user titles and paths, not authored catalog text; the verb accepts their noteId through the same handler.",
+    "android:ChooseRegion": "a region row, labelled by the server's region name (counted under computed); picks it for the permanent-choice confirmation",
+    "android:DebugSignIn": "debug builds only: finishes a sign-in through the test stack's mock identity provider, which stands in for the Custom Tab Puppet cannot reach; no control exists"
   },
   "unclaimed": {
     "android:notes.actions.share": "hands the note to the OS share sheet; the app does nothing more",

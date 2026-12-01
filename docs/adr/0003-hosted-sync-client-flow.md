@@ -1,8 +1,14 @@
 # Hosted sync is set up once, in the app, and never asks again
 
-The hosted service signs people in with "Log in with FUTO" (OIDC through Zitadel, brokered by
-the server's Login Hand-off) and keeps vault encryption under a separate vault password
-(server ADR 0005). The client turns that into one flow that a person finishes without leaving
+> **Proposed to be superseded by [ADR 0014](0014-hosted-sync-on-the-regional-service.md)**, which
+> moves hosted sync to the regional service that will launch (OIDC sign-in, regions, store
+> billing). Until the maintainer approves it, this record stands as written; the client already
+> follows ADR 0014.
+
+The hosted service signs people in with "Log in with FUTO" — OIDC against FUTO's account
+provider, Clerk since 2026-12-01 (this record was written when the server brokered Zitadel
+through a Login Hand-off; ADR 0014 decision 1 replaces that) — and keeps vault encryption under a
+separate vault password (server ADR 0005). The client turns that into one flow that a person finishes without leaving
 the app on mobile: log in, subscribe if the account has no vault yet, choose or unlock the
 vault, save the recovery key, sync. After that the device holds everything it needs and never
 asks for a password again. The same code ships on desktop, iOS, and Android in the same
@@ -10,8 +16,8 @@ release, behind a build-time flag that is off for store builds until launch.
 
 ## Decisions
 
-1. **Browser surface.** The Login Hand-off URL, the Polar checkout, and the Polar customer
-   portal open in a platform auth sheet on mobile (`ASWebAuthenticationSession`, Chrome Custom
+1. **Browser surface.** The sign-in URL, the web checkout and the web customer portal (Stripe;
+   the App Store and Play sell in-app, ADR 0014 decision 8) open in a platform auth sheet on mobile (`ASWebAuthenticationSession`, Chrome Custom
    Tabs) and the system browser on desktop. The app polls the server for the outcome, so no URL
    scheme, universal link, or return deep link exists. Embedded WebViews were rejected: isolated
    cookies make every login a typed one and identity providers block them.
@@ -58,13 +64,16 @@ release, behind a build-time flag that is off for store builds until launch.
    why it is stronger than a login password.
 8. **Subscription surface is read-only.** One account card on the sync screen: email,
    subscription state in words ("Active", "Payment failed, sync pauses on 22 Sep", "Expired"),
-   storage used against the quota, and "Manage subscription" opening the Polar portal. A `402
+   storage used against the quota, and "Manage subscription" opening the web billing portal (Stripe). A `402
    subscription_required` turns the sync-status line into "Sync paused" with a Subscribe button
    that opens checkout; `507 quota_exceeded` becomes "Vault is full" with the portal button. The
-   app writes no billing state; Polar's portal owns invoices, cancellation, and cards.
+   app writes no billing state; the payment provider owns invoices, cancellation, and cards —
+   Stripe's portal on the web, the App Store or Play for a store subscription.
 9. **Sign out is one action.** It calls the server logout, deletes token and vault key from the
    secret store, and demotes sync state exactly as disconnect does today. No locked-but-signed-in
    halfway state. Self-hosted keeps its current desktop pair (Forget password, Reset connection).
+   Amended 2026-12-01 (ADR 0014 decision 21): signing out also ends the account provider's session
+   in the sign-in browser, and the next sign-in asks for credentials (`prompt=login`).
 10. **Change vault password / New recovery key** live in the account card and ask for no current
     secret: the device already holds the key, and a QR-paired device never had the password.
     Each re-wraps its envelope and PUTs. Generating a new recovery key invalidates the old one.
@@ -75,7 +84,8 @@ release, behind a build-time flag that is off for store builds until launch.
     `complete_pairing(scanned)`, `await_pairing`). Shells own only what Rust cannot: open a URL in
     the auth sheet, render a QR from a payload string, run a camera scanner that returns a
     string. Every user-visible string is a `languages/en.json` entry.
-12. **Tests drive the real flow** against the server's stand-in test mode for Zitadel and Polar,
+12. **Tests drive the real flow** against the server's stand-in test mode for the identity
+    provider and billing (today mock-oidc and the mock web checkout, ADR 0014 decision 15),
     shipped in the release binary the pin points at. `window.__testSync` gains `connectHosted()`;
     native legs use the debug hooks. The relay is tested end to end with a string standing in
     for the camera.

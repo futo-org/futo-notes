@@ -1,155 +1,68 @@
 import {
   awaitHostedEntitled,
   awaitHostedSignIn,
-  awaitPairing,
   beginHostedCheckout,
   beginHostedSignIn,
-  beginPairing,
+  cancelHostedSignIn,
   cancelHostedWait,
   changeVaultPassword,
+  chooseHostedRegion,
   createHostedVault,
+  debugFinishHostedSignIn,
+  deleteHostedAccount,
+  hostedAccount,
+  hostedAccountPage,
   hostedBillingPortal,
   hostedBillingStatus,
   hostedCurrentStep,
+  hostedForgetVault,
+  hostedHoldsVault,
+  hostedRegions,
   hostedServerUrl,
-  hostedSession,
+  hostedSessions,
   hostedSignOut,
   minVaultPasswordLength,
   newRecoveryKey,
   probeSignInFlow,
-  saveTextFile,
+  restoreHostedAccount,
+  resumeHostedSignIn,
+  revokeHostedSession,
   unlockWithRecoveryKey,
   unlockWithVaultPassword,
+  type AccountOutput,
   type BillingStatusOutput,
-  type SetupStepOutput,
+  type DeviceSessionOutput,
+  type RegionOutput,
 } from '$lib/platform/tauri';
 import { recordPuppetCopy } from '$app/puppet/puppetRegistry';
 import { getPlatformFS } from '$lib/platform';
 import { openExternalUrl } from '$lib/platform/openExternalUrl';
 import { requestSync } from '$features/sync/autoSync';
-import { hostedBanner, type HostedBanner } from '$features/sync/hostedBanner';
+import { hostedBanner } from '$features/sync/hostedBanner';
 import { currentWriteRefusal } from '$features/sync/hostedWriteRefusal.svelte';
 import { hostedErrorMessage, hostedErrorVariant } from '$features/sync/hostedSyncErrors';
 import { connectHostedE2ee, forgetHostedE2ee } from '$features/sync/syncServiceE2ee';
-import { confirmDialog } from '$shared/dialogs/confirmDialog';
 import { showGlobalToast } from '$shared/notifications/toastBus.svelte';
+import { resolveLocalizedMessage, type LocalizedMessage } from '$shared/localization';
+
 import {
-  localizedText,
-  resolveLocalizedMessage,
-  type LocalizedMessage,
-} from '$shared/localization';
-
-/**
- * Which hosted screen to render.
- *
- * Five of these are Rust's `SetupStep` verbatim. `recoveryKey` is not a step
- * and deliberately has no Rust variant: it exists only for as long as this
- * object holds the string `createVault` — or, from the account card,
- * `newRecoveryKey` — handed back, and Rust keeps no copy to hand over twice
- * (ADR 0003, decision 3). `changeVaultPassword` is the account card's other
- * detour and is likewise not a step: the wizard is finished and Rust answers
- * `ready` throughout. `loading` and `unavailable` are this shell's own — the
- * moment before Rust has answered, and a server that does not offer hosted
- * sync at all.
- */
-export type HostedScreen =
-  | 'loading'
-  | 'unavailable'
-  | 'signIn'
-  | 'subscribe'
-  | 'createVault'
-  | 'recoveryKey'
-  | 'unlock'
-  | 'account'
-  | 'changeVaultPassword';
-
-/** What the sync section says when the server would refuse a write.
-    The rule itself lives in `hostedBanner.ts`, shared with the test hook. */
-export type { HostedBanner };
-
-/** The three doors on the unlock screen. */
-export type UnlockDoor = 'vaultPassword' | 'scan' | 'recoveryKey';
-
-/**
- * What the scan door is doing. Desktop only ever **shows** a code; the phone
- * does the scanning (ADR 0003, decision 5).
- *
- * `expired` is the one that needs reading carefully. The relay carries no
- * "declined" signal — a person who says no on their phone sends nothing at all
- * — so a decline and a walk-away reach this screen identically, as the code's
- * five minutes running out. `refused` is narrower and rarer: the relay would
- * not serve the pairing (already answered, or not this account's).
- */
-export type PairingState = 'idle' | 'waiting' | 'received' | 'expired' | 'refused';
-
-/** What a browser window is currently open for. */
-export type HostedWait = 'signIn' | 'checkout' | null;
-
-/** The file a person saves their recovery key into. */
-const RECOVERY_KEY_FILENAME = 'futo-notes-recovery-key.txt';
-
-/** Rust's step, rendered. One entry per variant, so a new step cannot be
-    silently swallowed by a fallback branch. */
-const SCREEN_FOR_STEP: Record<SetupStepOutput['kind'], HostedScreen> = {
-  signIn: 'signIn',
-  subscribe: 'subscribe',
-  createVault: 'createVault',
-  unlock: 'unlock',
-  ready: 'account',
-};
-
-/**
- * Everything the hosted sync section renders from, and everything it can do.
- *
- * Declared as an interface rather than left implicit so the section's prop is
- * structural: a test drives every screen and every banner by handing it a
- * plain object, with no Tauri and no state machine behind it.
- */
-export interface HostedSyncSettings {
-  readonly screen: HostedScreen;
-  readonly busy: boolean;
-  readonly waiting: HostedWait;
-  readonly error: string;
-  readonly serverUrl: string;
-  readonly email: string;
-  readonly billing: BillingStatusOutput | null;
-  readonly banner: HostedBanner;
-  /** Non-null only while the save-it-now screen is up. */
-  readonly recoveryKey: string | null;
-  /** True when the key on that screen replaced one a person already had. */
-  readonly recoveryKeyReplaced: boolean;
-  readonly minVaultPasswordLength: number;
-  recoveryKeySaved: boolean;
-  unlockDoor: UnlockDoor;
-  selfHostedOpen: boolean;
-  /** What the scan door is doing right now. */
-  readonly pairing: PairingState;
-  /** The string to draw as a QR code, straight from Rust. Non-null only
-      while a live code is on screen. */
-  readonly pairingPayload: string | null;
-  /** RFC 3339, the relay's own deadline — what the countdown counts to. */
-  readonly pairingExpiresAt: string | null;
-
-  load(): Promise<void>;
-  signIn(): Promise<void>;
-  cancelWaiting(): Promise<void>;
-  subscribe(): Promise<void>;
-  createVault(vaultPassword: string): Promise<void>;
-  copyRecoveryKey(): Promise<void>;
-  /** `path` stands in for the save dialog (the agent's `SaveRecoveryKey`). */
-  saveRecoveryKeyToFile(path?: string): Promise<void>;
-  continueAfterRecoveryKey(): Promise<void>;
-  unlockWithPassword(vaultPassword: string): Promise<void>;
-  unlockWithRecoveryKey(typed: string): Promise<void>;
-  showPairingCode(): Promise<void>;
-  cancelPairing(): Promise<void>;
-  manageSubscription(): Promise<void>;
-  beginChangeVaultPassword(): void;
-  changeVaultPassword(newPassword: string): Promise<void>;
-  newRecoveryKey(): Promise<void>;
-  backToAccount(): Promise<void>;
-  signOut(): Promise<void>;
-}
+  confirmDeleteAccount,
+  confirmForgetVault,
+  confirmRevokeDevice,
+  confirmSignOut,
+} from './hostedConfirmations';
+import { HostedPairing } from './hostedPairing.svelte';
+import { saveRecoveryKeyFile } from './hostedRecoveryKeyFile';
+import { returnPage } from './hostedReturnPage';
+import {
+  SCREEN_FOR_STEP,
+  type HostedBanner,
+  type HostedScreen,
+  type HostedSyncSettings,
+  type HostedWait,
+  type PairingState,
+  type UnlockDoor,
+} from './hostedSyncScreens';
 
 class HostedSyncSettingsState implements HostedSyncSettings {
   screen = $state<HostedScreen>('loading');
@@ -158,6 +71,11 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   /** Where sign-in will happen, so a debug override is never invisible. */
   serverUrl = $state('');
   billing = $state<BillingStatusOutput | null>(null);
+  account = $state<AccountOutput | null>(null);
+  devices = $state<DeviceSessionOutput[] | null>(null);
+  regions = $state<RegionOutput[]>([]);
+  purgeAt = $state<string | null>(null);
+  holdsVault = $state(false);
   minVaultPasswordLength = $state(12);
   recoveryKeySaved = $state(false);
   unlockDoor = $state<UnlockDoor>('vaultPassword');
@@ -169,17 +87,19 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   // copy, so once this is null there is no way to show it again.
   #recoveryKey = $state<string | null>(null);
   #recoveryKeyReplaced = $state(false);
-  #email = $state('');
   #error = $state<LocalizedMessage | null>(null);
 
-  #pairing = $state<PairingState>('idle');
-  #pairingPayload = $state<string | null>(null);
-  #pairingExpiresAt = $state<string | null>(null);
+  #pairingFlow = new HostedPairing();
 
   // The first sync runs once per arrival at a set-up, unlocked vault — not
   // once per `current_step` read, which happens several times per wizard.
-  // Signing out clears it, because signing back in is a new arrival.
+  // Signing out, and a pending deletion that stopped sync, clear it, because
+  // getting back is a new arrival.
   #startedSyncing = false;
+
+  /** The step settling the sign-in the browser is open for, so the test
+      sign-in can wait for the screen it leads to. */
+  #signingIn: Promise<void> | null = null;
 
   get recoveryKey(): string | null {
     return this.#recoveryKey;
@@ -190,19 +110,19 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   }
 
   get pairing(): PairingState {
-    return this.#pairing;
+    return this.#pairingFlow.state;
   }
 
   get pairingPayload(): string | null {
-    return this.#pairingPayload;
+    return this.#pairingFlow.payload;
   }
 
   get pairingExpiresAt(): string | null {
-    return this.#pairingExpiresAt;
+    return this.#pairingFlow.expiresAt;
   }
 
   get email(): string {
-    return this.#email;
+    return this.account?.email ?? '';
   }
 
   get error(): string {
@@ -210,10 +130,9 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   }
 
   get banner(): HostedBanner {
-    // Two inputs, both live: the billing reading this screen took when it
-    // opened, and the last cycle's own refusal — which arrives the moment a
-    // refused cycle ends, whether or not anyone was looking at Settings.
-    return hostedBanner(this.billing, this.screen === 'account', currentWriteRefusal());
+    // The last cycle's own refusal, which arrives the moment a refused cycle
+    // ends, whether or not anyone was looking at Settings.
+    return hostedBanner(this.screen === 'account', currentWriteRefusal());
   }
 
   async load(): Promise<void> {
@@ -229,37 +148,59 @@ class HostedSyncSettingsState implements HostedSyncSettings {
       this.minVaultPasswordLength = await minVaultPasswordLength();
       await this.#readStep();
     });
+    // A sign-in begun before the app last quit, its browser maybe still open:
+    // listen where it will come back, rather than make the person start over.
+    if (this.screen === 'signIn' && (await resumeHostedSignIn(returnPage()).catch(() => false))) {
+      await this.#settleSignIn('resumed');
+    }
   }
 
   async signIn(): Promise<void> {
-    await this.#step(async () => {
-      const handoff = await beginHostedSignIn();
-      openExternalUrl(handoff.url);
-      this.waiting = 'signIn';
-      const outcome = await awaitHostedSignIn(handoff);
-      this.waiting = null;
-      if (outcome.kind === 'cancelled') return; // No error and no half state.
-      if (outcome.kind === 'expired') {
-        this.#error = { path: 'sync.hosted.errors.signInExpired' };
-        return;
-      }
-      await this.#readStep();
-    });
+    await this.#settleSignIn('browser');
+  }
+
+  async debugSignIn(sub: string, email?: string): Promise<void> {
+    if (!this.#signingIn) {
+      // Nothing is waiting on the browser: begin a sign-in without opening
+      // one, since this stands in for it.
+      let listening!: () => void;
+      const ready = new Promise<void>((resolve) => (listening = resolve));
+      void this.#settleSignIn('noBrowser', listening);
+      await Promise.race([ready, this.#signingIn]);
+      // The begin failed, and said so on screen.
+      if (this.waiting !== 'signIn') return;
+    }
+    const settling = this.#signingIn;
+    await debugFinishHostedSignIn(sub, email);
+    await settling;
   }
 
   async cancelWaiting(): Promise<void> {
+    if (this.waiting === 'signIn' || this.waiting === 'reauthenticate') {
+      await cancelHostedSignIn();
+    }
     await cancelHostedWait();
     this.waiting = null;
   }
 
+  async chooseRegion(regionId: string): Promise<void> {
+    await this.#step(async () => {
+      await chooseHostedRegion(regionId);
+      await this.#readStep();
+    });
+  }
+
   async subscribe(): Promise<void> {
     await this.#step(async () => {
-      const checkout = await beginHostedCheckout();
-      if (checkout.kind === 'alreadyEntitled') {
-        await this.#readStep();
+      let url: string;
+      try {
+        url = await beginHostedCheckout();
+      } catch (error) {
+        if (hostedErrorVariant(error)?.kind !== 'alreadySubscribed') throw error;
+        await this.#afterEntitled();
         return;
       }
-      openExternalUrl(checkout.url);
+      openExternalUrl(url);
       this.waiting = 'checkout';
       const outcome = await awaitHostedEntitled();
       this.waiting = null;
@@ -269,7 +210,7 @@ class HostedSyncSettingsState implements HostedSyncSettings {
         this.#error = { path: 'sync.hosted.errors.checkoutGaveUp' };
         return;
       }
-      await this.#readStep();
+      await this.#afterEntitled();
     });
   }
 
@@ -296,16 +237,9 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     const key = this.#recoveryKey;
     if (!key) return;
     await this.#step(async () => {
-      // The key alone, so the saved file pastes straight back into the unlock
-      // field. The filename carries the explanation instead.
-      const written = await saveTextFile({
-        suggestedName: RECOVERY_KEY_FILENAME,
-        filterName: localizedText('sync.hosted.recoveryKey.fileFilterName'),
-        extensions: ['txt'],
-        contents: `${key}\n`,
-        ...(path === undefined ? {} : { path }),
-      });
-      if (written) showGlobalToast({ path: 'sync.hosted.recoveryKey.saved' });
+      if (await saveRecoveryKeyFile(key, path)) {
+        showGlobalToast({ path: 'sync.hosted.recoveryKey.saved' });
+      }
     });
   }
 
@@ -330,71 +264,19 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     });
   }
 
-  /**
-   * Opens a pairing and shows its code until the other device answers.
-   *
-   * One call covers the whole wait: Rust mints the one-time keypair, publishes
-   * the public half to the relay, and polls for the sealed vault key until the
-   * relay's own five minutes are up. What comes back decides the state, which
-   * is why nothing here has its own timer — the countdown on screen only
-   * describes this deadline, it does not enforce it.
-   */
+  /** See `HostedPairing.show`; one step, like every other. */
   async showPairingCode(): Promise<void> {
-    await this.#step(async () => {
-      this.#pairing = 'idle';
-      this.#pairingPayload = null;
-      const code = await beginPairing();
-      this.#pairingPayload = code.payload;
-      this.#pairingExpiresAt = code.expiresAt;
-      this.#pairing = 'waiting';
-      try {
-        const outcome = await awaitPairing();
-        this.#pairingPayload = null;
-        if (outcome.kind === 'cancelled') {
-          this.#pairing = 'idle';
-          return;
-        }
-        // The key arrived and is kept: this device is unlocked. Said here
-        // rather than after the step read, so the code's disappearance is
-        // explained while that read is in flight.
-        this.#pairing = 'received';
-        await this.#readStep();
-      } catch (cause) {
-        this.#pairingPayload = null;
-        const kind = hostedErrorVariant(cause)?.kind;
-        // A person who declined on their phone sent nothing, so this is also
-        // what declining looks like from here. The copy says so rather than
-        // claiming to know which happened.
-        if (kind === 'pairingExpired') {
-          this.#pairing = 'expired';
-          return;
-        }
-        if (kind === 'pairingRefused' || kind === 'pairingAlreadyKeyed') {
-          this.#pairing = 'refused';
-          return;
-        }
-        this.#pairing = 'idle';
-        throw cause;
-      }
-    });
+    await this.#step(() => this.#pairingFlow.show(() => this.#readStep()));
   }
 
-  /**
-   * Stops waiting and puts the three doors back. The code itself stays live on
-   * the relay until it ages out — there is no way to withdraw one — so showing
-   * a code again mints a new one rather than resuming this.
-   */
   async cancelPairing(): Promise<void> {
-    if (this.#pairing === 'waiting') await cancelHostedWait();
-    this.#pairing = 'idle';
-    this.#pairingPayload = null;
-    this.#pairingExpiresAt = null;
+    await this.#pairingFlow.cancel();
   }
 
   /**
    * Opens the new-password screen. No round trip and no current secret asked:
    * this device holds the vault key already, and a device paired by QR never
-   * knew the old password (ADR 0003, decision 10).
+   * knew the old password (ADR 0014, decision 11).
    */
   beginChangeVaultPassword(): void {
     this.screen = 'changeVaultPassword';
@@ -404,10 +286,10 @@ class HostedSyncSettingsState implements HostedSyncSettings {
    * Re-wraps the password envelope and goes back to the account card.
    *
    * Rust re-wraps the same vault key, so every other device carries on with
-   * what it already holds and is never told anything happened (parent spec
-   * user story 33). A `vaultKeyChangedElsewhere` rejection leaves the screen
-   * where it is with that sentence on it, because pressing the button again
-   * is the whole remedy.
+   * what it already holds and is never told anything happened. A
+   * `vaultKeyChangedElsewhere` rejection leaves the screen where it is with
+   * that sentence on it, because pressing the button again is the whole
+   * remedy.
    */
   async changeVaultPassword(newPassword: string): Promise<void> {
     await this.#step(async () => {
@@ -435,29 +317,180 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     await this.#step(() => this.#readStep());
   }
 
+  /**
+   * The web portal for a web subscription. A store subscription is managed in
+   * its store, which the card says in words instead of offering this; a
+   * `managedByStore` answer means the source changed since the card was read.
+   */
   async manageSubscription(): Promise<void> {
     await this.#step(async () => {
-      openExternalUrl(await hostedBillingPortal());
+      try {
+        openExternalUrl(await hostedBillingPortal());
+      } catch (error) {
+        if (hostedErrorVariant(error)?.kind !== 'managedByStore') throw error;
+        await this.#readStep();
+      }
+    });
+  }
+
+  /**
+   * The FUTO account's own management page (profile, email, password), in
+   * the browser the person signs in with, for the account this device is
+   * signed in to.
+   */
+  async manageFutoAccount(): Promise<void> {
+    const sub = this.account?.sub;
+    if (!sub) return;
+    await this.#step(async () => {
+      openExternalUrl(await hostedAccountPage(sub));
+    });
+  }
+
+  /**
+   * Schedules the account's deletion, after asking. The server wants a sign-in
+   * from the last ten minutes; without one it answers
+   * `reauthenticationRequired`, and the person signs in again in the browser
+   * (with credentials asked for again) before the deletion is sent once more.
+   */
+  async deleteAccount(): Promise<void> {
+    if (!(await confirmDeleteAccount())) return;
+    await this.#step(async () => {
+      try {
+        await deleteHostedAccount();
+      } catch (error) {
+        if (hostedErrorVariant(error)?.kind !== 'reauthenticationRequired') throw error;
+        if (!(await this.#signInAgain())) return;
+        await deleteHostedAccount();
+      }
+      await this.#readStep();
+    });
+  }
+
+  /** Cancels the scheduled deletion and goes back to syncing. */
+  async restoreAccount(): Promise<void> {
+    await this.#step(async () => {
+      await restoreHostedAccount();
+      await this.#readStep();
+    });
+  }
+
+  async revokeDevice(sessionId: string): Promise<void> {
+    const device = this.devices?.find((session) => session.id === sessionId);
+    if (!device) return;
+    if (!(await confirmRevokeDevice(device))) return;
+    await this.#step(async () => {
+      const outcome = await revokeHostedSession(sessionId);
+      if (outcome.kind === 'signedOut') {
+        await this.#signedOut();
+        return;
+      }
+      this.devices = await hostedSessions();
     });
   }
 
   async signOut(): Promise<void> {
-    const confirmed = await confirmDialog(localizedText('sync.hosted.signOut.confirmationBody'), {
-      title: localizedText('sync.hosted.signOut.confirmationTitle'),
-      kind: 'warning',
-    });
-    if (!confirmed) return;
+    if (!(await confirmSignOut())) return;
     await this.#step(async () => {
-      await hostedSignOut();
-      await forgetHostedE2ee();
-      this.#recoveryKey = null;
-      this.#recoveryKeyReplaced = false;
-      this.#startedSyncing = false;
-      this.#pairing = 'idle';
-      this.#pairingPayload = null;
-      this.#pairingExpiresAt = null;
-      await this.#readStep();
+      // The identity provider has no logout endpoint, so the browser is still
+      // signed in to the FUTO account; the page Rust answers with ends that.
+      // Fire-and-forget: this device is signed out whatever the page does.
+      openExternalUrl(await hostedSignOut());
+      await this.#signedOut();
     });
+  }
+
+  /**
+   * "Forget this vault", from the sign-in screen, after asking. Rust forgets
+   * the vault key, the account it belongs to and every token in one sequence
+   * and demotes sync state; the notes on disk stay. It is how a device revoked
+   * from another one — which keeps its key, and so refuses any other account —
+   * signs in to a different account.
+   */
+  async forgetVault(): Promise<void> {
+    if (!(await confirmForgetVault())) return;
+    await this.#step(async () => {
+      await hostedForgetVault();
+      await this.#signedOut();
+    });
+  }
+
+  /** What this side forgets once Rust has signed this device out. */
+  async #signedOut(): Promise<void> {
+    await forgetHostedE2ee();
+    this.#recoveryKey = null;
+    this.#recoveryKeyReplaced = false;
+    this.#startedSyncing = false;
+    this.#pairingFlow.reset();
+    await this.#readStep();
+  }
+
+  /**
+   * Begins a sign-in, opens the browser on it and waits for it to come back,
+   * as one step. `resumed` is a sign-in begun before a restart, whose browser
+   * is already open; `noBrowser` begins one for `debugSignIn` to finish.
+   * `listening` is told once the app waits on the redirect.
+   */
+  async #settleSignIn(
+    start: 'browser' | 'noBrowser' | 'resumed',
+    listening?: () => void,
+  ): Promise<void> {
+    const settling = this.#step(async () => {
+      if (start !== 'resumed') {
+        const url = await beginHostedSignIn(returnPage());
+        if (start === 'browser') openExternalUrl(url);
+      }
+      this.waiting = 'signIn';
+      listening?.();
+      const outcome = await awaitHostedSignIn();
+      this.waiting = null;
+      if (outcome.kind === 'timedOut') {
+        this.#error = { path: 'sync.hosted.errors.signInTimedOut' };
+        return;
+      }
+      if (outcome.kind === 'signedIn') await this.#readStep();
+    });
+    this.#signingIn = settling;
+    try {
+      await settling;
+    } finally {
+      if (this.#signingIn === settling) this.#signingIn = null;
+    }
+  }
+
+  /**
+   * The sign-in that proves a person is here before their account is deleted.
+   * Runs inside the delete's own step. A sign-in replaces this device's
+   * session and signs the old one out, so sync is handed the new one at once.
+   */
+  async #signInAgain(): Promise<boolean> {
+    const done = (async () => {
+      openExternalUrl(await beginHostedSignIn(returnPage(), true));
+      this.waiting = 'reauthenticate';
+      const outcome = await awaitHostedSignIn();
+      this.waiting = null;
+      if (outcome.kind === 'timedOut') {
+        this.#error = { path: 'sync.hosted.errors.signInTimedOut' };
+      }
+      if (outcome.kind !== 'signedIn') return false;
+      if (this.#startedSyncing) await connectHostedE2ee();
+      return true;
+    })();
+    this.#signingIn = done.then(() => undefined);
+    try {
+      return await done;
+    } finally {
+      this.#signingIn = null;
+    }
+  }
+
+  /**
+   * After a checkout, from the wizard or from the paused-sync banner: read the
+   * step again, and run a cycle, so the writes the lapse held back go up and
+   * the banner they raised clears on its own.
+   */
+  async #afterEntitled(): Promise<void> {
+    await this.#readStep();
+    if (this.screen === 'account') await requestSync();
   }
 
   /**
@@ -466,21 +499,36 @@ class HostedSyncSettingsState implements HostedSyncSettings {
    * This is the ONLY thing that decides the wizard's position. Nothing here
    * remembers a step, which is what makes quitting halfway and reopening land
    * on the right screen rather than on a saved cursor that can disagree with
-   * the server (ADR 0003, decision 3).
+   * the server (ADR 0014, decision 3).
    */
   async #readStep(): Promise<void> {
     const current = await hostedCurrentStep();
+    this.purgeAt = current.kind === 'pendingDeletion' ? current.purgeAt : null;
     if (current.kind === 'signIn') {
-      this.#email = '';
+      // Signed out, here or elsewhere: whatever sync ran belonged to a session
+      // that is gone, so the next `ready` starts its own.
+      this.#startedSyncing = false;
+      this.account = null;
       this.billing = null;
+      this.devices = null;
+      this.holdsVault = await hostedHoldsVault();
       this.screen = 'signIn';
       return;
     }
-    this.screen = SCREEN_FOR_STEP[current.kind];
-    const who = await hostedSession();
-    this.#email = who?.email ?? '';
+    if (current.kind === 'chooseRegion') this.regions = await hostedRegions();
+    this.account = await hostedAccount();
     this.billing = await hostedBillingStatus();
-    if (current.kind === 'ready') await this.#startSyncing();
+    this.screen = SCREEN_FOR_STEP[current.kind];
+    if (current.kind === 'pendingDeletion') {
+      // Sync stopped on the deletion's refusal; restoring is a new arrival.
+      this.#startedSyncing = false;
+      this.devices = null;
+      return;
+    }
+    if (current.kind === 'ready') {
+      this.devices = await hostedSessions();
+      await this.#startSyncing();
+    }
   }
 
   /**

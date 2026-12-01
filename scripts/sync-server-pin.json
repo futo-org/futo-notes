@@ -1,8 +1,6 @@
 {
   "comment": "The futo-notes-server release every sync harness runs against. Bump `version` and the five sha256s together (scripts/lib/sync-server.mjs --refresh prints the new block). Checksums are pinned here, not fetched, so a rebuilt or tampered asset fails the download instead of silently changing what the suite tested.",
   "version": "v0.7.1",
-  "standinModeComment": "Whether the pinned release carries STAND-IN TEST MODE (STANDIN_MODE=true, futo-notes-server#14-#17) — the hosted-mode server the Rust hosted scenarios in crates/futo-notes-sync/tests/server_integration.rs need. v0.7.1 predates it, so those scenarios run only against the in-test stub (cargo test -p futo-notes-sync --test hosted_setup). Flip this to true in the SAME commit as the version bump once a release carries it; tests/sync-integration.mjs then starts the second server and the scenarios must pass. FUTO_NOTES_E2EE_SERVER_STANDIN=1 forces it on for a locally built server.",
-  "standinMode": false,
   "packageUrl": "https://gitlab.futo.org/api/v4/projects/547/packages/generic/futo-notes-server",
   "binaries": {
     "linux-x64": {
@@ -25,5 +23,12 @@
       "asset": "futo-notes-server_v0.7.1_windows_amd64.exe",
       "sha256": "e1a9e343ff15f1a6afb51ffca6801bc0ed7559ec71543fbf13001139c91c92c3"
     }
+  },
+  "hosted": {
+    "comment": "The futo-notes-hosted release the hosted scenarios run against: the api, storage and mock-oidc binaries and the test-stack bundle that runs them (futo-notes-server docs/Hosted test stack.md). Its own package, versioned apart from the server's. None is published yet, so version is null and the harness needs FUTO_NOTES_HOSTED_STACK_DIST (a local build-release.sh hosted/ directory) or a running stack (HOSTED_STACK_API_URL and HOSTED_STACK_ISSUER); node scripts/lib/hosted-stack.mjs source says which it found. To pin one: set version, bundle {asset, sha256}, and per platform {api, storage, mockOidc} each {asset, sha256}, from the release's futo-notes-hosted_<version>_checksums.txt.",
+    "version": null,
+    "packageUrl": "https://gitlab.futo.org/api/v4/projects/547/packages/generic/futo-notes-hosted",
+    "bundle": null,
+    "binaries": {}
   }
 }

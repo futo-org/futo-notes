@@ -14,6 +14,9 @@ use super::*;
 use crate::checkpoint::{self, ConnectedState, ObjectState};
 
 mod cancel_wait;
+mod forget_vault;
+mod saved_vault;
+mod sign_in;
 
 fn temp_root() -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -29,7 +32,7 @@ fn temp_root() -> PathBuf {
 /// A vault mid-sync: one object in the map, a cursor, a max version.
 fn live_vault(root: &std::path::Path) {
     let mut state = ConnectedState::new(
-        "https://notes-sync.futo.org".into(),
+        "https://notes.futo.cloud".into(),
         "token".into(),
         "user".into(),
         "collection".into(),
@@ -127,7 +130,7 @@ async fn sign_in_again_leaves_every_byte_of_sync_state_alone() {
 /// request and reporting whatever the server says about it.
 #[tokio::test]
 async fn billing_and_checkout_refuse_before_sign_in() {
-    let setup = HostedSetup::at("https://notes-sync.futo.org").unwrap();
+    let setup = HostedSetup::at("https://notes.futo.cloud").unwrap();
 
     assert_eq!(
         setup.billing_status().await.unwrap_err(),
@@ -161,48 +164,28 @@ async fn a_server_without_the_hosted_routes_says_so() {
     );
 }
 
-/// Minting is rate limited; the server's own `Retry-After` reaches the caller
-/// so a shell can wait that long instead of hammering.
-#[tokio::test]
-async fn a_rate_limited_mint_carries_the_servers_retry_after() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/api/auth/handoff"))
-        .respond_with(
-            ResponseTemplate::new(429)
-                .insert_header("retry-after", "42")
-                .set_body_raw(r#"{"error":"too many requests"}"#, "application/json"),
-        )
-        .mount(&server)
-        .await;
-    let setup = HostedSetup::at(&server.uri()).unwrap();
-
-    assert_eq!(
-        setup.begin_sign_in().await.unwrap_err(),
-        HostedError::RateLimited {
-            retry_after_seconds: 42
-        }
-    );
-}
-
 /// The setup normalizes its address the same way the engine does, so a
 /// trailing slash cannot produce `//api/billing`.
 #[test]
 fn the_server_address_is_normalised() {
-    let setup = HostedSetup::at("  https://notes-sync.futo.org/  ").unwrap();
-    assert_eq!(setup.server_url(), "https://notes-sync.futo.org");
+    let setup = HostedSetup::at("  https://notes.futo.cloud/  ").unwrap();
+    assert_eq!(setup.server_url(), "https://notes.futo.cloud");
 }
 
 // ── The vault doors ────────────────────────────────────────────────────────
 
 /// One device's secret store, in memory.
 #[derive(Default)]
-struct TestSecrets {
+pub(super) struct TestSecrets {
     vault_key: std::sync::Mutex<Option<[u8; 32]>>,
     token: std::sync::Mutex<Option<String>>,
     /// The self-hosted sync password, which no hosted step writes and
     /// `connect_sync` clears.
     sync_password: std::sync::Mutex<Option<String>>,
+    storage_refresh: std::sync::Mutex<Option<String>>,
+    pending_sign_in: std::sync::Mutex<Option<String>>,
+    vault_account: std::sync::Mutex<Option<String>>,
+    fresh_sign_in: std::sync::Mutex<bool>,
 }
 
 impl TestSecrets {
@@ -210,6 +193,7 @@ impl TestSecrets {
         Arc::new(Self {
             vault_key: std::sync::Mutex::new(Some(vault_key)),
             token: std::sync::Mutex::new(Some(token.to_owned())),
+            storage_refresh: std::sync::Mutex::new(Some(format!("refresh-for-{token}"))),
             ..Default::default()
         })
     }
@@ -240,6 +224,46 @@ impl VaultSecrets for TestSecrets {
     }
     fn delete_sync_password(&self) -> Result<(), String> {
         *self.sync_password.lock().unwrap() = None;
+        Ok(())
+    }
+    fn storage_refresh_token(&self) -> Result<Option<String>, String> {
+        Ok(self.storage_refresh.lock().unwrap().clone())
+    }
+    fn set_storage_refresh_token(&self, token: &str) -> Result<(), String> {
+        *self.storage_refresh.lock().unwrap() = Some(token.to_owned());
+        Ok(())
+    }
+    fn delete_storage_refresh_token(&self) -> Result<(), String> {
+        *self.storage_refresh.lock().unwrap() = None;
+        Ok(())
+    }
+    fn pending_sign_in(&self) -> Result<Option<String>, String> {
+        Ok(self.pending_sign_in.lock().unwrap().clone())
+    }
+    fn set_pending_sign_in(&self, pending: &str) -> Result<(), String> {
+        *self.pending_sign_in.lock().unwrap() = Some(pending.to_owned());
+        Ok(())
+    }
+    fn delete_pending_sign_in(&self) -> Result<(), String> {
+        *self.pending_sign_in.lock().unwrap() = None;
+        Ok(())
+    }
+    fn vault_account(&self) -> Result<Option<String>, String> {
+        Ok(self.vault_account.lock().unwrap().clone())
+    }
+    fn set_vault_account(&self, user_id: &str) -> Result<(), String> {
+        *self.vault_account.lock().unwrap() = Some(user_id.to_owned());
+        Ok(())
+    }
+    fn delete_vault_account(&self) -> Result<(), String> {
+        *self.vault_account.lock().unwrap() = None;
+        Ok(())
+    }
+    fn fresh_sign_in(&self) -> Result<bool, String> {
+        Ok(*self.fresh_sign_in.lock().unwrap())
+    }
+    fn set_fresh_sign_in(&self, due: bool) -> Result<(), String> {
+        *self.fresh_sign_in.lock().unwrap() = due;
         Ok(())
     }
 }
@@ -277,12 +301,12 @@ async fn a_mistyped_recovery_key_never_reaches_the_network() {
 
 /// A saved token the server no longer accepts sends the person back to the
 /// browser — and takes nothing else with it. The vault key stays exactly where
-/// it is, because an expired session is not a vault reset (ADR 0003).
+/// it is, because an expired session is not a vault reset (ADR 0014).
 #[tokio::test]
 async fn an_expired_saved_token_is_dropped_and_the_vault_key_is_not() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/api/auth"))
+        .and(path("/api/account"))
         .respond_with(ResponseTemplate::new(401).set_body_raw(
             r#"{"code":"invalid_session","error":"session expired or invalid"}"#,
             "application/json",
@@ -347,6 +371,7 @@ async fn signing_out_demotes_sync_state_exactly_as_disconnect_does() {
     );
     assert_eq!(secrets.vault_key().unwrap(), None);
     assert_eq!(secrets.session_token().unwrap(), None);
+    assert_eq!(secrets.storage_refresh_token().unwrap(), None);
 
     let _ = std::fs::remove_dir_all(&signed_out);
     let _ = std::fs::remove_dir_all(&disconnected);
@@ -370,6 +395,7 @@ async fn signing_out_with_no_server_still_forgets_this_device() {
 
     assert_eq!(secrets.vault_key().unwrap(), None);
     assert_eq!(secrets.session_token().unwrap(), None);
+    assert_eq!(secrets.storage_refresh_token().unwrap(), None);
     assert!(setup.session().is_none());
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -378,62 +404,11 @@ async fn signing_out_with_no_server_still_forgets_this_device() {
 /// says so rather than appearing to succeed and forgetting on the next start.
 #[tokio::test]
 async fn a_setup_with_no_secret_store_will_not_pretend_to_keep_one() {
-    let setup = HostedSetup::at("https://notes-sync.futo.org").unwrap();
+    let setup = HostedSetup::at("https://notes.futo.cloud").unwrap();
     signed_in(&setup);
 
     assert!(matches!(
         setup.current_step().await.unwrap_err(),
-        HostedError::SecretStore(_)
-    ));
-}
-
-/// What a shell asks at a cold start, before it has a network or a reason to
-/// use one: is this vault hosted and already unlocked? Both secrets or nothing —
-/// a token without a key cannot decrypt and a key without a token cannot
-/// authenticate, so either alone is not a vault this device can resume.
-///
-/// The proof that it is local is the address: nothing listens on port 9, so a
-/// read that reached the network would answer `Network` instead of `true`.
-#[tokio::test]
-async fn a_saved_vault_is_both_secrets_and_is_read_without_the_network() {
-    let secrets = Arc::new(TestSecrets::default());
-    let setup = HostedSetup::at("http://127.0.0.1:9")
-        .unwrap()
-        .with_secrets(Arc::clone(&secrets) as Arc<dyn VaultSecrets>);
-
-    assert!(
-        !setup.has_saved_vault().await.unwrap(),
-        "a device that has never been set up reported a saved vault"
-    );
-
-    secrets.set_vault_key(&[7u8; 32]).unwrap();
-    assert!(
-        !setup.has_saved_vault().await.unwrap(),
-        "a vault key with no session token is not a vault this device can resume"
-    );
-
-    secrets.delete_vault_key().unwrap();
-    secrets.set_session_token("live").unwrap();
-    assert!(
-        !setup.has_saved_vault().await.unwrap(),
-        "a session token with no vault key is not a vault this device can resume"
-    );
-
-    secrets.set_vault_key(&[7u8; 32]).unwrap();
-    assert!(
-        setup.has_saved_vault().await.unwrap(),
-        "a device holding both secrets did not recognize its own hosted vault"
-    );
-}
-
-/// A setup built only to probe has nowhere to have kept a secret, and says so
-/// rather than answering "no vault" — which a shell would read as "this person
-/// never set up hosted sync" and act on.
-#[tokio::test]
-async fn a_saved_vault_cannot_be_read_without_a_secret_store() {
-    let setup = HostedSetup::at("http://127.0.0.1:9").unwrap();
-    assert!(matches!(
-        setup.has_saved_vault().await.unwrap_err(),
         HostedError::SecretStore(_)
     ));
 }
@@ -474,7 +449,7 @@ pub(super) async fn until_requests(requests: &std::sync::Mutex<Vec<String>>, cou
     }
 }
 
-const NOT_ENTITLED: &str = r#"{"entitled":false,"state":"none","plan":{"storage_quota_bytes":1,"blob_max_bytes":1},"usage":{"bytes_used":0}}"#;
+const NOT_ENTITLED: &str = r#"{"entitled":false,"status":null,"source":null,"product_id":null,"expires_at":null,"grace_until":null,"will_renew":false,"store_account_token":"t","rails":{"web":true,"app_store":false,"play":false}}"#;
 
 /// The trust check is not a once-per-wait gate: a root removed while the
 /// entitlement wait is polling must fail the next poll, before that poll puts
@@ -487,7 +462,7 @@ async fn a_root_removed_during_the_entitlement_wait_fails_the_next_poll() {
         max: Duration::from_millis(150),
         give_up_after: Duration::from_secs(3),
     };
-    let setup = rig.setup.with_schedules(slow, slow);
+    let setup = rig.setup.with_entitlement_schedule(slow);
 
     let wait = setup.await_entitled(setup.request_wait());
     let revoke = async {
@@ -499,7 +474,7 @@ async fn a_root_removed_during_the_entitlement_wait_fails_the_next_poll() {
 
     let error = outcome.expect_err("the wait must end on the untrusted certificate");
     assert!(
-        matches!(&error, HostedError::Network(message) if crate::tls::test_support::is_certificate_rejection(message)),
+        matches!(&error, HostedError::Network(message) if crate::tls::test_support::is_certificate_rejection(message.as_str())),
         "expected a certificate rejection, got: {error:?}"
     );
     assert_eq!(

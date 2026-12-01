@@ -7,11 +7,13 @@
 use serde::{Deserialize, Serialize};
 
 mod hosted;
+mod hosted_error;
 mod open_note;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use hosted::*;
+pub(crate) use hosted_error::*;
 pub(crate) use open_note::*;
 
 #[derive(Debug, Deserialize)]
@@ -102,7 +104,6 @@ pub(crate) struct SyncSummary {
     pub(crate) renamed: Vec<RenamePair>,
     /// Set when the server refused this cycle's writes. The shells turn it
     /// into a banner with an action; Rust decides which one, including the
-    /// precedence when both a lapse and a full vault are true
     /// (`futo_notes_sync::WriteRefusal`).
     pub(crate) write_refusal: Option<WriteRefusalOutput>,
 }
@@ -114,14 +115,12 @@ pub(crate) struct SyncSummary {
 #[serde(rename_all = "camelCase")]
 pub(crate) enum WriteRefusalOutput {
     SubscriptionRequired,
-    QuotaExceeded,
 }
 
 impl From<futo_notes_sync::WriteRefusal> for WriteRefusalOutput {
     fn from(refusal: futo_notes_sync::WriteRefusal) -> Self {
         match refusal {
             futo_notes_sync::WriteRefusal::SubscriptionRequired => Self::SubscriptionRequired,
-            futo_notes_sync::WriteRefusal::QuotaExceeded => Self::QuotaExceeded,
         }
     }
 }

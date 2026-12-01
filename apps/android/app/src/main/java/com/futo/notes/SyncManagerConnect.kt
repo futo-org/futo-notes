@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.futo_notes_ffi.HostedException
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
+import uniffi.futo_notes_ffi.RevokeOutcome
 import uniffi.futo_notes_ffi.SyncClient
 
 /** Connect (login + unwrap vault key), run an initial sync, then go live. */
@@ -53,7 +54,13 @@ internal suspend fun SyncManager.connectAndSyncLocked(notesRoot: String, passwor
         // Persist the session so the next launch reconnects silently
         // [sync.md:91]. Keystore + prefs I/O — off the main thread.
         withContext(Dispatchers.IO) {
-            secure?.storePassword(password)
+            // A password that did not persist costs the next launch's silent
+            // reconnect, not this session: say so in the log and carry on —
+            // without leaving an older password beside the new server address.
+            runCatching { secure?.storePassword(password) }.onFailure {
+                android.util.Log.e("FutoSync", "could not keep the sync password", it)
+                runCatching { secure?.clearPassword() }
+            }
             prefs?.edit()?.putString(Prefs.SYNC_SERVER_URL, url)?.apply()
         }
         afterConnect(
@@ -172,6 +179,11 @@ internal fun SyncManager.applyHostedConnectFailure(e: HostedException) {
             statusMessage = LocalizedMessage("sync.status.notConnected")
             errorMessage = LocalizedMessage("sync.errors.hostedOffline")
         }
+        // Not retried and not healed: restoring the account is the remedy.
+        is HostedException.AccountPendingDeletion -> {
+            statusMessage = LocalizedMessage("sync.status.error")
+            errorMessage = LocalizedMessage("sync.errors.accountPendingDeletion")
+        }
         else -> {
             statusMessage = LocalizedMessage("sync.status.error")
             errorMessage = LocalizedMessage("sync.errors.connectFailed")
@@ -195,6 +207,66 @@ suspend fun SyncManager.signOutHosted(notesRoot: String, setup: HostedSetupClien
         // believing it holds a session.
         forgetSession()
     }
+}
+
+/**
+ * "Forget this vault": Rust's sign-out sequence for a device that may no
+ * longer be signed in. Like [signOutHosted], through the session actually
+ * running, and the manager forgets its own however it ends. Mirrors iOS
+ * `SyncManager.forgetHosted`.
+ */
+suspend fun SyncManager.forgetHosted(notesRoot: String, setup: HostedSetupClientInterface) {
+    val target = client ?: SyncClient(notesRoot, setup.serverUrl())
+    try {
+        setup.forgetVault(target)
+    } finally {
+        forgetSession()
+    }
+}
+
+/**
+ * Revokes one device's session through the session actually running, so that
+ * revoking this device's own one stops its live loop exactly as sign out does.
+ * Mirrors iOS `SyncManager.revokeHosted`.
+ */
+suspend fun SyncManager.revokeHosted(
+    notesRoot: String,
+    setup: HostedSetupClientInterface,
+    sessionId: String,
+): RevokeOutcome {
+    val target = client ?: SyncClient(notesRoot, setup.serverUrl())
+    val outcome = setup.revokeSession(target, sessionId)
+    if (outcome == RevokeOutcome.SIGNED_OUT) forgetSession()
+    return outcome
+}
+
+/**
+ * A hosted account scheduled for deletion: every sync request is refused
+ * with a 403 until it is restored, so the session stops instead of retrying,
+ * and nothing on disk is demoted — restoring picks up where it left off.
+ * Nothing here heals. Mirrors iOS `SyncManager.suspendHosted`.
+ */
+fun SyncManager.suspendHosted() {
+    if (sessionMode != SessionMode.HOSTED) return
+    val c = client ?: return
+    c.stopLive()
+    forgetSession()
+    statusMessage = LocalizedMessage("sync.status.error")
+    errorMessage = LocalizedMessage("sync.errors.accountPendingDeletion")
+}
+
+/**
+ * A hosted session that ended without this device asking — revoked from
+ * another device, or its account deleted there: stop it and forget it, so the
+ * next sign-in's connect starts a fresh one instead of skipping for a session
+ * that is gone. Nothing on disk is demoted; the vault key stays. Mirrors iOS
+ * `SyncManager.endHostedSession`.
+ */
+fun SyncManager.endHostedSession() {
+    if (sessionMode != SessionMode.HOSTED) return
+    val c = client ?: return
+    c.stopLive()
+    forgetSession()
 }
 
 /**

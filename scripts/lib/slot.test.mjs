@@ -8,7 +8,9 @@ import {
   devAppFileName,
   staleDevAppNames,
   devBundleId,
+  HOSTED_STACK_BAND,
   PROBE_BAND,
+  hostedStackPorts,
   XPLAT_SYNC_BAND,
   envLines,
   probeBand,
@@ -170,6 +172,55 @@ describe('xplatSyncBand', () => {
 // made that file reproduce the very port-ownership bug it exists to pin
 // ("listen EADDRINUSE: address already in use 127.0.0.1:20993"). Both halves are
 // asserted here so a "simplification" back to a constant fails red.
+describe('hostedStackPorts', () => {
+  const band = (slot) => ({
+    base: HOSTED_STACK_BAND.base + slot * HOSTED_STACK_BAND.stride,
+    end: HOSTED_STACK_BAND.base + (slot + 1) * HOSTED_STACK_BAND.stride - 1,
+  });
+
+  it('puts every service of one stack inside its own band', () => {
+    for (const root of ROOTS) {
+      const ports = hostedStackPorts(root);
+      const { base, end } = band(slotOf(root));
+      // The three storage regions take storage, storage + 1 and storage + 2.
+      for (const port of [
+        ports.api,
+        ports.storage,
+        ports.storage + 2,
+        ports.oidc,
+        ports.postgres,
+        ports.minio,
+      ]) {
+        expect(port >= base && port <= end, `${port} in ${base}-${end}`).toBe(true);
+      }
+      expect(
+        new Set([
+          ports.api,
+          ports.storage,
+          ports.storage + 1,
+          ports.storage + 2,
+          ports.oidc,
+          ports.postgres,
+          ports.minio,
+        ]).size,
+      ).toBe(7);
+    }
+  });
+
+  it('sits above the probe span and below the ephemeral range', () => {
+    expect(HOSTED_STACK_BAND.base).toBe(PROBE_BAND.base + 50 * PROBE_BAND.stride);
+    expect(band(49).end).toBeLessThan(32768);
+  });
+
+  it('never overlaps a PORT_BASES range', () => {
+    const singles = Object.values(PORT_BASES).flatMap((base) =>
+      Array.from({ length: 50 }, (_, slot) => base + slot),
+    );
+    const all = Array.from({ length: 50 }, (_, slot) => band(slot));
+    expect(singles.filter((port) => all.some((b) => port >= b.base && port <= b.end))).toEqual([]);
+  });
+});
+
 describe('probeBand', () => {
   const ALL = Array.from({ length: 50 }, (_, slot) => ({
     base: PROBE_BAND.base + slot * PROBE_BAND.stride,

@@ -4,10 +4,13 @@ use std::path::Path;
 use futo_notes_core::e2ee::{self, KeyMaterial};
 
 use crate::checkpoint::{self, ConnectedState};
-use crate::server::{Collection, Http, HttpClients, HttpError};
+use crate::server::{Collection, Http, HttpClients, HttpError, StorageBroker};
 use crate::sync::{ConnectInfo, SyncErrorKind};
 
 pub(crate) fn http_error(error: HttpError) -> SyncErrorKind {
+    if let Some(stop) = crate::server::AccountStop::from_error(&error) {
+        return stop.into();
+    }
     let status = error.status;
     let message = match status {
         Some(status) => format!("HTTP {status}: {}", error.message),
@@ -105,6 +108,7 @@ fn connected_state(
         max_version: loaded.max_version,
         pull_cursor: loaded.pull_cursor,
         oversize_skip: HashMap::new(),
+        storage: None,
     }
 }
 
@@ -221,15 +225,26 @@ pub(crate) async fn connect(
 /// sync engine. That is why this is the one connect with no password and no
 /// network — a hosted device set up by password, by recovery key, or by a
 /// paired device reaches here identically (ADR 0003, decision 4).
+///
+/// A server that keeps blobs in a region gets its storage broker here, over
+/// the device's secret store; the first blob a cycle moves is what exchanges
+/// the stored refresh token, so this stays free of the network too.
 pub(crate) fn hosted(
+    clients: &HttpClients,
     root: &Path,
-    server: &str,
-    token: String,
-    user_id: String,
-    collection_id: String,
-    vault_key: [u8; 32],
+    credentials: crate::HostedCredentials,
 ) -> Result<ConnectedState, SyncErrorKind> {
-    let state = connected_state(root, server, token, user_id, collection_id, vault_key);
+    let crate::HostedCredentials {
+        server_url,
+        token,
+        user_id,
+        collection_id,
+        vault_key,
+        regional_storage,
+    } = credentials;
+    let mut state = connected_state(root, &server_url, token, user_id, collection_id, vault_key);
+    state.storage = regional_storage
+        .map(|secrets| StorageBroker::new(&server_url, clients.clone(), secrets, root));
     checkpoint::save(root, &state).map_err(SyncErrorKind::Io)?;
     Ok(state)
 }
@@ -264,7 +279,8 @@ pub(crate) fn client(clients: &HttpClients, state: &ConnectedState) -> Result<Ht
     Ok(clients
         .for_base(&state.base_url)
         .map_err(http_error)?
-        .token(state.token.clone()))
+        .token(state.token.clone())
+        .storage(state.storage.clone()))
 }
 
 #[cfg(test)]
@@ -274,6 +290,8 @@ mod tests {
     #[test]
     fn unauthorized_collection_request_preserves_status_and_auth_kind() {
         let error = collection_error(HttpError {
+            purge_at: None,
+            code: None,
             status: Some(401),
             message: "session expired or invalid".into(),
         });

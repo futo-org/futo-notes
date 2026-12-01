@@ -13,9 +13,12 @@ pub use contract::{
 };
 pub use events::SyncEventListener;
 pub use hosted::{
-    min_vault_password_length, probe_sign_in_flow, BillingStatus, Checkout, EntitlementOutcome,
-    HostedError, HostedSession, HostedSetupClient, SecretStoreError, SetupStep, SignInFlow,
-    SignInHandoff, SignInOutcome, VaultSecretStore,
+    hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri, hosted_return_uri,
+    hosted_server_url, hosted_subscription_product_id, min_vault_password_length,
+    probe_sign_in_flow, Account, AccountDeletion, AccountUsage, BillingRails, BillingSource,
+    BillingStatus, DeviceSession, EntitlementOutcome, HostedDistribution, HostedError,
+    HostedPortalSurface, HostedPurchaseSurface, HostedSession, HostedSetupClient, Region,
+    RevokeOutcome, SecretStoreError, SetupStep, SignInFlow, VaultSecretStore,
 };
 
 pub(crate) use events::session_listener;

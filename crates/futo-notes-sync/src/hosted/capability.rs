@@ -5,16 +5,13 @@ use crate::server::HttpClients;
 
 /// How the app should log in to a given server.
 ///
-/// Chosen from the capability document alone, never from the address: a
-/// self-hosted server running in OIDC mode gets the same Log in with FUTO
-/// sheet as the hosted service, and one build works against any deployment
-/// (ADR 0003, decision 2).
+/// Chosen from the capability document alone, never from the address, so one
+/// build works against any deployment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignInFlow {
-    /// Log in with FUTO, through the Login Hand-off. `sells_subscriptions`
-    /// is the capability document's `billing`: when it is true the account
-    /// needs an entitlement before it may write, so the wizard has a
-    /// subscribe step. A self-hosted OIDC server sells nothing and skips it.
+    /// Sign in with FUTO (OIDC). `sells_subscriptions` is the capability
+    /// document's `billing`: when it is true the account needs an entitlement
+    /// before it may write, so the wizard has a subscribe step.
     Hosted { sells_subscriptions: bool },
     /// Today's server-address-and-password form.
     Password,
@@ -81,8 +78,8 @@ mod tests {
         assert_eq!(sign_in_flow("dev", false), SignInFlow::Dev);
     }
 
-    /// `billing: true` cannot conjure a hand-off out of a password server:
-    /// there is no route to hand off to.
+    /// `billing: true` cannot conjure an OIDC sign-in out of a password
+    /// server: there is no route to sign in through.
     #[test]
     fn an_unknown_mode_falls_back_to_the_password_form() {
         assert_eq!(sign_in_flow("password", true), SignInFlow::Password);

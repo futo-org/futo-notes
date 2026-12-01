@@ -113,33 +113,10 @@ class SyncManagerOutcomeTest {
     }
 
     @Test
-    fun fullVaultSaysSoAndIsClearedByTheNextCleanCycle() {
-        val mgr = SyncManager()
-        mgr.applyOutcome(
-            summary(
-                failures = listOf(SyncFailure("a.md", "upload", 507u.toUShort())),
-                failureMessage = "1 change couldn't reach the server (HTTP 507)",
-                writeRefusal = WriteRefusal.QUOTA_EXCEEDED,
-            ),
-        )
-        assertEquals("sync.hosted.banner.vaultFull.title", mgr.statusMessage.path)
-        assertEquals(WriteRefusal.QUOTA_EXCEEDED, mgr.lastWriteRefusal)
-
-        // Never a latch: buying room clears the banner on its own.
-        mgr.applyOutcome(summary())
-        assertEquals("sync.status.complete", mgr.statusMessage.path)
-        assertNull(mgr.lastWriteRefusal)
-    }
-
-    @Test
     fun writeRefusalWordingIsTheSameCatalogEntryEveryShellReads() {
         assertEquals(
             "sync.errors.writePausedSubscription",
             SyncManager.writeRefusalExplanation(WriteRefusal.SUBSCRIPTION_REQUIRED),
-        )
-        assertEquals(
-            "sync.errors.writePausedQuota",
-            SyncManager.writeRefusalExplanation(WriteRefusal.QUOTA_EXCEEDED),
         )
     }
 

@@ -132,6 +132,10 @@ extension SyncManager {
         case .Network:
             statusMessage = LocalizedMessage("sync.status.notConnected")
             liveErrorMessage = LocalizedMessage("sync.errors.hostedOffline")
+        case .AccountPendingDeletion:
+            // Not retried and not healed: restoring the account is the remedy.
+            statusMessage = LocalizedMessage("sync.status.error")
+            lastErrorMessage = LocalizedMessage("sync.errors.accountPendingDeletion")
         default:
             statusMessage = LocalizedMessage("sync.status.error")
             lastErrorMessage = LocalizedMessage("sync.errors.connectFailed")
@@ -149,6 +153,50 @@ extension SyncManager {
         // it holds a session.
         defer { forgetSession() }
         try await setup.signOut(sync: target)
+    }
+
+    /// "Forget this vault": Rust's sign-out sequence for a device that may no
+    /// longer be signed in. Like `signOutHosted`, through the session actually
+    /// running, and the manager forgets its own however it ends.
+    func forgetHosted(notesRoot: String, setup: HostedSetupClientProtocol) async throws {
+        let target = client ?? SyncClient(notesRoot: notesRoot, serverUrl: setup.serverUrl())
+        defer { forgetSession() }
+        try await setup.forgetVault(sync: target)
+    }
+
+    /// Revokes one device's session through the session actually running, so
+    /// that revoking this device's own one stops its live loop exactly as
+    /// Sign out does. Any other device's revocation leaves this one alone.
+    func revokeHosted(notesRoot: String, setup: HostedSetupClientProtocol, sessionId: String)
+        async throws -> RevokeOutcome
+    {
+        let target = client ?? SyncClient(notesRoot: notesRoot, serverUrl: setup.serverUrl())
+        let outcome = try await setup.revokeSession(sync: target, sessionId: sessionId)
+        if case .signedOut = outcome { forgetSession() }
+        return outcome
+    }
+
+    /// A hosted account scheduled for deletion: every sync request is refused
+    /// with a 403 until it is restored, so the session stops instead of
+    /// retrying, and nothing on disk is demoted — restoring picks up where it
+    /// left off. Nothing here heals.
+    func suspendHosted() async {
+        guard sessionMode == .hosted, let c = client else { return }
+        await c.stopLiveAndWait()
+        forgetSession()
+        statusMessage = LocalizedMessage("sync.status.error")
+        lastErrorMessage = LocalizedMessage("sync.errors.accountPendingDeletion")
+    }
+
+    /// A hosted session that ended without this device asking — revoked from
+    /// another device, or its account deleted there: stop it and forget it,
+    /// so the next sign-in's connect starts a fresh one instead of skipping
+    /// for a session that is gone. Nothing on disk is demoted; the vault key
+    /// stays. Mirrors Android `SyncManager.endHostedSession`.
+    func endHostedSession() async {
+        guard sessionMode == .hosted, let c = client else { return }
+        await c.stopLiveAndWait()
+        forgetSession()
     }
 
     /// Auto-reconnect on a cold launch. No-op if already connected/busy or this

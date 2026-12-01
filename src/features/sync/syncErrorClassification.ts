@@ -1,4 +1,6 @@
 import { errorText } from '$shared/errorText';
+import type { LocalizedMessage } from '$shared/localization';
+import { sessionState } from './syncSessionState';
 
 const RUST_TRANSPORT_ERROR =
   /^transport error:|error sending request|error trying to connect|connection refused|dns error|operation timed out|network is unreachable/i;
@@ -30,4 +32,43 @@ export function classifySyncError(error: unknown): SyncErrorClass {
 export function syncErrorDedupeKey(error: unknown): string {
   if (isTransportError(error)) return 'transport';
   return errorText(error);
+}
+
+export function isRecoverableSessionError(error: unknown): boolean {
+  const message = errorText(error);
+  return (
+    message.includes('collection-gone') ||
+    message.startsWith('auth:') ||
+    /\bHTTP 401\b/i.test(message) ||
+    /\b401 Unauthorized\b/i.test(message)
+  );
+}
+
+/**
+ * The hosted refusals no retry changes, by the `SyncErrorKind` message Rust
+ * sends (crates/futo-notes-sync/src/sync/outcome.rs): the person has to
+ * restore the account, choose a region, or sign in again. The live loop stops
+ * on the same three (`classify_cycle_error`).
+ */
+const HOSTED_STOPS = [
+  { message: 'this account is scheduled for deletion', path: 'sync.errors.accountPendingDeletion' },
+  { message: 'choose a storage region first', path: 'sync.hosted.errors.noRegion' },
+  { message: 'signed out of FUTO; sign in again', path: 'sync.hosted.errors.signInAgain' },
+] as const;
+
+/**
+ * Why sync cannot go on until the person acts, or `null` when a later cycle
+ * may succeed by itself. Besides the three refusals above, a hosted session
+ * the server no longer accepts (a 401 after this device was signed out
+ * elsewhere, or the account was deleted) is one: a hosted vault has no
+ * password to sign in again with, so only the person can.
+ */
+export function syncStopReason(error: unknown): LocalizedMessage | null {
+  const message = errorText(error);
+  const stop = HOSTED_STOPS.find((entry) => message.includes(entry.message));
+  if (stop) return { path: stop.path };
+  if (isRecoverableSessionError(error) && sessionState.hostedSavedVault) {
+    return { path: 'sync.hosted.errors.signInAgain' };
+  }
+  return null;
 }

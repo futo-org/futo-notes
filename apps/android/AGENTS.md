@@ -116,11 +116,15 @@ their notes when they switch. Never give a flavor its own id or suffix;
 
 `BuildConfig.IS_PLAY_BUILD` is the seam. Reach for it only for behavior that
 Google Play's policies require and other channels do not — nothing else is a
-flavor difference. Today nothing reads it, and the flavors still behave
-identically except for license checkout: `LICENSE_DISTRIBUTION` is
-`ANDROID_DIRECT` on `direct` and `ANDROID_PLAY` on `play`, and Rust's
-`licensePurchaseSurface` turns that into link-out or name-the-website. The flavor
-reports where it ships from; it never decides what that means.
+flavor difference. Today nothing reads it, and the flavors differ in two
+places. License checkout: `LICENSE_DISTRIBUTION` is `ANDROID_DIRECT` on `direct`
+and `ANDROID_PLAY` on `play`, and Rust's `licensePurchaseSurface` turns that into
+link-out or name-the-website. The hosted subscription: `play` buys it through
+Play Billing (`app/src/play/…/sync/hosted/`, `playImplementation` only), and
+`direct`'s `HostedStoreBilling` at the same name has no store at all, which
+`DirectHasNoPlayBillingTest` (`app/src/testDirect`) locks against a leaked
+dependency (ADR 0007). The flavor reports where it ships from; it never decides
+what that means.
 
 In order of preference:
 

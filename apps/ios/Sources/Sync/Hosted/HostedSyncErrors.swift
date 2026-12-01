@@ -22,11 +22,36 @@ func hostedErrorMessage(_ error: Error) -> LocalizedMessage {
         return LocalizedMessage("sync.hosted.errors.notSignedIn")
     case .NotHosted:
         return LocalizedMessage("sync.hosted.errors.notHosted")
-    case .RateLimited(let retryAfterSeconds):
-        return LocalizedMessage(
-            "sync.hosted.errors.rateLimited",
-            arguments: ["seconds": retryAfterSeconds]
-        )
+    case .SignInMismatch:
+        return LocalizedMessage("sync.hosted.errors.signInMismatch")
+    case .SignInRefused:
+        return LocalizedMessage("sync.hosted.errors.signInRefused")
+    case .SignUpNotAllowed:
+        return LocalizedMessage("sync.hosted.errors.signUpNotAllowed")
+    case .SignInExpired:
+        return LocalizedMessage("sync.hosted.errors.signInExpired")
+    case .SignInAccountChanged:
+        return LocalizedMessage("sync.hosted.errors.signInAccountChanged")
+    case .ReauthenticationRequired:
+        return LocalizedMessage("sync.hosted.errors.reauthenticationRequired")
+    case .NoRegion:
+        return LocalizedMessage("sync.hosted.errors.noRegion")
+    case .PurgeStarted:
+        return LocalizedMessage("sync.hosted.errors.purgeStarted")
+    case .SessionNotFound:
+        return LocalizedMessage("sync.hosted.errors.sessionNotFound")
+    case .AlreadySubscribed:
+        return LocalizedMessage("sync.hosted.errors.alreadySubscribed")
+    case .ManagedByStore:
+        return LocalizedMessage("sync.hosted.errors.managedByStore")
+    case .BillingUnavailable:
+        return LocalizedMessage("sync.hosted.errors.billingUnavailable")
+    case .StoreSubscriptionOwnedElsewhere:
+        return LocalizedMessage("sync.hosted.errors.storeSubscriptionOwnedElsewhere")
+    case .InvalidPurchase:
+        return LocalizedMessage("sync.hosted.errors.invalidPurchase")
+    case .AccountPendingDeletion:
+        return LocalizedMessage("sync.hosted.errors.accountPendingDeletion")
     case .Server:
         return LocalizedMessage("sync.hosted.errors.server")
     case .Network:

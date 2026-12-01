@@ -36,6 +36,8 @@ mod tests {
     #[test]
     fn batch_error_action_implements_404_flag_and_retry_degrade_ladder() {
         let error = |status| HttpError {
+            purge_at: None,
+            code: None,
             status,
             message: "failure".into(),
         };

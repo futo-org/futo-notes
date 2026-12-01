@@ -296,11 +296,13 @@ pub async fn another_accounts_live_pairing_is_refused(base: &str) {
     let (_, unlocked, _, _) = a_vault_and_a_device_to_pair(base).await;
 
     // A device on a different account, shown its own code.
-    let stranger_secrets = DeviceSecrets::new();
-    stranger_secrets
-        .set_session_token(&second_identity(base).await)
-        .expect("seed the stranger's session");
-    let stranger = device(base, &stranger_secrets);
+    let stranger = device(base, &DeviceSecrets::new());
+    sign_in_as(
+        &stranger,
+        &format!("{}-other", super::accounts::this_account()),
+        None,
+    )
+    .await;
     let code = stranger
         .begin_pairing("Somebody else's phone")
         .await
@@ -360,29 +362,6 @@ fn pairing_id_of(payload: &str) -> String {
         .get("id")
         .and_then(serde_json::Value::as_str)
         .expect("a payload carries its pairing id")
-        .to_owned()
-}
-
-/// A session token for a second account. Stub-only: a real stand-in server
-/// signs everybody in as one identity.
-#[allow(
-    dead_code,
-    reason = "registered by the stub runner alone; see the section note"
-)]
-async fn second_identity(base: &str) -> String {
-    let response = crate::hosted_scenarios::test_http()
-        .post(format!("{base}/standin/second-identity"))
-        .send()
-        .await
-        .expect("mint a second identity");
-    assert!(response.status().is_success());
-    response
-        .json::<serde_json::Value>()
-        .await
-        .expect("json")
-        .get("token")
-        .and_then(serde_json::Value::as_str)
-        .expect("a token")
         .to_owned()
 }
 

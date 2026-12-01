@@ -216,7 +216,7 @@ build_macos_internal_task:
     - node scripts/desktop-version.mjs "$VERSION"
 
     - export VITE_HOSTED_SYNC=true
-    - export FUTO_HOSTED_SERVER_BAKED=https://staging-notes-sync.futo.org
+    - export FUTO_HOSTED_SERVER_BAKED=https://notes-staging.apps.futo.network
     - unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
     # Same as buildFutoNotesMacOS: clear the cached bundle/ so a previous

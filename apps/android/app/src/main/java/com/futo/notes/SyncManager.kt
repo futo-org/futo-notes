@@ -13,9 +13,8 @@ import com.futo.notes.storage.StorageMigrationGate
 import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.localization.Localization
 import com.futo.notes.sync.hosted.HostedSyncBuild
-import com.futo.notes.sync.hosted.KeystoreVaultSecretStore
+import com.futo.notes.sync.hosted.hostedSetupForVault
 import uniffi.futo_notes_ffi.HostedException
-import uniffi.futo_notes_ffi.HostedSetupClient
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.SyncClient
 import uniffi.futo_notes_ffi.SyncEventListener
@@ -159,7 +158,7 @@ class SyncManager(
             null
         } else {
             runCatching {
-                HostedSetupClient.hosted(KeystoreVaultSecretStore(store, notesRoot))
+                hostedSetupForVault(store, notesRoot)
             }.getOrNull()
         }
     }
@@ -296,7 +295,6 @@ class SyncManager(
         internal fun writeRefusalHeadline(refusal: WriteRefusal): String =
             when (refusal) {
                 WriteRefusal.SUBSCRIPTION_REQUIRED -> "sync.hosted.banner.syncPaused.title"
-                WriteRefusal.QUOTA_EXCEEDED -> "sync.hosted.banner.vaultFull.title"
             }
 
         /** The whole sentence, including what still works. All three shells
@@ -305,7 +303,6 @@ class SyncManager(
         internal fun writeRefusalExplanation(refusal: WriteRefusal): String =
             when (refusal) {
                 WriteRefusal.SUBSCRIPTION_REQUIRED -> "sync.errors.writePausedSubscription"
-                WriteRefusal.QUOTA_EXCEEDED -> "sync.errors.writePausedQuota"
             }
     }
 }

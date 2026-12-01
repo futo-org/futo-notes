@@ -1,13 +1,14 @@
 /**
  * The hosted half of `window.__testSync` — how the cross-platform suite drives
- * Log in with FUTO, checkout, vault creation, the three unlock doors, pairing,
- * the account card, and sign out on the real desktop app.
+ * Log in with FUTO, the region, checkout, vault creation, the three unlock
+ * doors, pairing, the account card, devices, deletion and sign out on the real
+ * desktop app.
  *
- * Two things about the shape here are deliberate.
+ * Three things about the shape here are deliberate.
  *
  * **It obeys `current_step`; it does not know a sequence.** `connectHosted`
  * loops: ask Rust which screen we are on, do that one thing, ask again. That is
- * the same discipline the wizard itself is held to (ADR 0003 decision 3 — no
+ * the same discipline the wizard itself is held to (ADR 0014 decision 3 — no
  * shell keeps a wizard position), and it is why this is not a second copy of
  * the flow that could drift from `createHostedSyncSettings.svelte.ts`. Neither
  * file contains the order; Rust does.
@@ -15,11 +16,14 @@
  * **The harness is the browser.** Sign-in and checkout finish in a browser, and
  * a test process cannot have one pop open on somebody's desktop. So instead of
  * calling `openExternalUrl`, this publishes the URL on `hostedProgress()` and
- * keeps polling the server exactly as the app does. The driver
- * (`tests/lib/standin-browser.mjs`) fetches it with a cookie jar, which is what
- * a browser contributes to the Login Hand-off chain, and the wait then
- * completes on its own — through the real `await_sign_in` / `await_entitled`
- * polling, not a shortcut past it.
+ * waits exactly as the app does. The driver (`tests/lib/hosted-stack-browser.mjs`)
+ * follows it with a cookie jar — through mock-oidc's `/test/authorize` for a
+ * sign-in, ending at this app's own loopback listener — and the wait then
+ * completes on its own, through the real listener and `complete_sign_in`.
+ *
+ * **No token crosses.** Like the screens, this sees who is signed in and never a
+ * session or storage token (ADR 0014; plan M3). The suite reaches the account
+ * controls a shell never has (lapsing a subscription) with a session of its own.
  *
  * Installed only when `TEST_HOOKS_ENABLED` is true, alongside the rest of
  * `__testSync`.
@@ -32,21 +36,31 @@ import {
   beginHostedCheckout,
   beginHostedSignIn,
   beginPairing,
+  chooseHostedRegion,
   completePairing,
   confirmPairing,
   createHostedVault,
+  deleteHostedAccount,
+  hostedAccount,
   hostedBillingStatus,
   hostedCurrentStep,
-  hostedSession,
+  hostedRegions,
+  hostedSessions,
   hostedSignOut,
+  restoreHostedAccount,
+  revokeHostedSession,
   unlockWithRecoveryKey,
   unlockWithVaultPassword,
   type BillingStatusOutput,
+  type DeviceSessionOutput,
+  type ReturnPageInput,
+  type RevokeOutcomeOutput,
   type SetupStepOutput,
 } from '$lib/platform/tauri/hostedSync';
 
 import { requestSync } from './autoSync';
 import { hostedBanner, type HostedBanner } from './hostedBanner';
+import { hostedErrorVariant } from './hostedSyncErrors';
 import { currentWriteRefusal } from './hostedWriteRefusal.svelte';
 import type { WriteRefusalOutput } from './syncContract.generated';
 import { connectHostedE2ee, forgetHostedE2ee } from './syncServiceE2ee';
@@ -55,9 +69,11 @@ import { connectHostedE2ee, forgetHostedE2ee } from './syncServiceE2ee';
 export type TestUnlockDoor = 'vaultPassword' | 'recoveryKey';
 
 export interface HostedConnectOptions {
-  /** The stand-in server this run is against. Required: the compiled-in
+  /** The hosted test stack this run is against. Required: the compiled-in
       hosted address is the real service, and a test must never reach it. */
   serverUrl: string;
+  /** The region to choose; the deployment's first when left out. */
+  regionId?: string;
   /** Used to create the vault, and to unlock through the password door. */
   vaultPassword?: string;
   /** Used by the recovery-key door — the string `create` handed back. */
@@ -102,6 +118,10 @@ export interface HostedProgress {
 export interface HostedAccount {
   step: SetupStepOutput['kind'];
   email: string;
+  /** The region's id, once one is chosen. */
+  region: string | null;
+  /** RFC 3339, while a deletion is pending. */
+  purgeAt: string | null;
   billing: BillingStatusOutput | null;
   banner: HostedBanner;
 }
@@ -117,7 +137,11 @@ export interface TestHostedSyncApi {
   hostedProgress(): HostedProgress;
   hostedAccount(): Promise<HostedAccount>;
   hostedRefusalBanner(): HostedRefusalBanner;
-  hostedSessionToken(): Promise<string | null>;
+  hostedSubscribe(): Promise<HostedAccount>;
+  hostedDevices(): Promise<DeviceSessionOutput[]>;
+  revokeHostedDevice(sessionId: string): Promise<RevokeOutcomeOutput>;
+  deleteHostedAccount(): Promise<HostedAccount>;
+  restoreHostedAccount(): Promise<HostedAccount>;
   showPairingCode(): Promise<HostedAccount>;
   acceptPairing(scanned: string): Promise<{ deviceName: string; platform: string }>;
   hostedSignOut(): Promise<void>;
@@ -134,6 +158,9 @@ export interface TestHostedSyncApi {
 let hostedServerUrl: string | null = null;
 
 let progress: HostedProgress = freshProgress();
+
+/** No person reads it, but the listener still serves one. */
+const RETURN_PAGE: ReturnPageInput = { lang: 'en', title: 'FUTO Notes', body: 'Test sign-in.' };
 
 function freshProgress(): HostedProgress {
   return {
@@ -160,48 +187,63 @@ export function getHostedProgress(): HostedProgress {
   return progress;
 }
 
-/**
- * This device's session token, so the suite can drive the stand-in server's
- * account controls (`POST /standin/lapse`, `POST /standin/quota`) as the
- * account that is signed in here.
- *
- * Debug builds only, like everything else on `__testSync`. The Rust hosted
- * scenarios reach for the same thing for the same reason
- * (`hosted_scenarios/mod.rs`, `lapse`): a suite needs to be the account in
- * order to lapse it, and there is no other way to be.
- */
-export async function getHostedSessionToken(): Promise<string | null> {
-  return (await hostedSession())?.token ?? null;
-}
-
 export async function getHostedAccount(): Promise<HostedAccount> {
   const step = await hostedCurrentStep(hostedServerUrl ?? undefined);
   progress = { ...progress, step: step.kind };
   if (step.kind === 'signIn') {
-    return { step: step.kind, email: '', billing: null, banner: 'none' };
+    return {
+      step: step.kind,
+      email: '',
+      region: null,
+      purgeAt: null,
+      billing: null,
+      banner: 'none',
+    };
   }
-  const who = await hostedSession();
+  const account = await hostedAccount();
   const billing = await hostedBillingStatus();
   return {
     step: step.kind,
-    email: who?.email ?? '',
+    email: account.email,
+    region: account.region?.id ?? null,
+    purgeAt: account.deletion?.purgeAt ?? null,
     billing,
-    banner: hostedBanner(billing, step.kind === 'ready', currentWriteRefusal()),
+    banner: hostedBanner(step.kind === 'ready', currentWriteRefusal()),
   };
 }
 
 /**
  * The same rule, asked WITHOUT a billing reading — which is how the suite
- * proves the banner is there before anybody opens the account screen.
- *
- * `hostedAccount()` reads `billing_status` on every call, so it can never tell
- * a banner earned by the refusal apart from one earned by the reading it just
- * took. This is deliberately synchronous and deliberately passes `null`
- * billing: everything it answers came out of the last completed cycle.
+ * proves the banner is there before anybody opens the account screen. Every
+ * thing it answers came out of the last completed cycle.
  */
 export function getHostedRefusalBanner(): HostedRefusalBanner {
   const writeRefusal = currentWriteRefusal();
-  return { banner: hostedBanner(null, true, writeRefusal), writeRefusal };
+  return { banner: hostedBanner(true, writeRefusal), writeRefusal };
+}
+
+/** A sign-in through the browser: publish the URL, wait for the listener. */
+async function signInThroughBrowser(reauthenticate: boolean): Promise<void> {
+  waitOnBrowser(await beginHostedSignIn(RETURN_PAGE, reauthenticate, hostedServerUrl ?? undefined));
+  try {
+    const outcome = await awaitHostedSignIn();
+    if (outcome.kind !== 'signedIn') {
+      throw new Error(`the sign-in ended as ${outcome.kind}`);
+    }
+  } finally {
+    browserDone();
+  }
+}
+
+/** A checkout through the browser: publish the URL, wait for entitlement. */
+async function checkoutThroughBrowser(): Promise<void> {
+  waitOnBrowser(await beginHostedCheckout());
+  try {
+    const outcome = await awaitHostedEntitled();
+    if (outcome.kind !== 'entitled') throw new Error(`checkout ended as ${outcome.kind}`);
+  } finally {
+    browserDone();
+  }
 }
 
 /**
@@ -215,9 +257,8 @@ export async function testConnectHosted(options: HostedConnectOptions): Promise<
   hostedServerUrl = options.serverUrl;
   progress = freshProgress();
 
-  // Six steps is two more than the longest real path (signIn → subscribe →
-  // createVault → ready). The margin absorbs a `subscribe` that answers
-  // `alreadyEntitled` and re-reads without moving.
+  // Two more than the longest real path (signIn → chooseRegion → subscribe →
+  // createVault → ready).
   const MAX_TRANSITIONS = 8;
   for (let transition = 0; transition < MAX_TRANSITIONS; transition += 1) {
     const step = await hostedCurrentStep(options.serverUrl);
@@ -225,28 +266,21 @@ export async function testConnectHosted(options: HostedConnectOptions): Promise<
     if (step.kind === options.stopAtStep) return getHostedAccount();
 
     switch (step.kind) {
-      case 'signIn': {
-        const handoff = await beginHostedSignIn(options.serverUrl);
-        waitOnBrowser(handoff.url);
-        const outcome = await awaitHostedSignIn(handoff);
-        browserDone();
-        if (outcome.kind !== 'signedIn') {
-          throw new Error(`connectHosted: sign-in ended as ${outcome.kind}`);
-        }
+      case 'signIn':
+        await signInThroughBrowser(false);
+        break;
+      case 'pendingDeletion':
+        throw new Error('connectHosted: the account is pending deletion; restore it first');
+      case 'chooseRegion': {
+        const regions = await hostedRegions(options.serverUrl);
+        const region = options.regionId ?? regions[0]?.id;
+        if (!region) throw new Error('connectHosted: the server offers no region');
+        await chooseHostedRegion(region);
         break;
       }
-      case 'subscribe': {
-        const checkout = await beginHostedCheckout();
-        if (checkout.kind === 'open') {
-          waitOnBrowser(checkout.url);
-          const outcome = await awaitHostedEntitled();
-          browserDone();
-          if (outcome.kind !== 'entitled') {
-            throw new Error(`connectHosted: checkout ended as ${outcome.kind}`);
-          }
-        }
+      case 'subscribe':
+        await checkoutThroughBrowser();
         break;
-      }
       case 'createVault': {
         if (!options.vaultPassword) {
           throw new Error('connectHosted: this account has no vault, so vaultPassword is required');
@@ -279,6 +313,49 @@ export async function testConnectHosted(options: HostedConnectOptions): Promise<
   throw new Error(
     `connectHosted: still on "${progress.step}" after ${MAX_TRANSITIONS} transitions`,
   );
+}
+
+/** The paused-sync banner's Subscribe: checkout, then a cycle. */
+export async function testHostedSubscribe(): Promise<HostedAccount> {
+  await checkoutThroughBrowser();
+  await requestSync();
+  return getHostedAccount();
+}
+
+export function testHostedDevices(): Promise<DeviceSessionOutput[]> {
+  return hostedSessions();
+}
+
+export async function testRevokeHostedDevice(sessionId: string): Promise<RevokeOutcomeOutput> {
+  const outcome = await revokeHostedSession(sessionId);
+  if (outcome.kind === 'signedOut') {
+    await forgetHostedE2ee();
+    progress = freshProgress();
+  }
+  return outcome;
+}
+
+/**
+ * The account card's Delete, past the confirmation a person taps through:
+ * signs in again in the browser when the server wants a recent sign-in, hands
+ * sync the new session, and sends the deletion once more — as the screen does.
+ */
+export async function testDeleteHostedAccount(): Promise<HostedAccount> {
+  try {
+    await deleteHostedAccount();
+  } catch (error) {
+    if (hostedErrorVariant(error)?.kind !== 'reauthenticationRequired') throw error;
+    await signInThroughBrowser(true);
+    await connectHostedE2ee();
+    await deleteHostedAccount();
+  }
+  return getHostedAccount();
+}
+
+export async function testRestoreHostedAccount(): Promise<HostedAccount> {
+  await restoreHostedAccount();
+  await startSyncing();
+  return getHostedAccount();
 }
 
 /**
@@ -348,7 +425,7 @@ export async function testForgetHosted(): Promise<void> {
   progress = freshProgress();
 }
 
-/** The end of the wizard: hand Rust's two secrets to the engine, run a cycle. */
+/** The end of the wizard: hand Rust's secrets to the engine, run a cycle. */
 async function startSyncing(): Promise<void> {
   await connectHostedE2ee();
   await requestSync();
@@ -360,7 +437,11 @@ export function hostedTestApi(): TestHostedSyncApi {
     hostedProgress: getHostedProgress,
     hostedAccount: getHostedAccount,
     hostedRefusalBanner: getHostedRefusalBanner,
-    hostedSessionToken: getHostedSessionToken,
+    hostedSubscribe: testHostedSubscribe,
+    hostedDevices: testHostedDevices,
+    revokeHostedDevice: testRevokeHostedDevice,
+    deleteHostedAccount: testDeleteHostedAccount,
+    restoreHostedAccount: testRestoreHostedAccount,
     showPairingCode: testShowPairingCode,
     acceptPairing: testAcceptPairing,
     hostedSignOut: testHostedSignOut,

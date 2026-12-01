@@ -22,8 +22,59 @@ pub enum HostedError {
     /// This server does not offer hosted sync.
     #[error("{reason}")]
     NotHosted { reason: String },
-    #[error("too many sign-in attempts")]
-    RateLimited { retry_after_seconds: u32 },
+    /// A redirect no sign-in on this device is waiting for. Nothing was sent
+    /// and the sign-in in progress, if any, is kept.
+    #[error("that sign-in does not belong to this device; sign in again")]
+    SignInMismatch,
+    /// The provider or the API refused the sign-in (`error` on the
+    /// redirect). The sign-in is over; offer it again.
+    #[error("sign-in did not complete ({error})")]
+    SignInRefused { error: String },
+    /// New accounts are limited to approved email domains and this sign-in
+    /// would have made one. Nothing was made; another identity is needed.
+    #[error("new accounts are limited to approved email domains")]
+    SignUpNotAllowed,
+    /// The one-time code was spent or expired. Offer the sign-in again.
+    #[error("that sign-in expired; sign in again")]
+    SignInExpired,
+    /// The sign-in was to another account than this vault's. Nothing was
+    /// kept; sign in with the vault's account, or sign out first.
+    #[error("that is another FUTO account than this vault's; sign out first to change accounts")]
+    SignInAccountChanged,
+    /// Deleting the account needs a sign-in from the last ten minutes: begin
+    /// a sign-in with `reauthenticate`, complete it, and retry.
+    #[error("sign in again to confirm it is you")]
+    ReauthenticationRequired,
+    /// Choose a storage region first.
+    #[error("choose a storage region first")]
+    NoRegion,
+    /// The deletion grace period is over; the account can no longer be
+    /// restored.
+    #[error("this account can no longer be restored")]
+    PurgeStarted,
+    /// That device is no longer signed in.
+    #[error("that device is no longer signed in")]
+    SessionNotFound,
+    /// A subscription already entitles the account; nothing to buy.
+    #[error("this account already has a subscription")]
+    AlreadySubscribed,
+    /// Manage this subscription in its app store, not the web portal.
+    #[error("this subscription is managed in its app store")]
+    ManagedByStore,
+    /// This deployment does not offer this way of paying.
+    #[error("this way of paying is not available")]
+    BillingUnavailable,
+    /// This store account's subscription belongs to another FUTO account.
+    /// Never name it; offer signing in with it, or the web.
+    #[error("this store subscription belongs to another FUTO account")]
+    StoreSubscriptionOwnedElsewhere,
+    /// The store did not vouch for the purchase.
+    #[error("the store did not confirm that purchase")]
+    InvalidPurchase,
+    /// The account is scheduled for deletion. `purge_at` (RFC 3339) is when
+    /// restoring stops being possible, when the refusal carried it.
+    #[error("this account is scheduled for deletion")]
+    AccountPendingDeletion { purge_at: Option<String> },
     #[error("{reason}")]
     Server { reason: String },
     #[error("{reason}")]
@@ -92,11 +143,6 @@ impl From<sync::HostedError> for HostedError {
             sync::HostedError::SignInAgain => Self::SignInAgain,
             sync::HostedError::NotSignedIn => Self::NotSignedIn,
             sync::HostedError::NotHosted(reason) => Self::NotHosted { reason },
-            sync::HostedError::RateLimited {
-                retry_after_seconds,
-            } => Self::RateLimited {
-                retry_after_seconds,
-            },
             sync::HostedError::Server(reason) => Self::Server { reason },
             sync::HostedError::Network(reason) => Self::Network { reason },
             sync::HostedError::NotEntitled => Self::NotEntitled,
@@ -119,6 +165,25 @@ impl From<sync::HostedError> for HostedError {
             sync::HostedError::PairingExpired => Self::PairingExpired,
             sync::HostedError::PairingNotStarted => Self::PairingNotStarted,
             sync::HostedError::VaultLocked => Self::VaultLocked,
+            sync::HostedError::SignInMismatch => Self::SignInMismatch,
+            sync::HostedError::SignInRefused { error } => Self::SignInRefused { error },
+            sync::HostedError::SignUpNotAllowed => Self::SignUpNotAllowed,
+            sync::HostedError::SignInExpired => Self::SignInExpired,
+            sync::HostedError::SignInAccountChanged => Self::SignInAccountChanged,
+            sync::HostedError::ReauthenticationRequired => Self::ReauthenticationRequired,
+            sync::HostedError::NoRegion => Self::NoRegion,
+            sync::HostedError::PurgeStarted => Self::PurgeStarted,
+            sync::HostedError::SessionNotFound => Self::SessionNotFound,
+            sync::HostedError::AlreadySubscribed => Self::AlreadySubscribed,
+            sync::HostedError::ManagedByStore => Self::ManagedByStore,
+            sync::HostedError::BillingUnavailable => Self::BillingUnavailable,
+            sync::HostedError::StoreSubscriptionOwnedElsewhere => {
+                Self::StoreSubscriptionOwnedElsewhere
+            }
+            sync::HostedError::InvalidPurchase => Self::InvalidPurchase,
+            sync::HostedError::AccountPendingDeletion { purge_at } => {
+                Self::AccountPendingDeletion { purge_at }
+            }
         }
     }
 }

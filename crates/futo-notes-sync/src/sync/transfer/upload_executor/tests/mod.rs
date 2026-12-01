@@ -59,6 +59,7 @@ fn connected() -> ConnectedState {
         max_version: 0,
         pull_cursor: 0,
         oversize_skip: HashMap::new(),
+        storage: None,
     }
 }
 
@@ -131,5 +132,6 @@ fn two_entry_batch_write_response(request: &Request) -> ResponseTemplate {
 mod batching;
 mod create_identity;
 mod pending_restart;
+mod receipts;
 mod replay_successor;
 mod tombstone_recovery;

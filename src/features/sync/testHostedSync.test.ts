@@ -11,13 +11,17 @@ import type { SetupStepOutput } from '$lib/platform/tauri/hostedSync';
 const engine = vi.hoisted(() => {
   const state = {
     signedIn: false,
+    region: false,
     entitled: false,
     hasVault: false,
     unlocked: false,
     calls: [] as string[],
     /** URLs handed out, so a test can prove the wait ended on the real poll. */
-    signInVisited: false,
     checkoutVisited: false,
+    signInVisited: false,
+    /** When the last sign-in happened, as the server's ten-minute rule sees it. */
+    recentSignIn: false,
+    pendingDeletion: false,
   };
   return state;
 });
@@ -25,14 +29,20 @@ const engine = vi.hoisted(() => {
 const hostedMocks = vi.hoisted(() => ({
   hostedCurrentStep: vi.fn(),
   beginHostedSignIn: vi.fn(),
-  awaitHostedSignIn: vi.fn(),
+  hostedRegions: vi.fn(),
+  chooseHostedRegion: vi.fn(),
   beginHostedCheckout: vi.fn(),
   awaitHostedEntitled: vi.fn(),
   createHostedVault: vi.fn(),
   unlockWithVaultPassword: vi.fn(),
   unlockWithRecoveryKey: vi.fn(),
-  hostedSession: vi.fn(),
+  awaitHostedSignIn: vi.fn(),
+  hostedAccount: vi.fn(),
   hostedBillingStatus: vi.fn(),
+  hostedSessions: vi.fn(),
+  deleteHostedAccount: vi.fn(),
+  restoreHostedAccount: vi.fn(),
+  revokeHostedSession: vi.fn(),
   beginPairing: vi.fn(),
   awaitPairing: vi.fn(),
   completePairing: vi.fn(),
@@ -57,6 +67,8 @@ const SERVER = 'http://127.0.0.1:4242';
 
 function currentStep(): SetupStepOutput {
   if (!engine.signedIn) return { kind: 'signIn' };
+  if (engine.pendingDeletion) return { kind: 'pendingDeletion', purgeAt: '2026-12-17T00:00:00Z' };
+  if (!engine.region) return { kind: 'chooseRegion' };
   if (!engine.hasVault && !engine.entitled) return { kind: 'subscribe' };
   if (!engine.hasVault) return { kind: 'createVault' };
   if (!engine.unlocked) return { kind: 'unlock' };
@@ -66,25 +78,41 @@ function currentStep(): SetupStepOutput {
 function wireEngine() {
   hostedMocks.hostedCurrentStep.mockImplementation(async () => currentStep());
 
-  hostedMocks.beginHostedSignIn.mockImplementation(async () => ({
-    url: `${SERVER}/handoff/t1`,
-    ticket: 't1',
-  }));
-  // The wait answers from the same fact a real poll would read: the browser
-  // has to have visited the URL before a session exists. It polls rather than
-  // answering at once, so the driver's visit really does happen DURING the
-  // wait — which is the ordering the harness depends on.
+  hostedMocks.beginHostedSignIn.mockImplementation(
+    async (_page: unknown, reauthenticate: boolean) => {
+      engine.calls.push(reauthenticate ? 'beginSignIn:reauthenticate' : 'beginSignIn');
+      engine.signInVisited = false;
+      return `${SERVER}/api/auth/oidc/start?state=s`;
+    },
+  );
   hostedMocks.awaitHostedSignIn.mockImplementation(async () => {
-    if (!(await pollUntil(() => engine.signInVisited))) return { kind: 'expired' as const };
+    if (!(await pollUntil(() => engine.signInVisited))) return { kind: 'timedOut' as const };
     engine.signedIn = true;
+    engine.recentSignIn = true;
     return { kind: 'signedIn' as const, session: session() };
   });
+  hostedMocks.deleteHostedAccount.mockImplementation(async () => {
+    if (!engine.recentSignIn) throw { kind: 'reauthenticationRequired' };
+    engine.calls.push('deleteAccount');
+    engine.pendingDeletion = true;
+  });
+  hostedMocks.restoreHostedAccount.mockImplementation(async () => {
+    engine.calls.push('restoreAccount');
+    engine.pendingDeletion = false;
+  });
 
-  hostedMocks.beginHostedCheckout.mockImplementation(async () =>
-    engine.entitled
-      ? ({ kind: 'alreadyEntitled', status: status() } as const)
-      : ({ kind: 'open', url: `${SERVER}/checkout/c1` } as const),
-  );
+  hostedMocks.hostedRegions.mockImplementation(async () => [
+    { id: 'us-east', name: 'US East', description: 'Virginia', endpoint: `${SERVER}:1` },
+  ]);
+  hostedMocks.chooseHostedRegion.mockImplementation(async (regionId: string) => {
+    engine.calls.push(`chooseRegion:${regionId}`);
+    engine.region = true;
+  });
+
+  hostedMocks.beginHostedCheckout.mockImplementation(async () => {
+    if (engine.entitled) throw { kind: 'alreadySubscribed' };
+    return `${SERVER}/checkout/c1`;
+  });
   hostedMocks.awaitHostedEntitled.mockImplementation(async () => {
     if (!(await pollUntil(() => engine.checkoutVisited))) {
       return { kind: 'gaveUp' as const, status: status() };
@@ -108,7 +136,18 @@ function wireEngine() {
     engine.unlocked = true;
   });
 
-  hostedMocks.hostedSession.mockImplementation(async () => session());
+  hostedMocks.hostedAccount.mockImplementation(async () => ({
+    userId: 'u1',
+    email: 'person@example.test',
+    name: 'Test Person',
+    region: engine.region
+      ? { id: 'us-east', name: 'US East', description: 'Virginia', endpoint: SERVER }
+      : null,
+    deletion: engine.pendingDeletion
+      ? { requestedAt: '2026-11-17T00:00:00Z', purgeAt: '2026-12-17T00:00:00Z' }
+      : null,
+    usage: { collections: 1, blobs: 0, storedBytes: 0 },
+  }));
   hostedMocks.hostedBillingStatus.mockImplementation(async () => status());
 
   hostedMocks.beginPairing.mockImplementation(async () => ({
@@ -143,17 +182,21 @@ async function pollUntil(done: () => boolean, attempts = 200): Promise<boolean> 
 }
 
 function session() {
-  return { userId: 'u1', email: 'person@standin.test', name: 'Stand-in Person', token: 'tok' };
+  return { userId: 'u1', email: 'person@example.test', name: 'Test Person' };
 }
 
 function status() {
   return {
     entitled: engine.entitled,
-    state: engine.entitled ? 'active' : 'expired',
+    status: engine.entitled ? 'active' : 'expired',
+    source: engine.entitled ? 'web' : null,
+    productId: null,
+    expiresAt: null,
     graceUntil: null,
-    storageQuotaBytes: 1_000,
-    blobMaxBytes: 100,
-    bytesUsed: 10,
+    willRenew: engine.entitled,
+    rails: { web: true, appStore: false, play: false },
+    webCheckout: true,
+    portal: 'linkOut',
   };
 }
 
@@ -170,8 +213,8 @@ async function withBrowser<T>(
   const running = work();
   const visit = setInterval(() => {
     const url = hook.getHostedProgress().openUrl;
-    if (url?.includes('/handoff/')) engine.signInVisited = true;
     if (url?.includes('/checkout/')) engine.checkoutVisited = true;
+    if (url?.includes('/api/auth/oidc/start')) engine.signInVisited = true;
   }, 1);
   try {
     return await running;
@@ -180,42 +223,46 @@ async function withBrowser<T>(
   }
 }
 
-describe('testHostedSync', () => {
-  beforeEach(() => {
-    Object.assign(engine, {
-      signedIn: false,
-      entitled: false,
-      hasVault: false,
-      unlocked: false,
-      calls: [],
-      signInVisited: false,
-      checkoutVisited: false,
-    });
-    for (const mock of Object.values(hostedMocks)) mock.mockReset();
-    for (const mock of Object.values(syncMocks)) mock.mockReset();
-    wireEngine();
+function resetEngine(): void {
+  Object.assign(engine, {
+    signedIn: true,
+    region: false,
+    entitled: false,
+    hasVault: false,
+    unlocked: false,
+    calls: [],
+    checkoutVisited: false,
+    signInVisited: false,
+    recentSignIn: false,
+    pendingDeletion: false,
   });
+  for (const mock of Object.values(hostedMocks)) mock.mockReset();
+  for (const mock of Object.values(syncMocks)) mock.mockReset();
+  wireEngine();
+}
 
-  it('runs the no-vault shape to a first sync, through a browser for each wait', async () => {
+describe('testHostedSync: the wizard', () => {
+  beforeEach(resetEngine);
+
+  it('runs the no-vault shape to a first sync, choosing a region and paying in a browser', async () => {
     const hook = await freshModule();
 
     const account = await withBrowser(hook, () =>
       hook.testConnectHosted({ serverUrl: SERVER, vaultPassword: 'a long enough password' }),
     );
 
-    expect(hook.getHostedProgress().opened).toEqual([
-      `${SERVER}/handoff/t1`,
-      `${SERVER}/checkout/c1`,
-    ]);
+    expect(engine.calls).toEqual(['chooseRegion:us-east', 'createVault']);
+    expect(hook.getHostedProgress().opened).toEqual([`${SERVER}/checkout/c1`]);
     expect(hook.getHostedProgress().recoveryKey).toBe('ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345');
     expect(account.step).toBe('ready');
-    expect(account.email).toBe('person@standin.test');
+    expect(account.email).toBe('person@example.test');
+    expect(account.region).toBe('us-east');
     expect(syncMocks.connectHostedE2ee).toHaveBeenCalledTimes(1);
     expect(syncMocks.requestSync).toHaveBeenCalledTimes(1);
   });
 
   it('runs the vault-exists shape by vault password, with no subscribe step', async () => {
-    engine.hasVault = true;
+    Object.assign(engine, { hasVault: true, region: true });
     const hook = await freshModule();
 
     const account = await withBrowser(hook, () =>
@@ -223,13 +270,13 @@ describe('testHostedSync', () => {
     );
 
     expect(engine.calls).toEqual(['unlockWithVaultPassword']);
-    expect(hook.getHostedProgress().opened).toEqual([`${SERVER}/handoff/t1`]);
+    expect(hook.getHostedProgress().opened).toEqual([]);
     expect(hostedMocks.beginHostedCheckout).not.toHaveBeenCalled();
     expect(account.step).toBe('ready');
   });
 
   it('runs the vault-exists shape by recovery key', async () => {
-    engine.hasVault = true;
+    Object.assign(engine, { hasVault: true, region: true });
     const hook = await freshModule();
 
     await withBrowser(hook, () =>
@@ -242,11 +289,44 @@ describe('testHostedSync', () => {
 
     expect(engine.calls).toEqual(['unlockWithRecoveryKey']);
   });
+});
 
-  // The hook holds no wizard position of its own: pointed at a device that is
-  // already set up, it does nothing but start syncing.
+describe('testHostedSync: sign-in, the account and the banner', () => {
+  beforeEach(resetEngine);
+
+  it('signs in through the browser it publishes the URL to, and waits on the listener', async () => {
+    engine.signedIn = false;
+    Object.assign(engine, { region: true, hasVault: true });
+    const hook = await freshModule();
+
+    await withBrowser(hook, () =>
+      hook.testConnectHosted({ serverUrl: SERVER, vaultPassword: 'a long enough password' }),
+    );
+
+    expect(engine.calls).toEqual(['beginSignIn', 'unlockWithVaultPassword']);
+    expect(hook.getHostedProgress().opened).toEqual([`${SERVER}/api/auth/oidc/start?state=s`]);
+    expect(hook.getHostedProgress().openUrl).toBeNull();
+  });
+
+  it('signs in again before a deletion the server wants a recent sign-in for', async () => {
+    Object.assign(engine, { region: true, entitled: true, hasVault: true, unlocked: true });
+    const hook = await freshModule();
+
+    const account = await withBrowser(hook, () => hook.testDeleteHostedAccount());
+
+    expect(engine.calls).toEqual(['beginSignIn:reauthenticate', 'deleteAccount']);
+    // The new session replaced the old one, so sync is handed it at once.
+    expect(syncMocks.connectHostedE2ee).toHaveBeenCalledTimes(1);
+    expect(account.step).toBe('pendingDeletion');
+    expect(account.purgeAt).toBe('2026-12-17T00:00:00Z');
+
+    const restored = await hook.testRestoreHostedAccount();
+    expect(restored.step).toBe('ready');
+    expect(syncMocks.requestSync).toHaveBeenCalledTimes(1);
+  });
+
   it('starts syncing without a sign-in when Rust already answers ready', async () => {
-    Object.assign(engine, { signedIn: true, entitled: true, hasVault: true, unlocked: true });
+    Object.assign(engine, { region: true, entitled: true, hasVault: true, unlocked: true });
     const hook = await freshModule();
 
     const account = await hook.testConnectHosted({ serverUrl: SERVER });
@@ -265,7 +345,7 @@ describe('testHostedSync', () => {
   });
 
   it('publishes a pairing code as a string and syncs once the key arrives', async () => {
-    Object.assign(engine, { signedIn: true, entitled: true, hasVault: true });
+    Object.assign(engine, { signedIn: true, region: true, entitled: true, hasVault: true });
     const hook = await freshModule();
 
     const account = await hook.testShowPairingCode();
@@ -288,7 +368,13 @@ describe('testHostedSync', () => {
   });
 
   it('signs out against the server it was pointed at, not the compiled-in one', async () => {
-    Object.assign(engine, { signedIn: true, entitled: true, hasVault: true, unlocked: true });
+    Object.assign(engine, {
+      signedIn: true,
+      region: true,
+      entitled: true,
+      hasVault: true,
+      unlocked: true,
+    });
     const hook = await freshModule();
 
     await hook.testConnectHosted({ serverUrl: SERVER });
@@ -299,7 +385,7 @@ describe('testHostedSync', () => {
   });
 
   // Otherwise a reset on a build that never ran a hosted scenario would build
-  // an attempt against notes-sync.futo.org and put a request on the wire.
+  // an attempt against notes.futo.cloud and put a request on the wire.
   it('forgets nothing when no hosted server was ever named', async () => {
     const hook = await freshModule();
 
@@ -309,7 +395,13 @@ describe('testHostedSync', () => {
   });
 
   it('forgets the secrets against the named server once one is known', async () => {
-    Object.assign(engine, { signedIn: true, entitled: true, hasVault: true, unlocked: true });
+    Object.assign(engine, {
+      signedIn: true,
+      region: true,
+      entitled: true,
+      hasVault: true,
+      unlocked: true,
+    });
     const hook = await freshModule();
 
     await hook.testConnectHosted({ serverUrl: SERVER });
@@ -319,14 +411,26 @@ describe('testHostedSync', () => {
     expect(engine.calls).toEqual([`signOut:${SERVER}`]);
   });
 
-  it('reports the account card the way the sync screen does', async () => {
-    Object.assign(engine, { signedIn: true, hasVault: true, unlocked: true, entitled: false });
+  // A lapsed account with a vault reads first; the banner waits for a write
+  // the server actually refused (ADR 0014, decision 3).
+  it('raises the banner on a refused write, not on the billing reading', async () => {
+    Object.assign(engine, {
+      signedIn: true,
+      region: true,
+      hasVault: true,
+      unlocked: true,
+      entitled: false,
+    });
     const hook = await freshModule();
+    const { recordWriteRefusal } = await import('./hostedWriteRefusal.svelte');
 
-    const account = await hook.getHostedAccount();
+    recordWriteRefusal(null);
+    const lapsed = await hook.getHostedAccount();
+    expect(lapsed.billing?.entitled).toBe(false);
+    expect(lapsed.banner).toBe('none');
 
-    expect(account.step).toBe('ready');
-    expect(account.banner).toBe('syncPaused');
-    expect(account.billing?.entitled).toBe(false);
+    recordWriteRefusal('subscriptionRequired');
+    expect((await hook.getHostedAccount()).banner).toBe('syncPaused');
+    expect(hook.getHostedRefusalBanner().banner).toBe('syncPaused');
   });
 });

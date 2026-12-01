@@ -24,7 +24,10 @@ const ALLOWLIST_PATH = path.join(ROOT, 'scripts/command-reachability-allowlist.j
 const SRC_DIR = path.join(ROOT, 'src');
 
 function readRegisteredCommands() {
-  const text = fs.readFileSync(APPLICATION_RS, 'utf8');
+  // Attributes go first: an entry may carry one (`#[cfg(debug_assertions)]`
+  // for a debug-only command), and its `]` would otherwise end the block early
+  // and drop every command registered after it.
+  const text = fs.readFileSync(APPLICATION_RS, 'utf8').replace(/#\[[^\]]*\]/g, '');
   const block = text.match(/generate_handler!\s*\[([\s\S]*?)\]/);
   if (!block) {
     throw new Error(

@@ -219,8 +219,9 @@ struct LicenseAppStoreTests {
 /// environment fails every test at its first line, unless the run opted out
 /// with `FUTO_STOREKIT_TESTS_OPTIONAL=1` (`just test-ios-native` passes it as
 /// `TEST_RUNNER_…`), which skips the suite with its reason. CI never opts out,
-/// so there it stays a failure (M11).
-@MainActor private enum StoreKitTestEnvironment {
+/// so there it stays a failure (M11). The hosted subscription's StoreKit suite
+/// shares the probe.
+@MainActor enum StoreKitTestEnvironment {
     private static var probe: Task<Bool, Never>?
 
     static func answers() async -> Bool {

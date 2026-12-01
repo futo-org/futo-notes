@@ -30,7 +30,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { standinModeAvailable } from '../scripts/lib/sync-server.mjs';
+import { hostedStackSource } from '../scripts/lib/hosted-stack.mjs';
 import { ANDROID_MATRIX } from './cross-platform-sync/android-leg-scenarios.mjs';
 import { ensureDesktopDebugBinary } from './cross-platform-sync/desktop-build-bootstrap.mjs';
 import { args, results, suiteStartedAt, timings } from './cross-platform-sync/run-state.mjs';
@@ -39,6 +39,7 @@ import {
   matrixLaunchers,
   runAndroidLeg,
   runScenarios,
+  stopHostedStack,
 } from './cross-platform-sync/scenario-runner.mjs';
 
 async function main() {
@@ -68,17 +69,20 @@ async function main() {
     process.exit(1);
   }
 
-  // Hosted scenarios need a server that HAS stand-in test mode. Until a release
-  // carrying it is pinned, that means a local build — so on CI they skip, and
-  // the banner says exactly what would change that rather than leaving a
-  // shorter green run to look like a full one.
-  const standin = standinModeAvailable();
-  if (selected.some((scenario) => scenario.hosted) && !standin.available) {
+  // Hosted scenarios need futo-notes-server's hosted test stack. Until a
+  // release of it is pinned, that means a local build or a running stack — so
+  // on CI they skip, and the banner says exactly what would change that rather
+  // than leaving a shorter green run to look like a full one.
+  const hostedSource = hostedStackSource();
+  if (selected.some((scenario) => scenario.hosted) && !hostedSource.available) {
     console.log('='.repeat(72));
-    console.log('SKIP: the hosted (Log in with FUTO) scenarios need a stand-in server');
-    console.log(`  reason: ${standin.why}`);
-    console.log('  to include them: FUTO_NOTES_E2EE_SERVER_REPO=<futo-notes-server checkout>');
-    console.log('                   FUTO_NOTES_E2EE_SERVER_STANDIN=1 just test-cross-platform');
+    console.log('SKIP: the hosted (Log in with FUTO) scenarios need the hosted test stack');
+    console.log(`  reason: ${hostedSource.why}`);
+    console.log('  to include them, build one in a futo-notes-server checkout:');
+    console.log(
+      '    FUTO_RELEASE_HOST_ONLY=1 FUTO_RELEASE_DIR=/tmp/dist scripts/build-release.sh dev',
+    );
+    console.log('    FUTO_NOTES_HOSTED_STACK_DIST=/tmp/dist/hosted just test-cross-platform');
     console.log('='.repeat(72));
   }
 
@@ -104,15 +108,15 @@ async function main() {
     } else if (scenario.skipOnCi && process.env.CI) {
       results.push({ name: scenario.name, skip: true, reason: 'skipOnCi' });
       console.log(`  - ${scenario.name} (skipped: flaky on CI — see scenario registry TODO)`);
-    } else if (scenario.hosted && !standin.available) {
+    } else if (scenario.hosted && !hostedSource.available) {
       // Never a silent pass (M11): the reason is in the row, in the banner
       // above, and in the JSON report.
       results.push({
         name: scenario.name,
         skip: true,
-        reason: `no stand-in server: ${standin.why}`,
+        reason: `no hosted test stack: ${hostedSource.why}`,
       });
-      console.log(`  - ${scenario.name} (skipped: no stand-in server)`);
+      console.log(`  - ${scenario.name} (skipped: no hosted test stack)`);
     } else if (scenario.slow && args['skip-slow']) {
       results.push({ name: scenario.name, skip: true, reason: 'slow (--skip-slow)' });
       console.log(`  - ${scenario.name} (skipped: slow — runs on main/tag pipelines)`);
@@ -137,7 +141,11 @@ async function main() {
 
   console.log('');
 
-  await runScenarios(toRun, clientA, clientB);
+  try {
+    await runScenarios(toRun, clientA, clientB);
+  } finally {
+    await stopHostedStack();
+  }
   // The Android leg pairs the phone with client A; client B is started either
   // way because launching the pair is the matrix launcher's contract, and an
   // idle second instance is cheaper than a second launcher shape.

@@ -19,11 +19,28 @@ final class LiveHostedSetupShell: HostedSetupShell {
     /// honest answer for the other device's confirmation sheet, and asking for
     /// the user-assigned-device-name entitlement to make it prettier is not
     /// worth a review conversation.
-    var deviceName: String { UIDevice.current.name }
+    ///
+    /// The OS follows in brackets ("iPhone (iOS)"), as on every platform, so a
+    /// devices list holding a phone, a tablet and two laptops tells them apart.
+    var deviceName: String {
+        "\(UIDevice.current.name) (\(UIDevice.current.systemName))"
+    }
+
+    func openSignInSheet(
+        _ url: URL, callbackScheme: String, onFinish: @escaping (URL?) -> Void
+    ) {
+        PuppetVerbs.shared.recordOpen(url.absoluteString)
+        authSheet.open(url, callbackScheme: callbackScheme) { outcome in
+            switch outcome {
+            case .redirected(let redirect): onFinish(redirect)
+            case .dismissed: onFinish(nil)
+            }
+        }
+    }
 
     func openAuthSheet(_ url: URL, onDismiss: @escaping () -> Void) {
         PuppetVerbs.shared.recordOpen(url.absoluteString)
-        authSheet.open(url, onDismiss: onDismiss)
+        authSheet.open(url, callbackScheme: nil) { _ in onDismiss() }
     }
 
     func closeAuthSheet() {
@@ -66,10 +83,7 @@ extension HostedSetupModel {
     /// when the wizard finishes, and revoking the live one on sign out.
     static func live(notesRoot: String, store: NotesStore, sync: SyncManager) -> HostedSetupModel {
         HostedSetupModel(
-            makeSetup: {
-                try HostedSetupClient.hosted(
-                    secrets: KeychainVaultSecretStore(notesRoot: notesRoot))
-            },
+            makeSetup: { try HostedSetupClient.forVault(notesRoot: notesRoot) },
             shell: LiveHostedSetupShell(store: store),
             // Through the manager, so Rust revokes the session that is actually
             // running: handed a throwaway client, `stop_live` would leave the
@@ -77,9 +91,19 @@ extension HostedSetupModel {
             signOutEffect: { setup in
                 try await sync.signOutHosted(notesRoot: notesRoot, setup: setup)
             },
+            forgetEffect: { setup in
+                try await sync.forgetHosted(notesRoot: notesRoot, setup: setup)
+            },
             connectEffect: { setup in
                 await sync.connectHosted(notesRoot: notesRoot, setup: setup)
-            }
+            },
+            revokeEffect: { setup, sessionId in
+                try await sync.revokeHosted(
+                    notesRoot: notesRoot, setup: setup, sessionId: sessionId)
+            },
+            suspendEffect: { await sync.suspendHosted() },
+            sessionEndedEffect: { await sync.endHostedSession() },
+            storePurchase: AppStoreHostedPurchase.live
         )
     }
 }

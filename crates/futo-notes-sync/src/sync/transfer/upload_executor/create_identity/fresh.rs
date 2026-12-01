@@ -5,7 +5,7 @@ use crate::sync::transfer::http_transport::dispatch_one_upload;
 use crate::sync::transfer::{CandidateResult, UploadCandidate, UploadTarget};
 use crate::sync::{decision, FailureKind, SyncErrorKind, SyncFailure, SyncPhase};
 
-use super::super::{candidate_disk_state, CandidateDiskState};
+use super::super::{candidate_disk_state, settle_receipts, CandidateDiskState};
 use super::{
     discard_tombstoned_create_and_stop, fatal_upload_error, fresh_pending_create,
     settle_deleted_replay, Upload,
@@ -71,7 +71,11 @@ fn apply_create_dispatch(
             );
             CreateDispatch::SettledWithoutWrite
         }
-        CandidateResult::Conflict(_) | CandidateResult::Updated(_) => {
+        // Settled by `settle_receipts` before this match; never reached.
+        CandidateResult::Conflict(_)
+        | CandidateResult::Updated(_)
+        | CandidateResult::ReceiptUsed
+        | CandidateResult::ReceiptInvalid => {
             context.summary.failures.push(SyncFailure {
                 filename: candidate.file.name.clone(),
                 kind: FailureKind::Upload,
@@ -121,8 +125,9 @@ pub(in crate::sync) async fn create_fresh(
 
     let upload_reason = upload.reason;
     let candidate = upload.into_candidate(UploadTarget::Create(pending.clone()), ciphertext);
-    let (candidate, result) =
+    let dispatched =
         dispatch_one_upload(context.http, &context.state.collection_id, candidate).await;
+    let (candidate, result) = settle_receipts(context, dispatched).await?;
     let CreateDispatch::Written { write, replayed } =
         apply_create_dispatch(context, &candidate, result)
     else {
@@ -175,8 +180,9 @@ async fn apply_replayed_successor(
     write: crate::server::Write,
 ) -> Result<Option<ObjectState>, SyncErrorKind> {
     candidate.target = UploadTarget::Update(object_state(&write, pending.hash, pending.size_bytes));
-    let (candidate, result) =
+    let dispatched =
         dispatch_one_upload(context.http, &context.state.collection_id, candidate).await;
+    let (candidate, result) = settle_receipts(context, dispatched).await?;
     match result {
         CandidateResult::Updated(updated) if !updated.object.deleted => {
             context.state.pending_creates.remove(&candidate.file.name);
@@ -204,6 +210,8 @@ async fn apply_replayed_successor(
         CandidateResult::TooLarge => {
             Err(fatal_upload_error(Some(413), "replayed create successor"))
         }
+        CandidateResult::ReceiptUsed => Err(SyncErrorKind::ReceiptUsed),
+        CandidateResult::ReceiptInvalid => Err(SyncErrorKind::ReceiptInvalid),
         CandidateResult::Conflict(_)
         | CandidateResult::Created(_)
         | CandidateResult::Replayed(_) => Err(SyncErrorKind::Http(

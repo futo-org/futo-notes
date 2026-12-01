@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PairingState, UnlockDoor } from '../createHostedSyncSettings.svelte';
+  import type { PairingState, UnlockDoor } from '../hostedSyncScreens';
   import { puppetRefusal, puppetVerb, registerPuppetVerbs } from '$app/puppet/puppetRegistry';
   import { localizedText } from '$shared/localization';
 

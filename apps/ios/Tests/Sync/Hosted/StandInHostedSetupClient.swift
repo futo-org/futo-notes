@@ -10,21 +10,21 @@ import Foundation
 /// survives because `SyncManagerRestoreTests.swift` still needs it to drive
 /// `SyncManager` — a second copy of it there would be the same stand-in
 /// written twice. Not itself a test.
-final class StandInHostedSetupClient: HostedSetupClientProtocol {
+class StandInHostedSetupClient: HostedSetupClientProtocol {
     var signedIn = false
     var entitled = false
     var vaultHasKeyMaterial = false
     var deviceHoldsKey = false
 
-    var signInOutcome: SignInOutcome = .signedIn(
-        session: HostedSession(
-            userId: "user-1", email: "person@futo.org", name: "Person", token: "token"))
-    var checkout: Checkout = .open(url: "https://pay.example/checkout")
+    var signedInAs = HostedSession(
+        userId: "user-1", email: "person@futo.org", name: "Person")
+    var checkoutURL = "https://pay.example/checkout"
     var entitlementOutcome: EntitlementOutcome?
-    var state = "active"
+    var status: String? = "active"
     var graceUntil: String?
-    var quotaBytes: UInt64 = 10_000_000_000
-    var usedBytes: UInt64 = 4_210_688
+    /// Where the subscription was bought; the web unless a test says otherwise.
+    var source: BillingSource = .web
+    var storeAccountToken = "token"
     var portalURL = "https://pay.example/portal"
     var recoveryKey = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"
 
@@ -50,20 +50,81 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
 
     func serverUrl() -> String { "https://notes-sync.example" }
 
-    func session() -> HostedSession? {
-        guard signedIn, case .signedIn(let session) = signInOutcome else { return nil }
-        return session
-    }
+    func session() -> HostedSession? { signedIn ? signedInAs : nil }
 
-    func beginSignIn() async throws -> SignInHandoff {
+    func beginSignIn(redirectUri: String, reauthenticate: Bool) async throws -> String {
         try record("beginSignIn")
-        return SignInHandoff(url: "https://accounts.example/handoff", ticket: "ticket")
+        return "https://accounts.example/authorize"
     }
 
-    func awaitSignIn(handoff: SignInHandoff) async throws -> SignInOutcome {
-        try record("awaitSignIn")
-        if case .signedIn = signInOutcome { signedIn = true }
-        return signInOutcome
+    func completeSignIn(callbackUrl: String, deviceName: String) async throws -> HostedSession {
+        try record("completeSignIn")
+        signedIn = true
+        return signedInAs
+    }
+
+    func cancelSignIn() async throws {
+        try record("cancelSignIn")
+    }
+
+    var region: Region? = Region(
+        id: "us-east", name: "United States", description: "", endpoint: "https://us.example")
+    var deletion: AccountDeletion?
+    var devices: [DeviceSession] = []
+
+    private var accountNow: Account {
+        Account(
+            userId: signedInAs.userId, sub: "user_2abc", email: signedInAs.email,
+            name: signedInAs.name,
+            region: region, deletion: deletion,
+            usage: AccountUsage(collections: 0, blobs: 0, storedBytes: 0))
+    }
+
+    func regions() async throws -> [Region] {
+        try record("regions")
+        return [region].compactMap { $0 }
+    }
+    func account() async throws -> Account {
+        try record("account")
+        return accountNow
+    }
+    func chooseRegion(regionId: String) async throws -> Account {
+        try record("chooseRegion")
+        return accountNow
+    }
+    func deleteAccount() async throws -> Account {
+        try record("deleteAccount")
+        deletion = AccountDeletion(
+            requestedAt: "2099-01-01T00:00:00Z", purgeAt: "2099-01-31T00:00:00Z")
+        return accountNow
+    }
+    func restoreAccount() async throws -> Account {
+        try record("restoreAccount")
+        deletion = nil
+        return accountNow
+    }
+    func sessions() async throws -> [DeviceSession] {
+        try record("sessions")
+        return devices
+    }
+    func revokeSession(sync: SyncClient, sessionId: String) async throws -> RevokeOutcome {
+        try record("revokeSession")
+        return .revoked
+    }
+    /// What the server answers an App Store submission with instead of 2xx.
+    var submitFailure: HostedError?
+    private(set) var submittedTransactions: [String] = []
+    func submitAppStoreTransaction(signedTransaction: String) async throws -> BillingStatus {
+        try record("submitAppStoreTransaction")
+        submittedTransactions.append(signedTransaction)
+        if let submitFailure { throw submitFailure }
+        entitled = true
+        return try await billingStatus()
+    }
+    func submitPlayPurchase(productId: String, purchaseToken: String) async throws
+        -> BillingStatus
+    {
+        fatalError("Play is Android's")
     }
 
     func cancelWait() {
@@ -127,11 +188,14 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
         try record("billingStatus")
         return BillingStatus(
             entitled: entitled,
-            state: state,
+            status: status,
+            source: status == nil ? nil : source,
+            productId: nil,
+            expiresAt: nil,
             graceUntil: graceUntil,
-            storageQuotaBytes: quotaBytes,
-            blobMaxBytes: 104_857_600,
-            bytesUsed: usedBytes
+            willRenew: entitled,
+            storeAccountToken: storeAccountToken,
+            rails: BillingRails(web: true, appStore: true, play: false)
         )
     }
 
@@ -140,9 +204,10 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
         return portalURL
     }
 
-    func beginCheckout() async throws -> Checkout {
+    func beginCheckout() async throws -> String {
         try record("beginCheckout")
-        return checkout
+        if entitled { throw HostedError.AlreadySubscribed }
+        return checkoutURL
     }
 
     func awaitEntitled() async throws -> EntitlementOutcome {
@@ -172,6 +237,27 @@ final class StandInHostedSetupClient: HostedSetupClientProtocol {
 
     func signOut(sync: SyncClient) async throws {
         try record("signOut")
+        signedIn = false
+        deviceHoldsKey = false
+    }
+
+    func signedOutPage(redirectUri: String?) throws -> String {
+        try record("signedOutPage")
+        return "\(serverUrl())/account/sign-out"
+    }
+
+    func accountPage(sub: String, redirectUri: String?) throws -> String {
+        try record("accountPage")
+        return "\(serverUrl())/account?sub=\(sub)"
+    }
+
+    func holdsVault() async throws -> Bool {
+        try record("holdsVault")
+        return deviceHoldsKey
+    }
+
+    func forgetVault(sync: SyncClient) async throws {
+        try record("forgetVault")
         signedIn = false
         deviceHoldsKey = false
     }

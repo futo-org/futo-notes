@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   stopLiveSync: vi.fn(),
   notifyNoteChanged: vi.fn(),
   whenSyncCredentialsSettled: vi.fn(),
+  syncStopReason: vi.fn(),
   settleCredentials: () => {},
   listen: vi.fn(),
   unlisten: vi.fn(),
@@ -28,11 +29,15 @@ vi.mock('./syncServiceE2ee', () => ({
   whenSyncCredentialsSettled: mocks.whenSyncCredentialsSettled,
 }));
 
+vi.mock('./syncErrorClassification', () => ({
+  syncStopReason: mocks.syncStopReason,
+}));
+
 vi.mock('@tauri-apps/api/event', () => ({
   listen: mocks.listen,
 }));
 
-import { startAutoSync, stopAutoSync, type AutoSyncCallbacks } from './autoSync';
+import { requestSync, startAutoSync, stopAutoSync, type AutoSyncCallbacks } from './autoSync';
 
 function summary() {
   return {
@@ -69,6 +74,7 @@ describe('autoSync polling cadence', () => {
     mocks.ensureLiveSync.mockResolvedValue(undefined);
     mocks.stopLiveSync.mockResolvedValue(undefined);
     mocks.notifyNoteChanged.mockResolvedValue(undefined);
+    mocks.syncStopReason.mockReturnValue(null);
     mocks.whenSyncCredentialsSettled.mockReturnValue(
       new Promise<void>((resolve) => {
         mocks.settleCredentials = resolve;
@@ -112,6 +118,51 @@ describe('autoSync polling cadence', () => {
     await vi.advanceTimersByTimeAsync(5 * 60_000);
 
     expect(mocks.syncE2eeAuto).toHaveBeenCalledTimes(2);
+  });
+
+  // A hosted account pending deletion, or a session signed out elsewhere, is
+  // refused on every cycle. The server now ends the event stream the moment
+  // either happens, so live sync is down and the 15s poll took over, putting a
+  // 403 or 401 in the server's log every 15 seconds (2026-11-17, hosted-int).
+  it('stops polling after a refusal only the person can fix', async () => {
+    const refused = new Error('this account is scheduled for deletion');
+    mocks.syncE2eeAuto.mockRejectedValue(refused);
+    mocks.syncStopReason.mockImplementation((error: unknown) =>
+      error === refused ? { path: 'sync.errors.accountPendingDeletion' } : null,
+    );
+    const cb = callbacks();
+    startAutoSync(cb);
+    mocks.settleCredentials();
+    await vi.advanceTimersByTimeAsync(8_000);
+
+    expect(mocks.syncE2eeAuto).toHaveBeenCalledTimes(1);
+    expect(cb.onSyncError).toHaveBeenCalledWith(refused, 'initial');
+    expect(mocks.stopLiveSync).toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(mocks.syncE2eeAuto).toHaveBeenCalledTimes(1);
+  });
+
+  it('polls again once a sync the person asked for gets through', async () => {
+    const refused = new Error('signed out of FUTO; sign in again');
+    mocks.syncE2eeAuto.mockRejectedValueOnce(refused);
+    mocks.syncStopReason.mockImplementation((error: unknown) =>
+      error === refused ? { path: 'sync.hosted.errors.signInAgain' } : null,
+    );
+    startAutoSync(callbacks());
+    mocks.settleCredentials();
+    await vi.advanceTimersByTimeAsync(8_000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.syncE2eeAuto).toHaveBeenCalledTimes(1);
+
+    await requestSync();
+    mocks.syncE2eeAuto.mockClear();
+    await vi.advanceTimersByTimeAsync(45_000);
+
+    expect(mocks.syncE2eeAuto).toHaveBeenCalledTimes(3);
   });
 });
 

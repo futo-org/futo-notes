@@ -9,15 +9,24 @@
   the session and the collection are already resolved — but on a cold process it
   is not free: it validates the saved token with `current_user` and claims the
   collection, so it can fail with a transport error on a device that is offline.
-  A device with no vault key is refused rather than half-connected.
+  A device with no vault key is refused rather than half-connected. The blob
+  transport is the server's to name: `blob_storage: "regional"` in its
+  capability document puts blobs in the account's region (uploads claimed by
+  storage receipt, a rotating storage refresh token kept before each access
+  token is used), anything else keeps `/blob-objects`; a regional server and no
+  storage refresh token is `SignInAgain`, not a half-connected session.
   → `hosted/vault.rs` `connect_sync`, `session/connect.rs` `hosted`,
+  `server/storage_token.rs`, `server/regional.rs`,
   `e2ee_hosted_connect`, `syncServiceE2ee.ts` `connectHostedE2ee` _(desktop)_
 - **Whether this vault is hosted is a local read.** `has_saved_vault` answers from
   the OS secret store alone, with no request of any kind: true iff this device
-  holds **both** the vault key and the session token. It is what a shell asks at
-  a cold start, before it is willing to spend a round trip and while it may have
-  no network at all — neither `current_step` nor `connect_sync` can answer it
-  offline. Either secret alone is not a session to resume. → `hosted/vault.rs`
+  holds the vault key, the session token **and** the storage refresh token. It
+  is what a shell asks at a cold start, before it is willing to spend a round
+  trip and while it may have no network at all — neither `current_step` nor
+  `connect_sync` can answer it offline. No one of them alone is a session to
+  resume. A refresh token the server calls reused or invalid is forgotten, so
+  the device asks to sign in again, keeping its vault key and checkpoint.
+  → `hosted/vault.rs`
   `has_saved_vault`, `HostedSetupClient.hasSavedVault` _(iOS, Android)_,
   `e2ee_hosted_has_saved_vault` _(desktop)_
 - **Reaching `ready` starts the sync, and a restart resumes it without Settings.**

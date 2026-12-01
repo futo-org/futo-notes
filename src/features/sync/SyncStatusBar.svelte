@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, LoaderCircle, TriangleAlert, WifiOff } from '@lucide/svelte';
+  import { Check, CirclePause, LoaderCircle, TriangleAlert, WifiOff } from '@lucide/svelte';
   import { puppetVerb, registerPuppetVerbs } from '$app/puppet/puppetRegistry';
   import { localizedText } from '$shared/localization';
 
@@ -12,6 +12,11 @@
     reconnecting?: boolean;
     connected?: boolean;
     onclear?: () => void;
+    /** The last cycle's writes were refused for want of a subscription
+        (`402`): sync is paused until the account subscribes. */
+    syncPaused?: boolean;
+    /** Opens Settings at Sync, where the banner says why and offers Subscribe. */
+    onopensyncpaused?: () => void;
   }
 
   let {
@@ -23,14 +28,37 @@
     reconnecting = false,
     connected = false,
     onclear,
+    syncPaused = false,
+    onopensyncpaused,
   }: Props = $props();
 
   $effect(() =>
-    registerPuppetVerbs(() => (onclear ? [puppetVerb('ClearSyncStatus', {}, onclear)] : [])),
+    registerPuppetVerbs(() => [
+      ...(onclear ? [puppetVerb('ClearSyncStatus', {}, onclear)] : []),
+      ...(syncPaused && onopensyncpaused
+        ? [
+            puppetVerb('OpenSyncPaused', {}, onopensyncpaused, {
+              controls: ['sync.status.pausedAccessibilityLabel'],
+            }),
+          ]
+        : []),
+    ]),
   );
 </script>
 
-{#if offline}
+<!-- A paused sync outranks the rest: nothing written here goes up until the
+     account subscribes, and it is the one state a person has to act on. -->
+{#if syncPaused}
+  <button
+    type="button"
+    class="sync-indicator sync-paused"
+    onclick={() => onopensyncpaused?.()}
+    title={localizedText('sync.status.pausedAccessibilityLabel')}
+    aria-label={localizedText('sync.status.pausedAccessibilityLabel')}
+  >
+    <CirclePause size={20} strokeWidth={2.5} />
+  </button>
+{:else if offline}
   <div class="sync-indicator sync-offline">
     <WifiOff size={20} />
   </div>
@@ -89,6 +117,20 @@
     line-height: 0;
   }
   .sync-indicator.sync-error:hover {
+    opacity: 1;
+  }
+
+  .sync-indicator.sync-paused {
+    color: var(--color-text);
+    opacity: 0.8;
+    pointer-events: auto;
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0;
+    line-height: 0;
+  }
+  .sync-indicator.sync-paused:hover {
     opacity: 1;
   }
 

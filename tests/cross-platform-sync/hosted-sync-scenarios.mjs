@@ -1,15 +1,18 @@
 /**
- * Scenarios: the hosted-sync flow against a stand-in server.
+ * Scenarios: the hosted-sync flow against futo-notes-server's hosted test stack.
+ *
+ * Each scenario is one account: `server.sub` is a test user no other scenario
+ * signs in as, and both clients of a scenario sign in as it.
  */
 
 import { sleep } from '../lib/mcp-client.mjs';
-import { fillQuota, lapseSubscription, setQuota } from '../lib/standin-browser.mjs';
+import { lapseSubscription } from '../lib/hosted-stack-browser.mjs';
 import { restartDesktopTauriInstance } from '../lib/tauri-instance.mjs';
 import {
-  HOSTED_EMAIL,
   assertNeverArrives,
   assertRecoveryKeyShape,
   hostedConnect,
+  hostedEmail,
   syncRefusal,
   waitForSyncedNote,
 } from './hosted-sync-helpers.mjs';
@@ -17,22 +20,27 @@ import { REPO_ROOT } from './run-state.mjs';
 import { assert, assertEqual } from './waits-and-assertions.mjs';
 
 /**
- * Stories 6, 7, 8, 10, 22 and 24: a brand-new account subscribes, chooses a
+ * A brand-new account signs in, chooses its region, subscribes, chooses a
  * vault password, is shown a recovery key once, and reaches a first sync.
  */
 export async function hostedNoVaultShapeReachesAFirstSync(a, _b, server) {
-  const account = await hostedConnect(a, server);
+  const account = await hostedConnect(a, server, { regionId: 'eu-central' });
 
   assertEqual(account.step, 'ready', 'the wizard should finish on the account card');
-  assertEqual(account.email, HOSTED_EMAIL, 'the account card names who is signed in');
+  assertEqual(account.email, hostedEmail(server), 'the account card names who is signed in');
+  assertEqual(account.region, 'eu-central', 'the account lives in the region it chose');
   assert(account.billing?.entitled === true, 'the account may write after checkout');
-  assertEqual(account.banner, 'none', 'a paid-up account with room shows no banner');
+  assertEqual(account.banner, 'none', 'a paid-up account shows no banner');
 
   const progress = await a.hostedProgress();
   assertEqual(
     progress.opened.length,
     2,
     `a fresh account opens the browser twice — sign-in then checkout (opened ${progress.opened.length})`,
+  );
+  assert(
+    new URL(progress.opened[0]).searchParams.get('redirect_uri')?.startsWith('http://127.0.0.1:'),
+    `desktop signs in through a loopback redirect: ${progress.opened[0]}`,
   );
   assertRecoveryKeyShape(progress.recoveryKey, a.name);
 
@@ -54,8 +62,8 @@ export async function hostedNoVaultShapeReachesAFirstSync(a, _b, server) {
 }
 
 /**
- * Stories 12 and 20: a second device signs in, finds a vault already there, and
- * unlocks it by typing the vault password — no subscribe step, no recovery key.
+ * A second device signs in, finds a vault already there, and unlocks it by
+ * typing the vault password — no region, no subscribe step, no recovery key.
  */
 export async function hostedVaultExistsUnlocksByVaultPassword(a, b, server) {
   await hostedConnect(a, server);
@@ -83,8 +91,8 @@ export async function hostedVaultExistsUnlocksByVaultPassword(a, b, server) {
 }
 
 /**
- * Stories 17 and 18: a device with nothing but the recovery key gets in — typed
- * the way a person retypes one, in lower case with the dashes left out.
+ * A device with nothing but the recovery key gets in — typed the way a person
+ * retypes one, in lower case with the dashes left out.
  */
 export async function hostedVaultExistsUnlocksByRecoveryKey(a, b, server) {
   await hostedConnect(a, server);
@@ -108,9 +116,9 @@ export async function hostedVaultExistsUnlocksByRecoveryKey(a, b, server) {
 }
 
 /**
- * Stories 13, 14 and 16: the device being set up shows a code, the unlocked one
- * reads it and confirms, and the key travels over the relay. The scanned string
- * is passed between the two instances in place of a camera.
+ * The device being set up shows a code, the unlocked one reads it and
+ * confirms, and the key travels over the relay. The scanned string is passed
+ * between the two instances in place of a camera.
  */
 export async function hostedPairingBetweenTwoDesktopInstances(a, b, server) {
   await hostedConnect(a, server);
@@ -144,8 +152,9 @@ export async function hostedPairingBetweenTwoDesktopInstances(a, b, server) {
 }
 
 /**
- * Stories 27 and 28: a lapsed subscription pauses writes and says so, while the
- * other device's notes keep arriving.
+ * A lapsed subscription pauses writes and says so the moment one is refused,
+ * while the other device's notes keep arriving. Subscribing again lets the
+ * held-back write go up and clears the banner on its own.
  */
 export async function hostedLapsedSubscriptionPausesWritesAndKeepsReads(a, b, server) {
   await hostedConnect(a, server);
@@ -156,16 +165,21 @@ export async function hostedLapsedSubscriptionPausesWritesAndKeepsReads(a, b, se
   await a.writeNote(arriving, arrivingBody);
   await a.syncNow();
 
-  const token = await a.hostedSessionToken();
-  assert(Boolean(token), 'the signed-in device should hold a session token');
-  await lapseSubscription(server.url, token);
+  await lapseSubscription(server.url, server.sub);
+
+  // Lapsed but nothing refused yet: the account reads, and no banner says
+  // anything before a write is refused (ADR 0014, decision 3).
+  const before = await b.hostedAccount();
+  assert(before.billing?.entitled === false, 'billing should report the account cannot write');
+  assertEqual(before.banner, 'none', 'no banner before a write is refused');
 
   // The read. A lapsed card must never strand a device.
   await waitForSyncedNote(b, arriving, arrivingBody);
 
   // The write. Refused with the subscription's own status, and it stays put.
   const blocked = 'hosted lapsed write';
-  await b.writeNote(blocked, '# Written after the lapse\n');
+  const blockedBody = '# Written after the lapse\n';
+  await b.writeNote(blocked, blockedBody);
   const refusal = await syncRefusal(b);
   assert(refusal.refused, `a lapsed account should not be able to push: ${refusal.detail}`);
   assert(
@@ -174,88 +188,29 @@ export async function hostedLapsedSubscriptionPausesWritesAndKeepsReads(a, b, se
   );
 
   // Before anybody opens the account screen. The engine named the refusal, so
-  // the banner is already earned — nothing here has read billing since the
-  // lapse (ADR 0003 decision 8; docs/spec/sync.md).
+  // the banner is already earned.
   assertEqual(
     refusal.writeRefusal,
     'subscriptionRequired',
     'the cycle itself should report the refusal, not just a status code',
   );
-  const onTheSpot = await b.hostedRefusalBanner();
   assertEqual(
-    onTheSpot.banner,
+    (await b.hostedRefusalBanner()).banner,
     'syncPaused',
     'the Sync paused banner must be up the moment the refused cycle ends',
   );
-
   await assertNeverArrives(a, blocked);
 
-  const account = await b.hostedAccount();
-  assertEqual(account.banner, 'syncPaused', 'a lapsed subscription raises the Sync paused banner');
-  assert(account.billing?.entitled === false, 'billing should report the account cannot write');
+  // The banner's Subscribe: a checkout, then the held-back write goes up.
+  const resubscribed = await b.hostedSubscribe();
+  assert(resubscribed.billing?.entitled === true, 'checkout should entitle the account again');
+  const cleared = await syncRefusal(b);
+  assertEqual(cleared.writeRefusal, null, 'a cycle that was not refused clears the refusal');
+  assertEqual((await b.hostedRefusalBanner()).banner, 'none', 'subscribing clears the banner');
+  await waitForSyncedNote(a, blocked, blockedBody);
 }
 
-/** Story 29: a full vault says so, and stops saying so when there is room. */
-export async function hostedFullVaultRaisesTheVaultFullBanner(a, _b, server) {
-  await hostedConnect(a, server);
-
-  // Something must already be stored: filling the quota drops the ceiling to
-  // what the account holds, and a ceiling of zero reads as "unknown", not full.
-  await a.writeNote('hosted quota', '# Stored\nSo the vault has a size to be full of.');
-  await a.syncNow();
-
-  const token = await a.hostedSessionToken();
-  await fillQuota(server.url, token);
-
-  const full = await a.hostedAccount();
-  assertEqual(full.banner, 'vaultFull', 'a full vault raises the Vault is full banner');
-  assert(
-    full.billing.bytesUsed >= full.billing.storageQuotaBytes && full.billing.storageQuotaBytes > 0,
-    `the quota was not actually filled: ${JSON.stringify(full.billing)}`,
-  );
-
-  const blocked = 'hosted quota second';
-  await a.writeNote(blocked, '# One byte too many\n');
-  const refusal = await syncRefusal(a);
-  assert(refusal.refused, `a full vault should refuse the next write: ${refusal.detail}`);
-  assert(
-    refusal.statuses.includes(507),
-    `the refusal should be 507 quota_exceeded: ${refusal.detail}`,
-  );
-
-  // Before anybody opens the account screen, and with no billing call in
-  // between: the refused cycle earned the banner on its own.
-  assertEqual(
-    refusal.writeRefusal,
-    'quotaExceeded',
-    'the cycle itself should report the refusal, not just a status code',
-  );
-  const onTheSpot = await a.hostedRefusalBanner();
-  assertEqual(
-    onTheSpot.banner,
-    'vaultFull',
-    'the Vault is full banner must be up the moment the refused cycle ends',
-  );
-
-  // The banner is a live reading of the account, not a latch: buy room and it
-  // goes away without anything being reset.
-  await setQuota(server.url, token, 64 * 1024 * 1024);
-  const cleared = await syncRefusal(a);
-  assertEqual(
-    cleared.writeRefusal,
-    null,
-    'a cycle that was not refused must clear the refusal it carries',
-  );
-  assertEqual(
-    (await a.hostedRefusalBanner()).banner,
-    'none',
-    'room on the plan should clear the banner without anything being reset',
-  );
-  const roomy = await a.hostedAccount();
-  assertEqual(roomy.banner, 'none', 'room on the plan should clear the banner');
-}
-
-/** Story 30: sign out revokes the session and forgets the key. The notes stay. */
+/** Sign out revokes the session and forgets the key. The notes stay. */
 export async function hostedSignOutKeepsTheNotesOnDisk(a, _b, server) {
   await hostedConnect(a, server);
 
@@ -280,6 +235,97 @@ export async function hostedSignOutKeepsTheNotesOnDisk(a, _b, server) {
   // And the device really is signed out: a sync has no session to run with.
   const refusal = await syncRefusal(a);
   assert(refusal.refused, `a signed-out device should not sync: ${refusal.detail}`);
+}
+
+/**
+ * Deleting the account wants a sign-in from the last ten minutes: a device
+ * that signed in longer ago is sent through the browser again, then the
+ * deletion goes through. Sync stops with the purge date, the notes stay, and
+ * restoring brings sync back.
+ */
+export async function hostedPendingDeletionThenRestore(a, _b, server) {
+  // Signed in an hour ago, as far as the identity provider says.
+  await hostedConnect(a, server, {}, { authTime: Math.floor(Date.now() / 1000) - 3600 });
+  const noteId = 'hosted before deletion';
+  const body = '# Kept\nOn this disk whatever happens to the account.';
+  await a.writeNote(noteId, body);
+  await a.syncNow();
+
+  // The wizard already opened the browser (sign-in, checkout); only what the
+  // deletion opens counts here.
+  const openedBefore = (await a.hostedProgress()).opened.length;
+  const pending = await a.deleteHostedAccount({ sub: server.sub });
+  const opened = (await a.hostedProgress()).opened.slice(openedBefore);
+  assertEqual(
+    opened.length,
+    1,
+    `the deletion should have asked to sign in again (opened ${JSON.stringify(opened)})`,
+  );
+  assertEqual(
+    new URL(opened[0]).searchParams.get('reauthenticate'),
+    'true',
+    'the second sign-in asks the provider for credentials again',
+  );
+  assertEqual(pending.step, 'pendingDeletion', 'a scheduled deletion is its own state');
+  assert(
+    pending.purgeAt && Date.parse(pending.purgeAt) > Date.now(),
+    `a pending deletion says when it purges: ${pending.purgeAt}`,
+  );
+
+  const stopped = await syncRefusal(a);
+  assert(stopped.refused, `sync stops while the deletion is pending: ${stopped.detail}`);
+  // The engine reads the 403 `account_pending_deletion` as its own error
+  // (SyncErrorKind::AccountPendingDeletion), so the cycle fails with it
+  // rather than reporting a per-note failure.
+  assert(
+    /scheduled for deletion/.test(stopped.detail),
+    `the refusal is the pending deletion: ${stopped.detail}`,
+  );
+  assertEqual(await a.readNote(noteId), body, 'a pending deletion leaves the notes on disk');
+
+  const restored = await a.restoreHostedAccount();
+  assertEqual(restored.step, 'ready', 'restoring puts the account back');
+  assertEqual(restored.purgeAt, null, 'nothing is scheduled any more');
+  const after = 'hosted after restore';
+  await a.writeNote(after, '# Back\n');
+  const resumed = await a.syncNow();
+  assertEqual(
+    resumed.summary.failures.length,
+    0,
+    `sync resumes after a restore: ${JSON.stringify(resumed.summary.failures)}`,
+  );
+}
+
+/**
+ * The devices list names both computers. Revoking the other one signs it out;
+ * revoking this one signs this one out, exactly as Sign out does.
+ */
+export async function hostedRevokingADeviceSignsItOut(a, b, server) {
+  await hostedConnect(a, server);
+  await hostedConnect(b, server);
+
+  const devices = await a.hostedDevices();
+  const own = devices.filter((device) => device.current);
+  const others = devices.filter((device) => !device.current);
+  assertEqual(own.length, 1, `exactly one session is this device's: ${JSON.stringify(devices)}`);
+  assert(
+    own[0].deviceName?.endsWith(')'),
+    `the desktop names itself with its OS: ${own[0].deviceName}`,
+  );
+  assert(others.length >= 1, `the other computer is listed: ${JSON.stringify(devices)}`);
+
+  // Which of the others is B is the newest sign-in.
+  const bSession = others.toSorted((x, y) => Date.parse(y.createdAt) - Date.parse(x.createdAt))[0];
+  assertEqual((await a.revokeHostedDevice(bSession.id)).kind, 'revoked', 'B is signed out');
+  const bAfter = await b.hostedAccount();
+  assertEqual(bAfter.step, 'signIn', 'the revoked device is back at sign-in');
+
+  assertEqual(
+    (await a.revokeHostedDevice(own[0].id)).kind,
+    'signedOut',
+    'revoking this device signs it out',
+  );
+  assertEqual((await a.hostedAccount()).step, 'signIn', 'this device is back at sign-in');
 }
 
 /**
@@ -311,7 +357,7 @@ async function waitForLaunchSync(client, id, expected, since, timeoutMs = 90_000
 }
 
 /**
- * C2 / story 27: a hosted device that is quit and reopened syncs at launch.
+ * A hosted device that is quit and reopened syncs at launch.
  *
  * Deliberately touches NO hosted hook after the restart. `hostedAccount()` and
  * `connectHosted()` both connect the session themselves, so either one would
@@ -333,9 +379,9 @@ export async function hostedRestartSyncsAtLaunchWithoutOpeningSettings(a, b, ser
   const lastSyncedAt = (await b.syncStatus()).appState.lastSyncedAt;
   assert(lastSyncedAt !== null, 'B should have completed a cycle before it is restarted');
 
-  // Quit and reopen B. The new process has no hosted session in memory; the
-  // vault key and the session token are in the OS secret store, and only the
-  // boot credential load can hand them back to the engine.
+  // Quit and reopen B. The new process has no hosted session in memory; its
+  // secrets are in the OS secret store, and only the boot credential load can
+  // hand them back to the engine.
   await restartDesktopTauriInstance(b, REPO_ROOT, { env: { FUTO_HOSTED_SERVER: server.url } });
 
   const noteId = 'hosted after the restart';

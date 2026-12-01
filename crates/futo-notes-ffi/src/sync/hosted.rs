@@ -2,8 +2,9 @@
 //!
 //! The engine owns the sequence (`futo_notes_sync::HostedSetup`); this is a
 //! thin projection of it. A native shell calls the steps in the order this
-//! object hands them out and does exactly one thing the engine cannot: open a
-//! URL in the platform auth sheet.
+//! object hands them out and does only what the engine cannot: open a URL in
+//! the platform auth sheet and hand back the redirect it returns to, and run
+//! a store purchase sheet.
 
 use std::sync::Arc;
 
@@ -21,9 +22,12 @@ use secrets::engine_secrets;
 use secrets::ShellSecrets;
 pub use secrets::VaultSecretStore;
 pub use types::{
-    min_vault_password_length, probe_sign_in_flow, BillingStatus, Checkout, EntitlementOutcome,
-    HostedSession, PairingCode, PairingOutcome, PairingRequest, SetupStep, SignInFlow,
-    SignInHandoff, SignInOutcome,
+    hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri, hosted_return_uri,
+    hosted_server_url, hosted_subscription_product_id, min_vault_password_length,
+    probe_sign_in_flow, Account, AccountDeletion, AccountUsage, BillingRails, BillingSource,
+    BillingStatus, DeviceSession, EntitlementOutcome, HostedDistribution, HostedPortalSurface,
+    HostedPurchaseSurface, HostedSession, PairingCode, PairingOutcome, PairingRequest, Region,
+    RevokeOutcome, SetupStep, SignInFlow,
 };
 
 /// One hosted setup attempt.
@@ -63,40 +67,46 @@ impl HostedSetupClient {
         self.setup.session().map(Into::into)
     }
 
-    /// Mints a Login Hand-off. Open the returned URL, then `await_sign_in`.
-    pub async fn begin_sign_in(self: Arc<Self>) -> Result<SignInHandoff, HostedError> {
+    /// Starts a sign-in and answers with the URL to open in the auth sheet.
+    /// `redirect_uri` is `hosted_redirect_uri(dev_build)`; `reauthenticate`
+    /// makes the provider ask for credentials again, which deleting the
+    /// account needs. The sign-in in progress is kept in the secret store, so
+    /// the redirect can land in a later process.
+    pub async fn begin_sign_in(
+        self: Arc<Self>,
+        redirect_uri: String,
+        reauthenticate: bool,
+    ) -> Result<String, HostedError> {
         off_caller(async move {
-            let handoff = self.setup.begin_sign_in().await?;
-            Ok(SignInHandoff {
-                url: handoff.url,
-                ticket: handoff.ticket,
-            })
+            Ok(self
+                .setup
+                .begin_sign_in(&redirect_uri, reauthenticate)
+                .await?)
         })
         .await
     }
 
-    /// Waits for the person to finish in the browser. Call `cancel_wait` from
-    /// the main thread when the auth sheet is dismissed.
-    pub async fn await_sign_in(
+    /// Finishes the sign-in from the redirect the auth sheet returned to,
+    /// and keeps the session. `device_name` is what the devices list shows.
+    /// Call `connect_sync` again afterwards if sync was running.
+    pub async fn complete_sign_in(
         self: Arc<Self>,
-        handoff: SignInHandoff,
-    ) -> Result<SignInOutcome, HostedError> {
-        // Before `off_caller`: see its module doc.
-        let request = self.setup.request_wait();
+        callback_url: String,
+        device_name: String,
+    ) -> Result<HostedSession, HostedError> {
         off_caller(async move {
-            let handoff = sync::SignInHandoff {
-                url: handoff.url,
-                ticket: handoff.ticket,
-            };
-            Ok(match self.setup.await_sign_in(&handoff, request).await? {
-                sync::SignInOutcome::SignedIn(session) => SignInOutcome::SignedIn {
-                    session: session.into(),
-                },
-                sync::SignInOutcome::Cancelled => SignInOutcome::Cancelled,
-                sync::SignInOutcome::Expired => SignInOutcome::Expired,
-            })
+            Ok(self
+                .setup
+                .complete_sign_in(&callback_url, &device_name)
+                .await?
+                .into())
         })
         .await
+    }
+
+    /// Forgets the sign-in in progress: the auth sheet was dismissed.
+    pub async fn cancel_sign_in(self: Arc<Self>) -> Result<(), HostedError> {
+        off_caller(async move { Ok(self.setup.cancel_sign_in().await?) }).await
     }
 
     /// Stops every wait asked for so far, including one whose body has not
@@ -105,25 +115,115 @@ impl HostedSetupClient {
         self.setup.cancel_wait();
     }
 
+    /// The regions this deployment offers. Needs no session.
+    pub async fn regions(self: Arc<Self>) -> Result<Vec<Region>, HostedError> {
+        off_caller(async move {
+            Ok(self
+                .setup
+                .regions()
+                .await?
+                .into_iter()
+                .map(Into::into)
+                .collect())
+        })
+        .await
+    }
+
+    pub async fn account(self: Arc<Self>) -> Result<Account, HostedError> {
+        off_caller(async move { Ok(self.setup.account().await?.into()) }).await
+    }
+
+    /// Chooses the region, once. A region already chosen answers with the
+    /// account as it is rather than an error.
+    pub async fn choose_region(self: Arc<Self>, region_id: String) -> Result<Account, HostedError> {
+        off_caller(async move { Ok(self.setup.choose_region(&region_id).await?.into()) }).await
+    }
+
+    /// Schedules the account's deletion. `ReauthenticationRequired` means:
+    /// sign in again with `reauthenticate`, then call this again.
+    pub async fn delete_account(self: Arc<Self>) -> Result<Account, HostedError> {
+        off_caller(async move { Ok(self.setup.delete_account().await?.into()) }).await
+    }
+
+    pub async fn restore_account(self: Arc<Self>) -> Result<Account, HostedError> {
+        off_caller(async move { Ok(self.setup.restore_account().await?.into()) }).await
+    }
+
+    /// Every device signed in to this account.
+    pub async fn sessions(self: Arc<Self>) -> Result<Vec<DeviceSession>, HostedError> {
+        off_caller(async move {
+            Ok(self
+                .setup
+                .sessions()
+                .await?
+                .into_iter()
+                .map(Into::into)
+                .collect())
+        })
+        .await
+    }
+
+    /// Signs a device out; this device's own session signs this device out.
+    pub async fn revoke_session(
+        self: Arc<Self>,
+        sync: Arc<SyncClient>,
+        session_id: String,
+    ) -> Result<RevokeOutcome, HostedError> {
+        off_caller(async move {
+            let (session, root) = sync.parts();
+            Ok(self
+                .setup
+                .revoke_session(session, root, &session_id)
+                .await?
+                .into())
+        })
+        .await
+    }
+
     pub async fn billing_status(self: Arc<Self>) -> Result<BillingStatus, HostedError> {
         off_caller(async move { Ok(self.setup.billing_status().await?.into()) }).await
     }
 
-    /// A URL for the payment provider's customer portal, opened in the
-    /// platform's auth sheet from the account card. Minted per press, so it is
-    /// asked for when the button is pressed rather than held.
+    /// The web checkout URL. `AlreadySubscribed` means there is nothing to
+    /// buy. Follow it with `await_entitled`.
+    pub async fn begin_checkout(self: Arc<Self>) -> Result<String, HostedError> {
+        off_caller(async move { Ok(self.setup.begin_checkout().await?) }).await
+    }
+
+    /// The web provider's portal URL, minted per press. `ManagedByStore`
+    /// means: open the store's own subscription screen.
     pub async fn billing_portal(self: Arc<Self>) -> Result<String, HostedError> {
         off_caller(async move { Ok(self.setup.billing_portal().await?) }).await
     }
 
-    pub async fn begin_checkout(self: Arc<Self>) -> Result<Checkout, HostedError> {
+    /// Hands the server a StoreKit 2 transaction's `jwsRepresentation`.
+    /// Finish the transaction only after this succeeds.
+    pub async fn submit_app_store_transaction(
+        self: Arc<Self>,
+        signed_transaction: String,
+    ) -> Result<BillingStatus, HostedError> {
         off_caller(async move {
-            Ok(match self.setup.begin_checkout().await? {
-                sync::Checkout::Open { url } => Checkout::Open { url },
-                sync::Checkout::AlreadyEntitled(status) => Checkout::AlreadyEntitled {
-                    status: status.into(),
-                },
-            })
+            Ok(self
+                .setup
+                .submit_app_store_transaction(&signed_transaction)
+                .await?
+                .into())
+        })
+        .await
+    }
+
+    /// Hands the server a Play purchase; the server acknowledges it.
+    pub async fn submit_play_purchase(
+        self: Arc<Self>,
+        product_id: String,
+        purchase_token: String,
+    ) -> Result<BillingStatus, HostedError> {
+        off_caller(async move {
+            Ok(self
+                .setup
+                .submit_play_purchase(&product_id, &purchase_token)
+                .await?
+                .into())
         })
         .await
     }
@@ -225,6 +325,43 @@ impl HostedSetupClient {
         .await
     }
 
+    /// The page that signs the sign-in browser out of the FUTO account, to
+    /// open in the auth sheet after `sign_out`. `redirect_uri` is
+    /// `hosted_return_uri(dev_build)`, which ends the sheet. Nothing about this
+    /// device depends on it loading.
+    pub fn signed_out_page(&self, redirect_uri: Option<String>) -> Result<String, HostedError> {
+        Ok(self.setup.signed_out_page(redirect_uri.as_deref())?)
+    }
+
+    /// The FUTO account's management page for `sub` (`Account.sub`), to open
+    /// in the auth sheet; its Done button goes to `redirect_uri`.
+    pub fn account_page(
+        &self,
+        sub: String,
+        redirect_uri: Option<String>,
+    ) -> Result<String, HostedError> {
+        Ok(self.setup.account_page(&sub, redirect_uri.as_deref())?)
+    }
+
+    /// Whether this device holds any part of a hosted vault (its key, the
+    /// account it belongs to, a session or refresh token), read locally. The
+    /// sign-in screen offers `forget_vault` only when it does.
+    pub async fn holds_vault(self: Arc<Self>) -> Result<bool, HostedError> {
+        off_caller(async move { Ok(self.setup.holds_vault().await?) }).await
+    }
+
+    /// "Forget this vault": the sign-out sequence for a device that may no
+    /// longer be signed in — a revoked one, which keeps its vault key and so
+    /// refuses a sign-in to any other account. Forgets every hosted secret
+    /// and demotes this vault's sync state; the notes stay.
+    pub async fn forget_vault(self: Arc<Self>, sync: Arc<SyncClient>) -> Result<(), HostedError> {
+        off_caller(async move {
+            let (session, root) = sync.parts();
+            Ok(self.setup.forget_vault(session, root).await?)
+        })
+        .await
+    }
+
     /// Opens a pairing and returns the code for this device to show as a QR.
     /// Called on the **new** device; follow it with `await_pairing`.
     ///
@@ -297,148 +434,4 @@ impl HostedSetupClient {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The billing projection is lossless: a shell renders the account card
-    /// from these fields and has no second source for any of them.
-    #[test]
-    fn the_billing_projection_carries_every_field() {
-        let sync::BillingStatus {
-            entitled,
-            state,
-            grace_until,
-            storage_quota_bytes,
-            blob_max_bytes,
-            bytes_used,
-        } = sync::BillingStatus {
-            entitled: true,
-            state: "past_due".into(),
-            grace_until: Some("2026-09-22T00:00:00Z".into()),
-            storage_quota_bytes: 10_000_000_000,
-            blob_max_bytes: 104_857_600,
-            bytes_used: 4_210_688,
-        };
-
-        let projected = BillingStatus::from(sync::BillingStatus {
-            entitled,
-            state: state.clone(),
-            grace_until: grace_until.clone(),
-            storage_quota_bytes,
-            blob_max_bytes,
-            bytes_used,
-        });
-
-        assert_eq!(projected.entitled, entitled);
-        assert_eq!(projected.state, state);
-        assert_eq!(projected.grace_until, grace_until);
-        assert_eq!(projected.storage_quota_bytes, storage_quota_bytes);
-        assert_eq!(projected.blob_max_bytes, blob_max_bytes);
-        assert_eq!(projected.bytes_used, bytes_used);
-    }
-
-    /// A scanned code reaches a native shell as a handle it cannot build, so
-    /// the only way to the relay is through the confirmation sheet.
-    #[test]
-    fn a_scanned_code_carries_what_the_confirmation_sheet_shows() {
-        let client = HostedSetupClient::at(
-            "https://pairing.example".into(),
-            Box::new(StubSecrets(None)),
-        )
-        .expect("client");
-        // A payload in the engine's own format: 32 bytes of key as unpadded
-        // base64url, the version tag, and the two self-reported strings.
-        let code = concat!(
-            r#"{"futo_notes_pairing":1,"id":"pairing-1","#,
-            r#""public_key":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc","#,
-            r#""device_name":"Kitchen laptop","platform":"desktop"}"#,
-        );
-
-        let request = client.complete_pairing(code.into()).expect("parse");
-        assert_eq!(request.device_name(), "Kitchen laptop");
-        assert_eq!(request.platform(), "desktop");
-
-        assert!(matches!(
-            client.complete_pairing("not a pairing code".into()),
-            Err(HostedError::PairingCodeInvalid)
-        ));
-    }
-
-    /// A secret store holding only a fixed vault key (or none), for the
-    /// projections that never write one.
-    struct StubSecrets(Option<Vec<u8>>);
-    impl VaultSecretStore for StubSecrets {
-        fn vault_key(&self) -> Result<Option<Vec<u8>>, SecretStoreError> {
-            Ok(self.0.clone())
-        }
-        fn set_vault_key(&self, _key: Vec<u8>) -> Result<(), SecretStoreError> {
-            Ok(())
-        }
-        fn delete_vault_key(&self) -> Result<(), SecretStoreError> {
-            Ok(())
-        }
-        fn session_token(&self) -> Result<Option<String>, SecretStoreError> {
-            Ok(None)
-        }
-        fn set_session_token(&self, _token: String) -> Result<(), SecretStoreError> {
-            Ok(())
-        }
-        fn delete_session_token(&self) -> Result<(), SecretStoreError> {
-            Ok(())
-        }
-        fn delete_sync_password(&self) -> Result<(), SecretStoreError> {
-            Ok(())
-        }
-    }
-
-    /// A shell's store hands back bytes, and a wrong length is caught here
-    /// rather than becoming a key that encrypts notes nothing can read.
-    #[test]
-    fn a_stored_key_of_the_wrong_length_is_refused() {
-        let secrets = ShellSecrets(Arc::new(StubSecrets(Some(vec![1, 2, 3]))));
-        assert!(VaultSecrets::vault_key(&secrets)
-            .unwrap_err()
-            .contains("expected 32"));
-    }
-
-    /// The length rule is the engine's, so a shell's Continue button and Rust
-    /// cannot disagree about what a long-enough vault password is.
-    #[test]
-    fn the_minimum_vault_password_length_comes_from_the_engine() {
-        assert_eq!(
-            min_vault_password_length(),
-            sync::MIN_VAULT_PASSWORD_CHARS as u32
-        );
-    }
-
-    /// Issue #279: a sheet dismissed after the shell's call but before the
-    /// spawned body first runs still ends that wait. On a current-thread
-    /// runtime the body cannot run between the one poll (the shell's call) and
-    /// the cancel, so no server is needed: a wait that polled would fail —
-    /// sign-in to connect, entitlement for want of a session — instead of
-    /// answering `Cancelled`.
-    #[tokio::test]
-    async fn a_cancel_before_the_wait_starts_ends_it() {
-        use std::future::Future;
-
-        let client =
-            HostedSetupClient::at("http://127.0.0.1:1".into(), Box::new(StubSecrets(None)))
-                .expect("client");
-        let mut signing_in = Box::pin(Arc::clone(&client).await_sign_in(SignInHandoff {
-            url: "http://127.0.0.1:1/login".into(),
-            ticket: "ticket".into(),
-        }));
-        let mut paying = Box::pin(Arc::clone(&client).await_entitled());
-        std::future::poll_fn(|context| {
-            assert!(signing_in.as_mut().poll(context).is_pending());
-            assert!(paying.as_mut().poll(context).is_pending());
-            std::task::Poll::Ready(())
-        })
-        .await;
-
-        client.cancel_wait();
-
-        assert!(matches!(signing_in.await, Ok(SignInOutcome::Cancelled)));
-        assert!(matches!(paying.await, Ok(EntitlementOutcome::Cancelled)));
-    }
-}
+mod tests;

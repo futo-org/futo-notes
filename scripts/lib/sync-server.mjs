@@ -20,14 +20,15 @@
 // Downloads are cached per version under ~/.cache/futo-notes/sync-server, so
 // only the first run on a machine pays for it (~15 MB, about a second).
 //
-// A server runs in one of three modes (`SERVER_MODES` below): password, dev, or
-// the hosted stand-in test mode the Rust hosted scenarios need. Whether the
-// pinned release can do the third is `standinMode` in the pin, overridable with
-// $FUTO_NOTES_E2EE_SERVER_STANDIN for a server you built yourself.
+// The self-hosted server runs in one of two modes (`SERVER_MODES` below):
+// password or dev.
+//
+// The HOSTED service is a different set of binaries — `api`, `storage` and
+// `mock-oidc` — run by the test-stack bundle futo-notes-server releases beside
+// them: scripts/lib/hosted-stack.mjs.
 //
 // CLI: `node scripts/lib/sync-server.mjs path`     prints the binary path
 //      `node scripts/lib/sync-server.mjs version`  prints the pinned version
-//      `node scripts/lib/sync-server.mjs standin`  says whether stand-in mode is available
 //      `node scripts/lib/sync-server.mjs refresh`  prints an updated pin block
 
 import { spawnSync } from 'node:child_process';
@@ -49,7 +50,7 @@ import { formatSpawnFailure } from './spawn-result.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** @type {{version: string, standinMode: boolean, packageUrl: string, binaries: Record<string, {asset: string, sha256: string}>}} */
+/** @type {{version: string, packageUrl: string, binaries: Record<string, {asset: string, sha256: string}>, hosted: {version: string | null, packageUrl: string, bundle: {asset: string, sha256: string} | null, binaries: Record<string, Record<'api' | 'storage' | 'mockOidc', {asset: string, sha256: string}>>}}} */
 export const SERVER_PIN = JSON.parse(
   readFileSync(join(HERE, '..', 'sync-server-pin.json'), 'utf8'),
 );
@@ -60,7 +61,7 @@ export const PINNED_SERVER_VERSION = SERVER_PIN.version;
 /** The password every harness-started server accepts. */
 export const SERVER_PASSWORD = 'testing123';
 
-function cacheRoot() {
+export function cacheRoot() {
   if (process.env.FUTO_NOTES_SERVER_CACHE) return resolve(process.env.FUTO_NOTES_SERVER_CACHE);
   const base = process.env.XDG_CACHE_HOME || join(homedir(), '.cache');
   return join(base, 'futo-notes', 'sync-server');
@@ -95,20 +96,17 @@ export async function syncServerBinary() {
 }
 
 /**
- * The three shapes a harness-started server comes in.
+ * The two shapes a harness-started self-hosted server comes in.
  *
  *   password — `AUTH_MODE=password`, one shared password. The cross-platform
  *              suite wants this.
  *   dev      — `AUTH_MODE=dev`, one fixed identity (`local@futo-notes.local`),
  *              no password. The Rust `server_integration` suite asserts
  *              `auth_mode == "dev"` and posts to `/api/auth/dev/login`.
- *   standin  — hosted/OIDC mode against the server's in-process stand-ins for
- *              Zitadel and Polar, so a suite can drive Log in with FUTO,
- *              checkout and billing with no network and no credentials. This
- *              is what the hosted scenarios in `server_integration` need.
- *              See the server's docs/adr/0009-stand-in-test-mode.md.
+ *
+ * Hosted sync is not a mode of this binary: see `startHostedStack`.
  */
-export const SERVER_MODES = ['password', 'dev', 'standin'];
+export const SERVER_MODES = ['password', 'dev'];
 
 /**
  * What a running server in each mode reports as `auth_mode` at `GET /`.
@@ -117,36 +115,7 @@ export const SERVER_MODES = ['password', 'dev', 'standin'];
  * is the mode it got, and a new mode without an entry here would make that
  * assertion compare against `undefined`.
  */
-export const REPORTED_AUTH_MODE = { password: 'password', dev: 'dev', standin: 'oidc' };
-
-/**
- * The settings `STANDIN_MODE=true` REFUSES TO BOOT ALONGSIDE, because each one
- * names a real identity provider, a real payment provider or a real sign-up
- * gate, and stand-in mode replaces what they name with fakes (ADR 0009).
- *
- * This matters to a launcher because a server process inherits the shell's
- * environment: one stray `AUTH_MODE=password` exported in the session that
- * starts the harness turns the stand-in server into a boot failure. So the
- * stand-in patch names every one of them as `undefined`, and
- * `serverProcessEnv` drops those keys from the child's environment rather than
- * passing them through.
- */
-export const STANDIN_REFUSED_VARS = [
-  'OIDC_ISSUER',
-  'OIDC_CLIENT_ID',
-  'OIDC_CLIENT_SECRET',
-  'OIDC_REDIRECT_URI',
-  'POLAR_BASE_URL',
-  'POLAR_ACCESS_TOKEN',
-  'POLAR_PRODUCT_ID',
-  'POLAR_WEBHOOK_SECRET',
-  'POLAR_DISCOUNT_ID',
-  'HOSTED_ALLOWED_EMAIL_DOMAINS',
-  // Refused unless unset or `oidc` / `false` respectively; a launcher never
-  // wants either, so both are simply cleared.
-  'AUTH_MODE',
-  'COOKIE_SECURE',
-];
+export const REPORTED_AUTH_MODE = { password: 'password', dev: 'dev' };
 
 /**
  * Environment for a server with its own SQLite database and blob directory
@@ -170,14 +139,6 @@ export function syncServerEnv({ port, dataDir, mode = 'password', password = SER
     DATABASE_URL: `sqlite:${join(dataDir, 'notes.db')}`,
   };
   if (mode === 'dev') return { ...base, AUTH_MODE: 'dev' };
-  if (mode === 'standin') {
-    // STANDIN_MODE supplies the hosted settings itself and binds loopback only.
-    return {
-      ...base,
-      STANDIN_MODE: 'true',
-      ...Object.fromEntries(STANDIN_REFUSED_VARS.map((name) => [name, undefined])),
-    };
-  }
   return { ...base, AUTH_MODE: 'password', FUTO_NOTES_PASSWORD: password };
 }
 
@@ -198,42 +159,6 @@ export function serverProcessEnv(patch) {
     else env[name] = value;
   }
   return env;
-}
-
-/**
- * Whether the server this harness will run can be started in stand-in mode.
- *
- * `standinMode` in the pin says whether the pinned RELEASE carries it;
- * `$FUTO_NOTES_E2EE_SERVER_STANDIN` overrides that either way, which is how you
- * run the hosted scenarios against a server you built yourself from an
- * unreleased branch.
- *
- * @returns {{available: boolean, why: string}}
- */
-export function standinModeAvailable() {
-  const override = process.env.FUTO_NOTES_E2EE_SERVER_STANDIN;
-  if (override !== undefined && override !== '') {
-    // Not a truthiness test: `FUTO_NOTES_E2EE_SERVER_STANDIN=yes` meaning
-    // "off" is a whole suite silently not running.
-    if (!['1', 'true', '0', 'false'].includes(override)) {
-      throw new Error(
-        `FUTO_NOTES_E2EE_SERVER_STANDIN must be 1, true, 0 or false — got '${override}'.`,
-      );
-    }
-    return {
-      available: override === '1' || override === 'true',
-      why: `FUTO_NOTES_E2EE_SERVER_STANDIN=${override}`,
-    };
-  }
-  if (SERVER_PIN.standinMode === true) {
-    return { available: true, why: `the pinned ${PINNED_SERVER_VERSION} release carries it` };
-  }
-  return {
-    available: false,
-    why:
-      `the pinned ${PINNED_SERVER_VERSION} release predates stand-in test mode ` +
-      `("standinMode": false in scripts/sync-server-pin.json)`,
-  };
 }
 
 /**
@@ -300,12 +225,20 @@ async function downloadPinned() {
         `FUTO_NOTES_E2EE_SERVER_BIN at it.`,
     );
   }
-
   const dir = join(cacheRoot(), SERVER_PIN.version);
   const path = join(dir, binaryName());
   if (existsSync(path)) return { path, source: `cached ${SERVER_PIN.version}` };
+  await downloadChecked(`${SERVER_PIN.packageUrl}/${SERVER_PIN.version}`, entry, path, 0o755);
+  return { path, source: `downloaded ${SERVER_PIN.version}` };
+}
 
-  const url = `${SERVER_PIN.packageUrl}/${SERVER_PIN.version}/${entry.asset}`;
+/**
+ * Downloads `entry.asset` from `base` to `path`, refusing anything whose
+ * sha256 is not the pinned one — not one fetched alongside it, so a rebuilt or
+ * tampered asset fails instead of quietly changing what the suite tested.
+ */
+export async function downloadChecked(base, entry, path, mode) {
+  const url = `${base}/${entry.asset}`;
   const response = await fetch(url).catch((err) => {
     throw new Error(`Downloading ${url} failed: ${err.message}`);
   });
@@ -323,18 +256,17 @@ async function downloadPinned() {
   }
 
   // Write beside the target and rename, so a second worktree downloading the
-  // same version concurrently can never see a half-written binary.
-  mkdirSync(dir, { recursive: true });
+  // same version concurrently can never see a half-written file.
+  mkdirSync(dirname(path), { recursive: true });
   const staging = `${path}.${process.pid}.part`;
   try {
     writeFileSync(staging, bytes);
-    chmodSync(staging, 0o755);
+    chmodSync(staging, mode);
     renameSync(staging, path);
   } catch (err) {
     rmSync(staging, { force: true });
     throw err;
   }
-  return { path, source: `downloaded ${SERVER_PIN.version}` };
 }
 
 // ── Pin maintenance ─────────────────────────────────────────────────
@@ -367,25 +299,17 @@ async function refresh() {
     JSON.stringify(
       {
         version: newest.version,
-        // Carried through rather than re-derived: only a person who has read
-        // the release notes knows whether it carries stand-in test mode. A
-        // bump that leaves this false runs the hosted scenarios against the
-        // stub only, and says so on every run.
-        standinMode: SERVER_PIN.standinMode === true,
         packageUrl: SERVER_PIN.packageUrl,
         binaries,
+        // Its own package with its own versions: bumped by hand until a
+        // release exists to read sha256s from.
+        hosted: SERVER_PIN.hosted,
       },
       null,
       2,
     ),
   );
   if (newest.version === SERVER_PIN.version) console.error(`(already pinned to ${newest.version})`);
-  if (SERVER_PIN.standinMode !== true) {
-    console.error(
-      `(set "standinMode": true if ${newest.version} carries futo-notes-server#14-#17, ` +
-        `so the hosted Rust scenarios run against a real server)`,
-    );
-  }
 }
 
 function compareVersions(a, b) {
@@ -401,13 +325,10 @@ if (import.meta.main) {
   const command = process.argv[2] || 'path';
   try {
     if (command === 'version') console.log(PINNED_SERVER_VERSION);
-    else if (command === 'standin') {
-      const { available, why } = standinModeAvailable();
-      console.log(`${available} (${why})`);
-    } else if (command === 'refresh') await refresh();
+    else if (command === 'refresh') await refresh();
     else if (command === 'path') console.log((await syncServerBinary()).path);
     else {
-      console.error(`usage: node scripts/lib/sync-server.mjs [path|version|standin|refresh]`);
+      console.error('usage: node scripts/lib/sync-server.mjs [path|version|refresh]');
       process.exit(2);
     }
   } catch (err) {

@@ -184,6 +184,12 @@ fn classify_cycle_error(error: &SyncErrorKind) -> (CycleOutcome, String) {
     match error {
         SyncErrorKind::Auth(_) => (CycleOutcome::Stop, format!("auth: {}", error.message())),
         SyncErrorKind::CollectionGone(_) => (CycleOutcome::Stop, error.message()),
+        // Nothing a retry changes: the person has to restore the account,
+        // choose a region, or sign in again. Reconnecting would only meet the
+        // same refusal every few seconds.
+        SyncErrorKind::AccountPendingDeletion { .. }
+        | SyncErrorKind::NoRegion
+        | SyncErrorKind::SessionRevoked => (CycleOutcome::Stop, error.message()),
         _ => (CycleOutcome::Continue, error.message()),
     }
 }

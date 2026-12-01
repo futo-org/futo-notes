@@ -3,7 +3,7 @@
  */
 
 import { sleep } from '../mcp-client.mjs';
-import { visitAsBrowser } from '../standin-browser.mjs';
+import { visitAsBrowser } from '../hosted-stack-browser.mjs';
 import { TauriNotesClient } from './notes-client.mjs';
 
 export class TauriSyncClient extends TauriNotesClient {
@@ -19,24 +19,64 @@ export class TauriSyncClient extends TauriNotesClient {
 
   // ── Hosted sync (Log in with FUTO) ────────────────────────────
   //
-  // Every call here forwards one `window.__testSync` hosted hook. The one that
-  // needs explaining is connectHosted: the app waits on a sign-in and a
+  // Every call here forwards one `window.__testSync` hosted hook. The ones
+  // that need explaining open a browser: the app waits on a sign-in or a
   // checkout that a person finishes IN A BROWSER, so this process has to be
-  // that browser. The app publishes the URL it would have opened, this visits
-  // it with a cookie jar, and the app's own poll then completes — nothing here
-  // reaches past the wait or fakes its outcome.
+  // that browser. The app publishes the URL it would have opened; this follows
+  // it as the test user `sub` (tests/lib/hosted-stack-browser.mjs), ending at
+  // the app's own loopback listener, and the app's own wait then completes —
+  // nothing here reaches past the wait or fakes its outcome.
 
-  /** Runs the hosted wizard to a first sync, acting as the browser. */
-  async connectHosted(options, { timeoutMs = 180_000 } = {}) {
+  /** Runs the hosted wizard to a first sync, acting as the browser for [sub]. */
+  async connectHosted(options, { sub, authTime, timeoutMs = 180_000 } = {}) {
     // No trailing slash: the engine trims one anyway, and a scenario that
     // prints the address should print the one the app was told.
     const serverUrl = this.normalizeServerUrl(options.serverUrl).replace(/\/$/, '');
-    const slotRef = this._nextAsyncSlotRef('connectHosted');
-    await this._kickOffAsync(
-      slotRef,
+    return this._hostedActingAsBrowser(
+      'connectHosted',
       `window.__testSync.connectHosted(${JSON.stringify({ ...options, serverUrl })})`,
+      { sub, authTime, timeoutMs },
     );
-    return this._awaitSlotActingAsBrowser(slotRef, timeoutMs, 'connectHosted');
+  }
+
+  /** The paused-sync banner's Subscribe, completing the mock checkout. */
+  async hostedSubscribe({ timeoutMs = 120_000 } = {}) {
+    return this._hostedActingAsBrowser('hostedSubscribe', 'window.__testSync.hostedSubscribe()', {
+      timeoutMs,
+    });
+  }
+
+  /** Delete the account, signing in again as [sub] when the server asks to. */
+  async deleteHostedAccount({ sub, timeoutMs = 120_000 } = {}) {
+    return this._hostedActingAsBrowser(
+      'deleteHostedAccount',
+      'window.__testSync.deleteHostedAccount()',
+      { sub, timeoutMs },
+    );
+  }
+
+  async restoreHostedAccount() {
+    return this._executeMutation(
+      'window.__testSync.restoreHostedAccount()',
+      'restoreHostedAccount',
+    );
+  }
+
+  async hostedDevices() {
+    return this._executeMutation('window.__testSync.hostedDevices()', 'hostedDevices');
+  }
+
+  async revokeHostedDevice(sessionId) {
+    return this._executeMutation(
+      `window.__testSync.revokeHostedDevice(${JSON.stringify(sessionId)})`,
+      'revokeHostedDevice',
+    );
+  }
+
+  async _hostedActingAsBrowser(label, expression, { sub, authTime, timeoutMs }) {
+    const slotRef = this._nextAsyncSlotRef(label);
+    await this._kickOffAsync(slotRef, expression);
+    return this._awaitSlotActingAsBrowser(slotRef, timeoutMs, label, { sub, authTime });
   }
 
   async hostedProgress() {
@@ -45,10 +85,6 @@ export class TauriSyncClient extends TauriNotesClient {
 
   async hostedAccount() {
     return this._executeMutation(`window.__testSync.hostedAccount()`, 'hostedAccount');
-  }
-
-  async hostedSessionToken() {
-    return this._executeMutation(`window.__testSync.hostedSessionToken()`, 'hostedSessionToken');
   }
 
   /**
@@ -109,10 +145,10 @@ export class TauriSyncClient extends TauriNotesClient {
    * Awaits an async slot while acting as the browser for whatever it opens.
    *
    * A URL is visited exactly once: `opened` grows as the flow moves from
-   * sign-in to checkout, and re-fetching a spent hand-off would be a second
+   * sign-in to checkout, and following a sign-in URL twice would be a second
    * login rather than a no-op.
    */
-  async _awaitSlotActingAsBrowser(slotRef, timeoutMs, label) {
+  async _awaitSlotActingAsBrowser(slotRef, timeoutMs, label, as = {}) {
     const visited = new Set();
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
@@ -128,7 +164,7 @@ export class TauriSyncClient extends TauriNotesClient {
       const url = progress?.openUrl;
       if (url && !visited.has(url)) {
         visited.add(url);
-        await visitAsBrowser(url);
+        await visitAsBrowser(url, as);
       }
       await sleep(100);
     }

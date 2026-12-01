@@ -4,22 +4,33 @@ import android.content.ActivityNotFoundException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.futo.notes.BuildConfig
 import com.futo.notes.localization.LocalizedMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import uniffi.futo_notes_ffi.Account
+import uniffi.futo_notes_ffi.BillingRails
+import uniffi.futo_notes_ffi.BillingSource
 import uniffi.futo_notes_ffi.BillingStatus
-import uniffi.futo_notes_ffi.Checkout
+import uniffi.futo_notes_ffi.DeviceSession
 import uniffi.futo_notes_ffi.EntitlementOutcome
 import uniffi.futo_notes_ffi.HostedException
+import uniffi.futo_notes_ffi.HostedPortalSurface
+import uniffi.futo_notes_ffi.HostedPurchaseSurface
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.PairingOutcome
+import uniffi.futo_notes_ffi.Region
+import uniffi.futo_notes_ffi.RevokeOutcome
 import uniffi.futo_notes_ffi.SetupStep
 import uniffi.futo_notes_ffi.SignInFlow
-import uniffi.futo_notes_ffi.SignInOutcome
 import uniffi.futo_notes_ffi.WriteRefusal
+import uniffi.futo_notes_ffi.hostedPortalSurface
+import uniffi.futo_notes_ffi.hostedPurchaseSurface
+import uniffi.futo_notes_ffi.hostedRedirectUri
+import uniffi.futo_notes_ffi.hostedReturnUri
 import uniffi.futo_notes_ffi.minVaultPasswordLength
 import uniffi.futo_notes_ffi.probeSignInFlow
 
@@ -47,7 +58,13 @@ class HostedSetupModel(
      * exactly as disconnect does. Building that handle is shell work — the
      * engine is handed one, it does not make one.
      */
-    private val signOutEffect: suspend (HostedSetupClientInterface) -> Unit,
+    internal val signOutEffect: suspend (HostedSetupClientInterface) -> Unit,
+    /**
+     * "Forget this vault", through the same manager as signing out and for the
+     * same reason: Rust demotes this vault, and the manager must stop
+     * believing it holds a session.
+     */
+    internal val forgetEffect: suspend (HostedSetupClientInterface) -> Unit,
     /**
      * Started the moment this wizard reaches `READY`: the vault is unlocked, so
      * a sync can run. Every door ends here — a vault password, a recovery key,
@@ -61,10 +78,50 @@ class HostedSetupModel(
      */
     private val connectEffect: suspend (HostedSetupClientInterface) -> Unit,
     /**
+     * Revokes one device's session through the app's [com.futo.notes.SyncManager],
+     * which must forget its own session when the device revoked is this one.
+     */
+    internal val revokeEffect: suspend (HostedSetupClientInterface, String) -> RevokeOutcome =
+        { _, _ -> RevokeOutcome.REVOKED },
+    /**
+     * Stops the running sync without demoting anything: a pending deletion
+     * refuses every sync request until it is restored, so retrying is noise.
+     */
+    private val suspendEffect: () -> Unit = {},
+    /**
+     * Ends the session the app still runs once Rust says this device is signed
+     * out — revoked from another device, or its account deleted there. Left
+     * running, the manager still counts itself connected to it, so the next
+     * `READY` skipped its connect: a phone signed out elsewhere and signed back
+     * in to the same account sat on "Not connected" until it was relaunched.
+     */
+    private val sessionEndedEffect: () -> Unit = {},
+    /**
+     * Play's purchase, restore and subscription screen: the `play` flavor's
+     * [HostedStoreBilling.purchase], null on `direct` and in tests that buy
+     * nothing.
+     */
+    internal val storePurchase: HostedStorePurchase? = null,
+    /**
+     * Rust's purchase rule. A parameter only because a JVM test has no native
+     * library; the build's own distribution is [HostedSyncBuild.distribution].
+     */
+    internal val purchaseSurfaceOf: (BillingRails) -> HostedPurchaseSurface = { rails ->
+        hostedPurchaseSurface(HostedSyncBuild.distribution, rails)
+    },
+    /**
+     * Rust's portal rule: how Manage subscription may reach the web portal.
+     * Its own rule, never read from the checkout flag; a parameter for the
+     * same reason as [purchaseSurfaceOf].
+     */
+    internal val portalSurface: () -> HostedPortalSurface = {
+        hostedPortalSurface(HostedSyncBuild.distribution)
+    },
+    /**
      * Where the connect and the account re-read run. The screen's own scope in
      * the app; a test hands it one it can drain.
      */
-    private val effectScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    internal val effectScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     /**
      * Reads the server's capability document. A parameter only because it is
      * the one thing [load] does that talks to the network before there is a
@@ -84,14 +141,30 @@ class HostedSetupModel(
     private val readMinimumVaultPasswordLength: () -> Int = {
         minVaultPasswordLength().toInt()
     },
-    private val log: (String) -> Unit = { android.util.Log.e("FutoHosted", it) },
+    /**
+     * The redirect this build signs in through, from the engine's rule. A
+     * parameter for the same reason as the password length: a JVM test has no
+     * native library to ask.
+     */
+    internal val redirectUri: () -> String = { hostedRedirectUri(BuildConfig.HOSTED_DEV_REDIRECT) },
+    /**
+     * Where an account page hands the browser back (`hostedReturnUri`), which
+     * pops its tab and completes nothing. A parameter for the same reason.
+     */
+    internal val returnUri: () -> String = { hostedReturnUri(BuildConfig.HOSTED_DEV_REDIRECT) },
+    internal val log: (String) -> Unit = { android.util.Log.e("FutoHosted", it) },
 ) {
     var screen by mutableStateOf(HostedScreen.LOADING)
         internal set
     var busy by mutableStateOf(false)
         private set
-    var waiting by mutableStateOf<HostedWait?>(null)
-        private set
+    /** A browser tab is open on a sign-in; its redirect finishes it. */
+    var signingIn by mutableStateOf(false)
+        internal set
+
+    /** The web checkout is open and `awaitEntitled` is waiting on it. */
+    var checkingOut by mutableStateOf(false)
+        internal set
     var errorMessage by mutableStateOf<LocalizedMessage?>(null)
         internal set
 
@@ -101,7 +174,37 @@ class HostedSetupModel(
     var email by mutableStateOf("")
         private set
     var billing by mutableStateOf<BillingStatus?>(null)
+        internal set
+
+    /**
+     * The subscription as Play sells it, once its product loaded: the store
+     * button stands only beside its price.
+     */
+    var storeOffer by mutableStateOf<HostedStoreOffer?>(null)
+        internal set
+
+    /** The account as `GET /api/account` last read it: its region, a scheduled deletion. */
+    var account by mutableStateOf<Account?>(null)
+        internal set
+
+    /** The regions this deployment offers, read when the region step opens. */
+    var regions by mutableStateOf<List<Region>>(emptyList())
+        internal set
+
+    /** When a scheduled deletion becomes final (RFC 3339). */
+    var purgeAt by mutableStateOf<String?>(null)
         private set
+
+    /**
+     * On the sign-in screen: this device still holds part of a hosted vault (a
+     * revoked one keeps its key), so "Forget this vault" is offered.
+     */
+    var holdsVault by mutableStateOf(false)
+        private set
+
+    /** The devices list, read when it opens. */
+    var devices by mutableStateOf<List<DeviceSession>>(emptyList())
+        internal set
 
     /**
      * Non-null only while the save-it-now screen is up. Nothing persists it,
@@ -181,16 +284,21 @@ class HostedSetupModel(
     private var connectStarted = false
 
     /**
-     * Two ways to learn the same thing, and a banner either of them earns.
+     * A delete that answered `ReauthenticationRequired` and is waiting for the
+     * sign-in it asked for; the delete runs again once that completes.
+     */
+    internal var deleteAfterSignIn = false
+
+    /**
+     * "Sync paused, subscribe" once a write has been refused for want of a
+     * subscription, and nothing before that.
      *
-     * [billing] is a reading of the account, taken when this screen opened.
-     * [writeRefusal] is the last cycle's own answer — the 402 or 507 the server
-     * actually returned — which arrives the moment the refused cycle ends and
-     * needs no billing call at all. Neither is a latch.
-     *
-     * Sync paused wins over a full vault, whichever input says so: a lapsed
-     * subscription refuses the write whatever the quota says, so telling
-     * someone to buy more storage would be the wrong instruction.
+     * [writeRefusal] is the last cycle's own answer — the 402 the server
+     * actually returned — which arrives the moment the refused cycle ends. It is
+     * the only input on purpose: a lapsed account with a vault unlocks and reads
+     * first, and is told about the subscription when it actually tries to write
+     * (ADR 0014, decision 3). It is not a latch either: the next cycle replaces
+     * it, so subscribing clears the banner on its own.
      *
      * Nothing shows before the wizard has finished — which is also what keeps
      * one account's refusal off the sign-in screen of the next.
@@ -199,20 +307,10 @@ class HostedSetupModel(
      * (`hosted-sync-banner-rule` in scripts/drift-registry.json).
      */
     val banner: HostedBanner
-        get() {
-            if (screen != HostedScreen.ACCOUNT) return HostedBanner.NONE
-            val status = billing
-            if (writeRefusal == WriteRefusal.SUBSCRIPTION_REQUIRED || status?.entitled == false) {
-                return HostedBanner.SYNC_PAUSED
-            }
-            if (writeRefusal == WriteRefusal.QUOTA_EXCEEDED) return HostedBanner.VAULT_FULL
-            if (status != null &&
-                status.storageQuotaBytes > 0uL &&
-                status.bytesUsed >= status.storageQuotaBytes
-            ) {
-                return HostedBanner.VAULT_FULL
-            }
-            return HostedBanner.NONE
+        get() = if (screen == HostedScreen.ACCOUNT && writeRefusal == WriteRefusal.SUBSCRIPTION_REQUIRED) {
+            HostedBanner.SYNC_PAUSED
+        } else {
+            HostedBanner.NONE
         }
 
     suspend fun load() = step { setup ->
@@ -227,67 +325,17 @@ class HostedSetupModel(
         readStep(setup)
     }
 
-    suspend fun signIn() = step { setup ->
-        val handoff = setup.beginSignIn()
-        waiting = HostedWait.SIGN_IN
-        shell.openAuthTab(handoff.url) { setup.cancelWait() }
-        val outcome = setup.awaitSignIn(handoff)
-        waiting = null
-        shell.closeAuthTab()
-        when (outcome) {
-            // No error and no half state.
-            is SignInOutcome.Cancelled -> Unit
-            is SignInOutcome.Expired ->
-                errorMessage = LocalizedMessage("sync.hosted.errors.signInExpired")
-            is SignInOutcome.SignedIn -> readStep(setup)
+    /**
+     * Whether hosted sync is still being set up, which is when "Use my own
+     * server" is offered. The account card and its detours are past that.
+     */
+    val settingUp: Boolean
+        get() = when (screen) {
+            HostedScreen.ACCOUNT, HostedScreen.CHANGE_VAULT_PASSWORD, HostedScreen.DEVICES,
+            HostedScreen.PENDING_DELETION -> false
+            HostedScreen.RECOVERY_KEY -> !recoveryKeyReplaced
+            else -> true
         }
-    }
-
-    /** The person pressed Cancel on the screen rather than leaving the tab. */
-    fun cancelWaiting() {
-        setup?.cancelWait()
-        shell.closeAuthTab()
-        waiting = null
-    }
-
-    suspend fun subscribe() = step { setup ->
-        val checkout = setup.beginCheckout()
-        if (checkout !is Checkout.Open) {
-            readStep(setup)
-            return@step
-        }
-        waiting = HostedWait.CHECKOUT
-        shell.openAuthTab(checkout.url) { setup.cancelWait() }
-        val outcome = setup.awaitEntitled()
-        waiting = null
-        shell.closeAuthTab()
-        when (outcome) {
-            is EntitlementOutcome.Cancelled -> Unit
-            is EntitlementOutcome.GaveUp -> {
-                billing = outcome.status
-                errorMessage = LocalizedMessage("sync.hosted.errors.checkoutGaveUp")
-            }
-            is EntitlementOutcome.Entitled -> readStep(setup)
-        }
-    }
-
-    suspend fun manageSubscription() = step { setup ->
-        shell.openAuthTab(setup.billingPortal()) {}
-    }
-
-    /** Called only after the confirmation dialog the account card owns. */
-    suspend fun signOut() {
-        cancelPairing()
-        closeScanner()
-        recoveryKey = null
-        recoveryKeyReplaced = false
-        signOutStep()
-    }
-
-    private suspend fun signOutStep() = step { setup ->
-        signOutEffect(setup)
-        readStep(setup)
-    }
 
     /**
      * Asks Rust which screen we are on, and reads what that screen needs.
@@ -298,26 +346,54 @@ class HostedSetupModel(
      * the server (ADR 0003, decision 3).
      */
     internal suspend fun readStep(setup: HostedSetupClientInterface) {
-        when (setup.currentStep()) {
-            SetupStep.SIGN_IN -> {
+        when (val current = setup.currentStep()) {
+            is SetupStep.SignIn -> {
                 // Nothing below applies before there is a session, and asking
                 // for it would be a round trip that answers "not signed in". A
                 // signed-out device also has no session to sync: the next one
                 // that reaches READY is a new one and starts its own.
                 connectStarted = false
+                sessionEndedEffect()
                 email = ""
                 billing = null
+                account = null
+                purgeAt = null
+                holdsVault = setup.holdsVault()
                 screen = HostedScreen.SIGN_IN
                 return
             }
-            SetupStep.SUBSCRIBE -> screen = HostedScreen.SUBSCRIBE
-            SetupStep.CREATE_VAULT -> screen = HostedScreen.CREATE_VAULT
-            SetupStep.UNLOCK -> screen = HostedScreen.UNLOCK
-            SetupStep.READY -> screen = HostedScreen.ACCOUNT
+            is SetupStep.PendingDeletion -> {
+                // Every sync request is refused until the account is restored,
+                // so the running session stops rather than retrying into a
+                // 403. The next READY starts a fresh one.
+                purgeAt = current.purgeAt
+                email = setup.session()?.email ?: ""
+                billing = null
+                screen = HostedScreen.PENDING_DELETION
+                connectStarted = false
+                suspendEffect()
+                return
+            }
+            is SetupStep.ChooseRegion -> {
+                email = setup.session()?.email ?: ""
+                regions = setup.regions()
+                screen = HostedScreen.CHOOSE_REGION
+                return
+            }
+            is SetupStep.Subscribe -> screen = HostedScreen.SUBSCRIBE
+            is SetupStep.CreateVault -> screen = HostedScreen.CREATE_VAULT
+            is SetupStep.Unlock -> screen = HostedScreen.UNLOCK
+            is SetupStep.Ready -> screen = HostedScreen.ACCOUNT
         }
         email = setup.session()?.email ?: ""
         billing = setup.billingStatus()
-        if (screen == HostedScreen.ACCOUNT) startConnect(setup)
+        // The subscribe step and the paused-sync banner sell with the price
+        // beside the button.
+        loadStoreOffer()
+        if (screen == HostedScreen.ACCOUNT) {
+            account = runCatching { setup.account() }.getOrNull()
+            startConnect(setup)
+        }
     }
 
     /**
@@ -373,7 +449,6 @@ class HostedSetupModel(
             errorMessage = hostedErrorMessage(e)
         } finally {
             busy = false
-            waiting = null
         }
     }
 }

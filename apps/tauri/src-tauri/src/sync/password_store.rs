@@ -1,5 +1,6 @@
-//! OS-keyring-backed storage for this device's E2EE sync secrets: the vault
-//! password, the 32-byte vault key, and the session token.
+//! OS-keyring-backed storage for this device's E2EE sync secrets: the
+//! self-hosted vault password and session token, and the hosted secrets
+//! ([`KeyringVaultSecrets`]).
 //!
 //! The vault password used to live in plaintext inside `.app-state.json`
 //! under the notes root (F6), so any vault backup / Syncthing / Dropbox /
@@ -15,12 +16,39 @@
 //! (`futo-notes`) vaults — and any `FUTO_NOTES_DATA_DIR` worktree — keep
 //! independent entries, exactly like the old per-`.app-state.json` scoping.
 //! The password's account is the bare path and stays that way, so entries
-//! written by earlier versions keep resolving; the key and the token prefix it.
+//! written by earlier versions keep resolving; every other secret prefixes it
+//! with its slot.
 //!
-//! The vault key and session token are what the hosted flow keeps instead of a
-//! password (ADR 0003): [`KeyringVaultSecrets`] hands them to the engine's
-//! `VaultSecrets` port, so the hosted state machine reads and writes this
-//! device's secret store without knowing it is a keyring.
+//! **Hosted secrets never reach the webview** (ADR 0014, decision 5; plan M3).
+//! [`KeyringVaultSecrets`] hands them to the engine's `VaultSecrets` port and
+//! nothing else reads them: no command returns one. That is also why the hosted
+//! session token has a slot of its own (`hosted-session:`) rather than sharing
+//! `session-token:`, which `e2ee_session_token_get` returns to the self-hosted
+//! flow in the webview.
+//!
+//! **Hosted secrets belong to a server as well as a vault.** Each hosted entry's
+//! account names the hosted server it was issued by, so a setup pointed at any
+//! other address — a webview that passed one, a debug override — finds nothing
+//! to send there. A secret is only ever read back by the server that minted it.
+//!
+//! **Every account needs an absolute notes root.** The password's account is the
+//! bare root, so a relative "root" spelled like a hosted entry's account would
+//! otherwise read that entry back through `e2ee_password_get`.
+//!
+//! **Writes overwrite in place.** The storage refresh token rotates on every
+//! exchange and the engine writes the replacement before it uses the access
+//! token that came with it, so a write must never be a delete then an add: a
+//! crash between the two would leave no token at all. `keyring`'s
+//! `set_password` replaces an existing entry in place on all three backends —
+//! the Keychain item is updated (macOS), the unique matching Secret Service
+//! item is updated or created with `replace` (Linux), `CredWriteW` replaces the
+//! credential (Windows) — and returns once the store has it.
+//!
+//! **A debug build can keep every secret in memory instead.** Started with
+//! `FUTO_QA_EPHEMERAL_SECRETS=1`, it uses `qa_store` for this process alone,
+//! and a write there marks the vault's keyring entries stale so the next
+//! keyring-backed process deletes them first (`stale_keyring`). Release builds
+//! compile neither in.
 //!
 //! A document-portal vault's path contains a document id. Re-picking the same
 //! folder returns the SAME id while its entry exists (`REUSE_EXISTING`), so an
@@ -92,362 +120,348 @@ enum Access {
 }
 
 /// The store every command and the engine's `VaultSecrets` port go through
-/// for `root`'s secrets.
-fn secret_store(root: &Path, access: Access) -> Result<&'static dyn SecretStore, String> {
+/// for `root`'s secrets. `hosted_server` names the server a hosted access is
+/// for, so a QA write can tell the keyring which hosted entries went stale.
+fn secret_store(
+    root: &Path,
+    access: Access,
+    hosted_server: Option<&str>,
+) -> Result<&'static dyn SecretStore, String> {
     #[cfg(debug_assertions)]
     let qa = qa_store::from_env();
     #[cfg(not(debug_assertions))]
     let qa = None;
-    resolve_store(qa, &KeyringStore, root, access)
+    resolve_store(qa, &KeyringStore, root, access, hosted_server)
 }
 
-fn account_for(root: &Path) -> String {
-    root.to_string_lossy().into_owned()
+/// The store this process uses, resolved at every access rather than held: a
+/// QA write must mark the keyring stale, and a keyring access must discard
+/// what a QA run left stale, each time.
+struct ProcessStore {
+    root: std::path::PathBuf,
+    server: String,
+}
+
+impl SecretStore for ProcessStore {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        secret_store(&self.root, Access::Read, Some(&self.server))?.get(account)
+    }
+
+    fn set(&self, account: &str, secret: &str) -> Result<(), String> {
+        secret_store(&self.root, Access::Write, Some(&self.server))?.set(account, secret)
+    }
+
+    fn delete(&self, account: &str) -> Result<(), String> {
+        secret_store(&self.root, Access::Write, Some(&self.server))?.delete(account)
+    }
+}
+
+/// The notes root an account is built from, which must be absolute: see the
+/// module header.
+fn absolute(root: &Path) -> Result<&Path, String> {
+    if root.is_absolute() {
+        Ok(root)
+    } else {
+        Err(format!(
+            "{} is not an absolute notes folder; no secret is kept for it",
+            root.display()
+        ))
+    }
+}
+
+fn account_for(root: &Path) -> Result<String, String> {
+    Ok(absolute(root)?.to_string_lossy().into_owned())
 }
 
 // Pure command bodies: derive the per-vault account and hit the store. Tested
 // directly against an in-memory `SecretStore` in the `#[cfg(test)]` module.
 
 fn get_impl(store: &dyn SecretStore, root: &Path) -> Result<Option<String>, String> {
-    store.get(&account_for(root))
+    store.get(&account_for(root)?)
 }
 
 fn set_impl(store: &dyn SecretStore, root: &Path, secret: &str) -> Result<(), String> {
-    store.set(&account_for(root), secret)
+    store.set(&account_for(root)?, secret)
 }
 
 fn delete_impl(store: &dyn SecretStore, root: &Path) -> Result<(), String> {
-    store.delete(&account_for(root))
+    store.delete(&account_for(root)?)
 }
 
 /// Bytes in a vault key — the symmetric key the sync engine encrypts notes
 /// with, not anything derived from it at read time.
 const VAULT_KEY_BYTES: usize = 32;
 
-fn vault_key_account_for(root: &Path) -> String {
-    format!("vault-key:{}", root.to_string_lossy())
+/// One hosted secret's keyring entry: its slot, the server that issued it and
+/// the notes root, as `<slot>|<server>|<root>`. A server address never holds a
+/// `|` unescaped, so no two triples share an account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HostedSlot {
+    VaultKey,
+    /// The hosted session token. Not `session-token:`, which is the
+    /// self-hosted token the webview reads (see the module header).
+    Session,
+    StorageRefreshToken,
+    RegionEndpoint,
+    /// The FUTO account the vault key belongs to.
+    VaultAccount,
+    /// The sign-in in progress: PKCE verifier, `state` and redirect address.
+    PendingSignIn,
+    /// Present while the next sign-in must ask for credentials: set by
+    /// signing out, cleared by a completed sign-in. Not a secret.
+    FreshSignIn,
 }
 
-fn session_token_account_for(root: &Path) -> String {
-    format!("session-token:{}", root.to_string_lossy())
+impl HostedSlot {
+    const ALL: [Self; 7] = [
+        Self::VaultKey,
+        Self::Session,
+        Self::StorageRefreshToken,
+        Self::RegionEndpoint,
+        Self::VaultAccount,
+        Self::PendingSignIn,
+        Self::FreshSignIn,
+    ];
+
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::VaultKey => "vault-key",
+            Self::Session => "hosted-session",
+            Self::StorageRefreshToken => "storage-refresh",
+            Self::RegionEndpoint => "region-endpoint",
+            Self::VaultAccount => "vault-account",
+            Self::PendingSignIn => "sign-in-pending",
+            Self::FreshSignIn => "sign-in-fresh",
+        }
+    }
+
+    fn account(self, server: &str, root: &Path) -> String {
+        format!("{}|{server}|{}", self.prefix(), root.to_string_lossy())
+    }
 }
 
-// The keyring stores strings, so the key travels as lowercase hex. A stored
-// entry that is not 32 bytes of hex is an error rather than a silently short
-// key: a caller that encrypted notes with it would produce unreadable objects.
-fn vault_key_get_impl(
-    store: &dyn SecretStore,
-    root: &Path,
-) -> Result<Option<[u8; VAULT_KEY_BYTES]>, String> {
-    let Some(encoded) = store.get(&vault_key_account_for(root))? else {
-        return Ok(None);
-    };
-    let bytes = hex::decode(&encoded).map_err(|e| format!("stored vault key is not hex: {e}"))?;
-    let key: [u8; VAULT_KEY_BYTES] = bytes.try_into().map_err(|bytes: Vec<u8>| {
-        format!(
-            "stored vault key is {} bytes, expected {VAULT_KEY_BYTES}",
-            bytes.len()
-        )
-    })?;
-    Ok(Some(key))
-}
-
-fn vault_key_set_impl(
-    store: &dyn SecretStore,
-    root: &Path,
-    key: &[u8; VAULT_KEY_BYTES],
-) -> Result<(), String> {
-    store.set(&vault_key_account_for(root), &hex::encode(key))
-}
-
-fn vault_key_delete_impl(store: &dyn SecretStore, root: &Path) -> Result<(), String> {
-    store.delete(&vault_key_account_for(root))
+fn session_token_account_for(root: &Path) -> Result<String, String> {
+    Ok(format!(
+        "session-token:{}",
+        absolute(root)?.to_string_lossy()
+    ))
 }
 
 fn session_token_get_impl(store: &dyn SecretStore, root: &Path) -> Result<Option<String>, String> {
-    store.get(&session_token_account_for(root))
+    store.get(&session_token_account_for(root)?)
 }
 
 fn session_token_set_impl(store: &dyn SecretStore, root: &Path, token: &str) -> Result<(), String> {
-    store.set(&session_token_account_for(root), token)
+    store.set(&session_token_account_for(root)?, token)
 }
 
 fn session_token_delete_impl(store: &dyn SecretStore, root: &Path) -> Result<(), String> {
-    store.delete(&session_token_account_for(root))
+    store.delete(&session_token_account_for(root)?)
 }
 
 /// This vault's hosted secrets in the OS keyring (or the debug-only QA memory
 /// store), as the engine's port.
 ///
-/// One instance is scoped to one notes root, which is what keeps the debug
-/// (`fake-notes`) and production (`futo-notes`) vaults — and every worktree's
-/// `FUTO_NOTES_DATA_DIR` — reading independent entries (M3).
+/// One instance is scoped to one notes root and one hosted server. The root is
+/// what keeps the debug (`fake-notes`) and production (`futo-notes`) vaults —
+/// and every worktree's `FUTO_NOTES_DATA_DIR` — reading independent entries
+/// (M3); the server is what keeps a secret from being sent anywhere but where
+/// it came from.
 ///
-/// It also reaches the self-hosted password entry, which the engine clears
-/// when a hosted session starts. That is not a fourth hosted secret: it is the
-/// *other* credential, and the two are exclusive.
+/// It also reaches the self-hosted password and session token, which the
+/// engine clears when a hosted session starts. Those are not hosted secrets:
+/// they are the *other* credential, and the two are exclusive.
 pub(crate) struct KeyringVaultSecrets {
     root: std::path::PathBuf,
+    server: String,
+    store: Box<dyn SecretStore + Send + Sync>,
 }
 
 impl KeyringVaultSecrets {
-    pub(crate) fn for_vault(root: std::path::PathBuf) -> Self {
-        Self { root }
+    /// `server` is the setup's own normalized address
+    /// (`HostedSetup::server_url`).
+    pub(crate) fn for_vault(root: std::path::PathBuf, server: &str) -> Result<Self, String> {
+        absolute(&root)?;
+        Ok(Self {
+            store: Box::new(ProcessStore {
+                root: root.clone(),
+                server: server.to_owned(),
+            }),
+            root,
+            server: server.to_owned(),
+        })
+    }
+
+    fn account(&self, slot: HostedSlot) -> String {
+        slot.account(&self.server, &self.root)
+    }
+
+    fn get(&self, slot: HostedSlot) -> Result<Option<String>, String> {
+        self.store.get(&self.account(slot))
+    }
+
+    /// Overwrites in place; see the module header.
+    fn set(&self, slot: HostedSlot, secret: &str) -> Result<(), String> {
+        self.store.set(&self.account(slot), secret)
+    }
+
+    fn delete(&self, slot: HostedSlot) -> Result<(), String> {
+        self.store.delete(&self.account(slot))
     }
 }
 
 impl futo_notes_sync::VaultSecrets for KeyringVaultSecrets {
+    // The keyring stores strings, so the key travels as lowercase hex. A stored
+    // entry that is not 32 bytes of hex is an error rather than a silently short
+    // key: a caller that encrypted notes with it would produce unreadable objects.
     fn vault_key(&self) -> Result<Option<[u8; VAULT_KEY_BYTES]>, String> {
-        vault_key_get_impl(secret_store(&self.root, Access::Read)?, &self.root)
+        let Some(encoded) = self.get(HostedSlot::VaultKey)? else {
+            return Ok(None);
+        };
+        let bytes =
+            hex::decode(&encoded).map_err(|e| format!("stored vault key is not hex: {e}"))?;
+        let key: [u8; VAULT_KEY_BYTES] = bytes.try_into().map_err(|bytes: Vec<u8>| {
+            format!(
+                "stored vault key is {} bytes, expected {VAULT_KEY_BYTES}",
+                bytes.len()
+            )
+        })?;
+        Ok(Some(key))
     }
 
     fn set_vault_key(&self, key: &[u8; VAULT_KEY_BYTES]) -> Result<(), String> {
-        vault_key_set_impl(secret_store(&self.root, Access::Write)?, &self.root, key)
+        self.set(HostedSlot::VaultKey, &hex::encode(key))
     }
 
     fn delete_vault_key(&self) -> Result<(), String> {
-        vault_key_delete_impl(secret_store(&self.root, Access::Write)?, &self.root)
+        self.delete(HostedSlot::VaultKey)
     }
 
     fn session_token(&self) -> Result<Option<String>, String> {
-        session_token_get_impl(secret_store(&self.root, Access::Read)?, &self.root)
+        self.get(HostedSlot::Session)
     }
 
     fn set_session_token(&self, token: &str) -> Result<(), String> {
-        session_token_set_impl(secret_store(&self.root, Access::Write)?, &self.root, token)
+        self.set(HostedSlot::Session, token)
     }
 
     fn delete_session_token(&self) -> Result<(), String> {
-        session_token_delete_impl(secret_store(&self.root, Access::Write)?, &self.root)
+        self.delete(HostedSlot::Session)
     }
 
-    /// The same per-vault entry the `e2ee_password_*` commands read and write —
-    /// the engine reaches it here so a hosted connect leaves exactly one sync
-    /// credential on this machine, on every platform at once rather than three
-    /// times over.
+    fn storage_refresh_token(&self) -> Result<Option<String>, String> {
+        self.get(HostedSlot::StorageRefreshToken)
+    }
+
+    fn set_storage_refresh_token(&self, token: &str) -> Result<(), String> {
+        self.set(HostedSlot::StorageRefreshToken, token)
+    }
+
+    fn delete_storage_refresh_token(&self) -> Result<(), String> {
+        self.delete(HostedSlot::StorageRefreshToken)
+    }
+
+    fn region_endpoint(&self) -> Result<Option<String>, String> {
+        self.get(HostedSlot::RegionEndpoint)
+    }
+
+    fn set_region_endpoint(&self, endpoint: &str) -> Result<(), String> {
+        self.set(HostedSlot::RegionEndpoint, endpoint)
+    }
+
+    fn delete_region_endpoint(&self) -> Result<(), String> {
+        self.delete(HostedSlot::RegionEndpoint)
+    }
+
+    fn vault_account(&self) -> Result<Option<String>, String> {
+        self.get(HostedSlot::VaultAccount)
+    }
+
+    fn set_vault_account(&self, user_id: &str) -> Result<(), String> {
+        self.set(HostedSlot::VaultAccount, user_id)
+    }
+
+    fn delete_vault_account(&self) -> Result<(), String> {
+        self.delete(HostedSlot::VaultAccount)
+    }
+
+    fn pending_sign_in(&self) -> Result<Option<String>, String> {
+        self.get(HostedSlot::PendingSignIn)
+    }
+
+    fn set_pending_sign_in(&self, pending: &str) -> Result<(), String> {
+        self.set(HostedSlot::PendingSignIn, pending)
+    }
+
+    fn delete_pending_sign_in(&self) -> Result<(), String> {
+        self.delete(HostedSlot::PendingSignIn)
+    }
+
+    fn fresh_sign_in(&self) -> Result<bool, String> {
+        Ok(self.get(HostedSlot::FreshSignIn)?.is_some())
+    }
+
+    fn set_fresh_sign_in(&self, due: bool) -> Result<(), String> {
+        if due {
+            self.set(HostedSlot::FreshSignIn, "1")
+        } else {
+            self.delete(HostedSlot::FreshSignIn)
+        }
+    }
+
+    /// The same per-vault entries the `e2ee_password_*` and
+    /// `e2ee_session_token_*` commands read and write — the engine reaches them
+    /// here so a hosted connect leaves exactly one sync credential on this
+    /// machine, on every platform at once rather than three times over. The
+    /// self-hosted session token goes with the password: without it the token
+    /// is no credential, and builds before plan M3 kept the hosted session
+    /// there, where the webview reads it at every launch.
     fn delete_sync_password(&self) -> Result<(), String> {
-        delete_impl(secret_store(&self.root, Access::Write)?, &self.root)
+        let password = delete_impl(self.store.as_ref(), &self.root);
+        let token = session_token_delete_impl(self.store.as_ref(), &self.root);
+        password.and(token)
     }
 }
 
 #[tauri::command]
 pub async fn e2ee_password_get(app: AppHandle) -> Result<Option<String>, String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || get_impl(secret_store(&root, Access::Read)?, &root)).await
+    blocking(move || get_impl(secret_store(&root, Access::Read, None)?, &root)).await
 }
 
 #[tauri::command]
 pub async fn e2ee_password_set(app: AppHandle, password: String) -> Result<(), String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || set_impl(secret_store(&root, Access::Write)?, &root, &password)).await
+    blocking(move || set_impl(secret_store(&root, Access::Write, None)?, &root, &password)).await
 }
 
 #[tauri::command]
 pub async fn e2ee_password_delete(app: AppHandle) -> Result<(), String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || delete_impl(secret_store(&root, Access::Write)?, &root)).await
+    blocking(move || delete_impl(secret_store(&root, Access::Write, None)?, &root)).await
 }
 
 #[tauri::command]
 pub async fn e2ee_session_token_get(app: AppHandle) -> Result<Option<String>, String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || session_token_get_impl(secret_store(&root, Access::Read)?, &root)).await
+    blocking(move || session_token_get_impl(secret_store(&root, Access::Read, None)?, &root)).await
 }
 
 #[tauri::command]
 pub async fn e2ee_session_token_set(app: AppHandle, token: String) -> Result<(), String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || session_token_set_impl(secret_store(&root, Access::Write)?, &root, &token))
-        .await
+    blocking(move || {
+        session_token_set_impl(secret_store(&root, Access::Write, None)?, &root, &token)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn e2ee_session_token_delete(app: AppHandle) -> Result<(), String> {
     let root = crate::vault_location::root(&app)?;
-    blocking(move || session_token_delete_impl(secret_store(&root, Access::Write)?, &root)).await
+    blocking(move || session_token_delete_impl(secret_store(&root, Access::Write, None)?, &root))
+        .await
 }
 
 #[cfg(test)]
-mod tests {
-    use super::qa_store::MemoryStore as MemStore;
-    use super::*;
-
-    // Exercises the REAL OS keyring backend end-to-end. `#[ignore]` so the
-    // normal/CI test run never touches the live Secret Service / Keychain —
-    // run it by hand on a machine with a secret store:
-    //   cargo test -p futo-notes-tauri -- --ignored keyring_backend_roundtrips
-    // Uses a unique account and deletes it, so it leaves no residue.
-    #[test]
-    #[ignore = "touches the real OS secret store"]
-    fn keyring_backend_roundtrips_and_cleans_up() {
-        let account = format!(
-            "futo-notes-test-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        );
-        let store = KeyringStore;
-        assert_eq!(store.get(&account).unwrap(), None, "clean start");
-        store.set(&account, "roundtrip-secret").unwrap();
-        assert_eq!(
-            store.get(&account).unwrap(),
-            Some("roundtrip-secret".to_owned())
-        );
-        store.delete(&account).unwrap();
-        assert_eq!(store.get(&account).unwrap(), None, "cleaned up");
-        // Idempotent delete of a now-missing entry.
-        store.delete(&account).unwrap();
-    }
-
-    #[test]
-    fn distinct_vault_roots_do_not_share_a_secret() {
-        // Guards the debug/production data-safety split (M3): the dev
-        // `fake-notes` vault and the prod `futo-notes` vault get separate
-        // keyring entries because the account is the notes-root path.
-        let store = MemStore::default();
-        set_impl(&store, Path::new("/home/u/Documents/fake-notes"), "dev-pw").unwrap();
-        assert_eq!(
-            get_impl(&store, Path::new("/home/u/Documents/futo-notes")).unwrap(),
-            None
-        );
-        assert_eq!(
-            get_impl(&store, Path::new("/home/u/Documents/fake-notes")).unwrap(),
-            Some("dev-pw".to_owned())
-        );
-    }
-
-    // ── Vault key and session token ──────────────────────────────────────
-
-    const A_KEY: [u8; VAULT_KEY_BYTES] = [7u8; VAULT_KEY_BYTES];
-
-    #[test]
-    fn vault_key_roundtrips_and_deletes_idempotently() {
-        let store = MemStore::default();
-        let root = Path::new("/vault");
-        assert_eq!(vault_key_get_impl(&store, root).unwrap(), None);
-        vault_key_set_impl(&store, root, &A_KEY).unwrap();
-        assert_eq!(vault_key_get_impl(&store, root).unwrap(), Some(A_KEY));
-        vault_key_delete_impl(&store, root).unwrap();
-        assert_eq!(vault_key_get_impl(&store, root).unwrap(), None);
-        vault_key_delete_impl(&store, root).unwrap();
-    }
-
-    #[test]
-    fn deleting_the_password_or_token_clears_it_and_a_second_delete_is_harmless() {
-        // Both deletes back real commands (`e2ee_password_delete`, the engine's
-        // `delete_session_token`) and must hit the same account their getter
-        // reads; signing out twice must not error.
-        let store = MemStore::default();
-        let root = Path::new("/vault");
-        set_impl(&store, root, "hunter2").unwrap();
-        session_token_set_impl(&store, root, "session-abc").unwrap();
-
-        delete_impl(&store, root).unwrap();
-        session_token_delete_impl(&store, root).unwrap();
-        assert_eq!(get_impl(&store, root).unwrap(), None);
-        assert_eq!(session_token_get_impl(&store, root).unwrap(), None);
-
-        delete_impl(&store, root).unwrap();
-        session_token_delete_impl(&store, root).unwrap();
-    }
-
-    #[test]
-    fn the_three_secrets_are_independent_entries_for_one_vault() {
-        // The point of the prefactor: adding a key and a token must not disturb
-        // the password entry, and deleting one must not take the others with it.
-        let store = MemStore::default();
-        let root = Path::new("/vault");
-        set_impl(&store, root, "hunter2").unwrap();
-        vault_key_set_impl(&store, root, &A_KEY).unwrap();
-        session_token_set_impl(&store, root, "session-abc").unwrap();
-
-        vault_key_delete_impl(&store, root).unwrap();
-        assert_eq!(get_impl(&store, root).unwrap(), Some("hunter2".to_owned()));
-        assert_eq!(
-            session_token_get_impl(&store, root).unwrap(),
-            Some("session-abc".to_owned())
-        );
-    }
-
-    #[test]
-    fn the_password_account_is_still_the_bare_notes_root_path() {
-        // Pins the compatibility promise in the module header: entries written
-        // before the key and the token existed must keep resolving.
-        assert_eq!(
-            account_for(Path::new("/home/u/Documents/fake-notes")),
-            "/home/u/Documents/fake-notes"
-        );
-    }
-
-    #[test]
-    fn distinct_vault_roots_do_not_share_a_key_or_a_token() {
-        // The M3 dev/prod split again, for the two new secrets.
-        let store = MemStore::default();
-        let dev = Path::new("/home/u/Documents/fake-notes");
-        let prod = Path::new("/home/u/Documents/futo-notes");
-        vault_key_set_impl(&store, dev, &A_KEY).unwrap();
-        session_token_set_impl(&store, dev, "dev-session").unwrap();
-        assert_eq!(vault_key_get_impl(&store, prod).unwrap(), None);
-        assert_eq!(session_token_get_impl(&store, prod).unwrap(), None);
-    }
-
-    #[test]
-    fn a_stored_vault_key_of_the_wrong_length_is_an_error_not_a_short_key() {
-        let store = MemStore::default();
-        let root = Path::new("/vault");
-        store
-            .set(&vault_key_account_for(root), &hex::encode([1u8; 16]))
-            .unwrap();
-        let error = vault_key_get_impl(&store, root).unwrap_err();
-        assert!(error.contains("16 bytes"), "unexpected error: {error}");
-    }
-
-    #[test]
-    fn a_stored_vault_key_that_is_not_hex_is_an_error() {
-        let store = MemStore::default();
-        let root = Path::new("/vault");
-        store
-            .set(&vault_key_account_for(root), "not hex at all")
-            .unwrap();
-        let error = vault_key_get_impl(&store, root).unwrap_err();
-        assert!(error.contains("not hex"), "unexpected error: {error}");
-    }
-
-    #[test]
-    fn clearing_the_sync_password_leaves_the_hosted_secrets_alone() {
-        // What `VaultSecrets::delete_sync_password` does here: a hosted connect
-        // must end this vault's self-hosted password and nothing else — the key
-        // and token it just saved have to survive it.
-        let store = MemStore::default();
-        let root = Path::new("/vault");
-        set_impl(&store, root, "hunter2").unwrap();
-        vault_key_set_impl(&store, root, &A_KEY).unwrap();
-        session_token_set_impl(&store, root, "session-abc").unwrap();
-
-        delete_impl(&store, root).unwrap();
-
-        assert_eq!(get_impl(&store, root).unwrap(), None);
-        assert_eq!(vault_key_get_impl(&store, root).unwrap(), Some(A_KEY));
-        assert_eq!(
-            session_token_get_impl(&store, root).unwrap(),
-            Some("session-abc".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_re_granted_portal_vault_asks_for_the_password_again() {
-        // Pins the documented trade-off in this module's header rather than
-        // leaving it as prose: the account is the path, and a folder re-picked
-        // after its grant was revoked comes back under a new document id, so
-        // that recovery re-prompts. If this ever starts returning the old
-        // secret, the account scheme changed and the header needs rewriting.
-        let store = MemStore::default();
-        set_impl(&store, Path::new("/run/user/1000/doc/A1b2C3/Notes"), "pw").unwrap();
-        assert_eq!(
-            get_impl(&store, Path::new("/run/user/1000/doc/Z9y8X7/Notes")).unwrap(),
-            None
-        );
-    }
-}
+mod tests;

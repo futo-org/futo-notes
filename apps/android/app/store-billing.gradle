@@ -1,0 +1,8 @@
+// Store billing, per distribution flavor. Play Billing sells the hosted
+// subscription on the `play` flavor only: `direct` (GitLab, Obtainium,
+// F-Droid) carries no Play services at all (ADR 0007), which
+// DirectHasNoPlayBillingTest locks. PBL 8 is the line Play requires of new
+// apps and updates.
+dependencies {
+    playImplementation "com.android.billingclient:billing:8.3.0"
+}

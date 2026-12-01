@@ -42,7 +42,9 @@ import {
   isRecoverableSessionError,
   reauthenticateE2ee,
   syncE2eeAuto,
+  syncStopReason,
 } from './syncServiceE2ee';
+import { sessionState } from './syncSessionState';
 
 const mockInvoke = vi.mocked(invoke);
 const mockSaveAppState = vi.mocked(saveAppState);
@@ -124,6 +126,35 @@ describe('expired-session recovery', () => {
     expect(isRecoverableSessionError('auth: session expired or invalid')).toBe(true);
     expect(isRecoverableSessionError('collection-gone: HTTP 404')).toBe(true);
     expect(isRecoverableSessionError('HTTP 500: nope')).toBe(false);
+  });
+
+  it('names the hosted refusals only the person can end, and nothing else', () => {
+    // The `SyncErrorKind` messages in crates/futo-notes-sync/src/sync/outcome.rs.
+    expect(syncStopReason(new Error('this account is scheduled for deletion'))).toEqual({
+      path: 'sync.errors.accountPendingDeletion',
+    });
+    expect(syncStopReason('choose a storage region first')).toEqual({
+      path: 'sync.hosted.errors.noRegion',
+    });
+    expect(syncStopReason('signed out of FUTO; sign in again')).toEqual({
+      path: 'sync.hosted.errors.signInAgain',
+    });
+    expect(syncStopReason('HTTP 500: nope')).toBeNull();
+    expect(syncStopReason('read: event stream closed')).toBeNull();
+
+    // A 401 ends a hosted session, which has no password to sign in again
+    // with; a password session heals it instead.
+    const hosted = sessionState.hostedSavedVault;
+    try {
+      sessionState.hostedSavedVault = false;
+      expect(syncStopReason('HTTP 401: session expired or invalid')).toBeNull();
+      sessionState.hostedSavedVault = true;
+      expect(syncStopReason('HTTP 401: session expired or invalid')).toEqual({
+        path: 'sync.hosted.errors.signInAgain',
+      });
+    } finally {
+      sessionState.hostedSavedVault = hosted;
+    }
   });
 
   it('re-authenticates without disconnecting or deleting the sync state', async () => {

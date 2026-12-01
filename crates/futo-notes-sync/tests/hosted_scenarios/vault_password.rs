@@ -13,7 +13,6 @@ use super::*;
 pub async fn a_new_vault_password_replaces_the_old_one(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     phone
         .create_vault(VAULT_PASSWORD)
@@ -74,7 +73,6 @@ pub async fn a_new_vault_password_replaces_the_old_one(base: &str) {
 /// destroy a working way into the vault.
 pub async fn changing_the_vault_password_keeps_the_recovery_key_working(base: &str) {
     let phone = device_signed_in(base, &DeviceSecrets::new()).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     let recovery_key = phone
         .create_vault(VAULT_PASSWORD)
@@ -100,7 +98,6 @@ pub async fn changing_the_vault_password_keeps_the_recovery_key_working(base: &s
 pub async fn a_new_recovery_key_invalidates_the_old_one(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     let first = phone
         .create_vault(VAULT_PASSWORD)
@@ -263,7 +260,6 @@ async fn a_vault_on_two_devices(
 ) {
     let phone_secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &phone_secrets).await;
-    without_a_vault(&phone).await;
     entitled(&phone).await;
     phone
         .create_vault(VAULT_PASSWORD)

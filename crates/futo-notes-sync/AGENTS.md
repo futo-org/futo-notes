@@ -2,7 +2,8 @@
 
 Root `AGENTS.md` and `docs/spec/sync.md` apply. This crate owns connection/session state,
 push/pull planning, conflicts, checkpoints, the SSE live loop, and the hosted setup sequence
-(`hosted/`: Log in with FUTO, billing, checkout, the three vault doors, and sign out). Shells
+(`hosted/`: OIDC sign-in, the account and its region, billing, the three vault doors, sign
+out, and the URLs of the server's FUTO account pages). Shells
 project all of it; they never hold an ordering rule of their own.
 
 ## CRITICAL invariant
@@ -32,33 +33,23 @@ scan takes no guard, so any claim decision that depends on absence re-checks dis
   against them, and stops them by PID — never the `:3005` demo server, never elitedesk, never
   production. Extra arguments go to the test binary.
 
-  `server_integration.rs` needs TWO servers, because its two families need two modes that cannot
-  be one process:
-
-  | Family                                       | Server              | Variable                   |
-  | -------------------------------------------- | ------------------- | -------------------------- |
-  | sync scenarios (dev login)                   | `AUTH_MODE=dev`     | `$FUTO_TEST_SERVER`        |
-  | hosted scenarios (Log in with FUTO, billing) | `STANDIN_MODE=true` | `$FUTO_TEST_HOSTED_SERVER` |
-
-  Against the wrong one the sync family fails `connect: Auth("unauthorized")` and the hosted family
-  finds no routes. The runner starts both and sets both; by hand, set whichever family you want.
-  A `$FUTO_TEST_HOSTED_SERVER` that is set and is NOT a stand-in server fails the run rather than
-  skipping — unset it to skip deliberately.
+  `server_integration.rs` needs one DEV-mode server (`$FUTO_TEST_SERVER`); the runner starts it.
 
 - SSE changes are covered: the runner includes `sse_live`.
-- Hosted-flow change: `just test-sync` (an in-test stub of the
-  hosted routes, which is what CI gets today), then the same scenarios against a real server:
+- Hosted-flow change: `just test-sync` runs every hosted scenario against an in-test stub of the
+  hosted contract (`tests/hosted_setup.rs`), which is what CI gets today. Then run the same
+  scenarios against the hosted test stack a futo-notes-server release ships (`api`, `storage`,
+  `mock-oidc` and a compose bundle, described in that repo's "Hosted test stack" doc). Start
+  it with the bundle's `hosted-stack.sh up`, export the `HOSTED_STACK_*` lines it prints, then:
 
   ```bash
-  FUTO_NOTES_E2EE_SERVER_REPO=/path/to/futo-notes-server \
-    FUTO_NOTES_E2EE_SERVER_STANDIN=1 just test-sync-integration
+  cargo test -p futo-notes-sync --test hosted_stack -- --ignored
   ```
 
-  A scenario lives once, in `tests/hosted_scenarios/`, and both runners call it. The hosted leg
-  runs against a real server only when the resolved server can do stand-in test mode — the pinned
-  release cannot yet, which is `"standinMode": false` in `scripts/sync-server-pin.json`, and the
-  runner says so on every run. The stub goes away when the pin moves to a release carrying
-  futo-notes-server#14-#17 (#185).
+  A scenario lives once, in `tests/hosted_scenarios/`, and both runners call it; the `stub_`
+  ones steer the stub into faults and run there alone. The stack's ports (3125, 3115-3117, 8192,
+  15532, 19000) are fixed per machine, so check them with `lsof` before `up`. The stub goes away
+  when `scripts/sync-server-pin.json` pins a release with the hosted bundle (plan M3).
 
 - Crypto, merge, conflict, or tombstone work uses `/sync-adversarial` and merits `/slow-review`.
 

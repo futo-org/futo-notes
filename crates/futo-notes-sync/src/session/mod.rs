@@ -45,6 +45,11 @@ pub struct HostedCredentials {
     pub user_id: String,
     pub collection_id: String,
     pub vault_key: [u8; 32],
+    /// The device's secret store, when the server keeps blobs in a region
+    /// (`blob_storage: "regional"` in its capability document). The sync
+    /// engine spends the storage refresh token held there; `None` is a server
+    /// that serves blobs itself.
+    pub regional_storage: Option<Arc<dyn crate::VaultSecrets>>,
 }
 
 /// The running live task, if any, and how many stops this session has seen.
@@ -126,14 +131,7 @@ impl SyncSession {
     ) -> Result<(), SyncErrorKind> {
         self.stop_live();
         let _gate = self.cycle_gate.lock().await;
-        let state = connect::hosted(
-            root,
-            &credentials.server_url,
-            credentials.token,
-            credentials.user_id,
-            credentials.collection_id,
-            credentials.vault_key,
-        )?;
+        let state = connect::hosted(self.clients()?, root, credentials)?;
         *self.state.lock().await = Some(state);
         Ok(())
     }
@@ -365,6 +363,7 @@ mod tests {
             max_version: 0,
             pull_cursor: 0,
             oversize_skip: HashMap::new(),
+            storage: None,
         }
     }
 

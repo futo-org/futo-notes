@@ -13,11 +13,13 @@ import com.futo.notes.browser.openInCustomTab
  * WebView was rejected — isolated cookies make every login a typed one, and
  * identity providers block them.
  *
- * Nothing comes back through the tab. There is no URL scheme, App Link, or
- * return redirect anywhere in this flow: the app asks the server what happened
- * (`awaitSignIn`, `awaitEntitled`). So the only thing the tab itself reports is
- * the person coming back to the app, which [onAppPaused]/[onAppResumed] detect
- * and report as `onDismiss` so the wait can be canceled.
+ * A sign-in comes back through this build's redirect scheme: the browser
+ * opens [HostedSignInRedirectActivity], which pops the tab and hands the URL
+ * to [HostedSignInRedirects] before this activity resumes. Checkout and the
+ * portal return nothing; the app asks the server what happened
+ * (`awaitEntitled`). Either way the tab itself reports only the person coming
+ * back to the app, which [onAppPaused]/[onAppResumed] detect — and a return
+ * with a redirect waiting is the sign-in finishing, never a dismissal.
  *
  * **Fallback.** A device with no Custom Tabs provider — a bare emulator image,
  * a de-Googled phone whose browser does not implement the service — gets a
@@ -91,12 +93,16 @@ class CustomTabsAuthSheet(private val activity: Activity) {
         if (phase == Phase.LAUNCHED) phase = Phase.IN_BROWSER
     }
 
-    /** Coming back with a tab still open means the person dismissed it. */
-    fun onAppResumed() {
+    /**
+     * Coming back with a tab still open means the person dismissed it — unless
+     * a sign-in redirect is waiting, which `MainActivity` delivered before this
+     * resume: then the tab finished, and the wizard takes the redirect.
+     */
+    fun onAppResumed(redirectWaiting: Boolean = HostedSignInRedirects.pending != null) {
         if (phase != Phase.IN_BROWSER) return
         phase = Phase.IDLE
         val dismissed = onDismiss
         onDismiss = null
-        dismissed?.invoke()
+        if (!redirectWaiting) dismissed?.invoke()
     }
 }

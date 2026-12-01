@@ -4,19 +4,26 @@ import com.futo.notes.localization.LocalizedMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import uniffi.futo_notes_ffi.Account
+import uniffi.futo_notes_ffi.BillingRails
+import uniffi.futo_notes_ffi.BillingSource
 import uniffi.futo_notes_ffi.BillingStatus
-import uniffi.futo_notes_ffi.Checkout
+import uniffi.futo_notes_ffi.DeviceSession
 import uniffi.futo_notes_ffi.EntitlementOutcome
+import uniffi.futo_notes_ffi.AccountDeletion
+import uniffi.futo_notes_ffi.AccountUsage
 import uniffi.futo_notes_ffi.HostedException
+import uniffi.futo_notes_ffi.HostedPortalSurface
+import uniffi.futo_notes_ffi.HostedPurchaseSurface
 import uniffi.futo_notes_ffi.HostedSession
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.PairingCode
 import uniffi.futo_notes_ffi.PairingOutcome
 import uniffi.futo_notes_ffi.PairingRequest
+import uniffi.futo_notes_ffi.Region
+import uniffi.futo_notes_ffi.RevokeOutcome
 import uniffi.futo_notes_ffi.SetupStep
 import uniffi.futo_notes_ffi.SignInFlow
-import uniffi.futo_notes_ffi.SignInHandoff
-import uniffi.futo_notes_ffi.SignInOutcome
 import uniffi.futo_notes_ffi.SyncClient
 
 // The stand-ins every HostedSetupModel test class drives the wizard against —
@@ -31,15 +38,13 @@ internal class StandInSetup : HostedSetupClientInterface {
     var vaultHasKeyMaterial = false
     var deviceHoldsKey = false
 
-    var signInOutcome: SignInOutcome = SignInOutcome.SignedIn(
-        HostedSession("user-1", "person@futo.org", "Person", "token"),
-    )
-    var checkout: Checkout = Checkout.Open("https://pay.example/checkout")
+    var signedInAs = HostedSession("user-1", "person@futo.org", "Person")
+    var checkoutUrl = "https://pay.example/checkout"
     var entitlementOutcome: EntitlementOutcome? = null
-    var state = "active"
+    var status: String? = "active"
     var graceUntil: String? = null
-    var quotaBytes: ULong = 10_000_000_000uL
-    var usedBytes: ULong = 4_210_688uL
+    /** Where the subscription was bought; the web unless a test says otherwise. */
+    var source: BillingSource = BillingSource.WEB
     var portalUrl = "https://pay.example/portal"
     var recoveryKey = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"
 
@@ -49,21 +54,105 @@ internal class StandInSetup : HostedSetupClientInterface {
 
     override fun serverUrl() = "https://notes-sync.example"
 
-    override fun session(): HostedSession? {
-        val outcome = signInOutcome
-        if (!signedIn || outcome !is SignInOutcome.SignedIn) return null
-        return outcome.session
-    }
+    override fun session(): HostedSession? = if (signedIn) signedInAs else null
 
-    override suspend fun beginSignIn(): SignInHandoff {
+    override suspend fun beginSignIn(redirectUri: String, reauthenticate: Boolean): String {
         record("beginSignIn")
-        return SignInHandoff("https://accounts.example/handoff", "ticket")
+        reauthenticated.add(reauthenticate)
+        return "https://accounts.example/authorize"
     }
 
-    override suspend fun awaitSignIn(handoff: SignInHandoff): SignInOutcome {
-        record("awaitSignIn")
-        if (signInOutcome is SignInOutcome.SignedIn) signedIn = true
-        return signInOutcome
+    override suspend fun completeSignIn(callbackUrl: String, deviceName: String): HostedSession {
+        record("completeSignIn")
+        signedIn = true
+        deleteNeedsReauth = false
+        return signedInAs
+    }
+
+    override suspend fun cancelSignIn() {
+        record("cancelSignIn")
+    }
+
+    // The account lifecycle, as the engine answers it.
+    var regionList = listOf(Region("us-east", "US East", "", "https://us.example"))
+    var region: Region? = regionList.first()
+    var deletion: AccountDeletion? = null
+    /** The server wants a recent sign-in before it deletes. */
+    var deleteNeedsReauth = false
+    val reauthenticated = mutableListOf<Boolean>()
+    var devices = mutableListOf(
+        DeviceSession("this", "", "", "", "ua", "Pixel 8", true),
+        DeviceSession("other", "", "", "", "ua", "iPhone", false),
+    )
+
+    /** The identity provider's subject `GET /api/account` names. */
+    var sub = "user_2abc"
+
+    private fun accountNow() = Account(
+        signedInAs.userId, sub, signedInAs.email, signedInAs.name, region, deletion,
+        AccountUsage(0u, 0u, 0u),
+    )
+
+    override suspend fun regions(): List<Region> {
+        record("regions")
+        return regionList
+    }
+
+    override suspend fun account(): Account {
+        record("account")
+        return accountNow()
+    }
+
+    override suspend fun chooseRegion(regionId: String): Account {
+        record("chooseRegion:$regionId")
+        if (region == null) region = regionList.first { it.id == regionId }
+        return accountNow()
+    }
+
+    override suspend fun deleteAccount(): Account {
+        record("deleteAccount")
+        if (deleteNeedsReauth) throw HostedException.ReauthenticationRequired()
+        deletion = AccountDeletion("2099-01-01T00:00:00Z", "2099-01-31T00:00:00Z")
+        return accountNow()
+    }
+
+    override suspend fun restoreAccount(): Account {
+        record("restoreAccount")
+        deletion = null
+        return accountNow()
+    }
+
+    override suspend fun sessions(): List<DeviceSession> {
+        record("sessions")
+        return devices.toList()
+    }
+
+    override suspend fun revokeSession(sync: SyncClient, sessionId: String): RevokeOutcome =
+        error("the wizard revokes through its revokeEffect")
+
+    /** What `revoke_session` does, through the app's manager in the real shell. */
+    fun revokeHere(sessionId: String): RevokeOutcome {
+        record("revokeSession:$sessionId")
+        val current = devices.first { it.id == sessionId }.current
+        devices.removeAll { it.id == sessionId }
+        if (!current) return RevokeOutcome.REVOKED
+        signOutHere()
+        return RevokeOutcome.SIGNED_OUT
+    }
+
+    override suspend fun submitAppStoreTransaction(signedTransaction: String): BillingStatus =
+        error("the App Store is iOS's")
+
+    /** What the server answers a Play submission with instead of 2xx. */
+    var submitFailure: HostedException? = null
+    val submittedPurchases = mutableListOf<Pair<String, String>>()
+    override suspend fun submitPlayPurchase(productId: String, purchaseToken: String): BillingStatus {
+        record("submitPlayPurchase")
+        submittedPurchases += productId to purchaseToken
+        submitFailure?.let { throw it }
+        entitled = true
+        source = BillingSource.PLAY
+        return billingStatus()
     }
 
     override fun cancelWait() {
@@ -72,23 +161,18 @@ internal class StandInSetup : HostedSetupClientInterface {
 
     override suspend fun currentStep(): SetupStep {
         record("currentStep")
-        if (!signedIn) return SetupStep.SIGN_IN
+        if (!signedIn) return SetupStep.SignIn
+        deletion?.let { return SetupStep.PendingDeletion(it.purgeAt) }
+        if (region == null) return SetupStep.ChooseRegion
         if (vaultHasKeyMaterial) {
-            return if (deviceHoldsKey) SetupStep.READY else SetupStep.UNLOCK
+            return if (deviceHoldsKey) SetupStep.Ready else SetupStep.Unlock
         }
-        return if (entitled) SetupStep.CREATE_VAULT else SetupStep.SUBSCRIBE
+        return if (entitled) SetupStep.CreateVault else SetupStep.Subscribe
     }
 
     override suspend fun billingStatus(): BillingStatus {
         record("billingStatus")
-        return BillingStatus(
-            entitled = entitled,
-            state = state,
-            graceUntil = graceUntil,
-            storageQuotaBytes = quotaBytes,
-            blobMaxBytes = 104_857_600uL,
-            bytesUsed = usedBytes,
-        )
+        return billing(entitled, status, graceUntil).copy(source = if (status == null) null else source)
     }
 
     override suspend fun billingPortal(): String {
@@ -96,9 +180,10 @@ internal class StandInSetup : HostedSetupClientInterface {
         return portalUrl
     }
 
-    override suspend fun beginCheckout(): Checkout {
+    override suspend fun beginCheckout(): String {
         record("beginCheckout")
-        return checkout
+        if (entitled) throw HostedException.AlreadySubscribed()
+        return checkoutUrl
     }
 
     override suspend fun awaitEntitled(): EntitlementOutcome {
@@ -184,6 +269,17 @@ internal class StandInSetup : HostedSetupClientInterface {
 
     override suspend fun signOut(sync: SyncClient) = error("the shell builds the target")
 
+    /** What Rust's page rules answer; the address is the stand-in server's. */
+    override fun signedOutPage(redirectUri: String?): String {
+        record("signedOutPage")
+        return "${serverUrl()}/account/sign-out?redirect_uri=$redirectUri"
+    }
+
+    override fun accountPage(sub: String, redirectUri: String?): String {
+        record("accountPage:$sub")
+        return "${serverUrl()}/account?sub=$sub&redirect_uri=$redirectUri"
+    }
+
     override suspend fun connectSync(sync: SyncClient) =
         error("the shell builds the target")
 
@@ -192,8 +288,21 @@ internal class StandInSetup : HostedSetupClientInterface {
         return signedIn && deviceHoldsKey
     }
 
+    override suspend fun holdsVault(): Boolean {
+        record("holdsVault")
+        return deviceHoldsKey
+    }
+
+    override suspend fun forgetVault(sync: SyncClient) = error("the shell builds the target")
+
     fun signOutHere() {
         record("signOut")
+        signedIn = false
+        deviceHoldsKey = false
+    }
+
+    fun forgetHere() {
+        record("forgetVault")
         signedIn = false
         deviceHoldsKey = false
     }
@@ -223,7 +332,11 @@ internal class StandInShell : HostedSetupShell {
     var dismissImmediately = false
     private var onDismiss: (() -> Unit)? = null
 
+    /** Set to have opening a tab fail, as on a device with no browser. */
+    var openFailure: Exception? = null
+
     override fun openAuthTab(url: String, onDismiss: () -> Unit) {
+        openFailure?.let { throw it }
         openedUrls.add(url)
         this.onDismiss = onDismiss
         if (dismissImmediately) onDismiss()
@@ -279,6 +392,9 @@ internal class StandInScannedPairing(
 internal class StandInSession {
     var connects = 0
     var signOuts = 0
+    var forgets = 0
+    var suspends = 0
+    var sessionEnds = 0
 }
 
 /**
@@ -289,22 +405,60 @@ internal class StandInSession {
  */
 internal fun effectScope() = CoroutineScope(Dispatchers.Unconfined)
 
+/**
+ * Signs in the way the app does: the tab opens on `beginSignIn`, the person
+ * finishes in the browser, and the redirect the OS hands back goes to
+ * `completeSignIn`, after which the wizard reads the step the engine reports.
+ */
+internal suspend fun HostedSetupModel.signInThroughTheBrowser(@Suppress("UNUSED_PARAMETER") setup: StandInSetup) {
+    signIn()
+    completeSignIn(REDIRECT)
+}
+
+internal const val REDIRECT = "tech.futo.notes.dev:/sign-in?code=c&state=s"
+
+/** Where an account page hands the browser back in a dev build. */
+internal const val RETURN = "tech.futo.notes.dev:/return"
+
+/** Rust's purchase rule for the `direct` flavor: the web link, where the deployment has it. */
+internal val directSurface: (BillingRails) -> HostedPurchaseSurface =
+    { rails -> HostedPurchaseSurface(appStore = false, play = false, webCheckout = rails.web) }
+
+/** Rust's purchase rule for the `play` flavor: Play, always and only. */
+internal val playSurface: (BillingRails) -> HostedPurchaseSurface =
+    { _ -> HostedPurchaseSurface(appStore = false, play = true, webCheckout = false) }
+
 internal fun model(
     setup: StandInSetup,
     shell: StandInShell = StandInShell(),
     flow: SignInFlow = SignInFlow.Hosted(sellsSubscriptions = true),
     session: StandInSession = StandInSession(),
+    surface: (BillingRails) -> HostedPurchaseSurface = directSurface,
+    portal: () -> HostedPortalSurface = { HostedPortalSurface.LINK_OUT },
+    storePurchase: HostedStorePurchase? = null,
 ) = HostedSetupModel(
     makeSetup = { setup },
     shell = shell,
+    storePurchase = storePurchase,
     signOutEffect = {
         session.signOuts += 1
         setup.signOutHere()
     },
+    forgetEffect = {
+        session.forgets += 1
+        setup.forgetHere()
+    },
+    portalSurface = portal,
     connectEffect = { session.connects += 1 },
+    revokeEffect = { _, id -> setup.revokeHere(id) },
+    suspendEffect = { session.suspends += 1 },
+    sessionEndedEffect = { session.sessionEnds += 1 },
+    purchaseSurfaceOf = surface,
     effectScope = effectScope(),
     probe = { flow },
     readMinimumVaultPasswordLength = { 12 },
+    redirectUri = { "tech.futo.notes.dev:/sign-in" },
+    returnUri = { RETURN },
     log = {},
 )
 
@@ -321,11 +475,18 @@ internal fun model(
         session.signOuts += 1
         setup.signOutHere()
     },
+    forgetEffect = {
+        session.forgets += 1
+        setup.forgetHere()
+    },
     connectEffect = { session.connects += 1 },
+    purchaseSurfaceOf = directSurface,
     effectScope = effectScope(),
     probe = { SignInFlow.Hosted(sellsSubscriptions = true) },
     parseScanned = { _, code -> parse(code) },
     readMinimumVaultPasswordLength = { 12 },
+    redirectUri = { "tech.futo.notes.dev:/sign-in" },
+    returnUri = { RETURN },
     log = {},
 )
 
@@ -343,6 +504,23 @@ internal fun lockedSetup() = StandInSetup().apply {
     entitled = true
     vaultHasKeyMaterial = true
 }
+
+/** `GET /api/billing` as the engine projects it, web-sold. */
+internal fun billing(
+    entitled: Boolean,
+    status: String? = if (entitled) "active" else null,
+    graceUntil: String? = null,
+) = BillingStatus(
+    entitled = entitled,
+    status = status,
+    source = if (status == null) null else BillingSource.WEB,
+    productId = null,
+    expiresAt = null,
+    graceUntil = graceUntil,
+    willRenew = entitled,
+    storeAccountToken = "token",
+    rails = BillingRails(web = true, appStore = false, play = true),
+)
 
 private const val PAIRING_PAYLOAD =
     """{"futo_notes_pairing":1,"id":"pairing-1","name":"Pixel 8","platform":"android"}"""

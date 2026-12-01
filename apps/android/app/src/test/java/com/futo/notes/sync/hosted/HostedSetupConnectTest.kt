@@ -68,7 +68,7 @@ class HostedSetupConnectTest {
         val wizard = model(setup, session = session)
 
         wizard.load()
-        wizard.signIn()
+        wizard.signInThroughTheBrowser(setup)
         wizard.subscribe()
         wizard.createVault("a long enough one")
         assertEquals(HostedScreen.RECOVERY_KEY, wizard.screen)
@@ -97,36 +97,38 @@ class HostedSetupConnectTest {
         // Signing in again lands on the account card, because the vault and
         // this device's key outlived the session.
         setup.deviceHoldsKey = true
-        wizard.signIn()
+        wizard.signInThroughTheBrowser(setup)
 
         assertEquals(HostedScreen.ACCOUNT, wizard.screen)
         assertEquals(2, session.connects)
     }
 
     @Test
-    fun `the account usage is re-read once the first sync has run`() = runBlocking {
+    fun `the account card is re-read once the first sync has run`() = runBlocking {
         val setup = unlockedSetup()
-        setup.usedBytes = 0uL
+        setup.status = null
         val session = StandInSession()
-        // What the first cycle changes on the server: the vault now weighs
-        // something. A card that never asked again would sit on `0 B` forever.
+        // What the first cycle may change on the server. A card that never
+        // asked again would sit on the reading from before it.
         val wizard = HostedSetupModel(
             makeSetup = { setup },
             shell = StandInShell(),
             signOutEffect = { setup.signOutHere() },
+            forgetEffect = { setup.forgetHere() },
             connectEffect = {
                 session.connects += 1
-                setup.usedBytes = 4_210_688uL
+                setup.status = "active"
             },
             effectScope = effectScope(),
             probe = { SignInFlow.Hosted(sellsSubscriptions = true) },
             readMinimumVaultPasswordLength = { 12 },
+            redirectUri = { "tech.futo.notes.dev:/sign-in" },
             log = {},
         )
 
         wizard.load()
 
         assertEquals(1, session.connects)
-        assertEquals(4_210_688uL, wizard.billing?.bytesUsed)
+        assertEquals("active", wizard.billing?.status)
     }
 }

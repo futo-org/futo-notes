@@ -7,37 +7,46 @@ import { assert } from './waits-and-assertions.mjs';
 
 // ── Hosted sync (Log in with FUTO) ──────────────────────────────
 //
-// These drive the REAL desktop app through the whole hosted flow against a
-// server in stand-in test mode: sign in through the Login Hand-off, pay through
-// the stand-in payment provider, create or unlock the vault, and reach a first
-// sync. The parent spec's user stories are the acceptance test; each scenario
-// below names the ones it covers.
+// These drive the REAL desktop app through the whole hosted flow against
+// futo-notes-server's hosted test stack: sign in through mock-oidc, choose a
+// region, pay through the mock web checkout, create or unlock the vault, and
+// reach a first sync. Each scenario is one account: the runner hands it a
+// `server` whose `sub` no other scenario signs in as.
 //
 // Two things stand in for hardware that a test process does not have, and
 // neither hides a step:
-//   - the BROWSER is this process (tests/lib/standin-browser.mjs). The app
-//     publishes the URL it would have opened and keeps polling the server; the
-//     driver fetches it with a cookie jar, and the app's own wait completes.
+//   - the BROWSER is this process (tests/lib/hosted-stack-browser.mjs). The app
+//     publishes the URL it would have opened and waits; the driver follows it
+//     as `sub`, ending at the app's own loopback listener, and the app's own
+//     wait completes.
 //   - the CAMERA is a string. `showPairingCode` hands the payload up as text and
 //     the other instance is given that text, which is exactly what a scanner
-//     would have produced — decision 5's relay round trip is otherwise real.
+//     would have produced — the relay round trip is otherwise real.
 //
-// They need two things that CI does not have: a server that carries stand-in
-// mode (see standinModeAvailable() and the skip in main()), and an OS secret
-// store, because the desktop keeps the vault key and the session token in the
-// keyring and nowhere else.
+// They need two things that CI does not have yet: the hosted test stack (see
+// hostedStackSource() and the skip in main()), and an OS secret store, because
+// the desktop keeps its hosted secrets in the keyring and nowhere else.
 
 const HOSTED_VAULT_PASSWORD = 'a long enough vault password';
-/** The one identity a stand-in login produces (server ADR 0009). */
-export const HOSTED_EMAIL = 'person@standin.test';
 
-/** Runs the wizard on [client] against this scenario's stand-in server. */
-export function hostedConnect(client, server, options = {}) {
-  return client.connectHosted({
-    serverUrl: server.url,
-    vaultPassword: HOSTED_VAULT_PASSWORD,
-    ...options,
-  });
+/** The address the account card shows for this scenario's test user. */
+export function hostedEmail(server) {
+  return `${server.sub}@example.test`;
+}
+
+/**
+ * Runs the wizard on [client] as this scenario's account. `authTime` backdates
+ * the sign-in, for a scenario whose account deletion must ask to sign in again.
+ */
+export function hostedConnect(client, server, options = {}, { authTime } = {}) {
+  return client.connectHosted(
+    {
+      serverUrl: server.url,
+      vaultPassword: HOSTED_VAULT_PASSWORD,
+      ...options,
+    },
+    { sub: server.sub, authTime },
+  );
 }
 
 /**
@@ -86,7 +95,7 @@ export async function waitForSyncedNote(client, id, expected, timeoutMs = 60_000
 /**
  * How a manual sync was refused, by HTTP status rather than by sentence.
  *
- * A 402 and a 507 come back inside the cycle's `failures` — the cycle itself
+ * A 402 or a 403 comes back inside the cycle's `failures` — the cycle itself
  * reports success — so "did it throw" is not the question. The status code is a
  * protocol fact and safe to assert on; the message is UI copy and is not (M15).
  */

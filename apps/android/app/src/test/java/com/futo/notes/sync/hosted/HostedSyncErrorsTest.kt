@@ -64,6 +64,14 @@ class HostedSyncErrorsTest {
     }
 
     @Test
+    fun `a refused sign-up names the email-domain limit, not a cancelled sign-in`() {
+        assertEquals(
+            "sync.hosted.errors.signUpNotAllowed",
+            hostedErrorMessage(HostedException.SignUpNotAllowed()).path,
+        )
+    }
+
+    @Test
     fun `every variant maps to its own message`() {
         val errors = everyVariant()
         val paths = errors.map { hostedErrorMessage(it).path }
@@ -71,11 +79,7 @@ class HostedSyncErrorsTest {
     }
 
     @Test
-    fun `the two variants that carry a number pass it to the message`() {
-        assertEquals(
-            30L,
-            hostedErrorMessage(HostedException.RateLimited(30u)).arguments["seconds"],
-        )
+    fun `the variant that carries a number passes it to the message`() {
         assertEquals(
             12L,
             hostedErrorMessage(HostedException.VaultPasswordTooShort(12u)).arguments["minimum"],
@@ -99,7 +103,6 @@ class HostedSyncErrorsTest {
         HostedException.SignInAgain(),
         HostedException.NotSignedIn(),
         HostedException.NotHosted("no route"),
-        HostedException.RateLimited(30u),
         HostedException.Server("boom"),
         HostedException.Network("offline"),
         HostedException.NotEntitled(),
@@ -120,5 +123,20 @@ class HostedSyncErrorsTest {
         HostedException.PairingExpired(),
         HostedException.PairingNotStarted(),
         HostedException.VaultLocked(),
+        HostedException.SignInMismatch(),
+        HostedException.SignInRefused("access_denied"),
+        HostedException.SignUpNotAllowed(),
+        HostedException.SignInExpired(),
+        HostedException.SignInAccountChanged(),
+        HostedException.ReauthenticationRequired(),
+        HostedException.NoRegion(),
+        HostedException.PurgeStarted(),
+        HostedException.SessionNotFound(),
+        HostedException.AlreadySubscribed(),
+        HostedException.ManagedByStore(),
+        HostedException.BillingUnavailable(),
+        HostedException.StoreSubscriptionOwnedElsewhere(),
+        HostedException.InvalidPurchase(),
+        HostedException.AccountPendingDeletion("2099-01-31T00:00:00Z"),
     )
 }

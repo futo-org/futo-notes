@@ -70,6 +70,29 @@ pub enum SyncErrorKind {
     VaultMissing(String),
     #[error("not connected")]
     NotConnected,
+    /// Hosted: the account is scheduled for deletion, and every sync route
+    /// answers `403` until it is restored. `purge_at` is when the purge may
+    /// begin (RFC 3339), read from `GET /api/account`; `None` when that read
+    /// failed. Live sync stops on it rather than reconnecting.
+    #[error("this account is scheduled for deletion")]
+    AccountPendingDeletion { purge_at: Option<String> },
+    /// Hosted: the account has not chosen a storage region, so there is
+    /// nowhere to put a note yet. The region step comes first.
+    #[error("choose a storage region first")]
+    NoRegion,
+    /// Hosted: a storage receipt was refused as already spent, even after a
+    /// fresh upload under a fresh Mutation-Id.
+    #[error("the server refused a storage receipt as already used")]
+    ReceiptUsed,
+    /// Hosted: a storage receipt was refused as invalid or expired, even after
+    /// a fresh upload.
+    #[error("the server refused a storage receipt")]
+    ReceiptInvalid,
+    /// Hosted: this device's sign-in no longer grants storage access (its
+    /// storage refresh token was revoked or reused). Sign in again; the vault
+    /// key, the checkpoint and every note stay where they are.
+    #[error("signed out of FUTO; sign in again")]
+    SessionRevoked,
 }
 
 impl SyncErrorKind {
@@ -299,32 +322,18 @@ mod write_refusal_tests {
         );
     }
 
+    /// The regional hosted service has no storage quota, so a `507` is an
+    /// ordinary server fault, never "Vault is full".
     #[test]
-    fn a_507_on_a_write_is_a_full_vault() {
+    fn a_507_is_not_a_refusal() {
         assert_eq!(
             cycle(vec![failure(FailureKind::Upload, 507)]).write_refusal,
-            Some(WriteRefusal::QuotaExceeded)
+            None
         );
-    }
-
-    /// THE precedence, and the reason this lives in one place: a lapsed
-    /// subscription refuses the write whatever the quota says, so "buy more
-    /// storage" would be the wrong instruction. Both orderings, because a
-    /// cycle does not promise which failure it recorded first.
-    #[test]
-    fn a_lapsed_subscription_wins_over_a_full_vault_in_the_same_cycle() {
         assert_eq!(
             cycle(vec![
                 failure(FailureKind::Upload, 507),
                 failure(FailureKind::Upload, 402),
-            ])
-            .write_refusal,
-            Some(WriteRefusal::SubscriptionRequired)
-        );
-        assert_eq!(
-            cycle(vec![
-                failure(FailureKind::Upload, 402),
-                failure(FailureKind::Upload, 507),
             ])
             .write_refusal,
             Some(WriteRefusal::SubscriptionRequired)
@@ -400,6 +409,5 @@ mod write_refusal_tests {
             WriteRefusal::SubscriptionRequired.as_str(),
             "subscriptionRequired"
         );
-        assert_eq!(WriteRefusal::QuotaExceeded.as_str(), "quotaExceeded");
     }
 }

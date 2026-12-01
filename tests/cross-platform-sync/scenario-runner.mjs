@@ -6,6 +6,9 @@ import {
   findAndroidLegDevice,
   startAndroidNativeInstance,
 } from '../lib/android-native-instance.mjs';
+import { randomUUID } from 'node:crypto';
+
+import { startHostedStack } from '../../scripts/lib/hosted-stack.mjs';
 import { startServer } from '../lib/sync-test-server.mjs';
 import { startDesktopTauriInstance } from '../lib/tauri-instance.mjs';
 import { REPO_ROOT, allocateServerPort, args, results, timings } from './run-state.mjs';
@@ -46,19 +49,46 @@ process.on('exit', cleanup);
 process.on('SIGINT', () => process.exit(1));
 process.on('SIGTERM', () => process.exit(1));
 
-/** Run a list of scenarios against one client pair: fresh server per scenario,
- *  both clients reset in between, one result row each. */
+/**
+ * The hosted test stack, started the first time a hosted scenario needs it and
+ * shared by all of them: every scenario signs in as a `sub` of its own, and a
+ * new `sub` is a new account, so no scenario sees another's.
+ */
+let hostedStack = null;
+
+async function hostedServerFor(scenario) {
+  hostedStack ??= await startHostedStack(REPO_ROOT, {
+    log: (line) => console.log(`    [hosted-stack] ${line}`),
+  });
+  const sub = `xplat-${scenario.name.replaceAll(' ', '-')}-${randomUUID().slice(0, 8)}`;
+  return {
+    url: hostedStack.apiUrl,
+    issuer: hostedStack.issuer,
+    sub,
+    // One stack for the whole run: `stopHostedStack` ends it.
+    stop: () => {},
+  };
+}
+
+/** Stops the hosted stack this run started, if it started one. */
+export async function stopHostedStack() {
+  const stack = hostedStack;
+  hostedStack = null;
+  if (stack) await stack.stop();
+}
+
+/** Run a list of scenarios against one client pair: fresh server (or, for a
+ *  hosted scenario, a fresh account) per scenario, both clients reset in
+ *  between, one result row each. */
 export async function runScenarios(list, clientA, clientB) {
   for (const scenario of list) {
-    // main's slot-derived port band, not a bare counter: a hardcoded start had
-    // every worktree allocating the same port, so a second run adopted the
-    // first's server and database.
-    const port = allocateServerPort();
     const serverSetupStartedAt = Date.now();
-    const server = await startServer(port, {
-      ...(scenario.hosted ? { mode: 'standin' } : {}),
-      ...(scenario.serverOptions ?? {}),
-    });
+    const server = scenario.hosted
+      ? await hostedServerFor(scenario)
+      : // main's slot-derived port band, not a bare counter: a hardcoded start
+        // had every worktree allocating the same port, so a second run adopted
+        // the first's server and database.
+        await startServer(allocateServerPort(), scenario.serverOptions ?? {});
     const serverSetupMs = Date.now() - serverSetupStartedAt;
     timings.serverSetupMs += serverSetupMs;
     managedStops.push(() => server.stop());
