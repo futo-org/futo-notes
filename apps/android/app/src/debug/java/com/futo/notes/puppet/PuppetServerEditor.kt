@@ -1,6 +1,7 @@
 package com.futo.notes.puppet
 
 import com.futo.notes.puppet.PuppetServer.Binding
+import com.futo.notes.textfirst.imeReplace
 import com.futo.notes.ui.navigation.Screen
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -37,6 +38,30 @@ internal suspend fun forward(
                     return PuppetContract.refusal(409, "selection is outside the current native display")
                 view.setSelection(from, to)
             }
+            "Replace" -> {
+                val engine = view.engine
+                    ?: return PuppetContract.refusal(503, "native editor engine unavailable")
+                // Matched and replaced in one task on the editor's thread, where keyboard input
+                // lands too (EngineInputConnection.getHandler): no input can move the text in
+                // between. A literal replacement, as a keyboard's correction is: no paired
+                // typing or input rule, so `*` replaces rather than wraps.
+                val refusal = suspendCancellableCoroutine<PuppetVerbRefusal?> { continuation ->
+                    val posted = engine.handler.post {
+                        val outcome = try {
+                            val range = replaceRange(args, engine.mirror.text.toString())
+                            engine.imeReplace(range.first, range.last + 1, args.getString("text"))
+                            null
+                        } catch (refused: PuppetVerbRefusal) {
+                            refused
+                        }
+                        if (continuation.isActive) continuation.resume(outcome)
+                    }
+                    if (!posted && continuation.isActive) {
+                        continuation.resume(PuppetVerbRefusal(503, "native editor thread unavailable"))
+                    }
+                }
+                if (refusal != null) return PuppetContract.refusal(refusal.status, refusal.message)
+            }
             "Insert", "Type" -> {
                 val input = view.onCreateInputConnection(android.view.inputmethod.EditorInfo())
                     ?: return PuppetContract.refusal(503, "native input connection unavailable")
@@ -52,6 +77,23 @@ internal suspend fun forward(
         return PuppetReply(200, JSONObject().put("actions", nativeEditorActions()).toString())
     }
     return PuppetContract.refusal(404, "unknown native editor query: $command")
+}
+
+/**
+ * The display range `Replace {find, text}` selects: `find` must occur exactly once in the
+ * editor's display text (what `state.editor.display` shows), so a stale or ambiguous
+ * target refuses instead of editing the wrong place. An empty range is never returned.
+ */
+internal fun replaceRange(args: JSONObject, display: String): IntRange {
+    val find = args.optString("find", "")
+    if (find.isEmpty()) throw PuppetVerbRefusal(400, "Replace takes a non-empty \"find\" and a \"text\"")
+    if (!args.has("text")) throw PuppetVerbRefusal(400, "Replace takes a \"text\" to put in place of \"find\"")
+    val first = display.indexOf(find)
+    if (first < 0) throw PuppetVerbRefusal(409, "\"$find\" is not in the note's display text")
+    if (display.indexOf(find, first + 1) >= 0) {
+        throw PuppetVerbRefusal(409, "\"$find\" occurs more than once in the note's display text; make it longer to name one place")
+    }
+    return first until first + find.length
 }
 
 /** The native editor's answer to [command] as an object, or null when it gave none. */
@@ -102,11 +144,12 @@ internal suspend fun awaitEditorLoaded(bound: Binding, action: String): PuppetRe
 
 
 internal fun nativeEditorActions(): org.json.JSONArray = org.json.JSONArray().apply {
-    for (name in listOf("FocusEditor", "BlurEditor", "Select", "Insert", "Type", "MoveBlock")) {
+    for (name in listOf("FocusEditor", "BlurEditor", "Select", "Insert", "Replace", "Type", "MoveBlock")) {
         val schema = when (name) {
             "MoveBlock" -> PuppetContract.schema(listOf("line"), listOf("column", "before", "after"), integers = listOf("line", "column", "before", "after"))
             "Select" -> PuppetContract.schema(listOf("from"), listOf("to"), integers = listOf("from", "to"))
             "Insert", "Type" -> PuppetContract.schema(listOf("text"))
+            "Replace" -> PuppetContract.schema(listOf("find", "text"))
             else -> PuppetContract.schema(emptyList())
         }
         put(JSONObject().put("name", name).put("schema", schema))

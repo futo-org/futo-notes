@@ -27,7 +27,7 @@ with one of `at`, `after`, `before` (no `expect`).
 | `Type` | `{"text"}` at the caret, a key per character; `\n` is Enter, `\t` Tab | ✓ keys through the editor's keymaps and input rules | — 501, use `type` | commits text through the input connection, not real typing |
 | `Press` | `{"key"[,"count"]}`, chords as the keymap names them (`Mod-b`, `Shift-Enter`) | ✓ | — 501, use `press` | — 404 |
 | `Insert` | `{"text"}` + one of `at`, `after`, `before`; `docVersion?` | ✓ | ✓ | `{"text"}` only, through the input connection |
-| `Replace` | `{"text"}` + `find` or `from`+`to`; `expect?`, `docVersion?` | ✓ | ✓ | — 404 |
+| `Replace` | `{"text"}` + `find` or `from`+`to`; `expect?`, `docVersion?` | ✓ | ✓ | `{"find","text"}` only: `find` is matched once in `state.editor.display` (409 when absent or ambiguous) and replaced literally by `text`, as a keyboard correction replaces a range (no paired typing or input rule) |
 | `ReplaceLine` | `{"line","text"}` | ✓ | ✓ | — 404 |
 | `AppendLine` · `InsertLine` | `{"text"}` · `{"afterLine","text"}` | ✓ | — 501, use `Insert` | — 404 |
 | `Select` | `{"find"}` or `from`,`to`; `expect?`, `docVersion?` | ✓ drag, backward allowed | ✓ `from` ≤ `to`, no backward | `{from, to?}` |

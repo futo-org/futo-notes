@@ -297,4 +297,19 @@ class PuppetContractTest {
             assertEquals("integer", selection.getJSONObject("properties").getJSONObject(key).getString("type"))
         }
     }
+
+    @Test
+    fun replaceNamesExactlyOnePlaceInTheDisplayText() {
+        val display = "\uFFFCKerosene\n\uFFFCClear the tree\n\uFFFCYard work"
+        assertEquals(11..24, replaceRange(JSONObject("""{"find":"Clear the tree","text":"x"}"""), display))
+        fun status(json: String) = try { replaceRange(JSONObject(json), display); 200 } catch (refusal: PuppetVerbRefusal) { refusal.status }
+        assertEquals("absent", 409, status("""{"find":"Mow","text":"x"}"""))
+        assertEquals("ambiguous", 409, status("""{"find":"e","text":"x"}"""))
+        assertEquals("empty find", 400, status("""{"find":"","text":"x"}"""))
+        assertEquals("no text", 400, status("""{"find":"Yard work"}"""))
+        val replace = nativeEditorActions().let { actions ->
+            (0 until actions.length()).map { actions.getJSONObject(it) }.single { it.getString("name") == "Replace" }
+        }
+        assertEquals(listOf("find", "text"), (0 until 2).map { replace.getJSONObject("schema").getJSONArray("required").getString(it) })
+    }
 }
