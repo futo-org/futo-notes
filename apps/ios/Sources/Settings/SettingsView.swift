@@ -15,6 +15,7 @@ struct SettingsView: View {
     @EnvironmentObject private var licenseStorefront: LicenseStorefront
     @Environment(\.dismiss) private var dismiss
     @Environment(\.localization) private var localization
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// "light" | "dark" | "auto". Applied app-wide by FutoNotesApp's
     /// appearanceOverride; the native editor follows automatically because
@@ -84,7 +85,7 @@ struct SettingsView: View {
                                 )
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             }
                             Spacer()
                             syncBadge
@@ -113,7 +114,7 @@ struct SettingsView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(appIcons.selected.previewName)
-                                .resizable().scaledToFit().frame(width: 40, height: 40)
+                                .resizable().scaledToFit().scaledFrame(width: 40, height: 40)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
                             Text(localization.localizedText(appIcons.selected.labelKey))
                                 .foregroundStyle(.primary)

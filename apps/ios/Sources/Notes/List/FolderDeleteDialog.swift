@@ -21,6 +21,7 @@ struct FolderDeleteDialog: View {
     @Environment(\.localization) private var localization
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var shown = false
     @State private var step = 1
     @State private var armed = false
@@ -36,7 +37,10 @@ struct FolderDeleteDialog: View {
                 Color.black.opacity(shown ? 0.18 : 0)
                     .ignoresSafeArea()
                 card(maxHeight: geometry.size.height * 0.9)
-                    .frame(width: 306)
+                    // 306 pt wide, and as wide as the screen allows at accessibility sizes.
+                    .frame(width: typeSize.isAccessibilitySize ? nil : 306)
+                    .frame(maxWidth: typeSize.isAccessibilitySize ? 420 : 306)
+                    .padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 0)
                     .scaleEffect(shown || reduceMotion ? 1 : 1.14)
                     .opacity(shown ? 1 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -195,10 +199,10 @@ struct FolderDeleteDialog: View {
             ZStack {
                 Circle().fill(Self.badgeFill(colorScheme))
                 Image(systemName: "trash")
-                    .font(.system(size: 18, weight: .medium))
+                    .scaledFont(size: 18, weight: .medium)
                     .foregroundStyle(Theme.danger)
             }
-            .frame(width: 40, height: 40)
+            .scaledFrame(width: 40, height: 40)
             .padding(.leading, 6)
             .padding(.bottom, 12)
             .transition(
@@ -263,11 +267,12 @@ struct FolderDeleteDialog: View {
             Image(systemName: icon)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-                .frame(width: 18)
+                .scaledFrame(width: 18, height: 18, relativeTo: .footnote)
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(secondary ? .secondary : .primary)
-                .lineLimit(2)
+                // A note's title is never cut off at accessibility sizes.
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)

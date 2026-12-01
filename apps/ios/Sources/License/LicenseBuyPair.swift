@@ -51,9 +51,15 @@ struct LicenseBuyPair: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
+                // Room above and below a label that wraps; one line at the default size sits
+                // inside the minimum height regardless.
+                .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .background(Theme.primary, in: Capsule())
-                .contentShape(Capsule())
+                // Fully round at one line (24 pt is half of 48), a rounded card when it wraps.
+                .background(
+                    Theme.primary, in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
             .buttonStyle(.plain)
             .disabled(!choice.leavesApp && appStoreBusy)

@@ -4,6 +4,7 @@ struct NoteRow: View {
     @Environment(\.localization) private var localization
     @Environment(\.compactNoteRows) private var compact
     @Environment(\.dropRepeatedPreviewTitle) private var dropRepeatedTitle
+    @Environment(\.dynamicTypeSize) private var typeSize
     let note: NoteItem
     /// Whether to show the folder label (true in flat search results).
     var showFolder: Bool = false
@@ -23,19 +24,7 @@ struct NoteRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Text(note.title)
-                    .font(.headline)
-                    .lineLimit(1)
-                Spacer()
-                Text(
-                    localization.localizedRelativeTime(
-                        note.modified.timeIntervalSince1970 * 1_000
-                    )
-                )
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            }
+            titleAndTime
             if showFolder && !note.folder.isEmpty {
                 Label(note.folder, systemImage: "folder")
                     .font(.caption2)
@@ -46,10 +35,35 @@ struct NoteRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     // Duo surfaces are short or narrow: two preview lines.
-                    .lineLimit(compact ? 2 : 3)
+                    // At accessibility sizes the title takes the room: one preview line.
+                    .lineLimit(typeSize.isAccessibilitySize ? 1 : compact ? 2 : 3)
             }
         }
         .padding(.vertical, 2)
+    }
+
+    /// The title and when the note changed: side by side, and at accessibility sizes the
+    /// time under a title that wraps to three lines instead of squeezing it.
+    @ViewBuilder
+    private var titleAndTime: some View {
+        let title = Text(note.title).font(.headline)
+        let time = Text(
+            localization.localizedRelativeTime(note.modified.timeIntervalSince1970 * 1_000)
+        )
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                title.lineLimit(3)
+                time
+            }
+        } else {
+            HStack(spacing: 8) {
+                title.lineLimit(1)
+                Spacer()
+                time
+            }
+        }
     }
 
     /// The preview text (see ``NotePreviewText``).

@@ -23,13 +23,8 @@ extension FolderContentsView {
                     ForEach(subfolders.map { FolderListItem(path: $0) }) { item in
                         let child = item.path
                         folderLink(child) {
-                            Label {
-                                Text(child.split(separator: "/").last.map(String.init) ?? child)
-                                    .font(.headline)
-                            } icon: {
-                                Image(systemName: "folder.fill")
-                                    .foregroundStyle(Theme.primary)
-                            }
+                            FolderRowLabel(
+                                name: child.split(separator: "/").last.map(String.init) ?? child)
                         }
                         .listRowBackground(
                             folderDeleteTarget == child ? Theme.folderDeleteTint : Theme.surface
@@ -191,7 +186,7 @@ extension FolderContentsView {
     var emptyState: some View {
         VStack(spacing: 16) {
             Image(systemName: folder.isEmpty ? "note.text" : "folder")
-                .font(.system(size: 56))
+                .scaledFont(size: 56, relativeTo: .largeTitle)
                 .foregroundStyle(Theme.primary)
             Text(
                 folder.isEmpty
@@ -203,5 +198,31 @@ extension FolderContentsView {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A folder row's icon and name. At accessibility sizes the icon sits above the name, which
+/// then has the whole row to wrap in instead of breaking a word at the edge.
+private struct FolderRowLabel: View {
+    let name: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                icon
+                Text(name).font(.headline)
+            }
+        } else {
+            Label {
+                Text(name).font(.headline)
+            } icon: {
+                icon
+            }
+        }
+    }
+
+    private var icon: some View {
+        Image(systemName: "folder.fill").foregroundStyle(Theme.primary)
     }
 }

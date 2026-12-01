@@ -20,6 +20,7 @@ struct NewFolderDialog: View {
     /// Whether the store took the name; `SubmitNewFolder` and `SubmitRename` answer with it.
     let onCreate: () async -> Bool
     @Environment(\.localization) private var localization
+    @AlertRowHeight private var rowHeight
 
     @FocusState private var nameFocused: Bool
 
@@ -31,7 +32,7 @@ struct NewFolderDialog: View {
             // it, so the card slides up above the keyboard like an alert.
             Color.black.opacity(0.2)
                 .ignoresSafeArea()
-            VStack(spacing: 0) {
+            AlertCard {
                 VStack(spacing: 6) {
                     Text(
                         localization.localizedText(
@@ -55,14 +56,14 @@ struct NewFolderDialog: View {
                 .padding(.top, 19)
                 .padding(.bottom, 16)
                 Divider()
-                HStack(spacing: 0) {
+                AlertButtonRow {
                     Button(action: onCancel) {
                         Text(localization.localizedText("common.actions.cancel"))
                             .fontWeight(.semibold)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, minHeight: rowHeight)
                     }
-                    Divider()
-                        .frame(height: 44)
+                } action: {
                     Button {
                         Task { _ = await onCreate() }
                     } label: {
@@ -70,13 +71,12 @@ struct NewFolderDialog: View {
                             localization.localizedText(
                                 renaming ? "common.actions.rename" : "common.actions.create")
                         )
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: rowHeight)
                     }
                     .disabled(!canCreate)
                 }
             }
-            .frame(width: 270)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
             .defaultFocus($nameFocused, true)
             .onAppear {
                 // Belt-and-braces with .defaultFocus: initial focus inside a

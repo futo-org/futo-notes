@@ -4,7 +4,13 @@ extension LicenseSettingsSection {
     /// Unlicensed with the website offered: the headline and its reason as one
     /// block, with the supporter coin beside them as the card's mark.
     var ask: some View {
-        HStack(alignment: .top, spacing: 14) {
+        // Beside the text, and above it at accessibility sizes, where the text needs the width.
+        let layout =
+            typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return layout {
+            if typeSize.isAccessibilitySize { coinBadge }
             VStack(alignment: .leading, spacing: 6) {
                 headline
                 if let status = license.view?.status {
@@ -19,9 +25,13 @@ extension LicenseSettingsSection {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            CoinBadge(diameter: 30, ring: false)
-                .padding(.top, 1)
+            if !typeSize.isAccessibilitySize { coinBadge }
         }
+    }
+
+    private var coinBadge: some View {
+        CoinBadge(diameter: Typography.metric(30), ring: false)
+            .padding(.top, 1)
     }
 
     /// The reason above the controls it argues for, and — once Licensed — the
@@ -124,7 +134,7 @@ extension LicenseSettingsSection {
                 Image(systemName: Self.rowSymbol(for: action))
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(Theme.primary)
-                    .frame(width: 20)
+                    .scaledFrame(width: 20, height: 20, relativeTo: .footnote)
                 // Label colors, not `.primary`: inside a Form button that
                 // resolves to the tint, and the rows are not links.
                 Text(localization.localizedText(Self.copyPath(for: action)))
@@ -136,7 +146,7 @@ extension LicenseSettingsSection {
                     Text(localization.localizedText("license.enterKeyHint"))
                         .font(.footnote)
                         .foregroundStyle(Color(.secondaryLabel))
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
                 switch action {
                 case .enterKey:

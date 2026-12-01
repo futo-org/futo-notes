@@ -182,7 +182,7 @@ struct FeedbackView: View {
                     pickImages()
                 } label: {
                     Image(systemName: "photo")
-                        .font(.system(size: 18))
+                        .scaledFont(size: 18)
                         .foregroundStyle(Color.secondary)
                         .padding(16)
                 }

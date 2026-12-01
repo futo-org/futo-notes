@@ -95,7 +95,7 @@ extension LicenseSettingsSection {
                     .tracking(1.4)
                     .foregroundStyle(Theme.Plate.accent)
                 Text(localization.localizedText("license.card.productName"))
-                    .font(.system(size: 26, weight: .bold))
+                    .scaledFont(size: 26, weight: .bold, relativeTo: .title)
                     .textCase(.uppercase)
                     .tracking(0.6)
                     .foregroundStyle(.primary)
@@ -166,10 +166,11 @@ extension LicenseSettingsSection {
 
     private func keyText(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13, design: .monospaced))
+            .scaledFont(size: 13, design: .monospaced, relativeTo: .footnote)
             .foregroundStyle(.primary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
+            // The key is never cut off or shrunk to nothing: at accessibility sizes it wraps.
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.6)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -189,7 +190,7 @@ extension LicenseSettingsSection {
             .autocorrectionDisabled()
             .submitLabel(.done)
             .focused($fieldFocused)
-            .font(.system(size: 14, design: .monospaced))
+            .scaledFont(size: 14, design: .monospaced, relativeTo: .subheadline)
             .foregroundStyle(.primary)
             .tint(Theme.primary)
             .padding(.horizontal, 12)
@@ -202,30 +203,36 @@ extension LicenseSettingsSection {
             .accessibilityIdentifier("license-key-field")
             .onSubmit { Task { await submit() } }
 
-            HStack(spacing: 20) {
-                Button {
-                    Task { await submit() }
-                } label: {
-                    filledLabel(
-                        license.busy
-                            ? localization.localizedText("license.activating")
-                            : localization.localizedText("license.activate")
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(license.busy || submittableDraft.isEmpty)
-                .opacity(license.busy || submittableDraft.isEmpty ? 0.5 : 1)
-                .accessibilityIdentifier("license-activate")
-
-                Button(role: .cancel) {
-                    cancelEntry()
-                } label: {
-                    textLabel(localization.localizedText("license.cancelEntry"))
-                }
-                .buttonStyle(.plain)
-                .disabled(license.busy)
-                .accessibilityIdentifier("license-cancel-entry")
+            // Activate and Cancel side by side; stacked once the text size leaves no room.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { keyFieldButtons }
+                VStack(alignment: .leading, spacing: 14) { keyFieldButtons }
             }
         }
+    }
+
+    @ViewBuilder private var keyFieldButtons: some View {
+        Button {
+            Task { await submit() }
+        } label: {
+            filledLabel(
+                license.busy
+                    ? localization.localizedText("license.activating")
+                    : localization.localizedText("license.activate")
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(license.busy || submittableDraft.isEmpty)
+        .opacity(license.busy || submittableDraft.isEmpty ? 0.5 : 1)
+        .accessibilityIdentifier("license-activate")
+
+        Button(role: .cancel) {
+            cancelEntry()
+        } label: {
+            textLabel(localization.localizedText("license.cancelEntry"))
+        }
+        .buttonStyle(.plain)
+        .disabled(license.busy)
+        .accessibilityIdentifier("license-cancel-entry")
     }
 }

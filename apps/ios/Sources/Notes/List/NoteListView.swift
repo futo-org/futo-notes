@@ -205,7 +205,7 @@ struct NoteListView: View {
             if filtered.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 48))
+                        .scaledFont(size: 48, relativeTo: .largeTitle)
                         .foregroundStyle(Theme.primary)
                     Text(localization.localizedText("search.noMatches"))
                         .font(.title3.bold())
