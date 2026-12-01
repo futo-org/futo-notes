@@ -47,6 +47,9 @@ internal class DisplayMirror(
     /** The UTF-16 length of [prefix] when the committed display starts with exactly those bytes, else null. */
     fun beginsWith(prefix: String): Int? = checkNotNull(rust).beginsWith(prefix)?.toInt()
 
+    /** Rust's copy of the committed display, for the session calls that read it (`find_snapshot`). */
+    val rustMirror: EditorDisplayMirror get() = checkNotNull(rust)
+
     /** Debug verification: the text and Rust's copy both equal the engine's [display]. */
     fun matches(display: String): Boolean = display == text.toString() && display == checkNotNull(rust).text()
 
