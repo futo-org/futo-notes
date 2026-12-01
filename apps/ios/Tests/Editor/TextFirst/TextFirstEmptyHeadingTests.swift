@@ -83,7 +83,7 @@
         // the heading: the next character, or a composition, starts as the heading's.
         @Test(arguments: [1, 4])
         func typingAfterTheFirstCharacterOfAnEmptyHeadingStaysAHeading(level: Int) {
-            let size = TextFirstStyler.headingSizes[level - 1]
+            let size = Typography.heading(level: level).pointSize
             let marker = String(repeating: "#", count: level)
             let h = ready("abc\n")
             h.type("\(marker) ")

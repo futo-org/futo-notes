@@ -43,6 +43,7 @@ struct LicenseSettingsSection: View {
 
     @Environment(\.localization) var localization
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) var typeSize
     @EnvironmentObject private var navigation: AppNavigation
 
     @State var entering = false

@@ -78,9 +78,7 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
         field.editor = self
         field.delegate = self
         field.isScrollEnabled = false
-        field.textContainerInset = UIEdgeInsets(
-            top: TextFirstTableMetrics.padding, left: TextFirstTableMetrics.padding,
-            bottom: TextFirstTableMetrics.padding, right: TextFirstTableMetrics.padding)
+        applyInset()
         field.textContainer.lineFragmentPadding = 0
         field.layer.borderWidth = 2
         applyColors()
@@ -131,6 +129,21 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
         // The link prompt took the keyboard; the cell stays open behind it.
         if holding { return }
         finish()
+    }
+
+    /// The cell's padding, at the current text size (the drawn grid's own).
+    private func applyInset() {
+        let pad = TextFirstTableMetrics.padding
+        field.textContainerInset = UIEdgeInsets(top: pad, left: pad, bottom: pad, right: pad)
+    }
+
+    /// The text size or Bold Text changed: the field takes the cell's font afresh.
+    func typographyChanged() {
+        field.font = TextFirstTableMetrics.font(header: header)
+        applyInset()
+        styled = ""
+        styleInline()
+        reposition()
     }
 
     /// Put the field over its cell: the drawn row's position, this table's scroll, the row height.

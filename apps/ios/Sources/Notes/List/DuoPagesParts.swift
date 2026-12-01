@@ -113,7 +113,9 @@ struct FolderColumn: View {
 }
 
 /// Sync state and Settings as a small borderless row: the folder column's footer, or the
-/// list pane's (with New folder) when no folder column is showing.
+/// list pane's (with New folder) when no folder column is showing. Like the pane's search
+/// field it follows the text size up to xxxL and stops there, with the Large Content Viewer
+/// on a long press beyond.
 struct ShellFooter: View {
     @EnvironmentObject private var sync: SyncManager
     @Environment(\.localization) private var localization
@@ -129,20 +131,29 @@ struct ShellFooter: View {
                     systemImage: sync.connected ? "checkmark.icloud" : "icloud")
             }
             .accessibilityIdentifier("nav-sync")
+            .futoLargeContent(
+                localization.localizedText("sync.heading"),
+                systemImage: sync.connected ? "checkmark.icloud" : "icloud")
             Spacer()
             if let onNewFolder {
                 Button(action: onNewFolder) { Image(systemName: "folder.badge.plus") }
                     .padding(.trailing, 14)
                     .accessibilityLabel(localization.localizedText("folders.newFolder"))
                     .accessibilityIdentifier("nav-create-folder")
+                    .futoLargeContent(
+                        localization.localizedText("folders.newFolder"),
+                        systemImage: "folder.badge.plus")
             }
             Button(action: onSettings) { Image(systemName: "gearshape") }
                 .accessibilityLabel(localization.localizedText("settings.heading"))
                 .accessibilityIdentifier("nav-settings")
+                .futoLargeContent(
+                    localization.localizedText("settings.heading"), systemImage: "gearshape")
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .font(.system(size: 15))
+        .font(.subheadline)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .overlay(alignment: .top) { Divider() }
@@ -180,6 +191,8 @@ struct NoNoteSelectedView: View {
 /// oversized pill in a 300 pt column and costs a large title's height before the first row.
 struct PaneSearchField: View {
     @Environment(\.localization) private var localization
+    /// Read so a change of text size re-reads the field's height.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var text: String
 
     var body: some View {
@@ -200,13 +213,19 @@ struct PaneSearchField: View {
                 .accessibilityLabel(localization.localizedText("search.clearAccessibilityLabel"))
             }
         }
-        .font(.system(size: 15))
+        .font(.subheadline)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, 8)
-        .frame(height: 34)
+        .frame(minHeight: Typography.cappedScaled(34))
         .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
         .padding(.horizontal, 16)
         .padding(.top, 2)
         .padding(.bottom, 6)
         .accessibilityIdentifier("pane-search-field")
+        .accessibilityShowsLargeContentViewer {
+            Label(
+                localization.localizedText("search.ios.placeholder"), systemImage: "magnifyingglass"
+            )
+        }
     }
 }

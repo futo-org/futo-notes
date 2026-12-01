@@ -65,21 +65,10 @@ extension TextFirstEditorController {
         // typed there is plain.
         attributes = Self.withoutAtomLook(attributes)
         let base = (attributes[.font] as? UIFont) ?? Self.bodyFont
-        var traits = base.fontDescriptor.symbolicTraits
-        if active.contains("bold") {
-            traits.insert(.traitBold)
-        } else if caretHeadingLevel == nil {
-            // A heading is drawn bold at every level, so its next character stays bold.
-            traits.remove(.traitBold)
-        }
-        if active.contains("italic") {
-            traits.insert(.traitItalic)
-        } else {
-            traits.remove(.traitItalic)
-        }
-        if let descriptor = base.fontDescriptor.withSymbolicTraits(traits) {
-            attributes[.font] = UIFont(descriptor: descriptor, size: base.pointSize)
-        }
+        // A heading is drawn bold at every level, so its next character stays bold.
+        attributes[.font] = Typography.toggled(
+            base, bold: active.contains("bold"), italic: active.contains("italic"),
+            keepsBold: caretHeadingLevel != nil)
         // Strike is not a font trait: the next character must carry it as typed, or only the
         // first one (restyled after the engine answers) is struck.
         if active.contains("strikethrough") {

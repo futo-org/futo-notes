@@ -49,8 +49,8 @@ final class TextFirstImageSpan: NSObject {
 }
 
 enum TextFirstImageMetrics {
-    static let loadingHeight: CGFloat = 48
-    static let failedHeight: CGFloat = 28
+    static var loadingHeight: CGFloat { Typography.metric(48) }
+    static var failedHeight: CGFloat { Typography.metric(28) }
     static let hiddenFont = UIFont.systemFont(ofSize: 0.01)
 
     static func textAdvance(_ text: String) -> CGFloat {

@@ -95,6 +95,8 @@ final class TextFirstEditorController: NSObject {
 
     /// Display UTF-16 units already styled (the rest of a long note follows in slices).
     var styledThrough = 0
+    /// A pending text size or Bold Text change (TextFirstEditorController+Typography.swift).
+    var appearance = TextAppearanceState()
     /// The block facts of the note's empty last line (nil when its last line has text or no
     /// block): the extra line fragment has no characters to carry them.
     var trailingBlock: TextFirstBlockAttribute?
@@ -174,13 +176,6 @@ final class TextFirstEditorController: NSObject {
     let io = DispatchQueue(label: "futo.textfirst.io", qos: .userInitiated)
     var saveTimer: Timer?
 
-    static let bodyFont = UIFont.systemFont(ofSize: 17)
-    static var baseAttributes: [NSAttributedString.Key: Any] {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 4
-        return [.font: bodyFont, .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
-    }
-
     /// With `session`, the whole note. Without, `quick` is a long note's first screens: read-only
     /// until `attach(session:)` (the engine's open runs beside it).
     init(
@@ -216,6 +211,7 @@ final class TextFirstEditorController: NSObject {
             NSAttributedString(string: display, attributes: Self.baseAttributes))
         configureTextView()
         installTapRecognizer()
+        observeTextAppearance()
         if let quick = quickView {
             styleQuickView(quick)
         } else {

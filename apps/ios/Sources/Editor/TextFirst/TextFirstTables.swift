@@ -54,7 +54,7 @@ final class TextFirstTableRowSpan: NSObject {
 
 enum TextFirstTableMetrics {
     /// columns share the note's width, none narrower than this.
-    static let minimumCellWidth: CGFloat = 110
+    static var minimumCellWidth: CGFloat { Typography.metric(110) }
     /// the open note's text width (`tablesWidthChanged`, `styleTableRow`).
     nonisolated(unsafe) static var noteWidth: CGFloat = 320
 
@@ -62,11 +62,11 @@ enum TextFirstTableMetrics {
     static func cellWidth(columns: Int) -> CGFloat {
         max(minimumCellWidth, noteWidth / CGFloat(max(1, columns)))
     }
-    static let padding: CGFloat = 10
-    static let minimumRow: CGFloat = 44
+    static var padding: CGFloat { Typography.metric(10) }
+    static var minimumRow: CGFloat { Typography.metric(44) }
 
     static func font(header: Bool) -> UIFont {
-        .systemFont(ofSize: 16, weight: header ? .semibold : .regular)
+        header ? Typography.tableHeader : Typography.tableCell
     }
 
     static func height(

@@ -137,7 +137,7 @@ extension TextFirstLayoutFragment {
                 let label = NSAttributedString(
                     string: atom.alt.isEmpty ? atom.destination : atom.alt,
                     attributes: [
-                        .font: UIFont.systemFont(ofSize: 13),
+                        .font: Typography.embed,
                         .foregroundColor: UIColor.secondaryLabel,
                     ])
                 let box = rect.insetBy(dx: 8, dy: 0)

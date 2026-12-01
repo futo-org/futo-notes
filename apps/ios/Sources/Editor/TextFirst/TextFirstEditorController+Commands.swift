@@ -112,6 +112,9 @@ extension TextFirstEditorController {
                 TextFirstStyler.apply(
                     specs, to: storage, window: NSRange(location: start, length: end - start),
                     images: images)
+                // The restyle recreated the blocks: their code languages (the label, and the
+                // row the label needs at the accessibility sizes) are set again with them.
+                styleCodeLanguages(try session.project(expected: rev, range: range))
             }
         } catch {
             print("text-first: viewport restyle failed: \(error)")

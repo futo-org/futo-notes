@@ -73,17 +73,12 @@ extension TextFirstTableMetrics {
             let r = NSIntersectionRange(run.range, all)
             guard r.length > 0 else { continue }
             if run.bold || run.italic || run.code {
-                var traits = base.fontDescriptor.symbolicTraits
-                if run.bold { traits.insert(.traitBold) }
-                if run.italic { traits.insert(.traitItalic) }
-                var face = base
-                if run.code {
-                    face = .monospacedSystemFont(ofSize: base.pointSize - 2, weight: .regular)
-                }
-                let descriptor =
-                    face.fontDescriptor.withSymbolicTraits(traits) ?? face.fontDescriptor
                 text.addAttribute(
-                    .font, value: UIFont(descriptor: descriptor, size: face.pointSize), range: r)
+                    .font,
+                    value: Typography.inline(
+                        base, bold: run.bold, italic: run.italic,
+                        codeSize: run.code ? base.pointSize - 2 : nil),
+                    range: r)
             }
             if run.strike {
                 text.addAttribute(

@@ -15,6 +15,7 @@ struct SettingsView: View {
     @EnvironmentObject private var licenseStorefront: LicenseStorefront
     @Environment(\.dismiss) private var dismiss
     @Environment(\.localization) private var localization
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// "light" | "dark" | "auto". Applied app-wide by FutoNotesApp's
     /// appearanceOverride; the native editor follows automatically because
@@ -69,26 +70,7 @@ struct SettingsView: View {
                     Button {
                         navigation.sheet = .settingsSync
                     } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: sync.connected ? "checkmark.icloud.fill" : "icloud")
-                                .font(.title3)
-                                .foregroundStyle(Theme.primary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(localization.localizedText("settings.sync.label"))
-                                    .foregroundStyle(.primary)
-                                Text(
-                                    sync.connected
-                                        ? sync.localizedStatus(localization)
-                                        : localization.localizedText(
-                                            "settings.sync.localDescription")
-                                )
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                            }
-                            Spacer()
-                            syncBadge
-                        }
+                        SettingsSyncRow()
                     }
                 }
 
@@ -111,38 +93,14 @@ struct SettingsView: View {
                     Button {
                         showAppIcons = true
                     } label: {
-                        HStack(spacing: 12) {
-                            Image(appIcons.selected.previewName)
-                                .resizable().scaledToFit().frame(width: 40, height: 40)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            Text(localization.localizedText(appIcons.selected.labelKey))
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            // Unknown (still loading) is not "unlicensed".
-                            if license.view != nil && !license.includes.contains(.appIcon) {
-                                appIconHint
-                            }
-                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                        }
+                        appIconRow
                     }
                     .accessibilityIdentifier("settings-app-icon")
                 }
 
                 Section(localization.localizedText("settings.language.heading")) {
                     Link(destination: Self.systemSettingsURL) {
-                        HStack {
-                            Image(systemName: "globe")
-                                .foregroundStyle(Theme.primary)
-                            Text(
-                                localization.localizedText(
-                                    "settings.language.ios.openSystemSettings"
-                                )
-                            )
-                            Spacer()
-                            Text(localization.effectiveLanguage.nativeName)
-                                .foregroundStyle(.secondary)
-                            Image(systemName: "arrow.up.right")
-                        }
+                        languageRow
                     }
                     .accessibilityIdentifier("settings-language")
                 }
@@ -336,6 +294,73 @@ struct SettingsView: View {
         .interactiveDismissDisabled(resetting)
     }
 
+    /// The App icon row: the icon, its name, the license hint and the chevron in one line; at the
+    /// accessibility sizes the name and hint go under the icon, where beside it they would be
+    /// squeezed into a letter a line.
+    @ViewBuilder
+    private var appIconRow: some View {
+        let icon = Image(appIcons.selected.previewName)
+            .resizable().scaledToFit().scaledFrame(width: 40, height: 40)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        let name = Text(localization.localizedText(appIcons.selected.labelKey))
+            .foregroundStyle(.primary)
+        // Unknown (still loading) is not "unlicensed".
+        let hinted = license.view != nil && !license.includes.contains(.appIcon)
+        let chevron = Image(systemName: "chevron.right").foregroundStyle(.secondary)
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    icon
+                    Spacer()
+                    chevron
+                }
+                name
+                if hinted { appIconHint }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(spacing: 12) {
+                icon
+                name
+                Spacer()
+                if hinted { appIconHint }
+                chevron
+            }
+        }
+    }
+
+    /// The Language row; at the accessibility sizes the name of the language goes under the
+    /// label, where beside it both would be squeezed into a few letters a line.
+    @ViewBuilder
+    private var languageRow: some View {
+        let globe = Image(systemName: "globe").foregroundStyle(Theme.primary)
+        let label = Text(
+            localization.localizedText("settings.language.ios.openSystemSettings"))
+        let language = Text(localization.effectiveLanguage.nativeName)
+            .foregroundStyle(.secondary)
+        let arrow = Image(systemName: "arrow.up.right")
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    globe
+                    Spacer()
+                    arrow
+                }
+                label
+                language
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack {
+                globe
+                label
+                Spacer()
+                language
+                arrow
+            }
+        }
+    }
+
     /// The coin and "More with a license" on the App icon row while the license does
     /// not include icons — on key-only builds too: it names a fact, not a sale.
     private var appIconHint: some View {
@@ -347,22 +372,6 @@ struct SettingsView: View {
                 // tint, so name the gray outright.
                 .foregroundStyle(Color(.secondaryLabel))
         }
-    }
-
-    /// SYNCED / LOCAL pill shown on the single "Sync" row.
-    private var syncBadge: some View {
-        Text(
-            sync.connected
-                ? localization.localizedText("settings.sync.syncedBadge")
-                : localization.localizedText("settings.sync.localBadge")
-        )
-        .font(.caption2.bold())
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .foregroundStyle(sync.connected ? Color.green : Color.secondary)
-        .background(
-            (sync.connected ? Color.green : Color.secondary).opacity(0.15),
-            in: Capsule())
     }
 
     private var appVersion: String {

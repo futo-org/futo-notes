@@ -3,20 +3,28 @@ import SwiftUI
 /// Metrics for the keyboard accessory toolbar, in one place so the height can
 /// never drift between the SwiftUI view, the container frame, and
 /// `intrinsicContentSize`. Spec: docs/spec/editor.md → "Markdown toolbar".
+///
+/// Every size follows the text size up to xxxL and stops there (`Typography.cappedScaled`): a
+/// bar that grew past that would take the screen from the note, so beyond xxxL the controls
+/// give the Large Content Viewer on a long press instead (`futoLargeContent`). The values
+/// below are the sizes at the default text size.
+@MainActor
 enum ToolbarMetrics {
     /// Height of the whole accessory band, deliberately TALLER than the capsule
     /// it contains — the surrounding air is what makes the capsule read as
     /// floating. `barHeight - capsuleHeight` is intentional, not a safe-area bug.
-    static let barHeight: CGFloat = 56
-    static let capsuleHeight: CGFloat = 40
+    static var barHeight: CGFloat { Typography.cappedScaled(56) }
+    static var capsuleHeight: CGFloat { Typography.cappedScaled(40) }
     /// Air between the capsules and the screen edges.
-    static let capsuleGap: CGFloat = 8
-    static let buttonHeight: CGFloat = 36
+    static var capsuleGap: CGFloat { Typography.cappedScaled(8) }
+    static var buttonHeight: CGFloat { Typography.cappedScaled(36) }
     /// Also the unit the peek snap is computed in.
-    static let buttonWidth: CGFloat = 44
+    static var buttonWidth: CGFloat { Typography.cappedScaled(44) }
     /// Inset from the capsule's rounded ends to the first/last icon.
-    static let contentPad: CGFloat = 10
-    static let separatorHeight: CGFloat = 20
+    static var contentPad: CGFloat { Typography.cappedScaled(10) }
+    static var separatorHeight: CGFloat { Typography.cappedScaled(20) }
+    /// A button's icon or text.
+    static var iconSize: CGFloat { Typography.cappedScaled(17) }
 }
 
 private struct ToolbarIconButton: View {
@@ -28,13 +36,27 @@ private struct ToolbarIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: item.sfSymbol)
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: ToolbarMetrics.iconSize, weight: .medium))
                 .foregroundStyle(foreground)
                 .frame(width: ToolbarMetrics.buttonWidth, height: ToolbarMetrics.buttonHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .futoLargeContent(label, systemImage: item.sfSymbol)
+    }
+}
+
+extension View {
+    /// The Large Content Viewer for a control that stops growing at xxxL: a long press shows
+    /// its label and icon large, as the system's own tab and tool bars do.
+    @ViewBuilder
+    func futoLargeContent(_ label: String, systemImage: String?) -> some View {
+        if let systemImage {
+            accessibilityShowsLargeContentViewer { Label(label, systemImage: systemImage) }
+        } else {
+            accessibilityShowsLargeContentViewer { Text(label) }
+        }
     }
 }
 

@@ -1,8 +1,7 @@
 ## Markdown elements (rendered / decorated)
 
 - Headings h1–h6, with inline emphasis / code / wikilinks inside.
-- _(Android text-first editor)_ Headings take the desktop editor's sizes and weights: h1–h6 are 1.5, 1.375, 1.25, 1.1875, 1.125 and 1.0625 times the body text, so they follow the system font size, at weights 700, 700, 600, 600, 500 and 500. Bold inside a heading is heavier than the heading (700 on a 500 heading, 800 on a 600 or 700 one) and italic keeps the heading's weight; both, and strikethrough, survive a change of level. Each visual row of an h1 or h2 is 1.25 times that heading's font size tall and each row of an h3–h6 one body line, whatever runs it mixes (inline code, bold, a link); its letters as seen (capital tops to descender bottoms) are centred in the row, and there is no other space above the first row or below the last at any level: space around a heading is empty lines. The caret stays centred on the letters inside the row. Inline markers remain hidden while moving the caret. → apps/android/app/src/main/java/com/futo/notes/textfirst/TextFirstSpans.kt `TfHeading`, apps/android/app/src/androidTest/java/com/futo/notes/textfirst/TextFirstGlyphMetricsTest.kt, apps/android/app/src/androidTest/java/com/futo/notes/textfirst/TextFirstLineMetricsTest.kt
-  > **Gap:** _(iOS)_ headings still use iOS's own sizes and spacing.
+- _(Android text-first editor)_ Headings take the desktop editor's sizes and weights: see [text size](../text-size.md) for the sizes, weights, rows and caret.
 - Emphasis: bold, italic, bold-italic, strikethrough — `*` and `_` markers.
 - Code: inline (single and double backtick) and fenced (triple backticks or
   triple tildes, with optional language).

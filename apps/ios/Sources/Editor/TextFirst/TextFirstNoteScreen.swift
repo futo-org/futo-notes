@@ -28,6 +28,7 @@ struct TextFirstNoteScreen: View {
     @State private var openTicket = 0
     @State private var confirmDiscard = false
     @State private var showRename = false
+    @State private var screenHeight: CGFloat = 0
     @State private var renameField = ""
     @State private var showMove = false
     @State private var showDeleteConfirm = false
@@ -58,7 +59,8 @@ struct TextFirstNoteScreen: View {
                 onForbidden: {
                     store.showTransient(LocalizedMessage("notes.title.forbiddenCharacter"))
                 },
-                onSubmit: { _ = controller?.textView.becomeFirstResponder() }
+                onSubmit: { _ = controller?.textView.becomeFirstResponder() },
+                containerHeight: screenHeight
             )
             .padding(.horizontal, 20)
             .padding(.top, 4)
@@ -115,6 +117,11 @@ struct TextFirstNoteScreen: View {
         // otherwise show the window's own black/white behind the note.
         .background { Theme.background.ignoresSafeArea() }
         .allowsHitTesting(!actionBusy)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            screenHeight = $0
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

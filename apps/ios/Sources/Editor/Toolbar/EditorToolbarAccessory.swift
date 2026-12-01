@@ -38,6 +38,24 @@ class FutoKeyboardAccessory<Content: View>: UIInputView {
             hosting.view.leadingAnchor.constraint(equalTo: leadingAnchor),
             hosting.view.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
+        // The bar's height follows the text size up to xxxL: a change with the keyboard up
+        // has to resize the accessory, which the system sizes only from its intrinsic size.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(textSizeChanged),
+            name: UIContentSizeCategory.didChangeNotification, object: nil)
+    }
+
+    @objc private func textSizeChanged() {
+        MainActor.assumeIsolated {
+            // The hosted bar reads its metrics when it is evaluated; hand it the same view
+            // again so it is, whether or not the keyboard window's traits have moved yet.
+            hosting.rootView = hosting.rootView
+            frame.size.height = ToolbarMetrics.barHeight
+            invalidateIntrinsicContentSize()
+            hosting.view.setNeedsLayout()
+            setNeedsLayout()
+            superview?.setNeedsLayout()
+        }
     }
 
     required init?(coder: NSCoder) {

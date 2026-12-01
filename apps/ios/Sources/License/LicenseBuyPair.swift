@@ -21,6 +21,7 @@ struct LicenseBuyPair: View {
     let web: Choice
     let appStore: Choice
     let appStoreBusy: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -34,6 +35,8 @@ struct LicenseBuyPair: View {
             }
         }
     }
+
+    private var radius: CGFloat { typeSize.isAccessibilitySize ? 30 : 24 }
 
     private func column(_ choice: Choice, singleLine: Bool) -> some View {
         VStack(spacing: 8) {
@@ -50,10 +53,17 @@ struct LicenseBuyPair: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 12)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, typeSize.isAccessibilitySize ? 22 : 12)
+                // Room above and below a label that wraps; one line at the default size sits
+                // inside the minimum height regardless.
+                .padding(.vertical, typeSize.isAccessibilitySize ? 18 : 8)
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .background(Theme.primary, in: Capsule())
-                .contentShape(Capsule())
+                // Fully round at one line (24 pt is half of 48), a rounded card when it wraps.
+                .background(
+                    Theme.primary, in: RoundedRectangle(cornerRadius: radius, style: .continuous)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             }
             .buttonStyle(.plain)
             .disabled(!choice.leavesApp && appStoreBusy)

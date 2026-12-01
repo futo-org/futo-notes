@@ -4,7 +4,13 @@ extension LicenseSettingsSection {
     /// Unlicensed with the website offered: the headline and its reason as one
     /// block, with the supporter coin beside them as the card's mark.
     var ask: some View {
-        HStack(alignment: .top, spacing: 14) {
+        // Beside the text, and above it at accessibility sizes, where the text needs the width.
+        let layout =
+            typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return layout {
+            if typeSize.isAccessibilitySize { coinBadge }
             VStack(alignment: .leading, spacing: 6) {
                 headline
                 if let status = license.view?.status {
@@ -19,9 +25,13 @@ extension LicenseSettingsSection {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            CoinBadge(diameter: 30, ring: false)
-                .padding(.top, 1)
+            if !typeSize.isAccessibilitySize { coinBadge }
         }
+    }
+
+    private var coinBadge: some View {
+        CoinBadge(diameter: Typography.metric(30), ring: false)
+            .padding(.top, 1)
     }
 
     /// The reason above the controls it argues for, and — once Licensed — the
@@ -124,7 +134,7 @@ extension LicenseSettingsSection {
                 Image(systemName: Self.rowSymbol(for: action))
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(Theme.primary)
-                    .frame(width: 20)
+                    .scaledFrame(width: 20, height: 20, relativeTo: .footnote)
                 // Label colors, not `.primary`: inside a Form button that
                 // resolves to the tint, and the rows are not links.
                 Text(localization.localizedText(Self.copyPath(for: action)))
@@ -136,7 +146,7 @@ extension LicenseSettingsSection {
                     Text(localization.localizedText("license.enterKeyHint"))
                         .font(.footnote)
                         .foregroundStyle(Color(.secondaryLabel))
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
                 switch action {
                 case .enterKey:
@@ -196,10 +206,9 @@ extension LicenseSettingsSection {
             Text(localization.localizedText(Self.copyPath(for: action)))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.primary)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 11)
+                .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .overlay(Capsule().stroke(Theme.primary, lineWidth: 1.5))
+                .modifier(PillShape(fill: nil, stroke: Theme.primary))
         }
         .buttonStyle(.plain)
         .disabled(license.appStoreBusy)
@@ -222,9 +231,8 @@ extension LicenseSettingsSection {
         Text(text)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 11)
-            .background(Theme.primary, in: Capsule())
+            .multilineTextAlignment(.center)
+            .modifier(PillShape(fill: Theme.primary, stroke: nil))
     }
 
     func textLabel(_ text: String) -> some View {
@@ -255,5 +263,31 @@ extension LicenseSettingsSection {
         case .buyInAppStore: return "license-buy-app-store"
         case .restorePurchases: return "license-restore-purchases"
         }
+    }
+}
+
+/// A button's pill: a capsule at one line, and at the accessibility sizes, where the label
+/// wraps, a rounded rectangle with room around the text so it never touches the edge.
+private struct PillShape: ViewModifier {
+    let fill: Color?
+    let stroke: Color?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var roomy: CGFloat = 17
+
+    func body(content: Content) -> some View {
+        let wraps = typeSize.isAccessibilitySize
+        let shape: AnyShape =
+            wraps
+            ? AnyShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            : AnyShape(Capsule())
+        content
+            .padding(.horizontal, wraps ? 24 : 18)
+            .padding(.vertical, wraps ? roomy : 11)
+            .background {
+                if let fill { shape.fill(fill) }
+            }
+            .overlay {
+                if let stroke { shape.stroke(stroke, lineWidth: 1.5) }
+            }
     }
 }
