@@ -41,14 +41,15 @@ import { hostedBanner } from '$features/sync/hostedBanner';
 import { currentWriteRefusal } from '$features/sync/hostedWriteRefusal.svelte';
 import { hostedErrorMessage, hostedErrorVariant } from '$features/sync/hostedSyncErrors';
 import { connectHostedE2ee, forgetHostedE2ee } from '$features/sync/syncServiceE2ee';
-import { confirmDialog } from '$shared/dialogs/confirmDialog';
 import { showGlobalToast } from '$shared/notifications/toastBus.svelte';
-import {
-  localizedText,
-  resolveLocalizedMessage,
-  type LocalizedMessage,
-} from '$shared/localization';
+import { resolveLocalizedMessage, type LocalizedMessage } from '$shared/localization';
 
+import {
+  confirmDeleteAccount,
+  confirmForgetVault,
+  confirmRevokeDevice,
+  confirmSignOut,
+} from './hostedConfirmations';
 import { HostedPairing } from './hostedPairing.svelte';
 import { saveRecoveryKeyFile } from './hostedRecoveryKeyFile';
 import { returnPage } from './hostedReturnPage';
@@ -338,15 +339,7 @@ class HostedSyncSettingsState implements HostedSyncSettings {
    * (with credentials asked for again) before the deletion is sent once more.
    */
   async deleteAccount(): Promise<void> {
-    const confirmed = await confirmDialog(
-      localizedText('sync.hosted.account.delete.confirmationBody'),
-      {
-        title: localizedText('sync.hosted.account.delete.confirmationTitle'),
-        kind: 'warning',
-        confirmLabelKey: 'sync.hosted.account.delete.confirmAction',
-      },
-    );
-    if (!confirmed) return;
+    if (!(await confirmDeleteAccount())) return;
     await this.#step(async () => {
       try {
         await deleteHostedAccount();
@@ -370,18 +363,7 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   async revokeDevice(sessionId: string): Promise<void> {
     const device = this.devices?.find((session) => session.id === sessionId);
     if (!device) return;
-    const name = device.deviceName ?? device.userAgent;
-    const confirmed = await confirmDialog(
-      device.current
-        ? localizedText('sync.hosted.devices.revokeThis.confirmationBody')
-        : localizedText('sync.hosted.devices.revoke.confirmationBody', { device: name }),
-      {
-        title: localizedText('sync.hosted.devices.revoke.confirmationTitle'),
-        kind: 'warning',
-        confirmLabelKey: 'sync.hosted.devices.revoke.action',
-      },
-    );
-    if (!confirmed) return;
+    if (!(await confirmRevokeDevice(device))) return;
     await this.#step(async () => {
       const outcome = await revokeHostedSession(sessionId);
       if (outcome.kind === 'signedOut') {
@@ -393,11 +375,7 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   }
 
   async signOut(): Promise<void> {
-    const confirmed = await confirmDialog(localizedText('sync.hosted.signOut.confirmationBody'), {
-      title: localizedText('sync.hosted.signOut.confirmationTitle'),
-      kind: 'warning',
-    });
-    if (!confirmed) return;
+    if (!(await confirmSignOut())) return;
     await this.#step(async () => {
       await hostedSignOut();
       await this.#signedOut();
@@ -412,15 +390,7 @@ class HostedSyncSettingsState implements HostedSyncSettings {
    * signs in to a different account.
    */
   async forgetVault(): Promise<void> {
-    const confirmed = await confirmDialog(
-      localizedText('sync.hosted.signIn.forgetVault.confirmationBody'),
-      {
-        title: localizedText('sync.hosted.signIn.forgetVault.confirmationTitle'),
-        kind: 'warning',
-        confirmLabelKey: 'sync.hosted.signIn.forgetVault.confirmAction',
-      },
-    );
-    if (!confirmed) return;
+    if (!(await confirmForgetVault())) return;
     await this.#step(async () => {
       await hostedForgetVault();
       await this.#signedOut();
