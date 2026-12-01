@@ -39,7 +39,7 @@ internal class EditorEngine(
     internal val noteId: String,
     internal val sink: EngineSink,
     /** Debug/test: compare the mirror with the engine's display after every change. */
-    private val verifyMirror: Boolean = false,
+    internal val verifyMirror: Boolean = false,
     internal val storageGate: StorageMigrationGate? = null,
     /** A display offset the first screens must reach (where the note was last left), else its top. */
     internal val openThrough: Int = 0,
@@ -52,7 +52,8 @@ internal class EditorEngine(
     internal var session: NativeEditorSession? = null
     internal var fast: FastSession? = null
     internal var dismissedCompletionStart: ULong? = null
-    internal var rev: ULong = 0u
+    /** The engine revision; the display mirror holds it, and Rust checks each change against it. */
+    internal var rev: ULong get() = mirror.revision; set(v) { mirror.revision = v }
     /** The last change made a block whose opening fence takes the next letters as its language (writes_language). */
     internal var writesLanguage = false
     /** The caret is on a table's delimiter row while the person types it (writes_delimiter_row): the row is drawn as text. */
@@ -321,13 +322,6 @@ internal class EditorEngine(
 
     /** Apply one accepted engine change to its authoritative mirror and bounded view projection. */
     internal fun accept(change: EditorViewChange) = acceptViewChange(change)
-
-    internal fun verify() {
-        if (!verifyMirror) return
-        val s = session ?: return
-        val engine = s.displayText()
-        check(mirror.matches(engine)) { "mirror diverged from engine display at revision $rev" }
-    }
 
     internal fun postUpdate(edits: List<TextEdit>, windows: List<StyleWindow>, reset: String? = null, sourceChanged: Boolean = false, preserveScroll: Boolean = false, paced: Boolean = false, marked: List<SpanSpec.Inline>? = null) {
         val left = delimiterRowLeftAt.also { delimiterRowLeftAt = -1 }
