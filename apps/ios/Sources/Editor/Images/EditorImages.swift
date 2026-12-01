@@ -140,6 +140,9 @@ enum ImagePicker {
             config.selectionLimit = max(1, limit)
             // `.default` reports results in library order, not tap order.
             config.selection = .ordered
+            // Transcode HEIC to JPEG: HEIC isn't universally supported (e.g. Chromium-based
+            // editors such as Obsidian, Windows without the HEIF codec).
+            config.preferredAssetRepresentationMode = .compatible
             let delegate = LibraryDelegate(completion: finish)
             activeDelegate = delegate
             let picker = PHPickerViewController(configuration: config)
@@ -161,8 +164,8 @@ enum ImagePicker {
     }
 }
 
-/// PHPicker delegate: prefer the original bytes (keeps format) for formats we
-/// recognize; otherwise re-encode through UIImage as JPEG.
+/// PHPicker delegate: prefer the delivered bytes (keeps format) for formats we
+/// recognize, never HEIC; otherwise re-encode through UIImage as JPEG.
 private final class LibraryDelegate: NSObject, PHPickerViewControllerDelegate {
     private let completion: ([PickedImage]) -> Void
 
@@ -221,7 +224,6 @@ private final class LibraryDelegate: NSObject, PHPickerViewControllerDelegate {
         case UTType.png.identifier: return "png"
         case UTType.gif.identifier: return "gif"
         case UTType.webP.identifier: return "webp"
-        case UTType.heic.identifier: return "heic"
         case UTType.bmp.identifier: return "bmp"
         default: return nil
         }
