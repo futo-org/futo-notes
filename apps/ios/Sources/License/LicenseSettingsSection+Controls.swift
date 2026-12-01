@@ -277,7 +277,8 @@ private struct PillShape: ViewModifier {
     func body(content: Content) -> some View {
         let wraps = typeSize.isAccessibilitySize
         let shape: AnyShape =
-            wraps ? AnyShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            wraps
+            ? AnyShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             : AnyShape(Capsule())
         content
             .padding(.horizontal, wraps ? 24 : 18)
