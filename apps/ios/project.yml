@@ -166,6 +166,9 @@ targets:
         buildPhase: resources
       - path: ../../tests/conformance/license.json
         buildPhase: resources
+      # The image-reference goldens every shell is held to (GH #65).
+      - path: ../../tests/conformance/vault-image-references.json
+        buildPhase: resources
       - path: ../../tests/fixtures/editor-native-input
         excludes: [README.md]
         buildPhase: resources

@@ -37,7 +37,12 @@ export interface PlatformStorage {
   listVaultFiles(include: (path: string) => boolean): Promise<DirFileEntry[]>;
   deleteFile(path: string): Promise<void>;
   saveImageBytes?(data: ArrayBuffer, ext: string): Promise<string>;
-  getImageUrl(filename: string): Promise<string>;
+  /** A loadable URL for the vault image at `path`, its vault-relative name on disk taken
+   *  literally (an Images-view row, an image just saved). */
+  getImageUrl(path: string): Promise<string>;
+  /** A loadable URL for the vault image a note's Markdown `reference` names
+   *  (`my%20photo.png` is the file `my photo.png`; Rust's `vault_image_path`). */
+  getImageReferenceUrl(reference: string): Promise<string>;
   getAppVersion(): Promise<string>;
 }
 

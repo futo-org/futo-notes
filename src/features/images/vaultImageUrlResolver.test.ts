@@ -26,9 +26,9 @@ afterEach(() => {
 });
 
 describe('installVaultImageUrlResolver', () => {
-  it('installs the platform getImageUrl, so a rendered filename resolves per file', async () => {
+  it('installs the platform getImageReferenceUrl, so a rendered reference resolves per file', async () => {
     getPlatformFS.mockResolvedValue({
-      getImageUrl: vi.fn().mockResolvedValue('asset://vault/pic.png'),
+      getImageReferenceUrl: vi.fn().mockResolvedValue('asset://vault/pic.png'),
     });
 
     installVaultImageUrlResolver();
@@ -40,25 +40,25 @@ describe('installVaultImageUrlResolver', () => {
   /* The editor mounts with the restored tab before bootstrap has resolved the platform: a
    * resolver installed then has to resolve once the platform is there. */
   it('installed before the platform FS is ready, resolves once it is', async () => {
-    let platformReady: (fs: { getImageUrl: () => Promise<string> }) => void = () => {};
+    let platformReady: (fs: { getImageReferenceUrl: () => Promise<string> }) => void = () => {};
     getPlatformFS.mockReturnValue(new Promise((resolve) => (platformReady = resolve)));
 
     installVaultImageUrlResolver();
     const resolved = requestVaultImageUrl('pic.png');
-    platformReady({ getImageUrl: vi.fn().mockResolvedValue('asset://vault/pic.png') });
+    platformReady({ getImageReferenceUrl: vi.fn().mockResolvedValue('asset://vault/pic.png') });
 
     expect(await resolved).toBe(true);
     expect(resolveVaultImageSrc('pic.png')).toBe('asset://vault/pic.png');
   });
 
   it('uninstalls the resolver it installed', () => {
-    const getImageUrl = vi.fn().mockResolvedValue('asset://vault/pic.png');
-    getPlatformFS.mockResolvedValue({ getImageUrl });
+    const getImageReferenceUrl = vi.fn().mockResolvedValue('asset://vault/pic.png');
+    getPlatformFS.mockResolvedValue({ getImageReferenceUrl });
     installVaultImageUrlResolver();
 
     uninstallVaultImageUrlResolver();
 
     requestVaultImageUrl('pic.png');
-    expect(getImageUrl).not.toHaveBeenCalled();
+    expect(getImageReferenceUrl).not.toHaveBeenCalled();
   });
 });

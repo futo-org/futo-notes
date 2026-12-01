@@ -75,6 +75,15 @@ export function createNodeFS(): TestPlatformFS {
     async getImageUrl(filename) {
       return full(filename);
     },
+    // Which file a note's reference names is Rust's rule (`vault_image_path`: decoded, from
+    // the vault root), which this double does not have. It answers a reference spelled as its
+    // file's own name and refuses one that would need decoding, rather than guess.
+    async getImageReferenceUrl(reference) {
+      if (reference.includes('%')) {
+        throw new Error(`nodeFS cannot decode image reference ${reference}`);
+      }
+      return full(reference);
+    },
     async getAppVersion() {
       return '0.0.0-test';
     },

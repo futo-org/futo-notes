@@ -17,6 +17,9 @@ export const webFS: PlatformFS = {
   async getImageUrl(_filename: string): Promise<string> {
     throw new Error('Image URLs not available in web mode');
   },
+  async getImageReferenceUrl(_reference: string): Promise<string> {
+    throw new Error('Image URLs not available in web mode');
+  },
   async getAppVersion(): Promise<string> {
     return '0.0.0-web';
   },

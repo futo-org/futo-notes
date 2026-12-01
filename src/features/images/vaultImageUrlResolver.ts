@@ -1,6 +1,6 @@
 /*
  * Installs the per-file vault image URL producer. Each file resolves
- * individually through `PlatformFS.getImageUrl` (asset protocol, `blob:`
+ * individually through `PlatformFS.getImageReferenceUrl` (asset protocol, `blob:`
  * fallback), which is asynchronous, so it cannot happen inside a render.
  *
  * The editor asks per image actually rendered instead of scanning the whole
@@ -22,7 +22,9 @@ import { setVaultImageUrlResolver } from './vaultImageSrc';
  * components never branch on platform (src/AGENTS.md).
  */
 export function installVaultImageUrlResolver(): void {
-  setVaultImageUrlResolver(async (filename) => (await getPlatformFS()).getImageUrl(filename));
+  setVaultImageUrlResolver(async (reference) =>
+    (await getPlatformFS()).getImageReferenceUrl(reference),
+  );
 }
 
 /** Drops whatever {@link installVaultImageUrlResolver} installed. */

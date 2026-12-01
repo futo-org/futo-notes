@@ -1,0 +1,33 @@
+{
+  "_source": "Hand-reviewed behavioral goldens. Change expected values only with the corresponding docs/spec/editor/images.md change. Read by futo-notes-image (the rule), futo-notes-tauri image_commands (desktop's whole path: engine projection -> fs_image_path/fs_read_image on a real vault) and futo-notes-ffi (the entry iOS and Android load through).",
+  "description": "Which vault file a note's image loads (futo_notes_image::vault_image_path). `markdown` is how the note spells it; `reference` is the destination the engine projects from it; `file` is the vault-relative file it loads, or null when it loads no vault file. `windows: false` marks a file name Windows refuses at its filesystem boundary (a `:` is a drive or a data stream there).",
+  "cases": [
+    { "markdown": "![](img.png)", "reference": "img.png", "file": "img.png" },
+    { "markdown": "![](<my photo.png>)", "reference": "my photo.png", "file": "my photo.png" },
+    { "markdown": "![](my%20photo.png)", "reference": "my%20photo.png", "file": "my photo.png" },
+    { "markdown": "![](Caf%C3%A9.jpg)", "reference": "Caf%C3%A9.jpg", "file": "Café.jpg" },
+    { "markdown": "![](caf%c3%a9.jpg)", "reference": "caf%c3%a9.jpg", "file": "café.jpg" },
+    { "markdown": "![](photo%2Epng)", "reference": "photo%2Epng", "file": "photo.png" },
+    { "markdown": "![](./img.png)", "reference": "./img.png", "file": "img.png" },
+    { "markdown": "![](sub/../img.png)", "reference": "sub/../img.png", "file": "img.png" },
+    { "markdown": "![](sub//img2.png)", "reference": "sub//img2.png", "file": "sub/img2.png" },
+    { "markdown": "![](sub/img2.png)", "reference": "sub/img2.png", "file": "sub/img2.png" },
+    { "markdown": "![](12:30.png)", "reference": "12:30.png", "file": "12:30.png", "windows": false },
+    { "markdown": "![](sub/C:evil.png)", "reference": "sub/C:evil.png", "file": "sub/C:evil.png", "windows": false },
+    { "markdown": "![](100%.png)", "reference": "100%.png", "file": "100%.png" },
+    { "markdown": "![](a%+1.png)", "reference": "a%+1.png", "file": "a%+1.png" },
+    { "markdown": "![](a%2.png)", "reference": "a%2.png", "file": "a%2.png" },
+    { "markdown": "![](<50%25 off%.png>)", "reference": "50%25 off%.png", "file": "50%25 off%.png" },
+    { "markdown": "![](bad%FF.png)", "reference": "bad%FF.png", "file": "bad%FF.png" },
+    { "markdown": "![](../img.png)", "reference": "../img.png", "file": null },
+    { "markdown": "![](sub/../../img.png)", "reference": "sub/../../img.png", "file": null },
+    { "markdown": "![](%2E%2E/img.png)", "reference": "%2E%2E/img.png", "file": null },
+    { "markdown": "![](/etc/img.png)", "reference": "/etc/img.png", "file": null },
+    { "markdown": "![](%2Fetc/img.png)", "reference": "%2Fetc/img.png", "file": null },
+    { "markdown": "![](sub%5C..%5Cimg.png)", "reference": "sub%5C..%5Cimg.png", "file": null },
+    { "markdown": "![](img%00.png)", "reference": "img%00.png", "file": null },
+    { "markdown": "![](note.md)", "reference": "note.md", "file": null },
+    { "markdown": "![](photo.png/..)", "reference": "photo.png/..", "file": null },
+    { "markdown": "![](https://x.test/a.png)", "reference": "https://x.test/a.png", "file": null }
+  ]
+}

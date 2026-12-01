@@ -2,7 +2,6 @@ package com.futo.notes.textfirst
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -22,6 +21,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import uniffi.futo_notes_ffi.vaultImagePath
 
 internal data class PhotoSize(val width: Int, val height: Int)
 
@@ -58,12 +58,15 @@ internal class ImageLoader(private val context: android.content.Context, private
         cache.put(key, bitmap)
     }
 
-    /** [vault] and [remote] are the engine's classification of the destination; anything else never loads. */
-    fun load(destination: String, vault: Boolean, remote: Boolean, maxWidth: Int, done: (Bitmap?) -> Unit) {
+    /** [remote] is the engine's classification of the destination. Anything else is a vault
+     *  image exactly when the shared Rust rule names a file for it ([resolve], off the main
+     *  thread at load time): the engine's own vault flag reads the reference undecoded, so it
+     *  would skip `photo%2Epng`, which every shell loads. */
+    fun load(destination: String, remote: Boolean, maxWidth: Int, done: (Bitmap?) -> Unit) {
         val key = photoCacheKey(destination, maxWidth)
         cache.get(key)?.let { done(it); return }
-        if (!vault) {
-            if (remote) loadRemote(destination, key, maxWidth, done) else done(null)
+        if (remote) {
+            loadRemote(destination, key, maxWidth, done)
             return
         }
         executor.execute {
@@ -85,9 +88,11 @@ internal class ImageLoader(private val context: android.content.Context, private
         }
     }
 
+    /** Which file a reference names is the Rust rule every shell uses ([vaultImagePath]:
+     *  percent-decoded, read from the vault root); following links, it must stay inside. */
     private fun resolve(destination: String): File {
-        val decoded = Uri.decode(destination)
-        val file = File(vaultRoot, decoded).canonicalFile
+        val relative = requireNotNull(vaultImagePath(destination)) { "not a vault image" }
+        val file = File(vaultRoot, relative).canonicalFile
         require(file.path.startsWith(vaultRoot.canonicalPath + File.separator)) { "image outside the vault" }
         return file
     }

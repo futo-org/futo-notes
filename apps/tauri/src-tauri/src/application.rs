@@ -85,6 +85,8 @@ pub(crate) fn run() {
         .invoke_handler(tauri::generate_handler![
             crate::app_data::app_data_write,
             crate::image_commands::fs_save_image,
+            crate::image_commands::fs_image_path,
+            crate::image_commands::fs_read_image,
             crate::puppet_input::puppet_pointer,
             crate::puppet_keys::puppet_key,
             crate::puppet_notes_dir::puppet_notes_dir_refusal,

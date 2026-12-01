@@ -6,10 +6,22 @@ use std::path::{Component, Path};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 fn relative_components(relative: &str) -> Result<Vec<&std::ffi::OsStr>, String> {
+    relative_components_on(relative, cfg!(windows))
+}
+
+/// `relative_components` with Windows' rule chosen explicitly, so both rules run
+/// in every build's tests. On Windows a `:` in a component is never part of a
+/// name: `C:x` is a drive prefix (and `PathBuf::push` of it replaces everything
+/// before it, vault root included), `name:stream` an alternate data stream.
+fn relative_components_on(relative: &str, windows: bool) -> Result<Vec<&std::ffi::OsStr>, String> {
     let components = Path::new(relative)
         .components()
         .map(|component| match component {
-            Component::Normal(component) => Ok(component),
+            Component::Normal(component)
+                if !(windows && component.as_encoded_bytes().contains(&b':')) =>
+            {
+                Ok(component)
+            }
             _ => Err(format!("unsafe vault-relative path: {relative}")),
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -202,6 +214,15 @@ pub fn read(root: &Path, relative: &str) -> Result<Vec<u8>, String> {
     platform::read(root, relative)
 }
 
+/// A regular file in the vault, opened for reading: never through a symlink or
+/// reparse point (the leaf or any folder above it), never a folder, pipe or
+/// device. What is read comes from the handle that was checked, not from the
+/// path again. For bytes handed out by name rather than by a note's own logic
+/// (an image the webview asks for), where the name may have come from anywhere.
+pub fn open_regular_file(root: &Path, relative: &str) -> Result<std::fs::File, String> {
+    platform::open_regular_file(root, relative)
+}
+
 pub fn write_atomic(root: &Path, relative: &str, bytes: &[u8]) -> Result<(), String> {
     writable_creating(root, "write", &[relative], relative)?;
     platform::write_atomic(root, relative, bytes)
@@ -269,6 +290,10 @@ mod contract_tests;
 #[cfg(test)]
 #[path = "vault_fs/refusing_folder_tests.rs"]
 mod refusing_folder_tests;
+
+#[cfg(test)]
+#[path = "vault_fs/regular_file_contract_tests.rs"]
+mod regular_file_contract_tests;
 
 pub fn read_optional(root: &Path, relative: &str) -> Result<Option<Vec<u8>>, String> {
     platform::read_optional(root, relative)

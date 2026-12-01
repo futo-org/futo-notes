@@ -2,20 +2,25 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { IMAGE_EXTENSIONS } from '@futo-notes/editor';
 
-import { isImageFilename, validateImageExtension } from '$shared/media/imageFiles';
+import { validateImageExtension } from '$shared/media/imageFiles';
 
-import { ensureSafeRelativePath } from '../pathSafety';
 import type { PickedImage, PlatformFS } from '../types';
+import { invoke } from './invoke';
 import { invokeVaultCommand } from './vaultCommands';
 
 type TauriImages = Pick<
   PlatformFS,
-  'saveImageBytes' | 'saveImagePath' | 'getImageUrl' | 'pickImages' | 'pasteClipboardImage'
+  | 'saveImageBytes'
+  | 'saveImagePath'
+  | 'getImageUrl'
+  | 'getImageReferenceUrl'
+  | 'pickImages'
+  | 'pasteClipboardImage'
 >;
 
-interface TauriImageDependencies {
-  getNotesRoot: () => Promise<string>;
-}
+/** Which vault image to show, as `image_commands::VaultImage` takes it: a note's Markdown
+ *  reference (decoded by Rust's rule) or a file's own vault-relative name, taken literally. */
+type VaultImage = { reference: string } | { path: string };
 
 const IMAGE_MIME_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -65,21 +70,25 @@ function extensionOf(path: string): string {
   return dot > 0 ? basename.slice(dot + 1) : 'jpg';
 }
 
-/** Images live wherever the note that shows them does, so the path may name a
- * folder (`trip/photo.png`) — it just may not leave the vault. */
-function validateImagePath(path: string): void {
-  if (!isImageFilename(path)) throw new Error('not an image filename');
-  ensureSafeRelativePath(path);
+/**
+ * A loadable URL for a vault image. Rust says where the file is (a regular file inside the
+ * vault, joined with this platform's separators) and the asset protocol serves it, unless
+ * this file's asset URL cannot be decoded — a vault outside the protocol's scope (a Windows
+ * network share, a Linux folder outside $HOME), or a webview that paints it blank — when
+ * Rust reads the bytes from the file it checked. Decided per file: one vault can hold both.
+ */
+async function vaultImageUrl(image: VaultImage): Promise<string> {
+  const path = await invoke<string>('fs_image_path', { image });
+  const assetUrl = convertFileSrc(path);
+  if (await canDecodeImageUrl(assetUrl)) return assetUrl;
+
+  const bytes = await invoke<ArrayBuffer>('fs_read_image', { image });
+  return URL.createObjectURL(
+    new Blob([new Uint8Array(bytes)], { type: imageMimeForExtension(extensionOf(path)) }),
+  );
 }
 
-export function createTauriImages({ getNotesRoot }: TauriImageDependencies): TauriImages {
-  let assetProtocolCapability: Promise<boolean> | null = null;
-
-  function canUseAssetProtocol(assetUrl: string): Promise<boolean> {
-    assetProtocolCapability ??= canDecodeImageUrl(assetUrl);
-    return assetProtocolCapability;
-  }
-
+export function createTauriImages(): TauriImages {
   // Rust names and writes it, as it does a note, so a vault that refuses the
   // write is marked unusable. The bytes travel as the raw IPC body.
   function saveImageBytes(data: ArrayBuffer, extension: string): Promise<string> {
@@ -91,18 +100,9 @@ export function createTauriImages({ getNotesRoot }: TauriImageDependencies): Tau
   return {
     saveImageBytes,
 
-    async getImageUrl(filename) {
-      validateImagePath(filename);
-      const path = `${await getNotesRoot()}/${filename}`;
-      const assetUrl = convertFileSrc(path);
-      if (await canUseAssetProtocol(assetUrl)) return assetUrl;
+    getImageUrl: (path) => vaultImageUrl({ path }),
 
-      const extension = filename.split('.').pop() ?? 'png';
-      const bytes = await readFile(path);
-      return URL.createObjectURL(
-        new Blob([new Uint8Array(bytes)], { type: imageMimeForExtension(extension) }),
-      );
-    },
+    getImageReferenceUrl: (reference) => vaultImageUrl({ reference }),
 
     async saveImagePath(sourcePath) {
       const extension = validateImageExtension(extensionOf(sourcePath));

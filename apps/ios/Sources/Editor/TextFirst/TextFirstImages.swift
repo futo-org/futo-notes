@@ -127,7 +127,7 @@ final class TextFirstImageLoader: @unchecked Sendable {
     /// modification date, so another vault's image of the same name, or a replaced file, is
     /// never shown from it. A remote image by its address.
     private func key(_ atom: TextFirstImageAtom, _ width: Int) -> NSString {
-        guard atom.vault else { return "\(atom.destination)@\(width)" as NSString }
+        guard !atom.remote else { return "\(atom.destination)@\(width)" as NSString }
         guard let file = resolve(atom.destination),
             let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
         else { return "missing:\(atom.destination)@\(width)" as NSString }
@@ -161,7 +161,10 @@ final class TextFirstImageLoader: @unchecked Sendable {
             }
             DispatchQueue.main.async { done(image, natural) }
         }
-        if atom.vault {
+        // Not remote: a vault image exactly when the shared Rust rule names a file for it, decided
+        // here at load time. The engine's own vault flag reads the reference undecoded, so it
+        // would skip `photo%2Epng`, which every shell loads.
+        if !atom.remote {
             guard let file = resolve(destination) else { return finish(nil, 0) }
             queue.addOperation { [weak self] in
                 guard self?.cancelled == false else { return }
@@ -189,13 +192,15 @@ final class TextFirstImageLoader: @unchecked Sendable {
     }
 
     /// The vault file a reference names, or nil when it leaves the vault or is not an image
-    /// the shared rules serve. The reference is percent-decoded, as a URL path would be.
+    /// the shared rules serve. Which file a reference names is the Rust rule every shell uses
+    /// (`vaultImagePath`: percent-decoded, read from the vault root).
     func resolve(_ destination: String) -> URL? {
-        let decoded = destination.removingPercentEncoding ?? destination
-        guard !decoded.hasPrefix("/"), VaultImages.mimeType(for: decoded) != nil else {
+        guard let relative = vaultImagePath(reference: destination),
+            VaultImages.mimeType(for: relative) != nil
+        else {
             return nil
         }
-        let file = root.appendingPathComponent(decoded).standardizedFileURL
+        let file = root.appendingPathComponent(relative).standardizedFileURL
             .resolvingSymlinksInPath()
         return file.path.hasPrefix(root.path + "/") ? file : nil
     }

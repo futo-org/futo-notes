@@ -38,7 +38,7 @@ pub use license::{
 pub use localization::{localization_maximize_language_tag, localization_plural_category};
 pub use notes::{
     extract_tags, extract_wikilinks, image_extensions, make_id, make_preview, make_rich_preview,
-    sanitize_title, split_id, validate_title, FlushDisposition, FlushDraftResult,
+    sanitize_title, split_id, validate_title, vault_image_path, FlushDisposition, FlushDraftResult,
     MergedDraftResult, NoteBootstrap, NoteError, NoteIdParts, NoteMetadata, NoteMutation,
     NoteSnapshot, NoteSortKey, NoteSortOrder, NoteStore, SearchHit, SortDirection, TitleIssue,
     UpsertedNote,

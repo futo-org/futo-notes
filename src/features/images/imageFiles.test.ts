@@ -1,5 +1,14 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
-import { deleteImage, listImageFiles } from './imageFiles';
+import { deleteImage, getImageWebPath, listImageFiles } from './imageFiles';
+import {
+  clearVaultImageUrlCache,
+  requestVaultImageUrl,
+  resolveVaultImageSrc,
+} from './vaultImageSrc';
+import {
+  installVaultImageUrlResolver,
+  uninstallVaultImageUrlResolver,
+} from './vaultImageUrlResolver';
 
 vi.mock('$lib/platform');
 
@@ -45,5 +54,31 @@ describe('deleteImage', () => {
   it('rejects non-image extensions', async () => {
     await expect(deleteImage('note.md')).rejects.toThrow('not an image filename');
     await expect(deleteImage('file.txt')).rejects.toThrow('not an image filename');
+  });
+});
+
+/* The Images view names a file as it is on disk; a note names it in Markdown, which Rust
+ * decodes (GH #65). The two reach the platform through different doors. */
+describe('vault image URLs', () => {
+  it('the Images view loads a file by its own name, the editor by its reference', async () => {
+    fs.mkdirSync(path.join(testFS.root, 'trip'));
+    fs.writeFileSync(path.join(testFS.root, 'trip', 'beach.png'), 'image-data');
+    fs.writeFileSync(path.join(testFS.root, 'my%20photo.png'), 'image-data');
+    clearVaultImageUrlCache();
+    installVaultImageUrlResolver();
+    try {
+      expect(await getImageWebPath('my%20photo.png')).toBe(
+        path.join(testFS.root, 'my%20photo.png'),
+      );
+      expect(await requestVaultImageUrl('trip/beach.png')).toBe(true);
+      expect(resolveVaultImageSrc('trip/beach.png')).toBe(
+        path.join(testFS.root, 'trip', 'beach.png'),
+      );
+      // Decoding is Rust's; the test double refuses rather than guess.
+      expect(await requestVaultImageUrl('my%20photo.png')).toBe(false);
+    } finally {
+      uninstallVaultImageUrlResolver();
+      clearVaultImageUrlCache();
+    }
   });
 });
