@@ -132,6 +132,7 @@ pub(crate) fn run() {
             crate::sync::hosted_commands::sign_in::e2ee_hosted_debug_finish_sign_in,
             crate::sync::hosted_commands::account::e2ee_hosted_regions,
             crate::sync::hosted_commands::account::e2ee_hosted_account,
+            crate::sync::hosted_commands::account::e2ee_hosted_account_page,
             crate::sync::hosted_commands::account::e2ee_hosted_choose_region,
             crate::sync::hosted_commands::account::e2ee_hosted_delete_account,
             crate::sync::hosted_commands::account::e2ee_hosted_restore_account,

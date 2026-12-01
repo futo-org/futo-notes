@@ -27,6 +27,8 @@
     /** The hosted server, named in words where the portal may not be linked. */
     serverUrl: string;
     onmanage: () => Promise<void>;
+    /** The FUTO account's own page, in the browser. */
+    onmanageaccount: () => Promise<void>;
     onchangevaultpassword: () => void;
     onnewrecoverykey: () => Promise<void>;
     /** Each asks first; settles once done or declined. */
@@ -42,6 +44,7 @@
     busy,
     serverUrl,
     onmanage,
+    onmanageaccount,
     onchangevaultpassword,
     onnewrecoverykey,
     onrevokedevice,
@@ -74,6 +77,9 @@
             }),
           ]
         : []),
+      puppetVerb('ManageFutoAccount', {}, unlessBusy(onmanageaccount), {
+        controls: ['sync.hosted.account.manageAccount'],
+      }),
       puppetVerb('OpenVaultPasswordChange', {}, unlessBusy(onchangevaultpassword), {
         controls: ['sync.hosted.account.changeVaultPassword'],
       }),
@@ -160,6 +166,16 @@
     </button>
   </div>
 {/if}
+
+<div class="settings-actions">
+  <button
+    class="settings-btn settings-btn-inline"
+    onclick={() => void onmanageaccount()}
+    disabled={busy}
+  >
+    {localizedText('sync.hosted.account.manageAccount')}
+  </button>
+</div>
 
 <!-- Neither asks for a current secret: this device already holds the vault
      key, and a device set up by scanning a code never knew the vault password

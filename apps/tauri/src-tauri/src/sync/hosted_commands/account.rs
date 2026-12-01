@@ -26,6 +26,17 @@ pub async fn e2ee_hosted_account(
     Ok(state.hosted.current()?.account().await?.into())
 }
 
+/// The FUTO account's management page for `sub`, to open in the system
+/// browser. No `redirect_uri`, as for the sign-out page: its Done button has
+/// nowhere on this computer to go.
+#[tauri::command]
+pub async fn e2ee_hosted_account_page(
+    state: State<'_, AppState>,
+    sub: String,
+) -> Result<String, HostedErrorOutput> {
+    Ok(state.hosted.current()?.account_page(&sub, None)?)
+}
+
 /// Chooses the region, once. A region already chosen answers with the
 /// account as it is.
 #[tauri::command]

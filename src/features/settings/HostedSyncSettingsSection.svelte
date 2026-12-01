@@ -275,6 +275,7 @@
         busy={hosted.busy}
         serverUrl={hosted.serverUrl}
         onmanage={() => hosted.manageSubscription()}
+        onmanageaccount={() => hosted.manageFutoAccount()}
         onchangevaultpassword={() => hosted.beginChangeVaultPassword()}
         onnewrecoverykey={() => hosted.newRecoveryKey()}
         onrevokedevice={(sessionId) => hosted.revokeDevice(sessionId)}

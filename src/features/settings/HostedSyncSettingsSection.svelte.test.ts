@@ -36,6 +36,7 @@ function billing(overrides: Partial<BillingStatusOutput> = {}): BillingStatusOut
 
 const ACCOUNT: AccountOutput = {
   userId: 'u1',
+  sub: 'user_2abc',
   email: 'person@example.test',
   name: 'Test Person',
   region: { id: 'us-east', name: 'US East', description: 'Virginia', endpoint: 'https://s' },
@@ -103,6 +104,7 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     showPairingCode: vi.fn(async () => {}),
     cancelPairing: vi.fn(async () => {}),
     manageSubscription: vi.fn(async () => {}),
+    manageFutoAccount: vi.fn(async () => {}),
     beginChangeVaultPassword: vi.fn(),
     changeVaultPassword: vi.fn(async () => {}),
     newRecoveryKey: vi.fn(async () => {}),
@@ -271,6 +273,7 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
     expect(offered()).toEqual(
       expect.arrayContaining([
         'ManageSubscription',
+        'ManageFutoAccount',
         'ReplaceRecoveryKey',
         'RevokeDevice',
         'DeleteAccount',
@@ -279,6 +282,8 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
     );
     await run('SignOutOfFuto', {});
     expect(hosted.signOut).toHaveBeenCalled();
+    await run('ManageFutoAccount', {});
+    expect(hosted.manageFutoAccount).toHaveBeenCalled();
   });
 
   it('the account card: a device is revoked by its id, and the account deleted by asking', async () => {

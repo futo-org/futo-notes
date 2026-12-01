@@ -854,6 +854,7 @@
         "account": {
           "heading": "FUTO account",
           "manageSubscription": "Manage subscription",
+          "manageAccount": "Manage FUTO account",
           "changeVaultPassword": "Change vault password",
           "newRecoveryKey": "New recovery key",
           "signOut": "Sign out",
@@ -897,12 +898,12 @@
         },
         "signOut": {
           "confirmationTitle": "Sign out",
-          "confirmationBody": "Sign out of FUTO sync on this device? Your notes stay on it, and syncing stops until you sign in again.",
+          "confirmationBody": "Sign out of FUTO Notes on this computer, and of your FUTO account in your browser? Your notes stay on it, and syncing stops until you sign in again.",
           "ios": {
-            "confirmationBody": "Sign out of FUTO sync on this device? Your notes stay on this device, and syncing stops until you sign in again."
+            "confirmationBody": "Sign out of FUTO Notes on this device, and of your FUTO account in your browser? Your notes stay on this device, and syncing stops until you sign in again."
           },
           "android": {
-            "confirmationBody": "Sign out of FUTO sync on this device? Your notes stay on this device, and syncing stops until you sign in again."
+            "confirmationBody": "Sign out of FUTO Notes on this device, and of your FUTO account in your browser? Your notes stay on this device, and syncing stops until you sign in again."
           }
         },
         "errors": {

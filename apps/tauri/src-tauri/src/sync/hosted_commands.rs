@@ -471,6 +471,11 @@ pub async fn e2ee_hosted_has_saved_vault(
 /// One action: revoke the session, forget both secrets, and demote this
 /// vault's sync state exactly as `e2ee_disconnect` does. The notes stay.
 ///
+/// Answers with the page that signs the browser out of the FUTO account too,
+/// for the frontend to open in the system browser. It carries no
+/// `redirect_uri`: the sign-in's loopback listener is one-shot and completes a
+/// sign-in, so nothing would be listening, and the page says it is done.
+///
 /// Like the step, this builds an attempt when the process has none. Sign out
 /// is offered from the account card at any time, including as the first thing
 /// after a restart, and refusing it there would leave the key and the token on
@@ -480,11 +485,12 @@ pub async fn e2ee_hosted_sign_out(
     app: AppHandle,
     state: State<'_, AppState>,
     server_url: Option<String>,
-) -> Result<(), HostedErrorOutput> {
+) -> Result<String, HostedErrorOutput> {
     let root = vault_root(&app)?;
     state.hosted.replace_sign_in(None).await;
     let setup = state.hosted.adopt_or_build(&app, server_url.as_deref())?;
-    setup.sign_out(&state.sync, &root).await.map_err(Into::into)
+    setup.sign_out(&state.sync, &root).await?;
+    Ok(setup.signed_out_page(None)?)
 }
 
 pub(crate) mod account;

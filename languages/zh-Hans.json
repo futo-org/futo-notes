@@ -849,6 +849,7 @@
         "account": {
           "heading": "FUTO 账户",
           "manageSubscription": "管理订阅",
+          "manageAccount": "管理 FUTO 账户",
           "changeVaultPassword": "更改笔记库密码",
           "newRecoveryKey": "新的恢复密钥",
           "signOut": "退出登录",
@@ -892,12 +893,12 @@
         },
         "signOut": {
           "confirmationTitle": "退出登录",
-          "confirmationBody": "在此设备上退出 FUTO 同步？你的笔记会保留在此设备上，同步将停止，直到你再次登录。",
+          "confirmationBody": "在此电脑上退出 FUTO Notes，并在浏览器中退出你的 FUTO 账户？你的笔记会保留在此电脑上，同步将停止，直到你再次登录。",
           "ios": {
-            "confirmationBody": "在此设备上退出 FUTO 同步？你的笔记会保留在此设备上，同步将停止，直到你再次登录。"
+            "confirmationBody": "在此设备上退出 FUTO Notes，并在浏览器中退出你的 FUTO 账户？你的笔记会保留在此设备上，同步将停止，直到你再次登录。"
           },
           "android": {
-            "confirmationBody": "在此设备上退出 FUTO 同步？你的笔记会保留在此设备上，同步将停止，直到你再次登录。"
+            "confirmationBody": "在此设备上退出 FUTO Notes，并在浏览器中退出你的 FUTO 账户？你的笔记会保留在此设备上，同步将停止，直到你再次登录。"
           }
         },
         "errors": {

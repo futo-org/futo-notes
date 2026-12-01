@@ -137,6 +137,8 @@ export interface HostedSyncSettings {
   showPairingCode(): Promise<void>;
   cancelPairing(): Promise<void>;
   manageSubscription(): Promise<void>;
+  /** Opens the FUTO account's own management page in the browser. */
+  manageFutoAccount(): Promise<void>;
   beginChangeVaultPassword(): void;
   changeVaultPassword(newPassword: string): Promise<void>;
   newRecoveryKey(): Promise<void>;
@@ -146,6 +148,7 @@ export interface HostedSyncSettings {
   restoreAccount(): Promise<void>;
   /** Asks first. This device's own session signs this device out. */
   revokeDevice(sessionId: string): Promise<void>;
+  /** Asks first; then signs the browser out of the FUTO account too. */
   signOut(): Promise<void>;
   /** Asks first. Forgets this vault's key, account and tokens; notes stay. */
   forgetVault(): Promise<void>;

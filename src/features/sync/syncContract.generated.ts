@@ -11,6 +11,8 @@ export type AccountDeletionOutput = {
 // What the account card reads from `GET /api/account`.
 export type AccountOutput = {
 	userId: string,
+	// The identity provider's subject, which "Manage FUTO account" names.
+	sub: string,
 	email: string,
 	name: string,
 	region: RegionOutput | null,

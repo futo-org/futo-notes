@@ -11,6 +11,7 @@ import {
   debugFinishHostedSignIn,
   deleteHostedAccount,
   hostedAccount,
+  hostedAccountPage,
   hostedBillingPortal,
   hostedBillingStatus,
   hostedCurrentStep,
@@ -333,6 +334,19 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   }
 
   /**
+   * The FUTO account's own management page (profile, email, password), in
+   * the browser the person signs in with, for the account this device is
+   * signed in to.
+   */
+  async manageFutoAccount(): Promise<void> {
+    const sub = this.account?.sub;
+    if (!sub) return;
+    await this.#step(async () => {
+      openExternalUrl(await hostedAccountPage(sub));
+    });
+  }
+
+  /**
    * Schedules the account's deletion, after asking. The server wants a sign-in
    * from the last ten minutes; without one it answers
    * `reauthenticationRequired`, and the person signs in again in the browser
@@ -377,7 +391,10 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   async signOut(): Promise<void> {
     if (!(await confirmSignOut())) return;
     await this.#step(async () => {
-      await hostedSignOut();
+      // The identity provider has no logout endpoint, so the browser is still
+      // signed in to the FUTO account; the page Rust answers with ends that.
+      // Fire-and-forget: this device is signed out whatever the page does.
+      openExternalUrl(await hostedSignOut());
       await this.#signedOut();
     });
   }

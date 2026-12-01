@@ -133,6 +133,8 @@ pub(crate) struct AccountUsageOutput {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AccountOutput {
     pub(crate) user_id: String,
+    /// The identity provider's subject, which "Manage FUTO account" names.
+    pub(crate) sub: String,
     pub(crate) email: String,
     pub(crate) name: String,
     pub(crate) region: Option<RegionOutput>,
@@ -144,6 +146,7 @@ impl From<futo_notes_sync::Account> for AccountOutput {
     fn from(account: futo_notes_sync::Account) -> Self {
         Self {
             user_id: account.user_id,
+            sub: account.sub,
             email: account.email,
             name: account.name,
             region: account.region.map(Into::into),

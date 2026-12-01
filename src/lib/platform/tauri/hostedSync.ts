@@ -121,6 +121,11 @@ export function hostedAccount(): Promise<AccountOutput> {
   return invoke<AccountOutput>('e2ee_hosted_account');
 }
 
+/** The FUTO account's management page for `sub`, to open in the browser. */
+export function hostedAccountPage(sub: string): Promise<string> {
+  return invoke<string>('e2ee_hosted_account_page', { sub });
+}
+
 /** Chooses the region, once; a region already chosen answers as it is. */
 export function chooseHostedRegion(regionId: string): Promise<AccountOutput> {
   return invoke<AccountOutput>('e2ee_hosted_choose_region', { regionId });
@@ -285,9 +290,12 @@ export function hasHostedSavedVault(serverUrl?: string): Promise<boolean> {
   return invoke<boolean>('e2ee_hosted_has_saved_vault', { serverUrl: serverUrl ?? null });
 }
 
-/** Revokes the session, forgets key and token, and demotes sync state. */
-export function hostedSignOut(serverUrl?: string): Promise<void> {
-  return invoke<void>('e2ee_hosted_sign_out', { serverUrl: serverUrl ?? null });
+/**
+ * Revokes the session, forgets key and token, and demotes sync state. Answers
+ * with the page that signs the browser out of the FUTO account as well.
+ */
+export function hostedSignOut(serverUrl?: string): Promise<string> {
+  return invoke<string>('e2ee_hosted_sign_out', { serverUrl: serverUrl ?? null });
 }
 
 /**
