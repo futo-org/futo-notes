@@ -78,6 +78,9 @@ struct Droppable {
     space: Range<usize>,
     /// What the new line then holds: the marks opened again and the text.
     starts: String,
+    /// The first line the command may rewrite (its reach's), which the lines
+    /// before keep in place.
+    first_line: usize,
     /// The lines after the split line, which a split keeps as lines (Enter
     /// may renumber them, so their bytes can change).
     lines_after: usize,
@@ -85,7 +88,8 @@ struct Droppable {
 
 /// `Droppable` at `at`; `None` anywhere else, a link label or code span
 /// included.
-fn droppable(engine: &Engine, at: usize) -> Option<Droppable> {
+fn droppable(engine: &Engine, reach: &Range<usize>) -> Option<Droppable> {
+    let at = reach.end;
     let index = engine.line_of(at);
     let entry = engine.line(index);
     let local = at - engine.line_start(index);
@@ -119,21 +123,26 @@ fn droppable(engine: &Engine, at: usize) -> Option<Droppable> {
     (space > 0).then(|| Droppable {
         space: at..at + space,
         starts: format!("{opens}{text}"),
+        first_line: engine.line_of(reach.start),
         lines_after: engine.line_count() - 1 - index,
     })
 }
 
 /// The whitespace a command may have left out at `at`: `droppable`'s, only
-/// when the command split the line and the new line it starts in `after`
-/// (the last line before the lines the split kept after it) holds the marks
-/// opened again at the text.
-fn dropped(droppable: Option<Droppable>, split: bool, after: &str, at: usize) -> Range<usize> {
-    let new_line = droppable
-        .as_ref()
-        .filter(|_| split)
-        .and_then(|droppable| after.rsplit('\n').nth(droppable.lines_after));
-    match (droppable, new_line) {
-        (Some(droppable), Some(line)) if line.contains(&droppable.starts) => droppable.space,
+/// when the command split the line, as `after` shows: the new line it starts
+/// (the last line before the lines the split kept after it) is below the
+/// first line it rewrote, and holds the marks opened again at the text.
+fn dropped(droppable: Option<Droppable>, after: &str, at: usize) -> Range<usize> {
+    let Some(droppable) = droppable else {
+        return at..at;
+    };
+    let lines = after.split('\n').count();
+    let new_line = lines
+        .checked_sub(1 + droppable.lines_after)
+        .filter(|&line| line > droppable.first_line)
+        .and_then(|_| after.rsplit('\n').nth(droppable.lines_after));
+    match new_line {
+        Some(line) if line.contains(&droppable.starts) => droppable.space,
         _ => at..at,
     }
 }
@@ -145,57 +154,58 @@ fn only_a_split_inside_emphasis_may_leave_out_the_space_after_it() {
         besides: Vec::new(),
         dropped,
     };
-    let bold = droppable(&Engine::open("**a b**"), 3);
+    let at = |at: usize| at..at;
+    let bold = droppable(&Engine::open("**a b**"), &at(3));
     assert_eq!(
         bold,
         Some(Droppable {
             space: 3..4,
             starts: "**b**".to_owned(),
+            first_line: 0,
             lines_after: 0,
         })
     );
     // A one-line paste splits nothing: the space must stay.
-    let one_line = dropped(bold.clone(), false, "**axb**", 3);
+    let one_line = dropped(bold.clone(), "**axb**", 3);
     assert!(!kept_outside(&rewritten(one_line), "**a b**", "**axb**"));
-    let split = dropped(bold, true, "**ax**\n**b**", 3);
+    let split = dropped(bold, "**ax**\n**b**", 3);
     assert!(kept_outside(&rewritten(split), "**a b**", "**ax**\n**b**"));
-    assert!(droppable(&Engine::open("a b"), 1).is_none());
+    assert!(droppable(&Engine::open("a b"), &at(1)).is_none());
     assert!(!kept_outside(&rewritten(1..1), "a b", "axb"));
     // An untouched later line holding the same text is not the new line.
-    let later = droppable(&Engine::open("**a b**\n**b**"), 3);
-    let wrong = dropped(later.clone(), true, "**ax**\n**yb**\n**b**", 3);
+    let later = droppable(&Engine::open("**a b**\n**b**"), &at(3));
+    let wrong = dropped(later.clone(), "**ax**\n**yb**\n**b**", 3);
     assert!(!kept_outside(
         &rewritten(wrong),
         "**a b**\n**b**",
         "**ax**\n**yb**\n**b**"
     ));
-    let right = dropped(later, true, "**ax**\n**b**\n**b**", 3);
+    let right = dropped(later, "**ax**\n**b**\n**b**", 3);
     assert!(kept_outside(
         &rewritten(right),
         "**a b**\n**b**",
         "**ax**\n**b**\n**b**"
     ));
     // Enter renumbers the item below, one digit longer: still the new line.
-    let numbered = droppable(&Engine::open("8. **a\tb**\n9. c"), 6);
-    assert_eq!(
-        dropped(numbered, true, "8. **a**\n9. **b**\n10. c", 6),
-        6..7
-    );
-    assert!(droppable(&Engine::open("[**a b**](u)"), 4).is_none());
-    assert!(droppable(&Engine::open("`a b`"), 2).is_none());
+    let numbered = droppable(&Engine::open("8. **a\tb**\n9. c"), &at(6));
+    assert_eq!(dropped(numbered, "8. **a**\n9. **b**\n10. c", 6), 6..7);
+    // A one-line block pasted splits the line too: the result shows it.
+    let block = droppable(&Engine::open("**a\tb**"), &at(3));
+    assert_eq!(dropped(block, "**a**\n---\n**b**", 3), 3..4);
+    assert!(droppable(&Engine::open("[**a b**](u)"), &at(4)).is_none());
+    assert!(droppable(&Engine::open("`a b`"), &at(2)).is_none());
 }
 
-/// Paste a random text, or cut, at `range`; whether it pasted, and whether
-/// the text could split the line (it holds a line break).
+/// Paste a random text, or cut, at `range`; whether it pasted.
 fn clipboard(
     engine: &mut Engine,
     range: DisplayRange,
     random: &mut Random,
-) -> (Option<crate::ViewChange>, String, bool, bool) {
+) -> (Option<crate::ViewChange>, String, bool) {
     let revision = engine.revision();
     if random.below(4) == 0 {
         let (_, change) = engine.cut_markdown(revision, range, &mut ok).unwrap();
-        return (change, format!("cut {range:?}"), false, false);
+        return (change, format!("cut {range:?}"), false);
     }
     let text = random.pick(PASTED);
     let change = match engine.paste_markdown(revision, range, text, &mut ok) {
@@ -203,12 +213,11 @@ fn clipboard(
         Err(crate::EditorError::UnrepresentableFormat) => None,
         change => change.unwrap(),
     };
-    let split = text.contains('\n');
-    (change, format!("paste {text:?} at {range:?}"), true, split)
+    (change, format!("paste {text:?} at {range:?}"), true)
 }
 
-/// A random toolbar block command at `range`; whether it splits a line
-/// (the divider and the table write the lines around them).
+/// A random toolbar block command at `range`; whether it writes the lines
+/// around it (the divider and the table).
 fn block_command(
     engine: &mut Engine,
     range: DisplayRange,
@@ -262,21 +271,15 @@ pub(super) fn command_step(
     let range = engine.selection();
     let reach = reach(engine, range);
     let enter_besides = enter_rewrites(engine, &reach);
-    let droppable = droppable(engine, reach.end);
-    let (change, name, writes, enter, split) = if random.below(6) == 0 {
+    let droppable = droppable(engine, &reach);
+    let (change, name, writes, enter) = if random.below(6) == 0 {
         // A host's tap on a block's header: selects it as one object.
         let selected = engine.select_code_block(revision, range.start);
         assert_eq!(selected.is_ok(), engine.selected_block().is_some());
-        (
-            None,
-            format!("select block at {range:?}"),
-            false,
-            false,
-            false,
-        )
+        (None, format!("select block at {range:?}"), false, false)
     } else if random.below(4) == 0 {
-        let (change, name, pasted, split) = clipboard(engine, range, random);
-        (change, name, pasted, false, split)
+        let (change, name, pasted) = clipboard(engine, range, random);
+        (change, name, pasted, false)
     } else if random.below(2) == 0 {
         let key = [
             ParagraphKey::Enter,
@@ -294,16 +297,15 @@ pub(super) fn command_step(
             format!("key {key:?} at {range:?}"),
             enter,
             enter,
-            enter,
         )
     } else {
-        let (change, name, splits) = block_command(engine, range, random);
-        (change, name, splits, false, splits)
+        let (change, name, writes) = block_command(engine, range, random);
+        (change, name, writes, false)
     };
     if writes {
         let after = engine.source_text();
         let rewritten = Rewritten {
-            dropped: dropped(droppable, split, &after, reach.end),
+            dropped: dropped(droppable, &after, reach.end),
             reach,
             besides: if enter { enter_besides } else { Vec::new() },
         };
