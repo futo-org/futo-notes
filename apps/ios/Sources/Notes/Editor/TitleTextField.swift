@@ -67,6 +67,11 @@ final class TitleTextView: UITextView {
         didSet { updatePlaceholder() }
     }
 
+    /// One line of the title with its room.
+    var minimumHeight: CGFloat {
+        (font?.lineHeight ?? 0) + textContainerInset.top + textContainerInset.bottom
+    }
+
     func updatePlaceholder() {
         placeholderLabel.isHidden = !(text ?? "").isEmpty
         setNeedsLayout()
@@ -102,6 +107,10 @@ struct TitleTextField: UIViewRepresentable {
     var onForbidden: () -> Void = {}
     /// Return transfers focus to the editor that owns this title field.
     var onSubmit: () -> Void = {}
+    /// The height of the screen the title sits in; the title takes at most 40% of it and scrolls
+    /// inside itself past that, so a very long title at the accessibility sizes cannot push the
+    /// note out of reach. Zero (not measured yet) means no cap.
+    var containerHeight: CGFloat = 0
     /// Read so a change of text size or Bold Text runs `updateUIView`, which re-reads the font.
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.legibilityWeight) private var legibilityWeight
@@ -142,10 +151,14 @@ struct TitleTextField: UIViewRepresentable {
         _ proposal: ProposedViewSize, uiView: TitleTextView, context: Context
     ) -> CGSize? {
         guard let width = proposal.width, width.isFinite else { return nil }
-        let height = uiView.sizeThatFits(
+        let natural = uiView.sizeThatFits(
             CGSize(width: width, height: .greatestFiniteMagnitude)
         ).height
-        return CGSize(width: width, height: height)
+        // Never less than one line, however small the screen.
+        let cap = containerHeight > 0 ? max(containerHeight * 0.4, uiView.minimumHeight) : natural
+        let scrolls = natural > cap + 0.5
+        if uiView.isScrollEnabled != scrolls { uiView.isScrollEnabled = scrolls }
+        return CGSize(width: width, height: min(natural, cap))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -201,6 +214,8 @@ struct TitleTextField: UIViewRepresentable {
 
         func textViewDidChange(_ tf: UITextView) {
             (tf as? TitleTextView)?.updatePlaceholder()
+            // Past the height cap the title scrolls inside itself: the caret stays in view.
+            if tf.isScrollEnabled { tf.scrollRangeToVisible(tf.selectedRange) }
             let text = tf.text ?? ""
             var strippedForbidden = false
             // Backstop for input that skipped the delegate, such as an IME

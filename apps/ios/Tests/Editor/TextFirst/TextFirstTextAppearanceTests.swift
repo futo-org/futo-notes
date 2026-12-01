@@ -42,5 +42,18 @@
             #expect(await h.until { !controller.appearance.pending })
             #expect(!controller.appearance.scheduled)
         }
+
+        @Test func theViewportPassOfALongNoteKeepsACodeBlockLanguage() {
+            // Over the first slice, so the viewport pass is the one that restyles it.
+            let filler = String(repeating: "A line of plain text to fill the note.\n", count: 400)
+            let h = TextFirstHarness(
+                "```swift\nlet answer = 42\n```\n\n" + filler, focused: false)
+            let controller = h.controller
+            #expect(controller.mirrorLength > 6_000)
+            #expect(h.block(atLineStartingWith: "let answer")?.codeLanguage == "swift")
+            controller.restyleProgressively(from: 0, to: controller.mirrorLength)
+            // Before any slice has run: the window styled at once carries the label.
+            #expect(h.block(atLineStartingWith: "let answer")?.codeLanguage == "swift")
+        }
     }
 #endif

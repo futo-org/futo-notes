@@ -16,12 +16,15 @@ struct TitleTextFieldLayoutTests {
     private static let longTitle =
         "A very long note title that keeps going and going well past the width of an iPhone screen"
 
-    private func hosted(_ title: String) -> UIHostingController<TitleTextField> {
+    private func hosted(_ title: String, containerHeight: CGFloat = 0)
+        -> UIHostingController<TitleTextField>
+    {
         UIHostingController(
             rootView: TitleTextField(
                 text: .constant(title),
                 placeholder: "Untitled",
-                onChange: { _ in }
+                onChange: { _ in },
+                containerHeight: containerHeight
             )
         )
     }
@@ -46,6 +49,20 @@ struct TitleTextFieldLayoutTests {
             in: CGSize(width: Self.proposedWidth, height: .greatestFiniteMagnitude)
         ).height
         #expect(wrapped > oneLine * 1.5)
+    }
+
+    @Test("a title is capped at 40% of its screen and scrolls inside itself past that")
+    func longTitleIsCapped() {
+        let twoHundred = String(repeating: "word ", count: 40)
+        func height(_ containerHeight: CGFloat) -> CGFloat {
+            hosted(twoHundred, containerHeight: containerHeight).sizeThatFits(
+                in: CGSize(width: Self.proposedWidth, height: .greatestFiniteMagnitude)
+            ).height
+        }
+        let uncapped = height(0)
+        #expect(uncapped > 80.5, "the title needs more than 40% of a 200 pt screen")
+        #expect(height(200) <= 80.5)
+        #expect(height(10_000) == uncapped, "a tall screen leaves the title its full height")
     }
 
     @Test("a short title fills the proposed width instead of hugging its text")
