@@ -47,7 +47,7 @@ build:android-native:
     ANDROID_CI_AVD: ci
   script:
     - export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-    # SDK platform 36 + build-tools 36 are baked into ci/android.Dockerfile
+    # SDK platform 37.1 + build-tools 36 are baked into ci/android.Dockerfile
     # (the same image build:android uses), so no inline sdkmanager install is
     # needed here.
     - pnpm install --frozen-lockfile
