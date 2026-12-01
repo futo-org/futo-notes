@@ -122,17 +122,17 @@
   {verbs}
 >
   {#if agent}
-    <button class="pairing-link pairing-back" onclick={() => pairing.backToDevices()}
-      >{localizedText('common.actions.back')}</button
-    >
+    <button class="pairing-link pairing-back" onclick={() => pairing.backToDevices()}>
+      {localizedText('common.actions.back')}
+    </button>
     <div class="pairing-facts">
       <div class="pairing-fact">
         <span class="pairing-fact-label">{localizedText('sync.pairing.accessLabel')}</span>
-        <span
-          >{agent.access === 'read'
+        <span>
+          {agent.access === 'read'
             ? localizedText('sync.access.accessRead')
-            : localizedText('sync.access.accessWrite')}</span
-        >
+            : localizedText('sync.access.accessWrite')}
+        </span>
       </div>
       <div class="pairing-fact">
         <span class="pairing-fact-label">{localizedText('sync.access.connectedLabel')}</span>
@@ -159,15 +159,16 @@
       <button
         class="modal-btn modal-btn-warning pairing-danger-fill"
         onclick={() => void pairing.removeSelectedAgent()}
-        >{localizedText('sync.access.remove')}</button
       >
+        {localizedText('sync.access.remove')}
+      </button>
     </div>
   {:else}
     {#if pairing.listFailed}
       <p class="modal-error" role="alert">{localizedText('sync.access.loadFailed')}</p>
-      <button class="pairing-link" onclick={() => void pairing.reloadList()}
-        >{localizedText('sync.access.retry')}</button
-      >
+      <button class="pairing-link" onclick={() => void pairing.reloadList()}>
+        {localizedText('sync.access.retry')}
+      </button>
     {:else if pairing.list}
       <p class="pairing-heading">{localizedText('sync.access.devicesHeading')}</p>
       <ul class="pairing-list" data-testid="devices-list">
@@ -175,11 +176,11 @@
           <li class="pairing-list-row">
             <span class="pairing-option-text">
               <span class="pairing-option-label">{sessionName(device)}</span>
-              <span class="pairing-option-detail"
-                >{device.current
+              <span class="pairing-option-detail">
+                {device.current
                   ? localizedText('sync.access.thisDevice')
-                  : localizedText('sync.access.lastUsed', { time: when(device.lastUsedAt) })}</span
-              >
+                  : localizedText('sync.access.lastUsed', { time: when(device.lastUsedAt) })}
+              </span>
             </span>
           </li>
         {/each}
@@ -214,32 +215,33 @@
           {#each invites as invite (invite.id)}
             <li class="pairing-list-row">
               <span class="pairing-option-text">
-                <span class="pairing-option-label"
-                  >{invite.access === 'read'
+                <span class="pairing-option-label">
+                  {invite.access === 'read'
                     ? localizedText('sync.access.inviteRead')
-                    : localizedText('sync.access.inviteWrite')}</span
-                >
-                <span class="pairing-option-detail"
-                  >{localizedText('sync.access.inviteExpires', {
+                    : localizedText('sync.access.inviteWrite')}
+                </span>
+                <span class="pairing-option-detail">
+                  {localizedText('sync.access.inviteExpires', {
                     minutes: minutesLeft(invite.expiresAt),
-                  })}</span
-                >
+                  })}
+                </span>
               </span>
               <button
                 class="pairing-link pairing-danger"
                 data-invite-id={invite.id}
                 onclick={() => void pairing.cancelListedInvite(invite.id)}
-                >{localizedText('common.actions.cancel')}</button
               >
+                {localizedText('common.actions.cancel')}
+              </button>
             </li>
           {/each}
         </ul>
       {/if}
     {/if}
     <div class="modal-actions">
-      <button class="modal-btn modal-btn-primary" onclick={() => pairing.closeDevices()}
-        >{localizedText('common.actions.done')}</button
-      >
+      <button class="modal-btn modal-btn-primary" onclick={() => pairing.closeDevices()}>
+        {localizedText('common.actions.done')}
+      </button>
     </div>
   {/if}
 </Modal>

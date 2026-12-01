@@ -118,16 +118,16 @@
         >
           <span class="pairing-radio" aria-hidden="true"></span>
           <span class="pairing-option-text">
-            <span class="pairing-option-label"
-              >{access === 'read'
+            <span class="pairing-option-label">
+              {access === 'read'
                 ? localizedText('sync.pairing.accessRead')
-                : localizedText('sync.pairing.accessWrite')}</span
-            >
-            <span class="pairing-option-detail"
-              >{access === 'read'
+                : localizedText('sync.pairing.accessWrite')}
+            </span>
+            <span class="pairing-option-detail">
+              {access === 'read'
                 ? localizedText('sync.pairing.accessReadDetail')
-                : localizedText('sync.pairing.accessWriteDetail')}</span
-            >
+                : localizedText('sync.pairing.accessWriteDetail')}
+            </span>
           </span>
         </button>
       {/each}
@@ -136,9 +136,9 @@
       <p class="modal-error" role="alert">{pairing.pairErrorText}</p>
     {/if}
     <div class="modal-actions">
-      <button class="modal-btn modal-btn-secondary" onclick={() => pairing.closePair()}
-        >{localizedText('common.actions.cancel')}</button
-      >
+      <button class="modal-btn modal-btn-secondary" onclick={() => pairing.closePair()}>
+        {localizedText('common.actions.cancel')}
+      </button>
       <button
         class="modal-btn modal-btn-primary"
         disabled={pairing.pairPhase === 'creating'}
@@ -161,9 +161,9 @@
     </p>
     <pre class="pairing-prompt" data-testid="invite-prompt">{pairing.prompt}</pre>
     <div class="modal-actions pairing-actions-split">
-      <button class="modal-btn modal-btn-secondary" onclick={() => void pairing.cancelInvite()}
-        >{localizedText('sync.pairing.cancelInvite')}</button
-      >
+      <button class="modal-btn modal-btn-secondary" onclick={() => void pairing.cancelInvite()}>
+        {localizedText('sync.pairing.cancelInvite')}
+      </button>
       <button class="modal-btn modal-btn-primary" onclick={() => void pairing.copyPrompt()}>
         {pairing.copied
           ? localizedText('sync.pairing.copied')
@@ -203,25 +203,25 @@
       {#if pairing.pairErrorText}
         <p class="modal-error" role="alert">{pairing.pairErrorText}</p>
       {/if}
-      <button class="modal-btn modal-btn-primary pairing-wide" onclick={() => pairing.closePair()}
-        >{localizedText('common.actions.done')}</button
-      >
+      <button class="modal-btn modal-btn-primary pairing-wide" onclick={() => pairing.closePair()}>
+        {localizedText('common.actions.done')}
+      </button>
       {#if pairing.connectedSession}
-        <button class="pairing-link pairing-danger" onclick={() => void pairing.removeConnected()}
-          >{localizedText('sync.access.remove')}</button
-        >
+        <button class="pairing-link pairing-danger" onclick={() => void pairing.removeConnected()}>
+          {localizedText('sync.access.remove')}
+        </button>
       {/if}
     </div>
   {:else if pairing.pairPhase === 'expired'}
     <p class="pairing-expired-title">{localizedText('sync.pairing.expiredTitle')}</p>
     <p class="pairing-body">{localizedText('sync.pairing.expiredBody')}</p>
     <div class="modal-actions">
-      <button class="modal-btn modal-btn-secondary" onclick={() => pairing.closePair()}
-        >{localizedText('common.actions.cancel')}</button
-      >
-      <button class="modal-btn modal-btn-primary" onclick={() => pairing.openPair()}
-        >{localizedText('sync.pairing.newInvite')}</button
-      >
+      <button class="modal-btn modal-btn-secondary" onclick={() => pairing.closePair()}>
+        {localizedText('common.actions.cancel')}
+      </button>
+      <button class="modal-btn modal-btn-primary" onclick={() => pairing.openPair()}>
+        {localizedText('sync.pairing.newInvite')}
+      </button>
     </div>
   {/if}
 </Modal>

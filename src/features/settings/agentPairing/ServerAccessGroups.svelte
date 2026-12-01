@@ -93,8 +93,9 @@
         <button
           class="pairing-link pairing-external"
           onclick={() => pairing.openUpdateInstructions()}
-          >{localizedText('sync.serverInfo.updateLink')}</button
         >
+          {localizedText('sync.serverInfo.updateLink')}
+        </button>
       </div>
     {:else}
       <button
@@ -104,9 +105,9 @@
       >
         <span>{localizedText('sync.access.title')}</span>
         <span class="pairing-row-value">
-          {#if pairing.accessCount !== null}<span data-testid="access-count"
-              >{pairing.accessCount}</span
-            >{/if}
+          {#if pairing.accessCount !== null}<span data-testid="access-count">
+              {pairing.accessCount}
+            </span>{/if}
           <span class="pairing-row-chevron" aria-hidden="true">›</span>
         </span>
       </button>
