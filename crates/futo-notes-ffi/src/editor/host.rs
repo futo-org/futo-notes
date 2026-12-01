@@ -21,6 +21,8 @@ pub enum EditorMirrorError {
     SplitCharacter,
     #[error("range start is after its end")]
     Reversed,
+    #[error("change made against a revision the mirror is not at")]
+    StaleRevision,
 }
 
 impl From<MirrorError> for EditorMirrorError {
@@ -29,6 +31,7 @@ impl From<MirrorError> for EditorMirrorError {
             MirrorError::OutOfRange => Self::OutOfRange,
             MirrorError::SplitCharacter => Self::SplitCharacter,
             MirrorError::Reversed => Self::Reversed,
+            MirrorError::StaleRevision => Self::StaleRevision,
         }
     }
 }
@@ -142,6 +145,40 @@ impl EditorDisplayMirror {
     /// whether a long note's quick first screens stand as the start of the whole open.
     pub fn begins_with(&self, prefix: String) -> Option<u64> {
         self.with(|m| m.begins_with(&prefix)).map(|n| n as u64)
+    }
+
+    /// Record the engine revision the text is at: after a reset or a selection change, which
+    /// advance it without changing the text. `apply_change_at` is refused unless it matches.
+    pub fn set_revision(&self, revision: u64) {
+        self.with(|m| m.set_revision(revision))
+    }
+
+    /// `apply_change` for `EditorViewChange { previous_revision, revision, .. }`, refused with
+    /// `StaleRevision` (nothing changed) unless the mirror is at `previous_revision`.
+    pub fn apply_change_at(
+        &self,
+        previous_revision: u64,
+        revision: u64,
+        start: u64,
+        end: u64,
+        inserted: String,
+        selection_start: u64,
+        selection_end: u64,
+    ) -> Result<EditorMirrorEdit, EditorMirrorError> {
+        let (start, end) = (index(start)?, index(end)?);
+        let selection = (index(selection_start)?, index(selection_end)?);
+        Ok(self
+            .with(|m| {
+                m.apply_change_at(
+                    previous_revision,
+                    revision,
+                    start,
+                    end,
+                    &inserted,
+                    selection,
+                )
+            })?
+            .into())
     }
 
     /// Apply `EditorViewChange { range, inserted, selection }`.
