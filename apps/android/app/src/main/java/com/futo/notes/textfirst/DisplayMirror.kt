@@ -2,6 +2,8 @@ package com.futo.notes.textfirst
 
 import java.text.BreakIterator
 import uniffi.futo_notes_ffi.EditorByteRange
+import uniffi.futo_notes_ffi.EditorDisplayMirror
+import uniffi.futo_notes_ffi.EditorViewChange
 
 /**
  * The editor thread's copy of the display text, as the keyboard sees it:
@@ -9,12 +11,17 @@ import uniffi.futo_notes_ffi.EditorByteRange
  * and the UTF-16 ⇄ UTF-8 index that converts engine byte ranges. Editor
  * thread only.
  */
-internal class DisplayMirror {
+internal class DisplayMirror(
+    /** Makes the Rust copy of the committed display; null in a JVM test, where no native library loads. */
+    private val newRust: ((String) -> EditorDisplayMirror)? = { EditorDisplayMirror(it) },
+) {
     /** Marked text over the committed range `[start, start + original.length)`. */
     class Overlay(val start: Int, val original: String, var marked: String)
 
     val text = StringBuilder()
     private var index = DisplayIndex(text)
+    /** Rust's copy of the committed display (never the marked text): slicing and prefix questions are asked of it. */
+    private var rust: EditorDisplayMirror? = null
     var selStart = 0
     var selEnd = 0
     var overlay: Overlay? = null
@@ -30,13 +37,25 @@ internal class DisplayMirror {
         text.setLength(0)
         text.append(display)
         index = DisplayIndex(text)
+        val held = rust
+        if (held != null) held.reset(display) else rust = newRust?.invoke(display)
     }
+
+    /** Where a render slice starting at [from] ends (Rust `slice_end`); the committed display, so never while a composition overlays it. */
+    fun sliceEnd(from: Int, chars: Int): Int = checkNotNull(rust).sliceEnd(from.coerceIn(0, text.length).toULong(), chars.toULong()).toInt()
+
+    /** The UTF-16 length of [prefix] when the committed display starts with exactly those bytes, else null. */
+    fun beginsWith(prefix: String): Int? = checkNotNull(rust).beginsWith(prefix)?.toInt()
+
+    /** Debug verification: the text and Rust's copy both equal the engine's [display]. */
+    fun matches(display: String): Boolean = display == text.toString() && display == checkNotNull(rust).text()
 
     /** A closed input connection may outlive its note; keep no document capacity behind it. */
     fun release() {
         text.setLength(0)
         text.trimToSize()
         index = DisplayIndex(text)
+        rust?.reset("")
         selStart = 0
         selEnd = 0
         overlay = null
@@ -50,6 +69,15 @@ internal class DisplayMirror {
         text.replace(start, end, value)
         index.replace(text, start, end, value.length)
         if (start != end || value.isNotEmpty()) edits.add(TextEdit(start, end, value))
+    }
+
+    /** One engine change's text replacement, applied to the text and to Rust's copy (coordinates in the previous display). */
+    fun replaceCommitted(change: EditorViewChange, start: Int, end: Int, edits: MutableList<TextEdit>) {
+        replace(start, end, change.inserted, edits)
+        checkNotNull(rust).applyChange(
+            change.range.start, change.range.end, change.inserted,
+            change.selection.start, change.selection.end,
+        )
     }
 
     fun byteRange(start: Int, end: Int) =

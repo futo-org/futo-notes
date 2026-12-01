@@ -19,7 +19,7 @@ internal fun EditorEngine.acceptViewChange(change: EditorViewChange) {
     if (TextFirstEditText.PROFILE) Log.i(EditorEngine.TAG, "change ${change.previousRevision}->${change.revision}: replace [$start,$end) with ${change.inserted.length} chars; projection ${change.projection.range.end - change.projection.range.start} bytes, ${change.projection.blocks.size} blocks, ${change.projection.runs.size} runs; parsed=${change.parsedSourceBytes}")
     val linesMoved = change.inserted.count { it == '\n' } != mirror.text.subSequence(start, end).count { it == '\n' }
     renderWork.map(TextEdit(start, end, change.inserted))
-    mirror.replace(start, end, change.inserted, edits)
+    mirror.replaceCommitted(change, start, end, edits)
     rev = change.revision
     mirror.selStart = mirror.toUtf16(change.selection.start.toInt())
     mirror.selEnd = mirror.toUtf16(change.selection.end.toInt())

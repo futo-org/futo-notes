@@ -326,7 +326,7 @@ internal class EditorEngine(
         if (!verifyMirror) return
         val s = session ?: return
         val engine = s.displayText()
-        check(engine == mirror.text.toString()) { "mirror diverged from engine display at revision $rev" }
+        check(mirror.matches(engine)) { "mirror diverged from engine display at revision $rev" }
     }
 
     internal fun postUpdate(edits: List<TextEdit>, windows: List<StyleWindow>, reset: String? = null, sourceChanged: Boolean = false, preserveScroll: Boolean = false, paced: Boolean = false, marked: List<SpanSpec.Inline>? = null) {
