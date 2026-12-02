@@ -104,7 +104,6 @@ for (const [id, name] of choices) {
       info: { version: 1, author: 'xcode' },
     }),
   );
-  await save(path.join(android, `drawable-nodpi/app_icon_${id.replaceAll('-', '_')}.png`), preview);
   if (id === 'light-standard') continue;
   const catalog = JSON.parse(
     await readFile(path.join(ios, 'AppIcon.appiconset/Contents.json'), 'utf8'),

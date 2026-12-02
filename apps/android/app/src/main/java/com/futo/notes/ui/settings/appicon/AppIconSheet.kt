@@ -243,20 +243,18 @@ private fun ConfirmIconChange(icon: AppIcon, onConfirm: () -> Unit, onDismiss: (
 }
 
 /**
- * The artwork with the supporter coin overhanging its bottom-end corner (the
- * coin's center sits on the rounded corner, like a notification badge), so it
- * never reads as part of the icon.
+ * The artwork with the supporter coin overhanging it (the coin's center sits
+ * on the circle's bottom-end edge, like a notification badge), so it never
+ * reads as part of the icon.
  */
 @Composable
 private fun IconArtwork(icon: AppIcon, size: Dp, coinDiameter: Dp, coined: Boolean) {
     Box(Modifier.size(size)) {
-        Image(painterResource(icon.preview), contentDescription = null,
-            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(size / 5)))
+        AppIconLauncherImage(icon, size)
         if (coined) {
-            CoinBadge(
-                coinDiameter,
-                Modifier.align(Alignment.BottomEnd).offset(x = coinDiameter * 0.3f, y = coinDiameter * 0.3f),
-            )
+            // The circle's 45° point is (1 - cos 45°) / 2 ≈ 0.146 of the size in from each edge.
+            val overhang = coinDiameter / 2 + CoinRingWidth - size * 0.146f
+            CoinBadge(coinDiameter, Modifier.align(Alignment.BottomEnd).offset(x = overhang, y = overhang))
         }
     }
 }
@@ -267,14 +265,16 @@ private fun IconArtwork(icon: AppIcon, size: Dp, coinDiameter: Dp, coined: Boole
  * reads as a dark disc, and six live renderers in a grid are not free.
  * Decorative: the tile's label carries the meaning.
  */
+private val CoinRingWidth = 2.dp
+
 @Composable
 internal fun CoinBadge(diameter: Dp, modifier: Modifier = Modifier, ring: Boolean = true) {
     Image(
         painterResource(R.drawable.ic_supporter_coin),
         contentDescription = null,
         modifier = modifier
-            .size(diameter + if (ring) 4.dp else 0.dp)
-            .then(if (ring) Modifier.background(FutoTheme.colors.surface, CircleShape).padding(2.dp) else Modifier),
+            .size(diameter + if (ring) CoinRingWidth * 2 else 0.dp)
+            .then(if (ring) Modifier.background(FutoTheme.colors.surface, CircleShape).padding(CoinRingWidth) else Modifier),
     )
 }
 

@@ -105,10 +105,14 @@ describe('packaged selectable mobile icons', () => {
       }
       expect(adaptive.match(/android:drawable=/g)).toHaveLength(3);
       expect(adaptive).toContain('<monochrome');
-      const preview = await sharp(
-        resolve(root, `apps/android/app/src/main/res/drawable-nodpi/app_icon_${ids[index]}.png`),
-      ).metadata();
-      expect([preview.width, preview.height]).toEqual([256, 256]);
+      expect(mapping).toContain(`"${choices[index]}", R.mipmap.${resource})`);
+      const background = await sharp(
+        resolve(
+          root,
+          `apps/android/app/src/main/res/drawable-nodpi/app_icon_${ids[index]}_background.png`,
+        ),
+      ).stats();
+      expect(background.isOpaque, `${ids[index]} background`).toBe(true);
     }
   });
 });

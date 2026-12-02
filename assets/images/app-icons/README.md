@@ -1,6 +1,6 @@
 # Selectable mobile app icons
 
-Regenerate platform catalogs, adaptive layers, and picker previews with `just app-icons`.
+Regenerate platform catalogs, adaptive layers, and iOS picker previews with `just app-icons`.
 The generator uses the pinned `sharp` dev dependency and only checked-in sources.
 The existing `assets/images/icon.png` and primary iOS catalog are checked in, not generated.
 
@@ -48,4 +48,4 @@ Scanlines uses its white website mole; system tinting can suppress its colors
 and texture.
 
 Scanlines retains the stable `website` / `Website` asset identity for saved selections.
-Picker previews use rounded corners.
+iOS picker previews use rounded corners. Android's picker draws each launcher icon itself, in a circle.
