@@ -55,7 +55,8 @@ internal fun EditorEngine.acceptViewChange(change: EditorViewChange) {
             val to = (from + OpenSlices.FIRST_CHARS).coerceAtMost(b)
             postUpdate(edits, listOf(planStyleWindow(from, to)), sourceChanged = true, paced = true)
         } else {
-            val window = if (blocks.isEmpty() && change.projection.range.end.toInt() <= mirror.toByte(shown)) planStyleWindow(change.projection) else planStyleWindow(a, b)
+            // Inside the shown prefix a and b are the projection's own ends: one lookup of them serves the plan.
+            val window = planStyleWindow(a, b)
             postUpdate(edits, listOf(window), sourceChanged = true)
         }
         streamTail()
