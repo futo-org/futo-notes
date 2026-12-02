@@ -19,9 +19,12 @@ function runPreflight({ configuredFnm = false } = {}) {
     mkdirSync(fnmDir);
     writeFileSync(path.join(fnmDir, 'fnm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   }
+  // The preflight runs only builtins, so an empty PATH keeps a system fnm (/usr/bin/fnm) out.
+  const emptyPath = path.join(home, 'empty-path');
+  mkdirSync(emptyPath);
   return spawnSync('/bin/bash', ['-s'], {
     input: buildNodePreflightScript({ ndkVersion: 'fixture' }),
-    env: { HOME: home, PATH: '/usr/bin:/bin', FNM_DIR: fnmDir },
+    env: { HOME: home, PATH: emptyPath, FNM_DIR: fnmDir },
     encoding: 'utf8',
   });
 }
