@@ -272,7 +272,31 @@ mod tests {
         let on_this_platform =
             |case: &serde_json::Value| !cfg!(windows) || case["windows"].as_bool() != Some(false);
         let root = temp_dir();
+        // macOS and Windows volumes are case-insensitive by default, so goldens whose files
+        // differ only in case (`Café.jpg`, `café.jpg`) are one file there; their load is
+        // only asserted on a case-sensitive volume.
+        fs::write(root.join("case-probe"), b"").unwrap();
+        let case_insensitive = root.join("CASE-PROBE").exists();
+        fs::remove_file(root.join("case-probe")).unwrap();
+        let spellings: std::collections::BTreeSet<&str> = cases
+            .iter()
+            .filter_map(|case| case["file"].as_str())
+            .collect();
+        let shares_a_file_by_case = |case: &serde_json::Value| {
+            case_insensitive
+                && case["file"].as_str().is_some_and(|file| {
+                    let file = file.to_lowercase();
+                    spellings
+                        .iter()
+                        .filter(|other| other.to_lowercase() == file)
+                        .count()
+                        > 1
+                })
+        };
         for case in cases.iter().filter(|case| on_this_platform(case)) {
+            if shares_a_file_by_case(case) {
+                continue;
+            }
             if let Some(file) = case["file"].as_str() {
                 let path = on_disk(&root, file);
                 fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -294,6 +318,9 @@ mod tests {
                 case["reference"].as_str().unwrap(),
                 "{markdown}"
             );
+            if shares_a_file_by_case(case) {
+                continue;
+            }
             let loaded = read_image(&root, reference(&image.destination)).ok();
             let expected = case["file"]
                 .as_str()
