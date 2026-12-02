@@ -52,5 +52,9 @@ proptest = { version = "1.11.0", default-features = false, features = [
   "bit-set",
 ] }
 
+# mkfifo for the pipe-refusal test: rustix has no mknodat/mkfifoat on Apple.
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
+
 [lints]
 workspace = true

@@ -46,14 +46,13 @@ macro_rules! regular_file_contract {
             #[test]
             fn a_pipe_is_refused_without_waiting_for_a_writer() {
                 let root = tempfile::tempdir().unwrap();
-                rustix::fs::mknodat(
-                    rustix::fs::CWD,
-                    root.path().join("pipe.png"),
-                    rustix::fs::FileType::Fifo,
-                    rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
-                    0,
-                )
+                let pipe = std::ffi::CString::new(std::os::unix::ffi::OsStrExt::as_bytes(
+                    root.path().join("pipe.png").as_os_str(),
+                ))
                 .unwrap();
+                // SAFETY: `pipe` is a valid NUL-terminated path that outlives the call.
+                let made = unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) };
+                assert_eq!(made, 0, "mkfifo: {}", std::io::Error::last_os_error());
                 assert!(vault_fs::open_regular_file(root.path(), "pipe.png").is_err());
             }
         }
