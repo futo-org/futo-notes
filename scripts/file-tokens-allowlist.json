@@ -38,19 +38,23 @@
       "reason": "Exported vector artwork; path data, not authored text."
     },
     {
-      "path": "assets/images/app-icons/dark-reversed.svg",
+      "path": "assets/images/app-icons/ios/dark-reversed.svg",
       "reason": "Exported vector artwork; path data, not authored text."
     },
     {
-      "path": "assets/images/app-icons/dark-standard.svg",
+      "path": "assets/images/app-icons/ios/dark-standard.svg",
       "reason": "Exported vector artwork; path data, not authored text."
     },
     {
-      "path": "assets/images/app-icons/futo.svg",
+      "path": "assets/images/app-icons/ios/futo.svg",
       "reason": "Exported vector artwork; path data, not authored text."
     },
     {
-      "path": "assets/images/app-icons/light-reversed.svg",
+      "path": "assets/images/app-icons/ios/light-reversed.svg",
+      "reason": "Exported vector artwork; path data, not authored text."
+    },
+    {
+      "path": "assets/images/app-icons/ios/light-standard.svg",
       "reason": "Exported vector artwork; path data, not authored text."
     },
     {

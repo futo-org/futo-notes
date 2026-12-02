@@ -2,7 +2,18 @@
 
 Regenerate platform catalogs, adaptive layers, and iOS picker previews with `just app-icons`.
 The generator uses the pinned `sharp` dev dependency and only checked-in sources.
-The existing `assets/images/icon.png` and primary iOS catalog are checked in, not generated.
+
+The five branded iOS icons, including the primary `AppIcon` catalog, come from the iOS section
+(`422:21`) of the [FUTO Notes branding file](https://www.figma.com/design/aRkXaG6PNHotvdR1fnZ4xW/FUTO-Notes---Branding).
+The SVGs were exported on 2026-12-02 with only Figma's canvas and section wrapper removed.
+
+| Source                   | Figma frame           |
+| ------------------------ | --------------------- |
+| `ios/light-standard.svg` | `329:961` Light       |
+| `ios/light-reversed.svg` | `328:581` Deep Orange |
+| `ios/dark-standard.svg`  | `329:972` Dark        |
+| `ios/dark-reversed.svg`  | `329:974` Amber       |
+| `ios/futo.svg`           | `335:6` FUTO          |
 
 Android launcher icons, the primary included, come from the Android section (`422:42`) of the
 Icon page, exported as SVG on 2026-12-02 with only Figma's canvas and section wrapper removed.
@@ -17,20 +28,7 @@ units of bleed on every side.
 | `android/dark-reversed.svg`  | `422:31` Amber       |
 | `android/futo.svg`           | `422:34` FUTO        |
 
-Scanlines has no Android frame: its mole is scaled to the frames' 640-unit mark.
-
-The four SVGs below feed iOS only. They are original vector assets downloaded on 2026-10-02 from the
-[FUTO Notes branding file](https://www.figma.com/design/aRkXaG6PNHotvdR1fnZ4xW/FUTO-Notes---Branding):
-
-| Source               | Figma node |
-| -------------------- | ---------- |
-| `light-reversed.svg` | `328:581`  |
-| `dark-standard.svg`  | `329:972`  |
-| `dark-reversed.svg`  | `329:974`  |
-| `futo.svg`           | `335:6`    |
-
-Dark / Reversed includes 32px export overflow; generation crops to the original
-1024px tile without the outside shadow. Internal gradients and effects remain.
+Scanlines has no Figma frame. On Android its mole is scaled to the frames' 640-unit mark.
 
 `website-logo.svg` is copied from `futo.tech/src/assets/logos/logo-futonotes.svg`.
 `website.png` is the isolated ProjectCard tile captured using Chromium at 64 CSS

@@ -50,6 +50,28 @@ describe('packaged selectable mobile icons', () => {
       expect((await sharp(resolve(root, preview, 'preview.png')).metadata()).width).toBe(256);
     }
   });
+  it('uses the iOS frame artwork for each branded catalog and picker preview', async () => {
+    for (const [index, name] of choices.entries()) {
+      if (name === 'Website') continue;
+      const id = ids[index].replaceAll('_', '-');
+      const source = resolve(root, `assets/images/app-icons/ios/${id}.svg`);
+      const artwork = await sharp(source).flatten().png().toBuffer();
+      const catalog = name === 'LightStandard' ? 'AppIcon' : `AppIcon${name}`;
+      for (const [asset, size] of [
+        [`${catalog}.appiconset/AppIcon-512@2x.png`, 1024],
+        [`AppIconPreview${name}.imageset/preview.png`, 256],
+      ]) {
+        const expected = await sharp(artwork).resize(size, size).removeAlpha().raw().toBuffer();
+        const actual = await sharp(resolve(root, 'apps/ios/Assets.xcassets', asset))
+          .raw()
+          .toBuffer();
+        expect(actual.length, asset).toBe(expected.length);
+        // Rasterizers can round antialiased edges differently across platforms.
+        const error = actual.reduce((sum, value, i) => sum + Math.abs(value - expected[i]), 0);
+        expect(error / actual.length, asset).toBeLessThan(0.1);
+      }
+    }
+  });
   it("places every Android mark where Figma's Android frames put it", async () => {
     // Figma's mark spans (191.98, 220.23)–(831.98, 803.76) of a 1024-unit frame; a 432px layer
     // shows the frame from -256 to 1280.

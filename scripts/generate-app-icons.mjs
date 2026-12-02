@@ -1,5 +1,5 @@
 /** Generate only the selectable mobile icon assets from checked-in artwork.
- * Run through `just app-icons`. The primary iOS artwork is checked in, not generated.
+ * Run through `just app-icons`.
  * Requires sharp (the pinned dev dependency); no Figma/sibling checkout/network.
  */
 import sharp from 'sharp';
@@ -67,34 +67,28 @@ async function renderScanlinesLayers() {
       .toBuffer(),
   };
 }
-for (const [id, name] of choices) {
-  let artwork;
-  if (id === 'light-standard') {
-    artwork = await readFile(path.join(root, 'assets/images/icon.png'));
-  } else if (id === 'website') {
-    artwork = await readFile(path.join(source, 'website.png'));
-    const logo = (await readFile(path.join(source, 'website-logo.svg'), 'utf8')).replace(
-      /<rect\b[^>]*\/>/,
-      '',
-    );
-    // The export has a 16px dark outline; keep the textured tile edge-to-edge.
-    artwork = await sharp(artwork)
-      .extract({ left: 16, top: 16, width: 992, height: 992 })
-      .resize(1024, 1024)
-      .composite([{ input: await sharp(Buffer.from(logo)).resize(1024, 1024).png().toBuffer() }])
-      .png()
-      .toBuffer();
-  } else {
-    // Dark/Reversed's export includes 32px of outside shadow. The launcher
-    // tile is its original 1024px rect; discard only that export overflow.
-    let svg = await readFile(path.join(source, `${id}.svg`), 'utf8');
-    if (id === 'dark-reversed') {
-      svg = svg
-        .replace('viewBox="0 0 1088 1088"', 'viewBox="32 32 1024 1024"')
-        .replace('width="1088" height="1088"', 'width="1024" height="1024"');
-    }
-    artwork = await sharp(Buffer.from(svg)).resize(1024, 1024).flatten().png().toBuffer();
+async function renderIosArtwork(id) {
+  if (id !== 'website') {
+    const svg = await readFile(path.join(source, `ios/${id}.svg`));
+    return sharp(svg).resize(1024, 1024).flatten().png().toBuffer();
   }
+  const logo = (await readFile(path.join(source, 'website-logo.svg'), 'utf8')).replace(
+    /<rect\b[^>]*\/>/,
+    '',
+  );
+  // The export has a 16px dark outline; keep the textured tile edge-to-edge.
+  return sharp(await readFile(path.join(source, 'website.png')))
+    .extract({ left: 16, top: 16, width: 992, height: 992 })
+    .resize(1024, 1024)
+    .composite([{ input: await sharp(Buffer.from(logo)).resize(1024, 1024).png().toBuffer() }])
+    .png()
+    .toBuffer();
+}
+const catalog = JSON.parse(
+  await readFile(path.join(ios, 'AppIcon.appiconset/Contents.json'), 'utf8'),
+);
+for (const [id, name] of choices) {
+  const artwork = await renderIosArtwork(id);
   const preview = await sharp(artwork).resize(256, 256).removeAlpha().png().toBuffer();
   await save(path.join(ios, `AppIconPreview${name}.imageset/preview.png`), preview);
   await save(
@@ -104,20 +98,19 @@ for (const [id, name] of choices) {
       info: { version: 1, author: 'xcode' },
     }),
   );
-  if (id === 'light-standard') continue;
-  const catalog = JSON.parse(
-    await readFile(path.join(ios, 'AppIcon.appiconset/Contents.json'), 'utf8'),
-  );
+  const catalogName = id === 'light-standard' ? 'AppIcon' : `AppIcon${name}`;
   for (const entry of catalog.images) {
     if (!entry.filename) continue;
     const [points] = entry.size.split('x');
     const size = Math.round(Number(points) * Number(entry.scale.replace('x', '')));
     await save(
-      path.join(ios, `AppIcon${name}.appiconset`, entry.filename),
+      path.join(ios, `${catalogName}.appiconset`, entry.filename),
       await sharp(artwork).resize(size, size).removeAlpha().png().toBuffer(),
     );
   }
-  await save(path.join(ios, `AppIcon${name}.appiconset/Contents.json`), json(catalog));
+  if (catalogName !== 'AppIcon') {
+    await save(path.join(ios, `${catalogName}.appiconset/Contents.json`), json(catalog));
+  }
 }
 for (const [id] of choices) {
   const layers = `app_icon_${id.replaceAll('-', '_')}`;
@@ -132,4 +125,4 @@ for (const [id] of choices) {
     `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@drawable/${layers}_background"/>\n  <foreground android:drawable="@drawable/${layers}_foreground"/>\n  <monochrome android:drawable="@drawable/${monochrome}"/>\n</adaptive-icon>\n`,
   );
 }
-console.log('Generated six previews, five alternate iOS catalogs and six adaptive icons.');
+console.log('Generated six previews, six iOS catalogs and six adaptive icons.');

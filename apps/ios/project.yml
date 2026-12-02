@@ -86,7 +86,6 @@ targets:
         # may be required for non-exempt strong crypto) before the first
         # production submission.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: 'NO'
-        # App icon shared with the Tauri build (Assets.xcassets/AppIcon.appiconset).
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: 'AppIconLightReversed AppIconDarkStandard AppIconDarkReversed AppIconFuto AppIconWebsite'
         INFOPLIST_KEY_CFBundleDisplayName: 'FUTO Notes'
