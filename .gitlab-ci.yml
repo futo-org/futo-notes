@@ -55,7 +55,7 @@ variables:
   # pushes `:latest`; moving consumers onto the new bytes is a deliberate edit of
   # this line, the same follow-up-commit dance `.ci-test-image` documents. Resolve
   # a new digest through project registry repository 163.
-  IMAGE_ANDROID: gitlab.futo.org:5050/futo-notes/futo-notes/ci/android@sha256:9147207d5ee2f2f680f137dd8fcaadc18bef058a0547542f29f1e21144696125
+  IMAGE_ANDROID: gitlab.futo.org:5050/futo-notes/futo-notes/ci/android@sha256:8f01699621bda00239c7ca6c442ec1e5c7da8ffb309cdca6fe0e3a64477ac5a5
   #
   # quay garbage-collects manifests no tag points at, and this pin is EXPECTED
   # TO DIE PERIODICALLY. Picking a digest that an exact version tag also held
