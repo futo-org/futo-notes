@@ -50,40 +50,28 @@ describe('packaged selectable mobile icons', () => {
       expect((await sharp(resolve(root, preview, 'preview.png')).metadata()).width).toBe(256);
     }
   });
-  it('preserves the shipped Android mark size and includes the Scanlines mole', async () => {
-    const res = resolve(root, 'apps/android/app/src/main/res');
-    async function bounds(file, visible) {
-      const { data, info } = await sharp(resolve(res, file))
+  it("places every Android mark where Figma's Android frames put it", async () => {
+    // Figma's mark spans (191.98, 220.23)–(831.98, 803.76) of a 1024-unit frame; a 432px layer
+    // shows the frame from -256 to 1280.
+    const figma = [191.98, 220.23, 831.98, 803.76].map((unit) => ((unit + 256) * 432) / 1536);
+    for (const id of ids) {
+      const { data, info } = await sharp(
+        resolve(root, `apps/android/app/src/main/res/drawable-nodpi/app_icon_${id}_foreground.png`),
+      )
         .ensureAlpha()
         .raw()
         .toBuffer({ resolveWithObject: true });
-      const xs = [],
-        ys = [];
+      const bounds = [info.width, info.height, 0, 0];
       for (let y = 0; y < info.height; y++)
         for (let x = 0; x < info.width; x++) {
-          const i = (y * info.width + x) * 4;
-          if (visible(data.subarray(i, i + 4))) {
-            xs.push(x);
-            ys.push(y);
-          }
+          if (data[(y * info.width + x) * 4 + 3] < 128) continue;
+          bounds[0] = Math.min(bounds[0], x);
+          bounds[1] = Math.min(bounds[1], y);
+          bounds[2] = Math.max(bounds[2], x + 1);
+          bounds[3] = Math.max(bounds[3], y + 1);
         }
-      return xs.length
-        ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-        : null;
+      for (let i = 0; i < 4; i++) expect(Math.abs(bounds[i] - figma[i]), id).toBeLessThanOrEqual(1);
     }
-    const original = await bounds(
-      'mipmap-xxxhdpi/ic_launcher_foreground.png',
-      ([r, g, b]) => r > 200 && g > 50 && g < 200 && b < 100,
-    );
-    const alternate = await bounds(
-      'drawable-nodpi/app_icon_futo_foreground.png',
-      ([, , , a]) => a > 250,
-    );
-    // The vector alternate and legacy raster differ by at most one antialiased pixel.
-    for (let i = 0; i < 4; i++) expect(Math.abs(alternate[i] - original[i])).toBeLessThanOrEqual(1);
-    expect(
-      await bounds('drawable-nodpi/app_icon_website_foreground.png', ([, , , a]) => a > 0),
-    ).not.toBeNull();
   });
   it('keeps MainActivity enabled and binds all six permanent launcher aliases to real assets', async () => {
     const manifest = read('apps/android/app/src/main/AndroidManifest.xml');
@@ -110,15 +98,12 @@ describe('packaged selectable mobile icons', () => {
       const resource = index === 0 ? 'ic_launcher' : `app_icon_${ids[index]}`;
       expect(alias).toContain(`@mipmap/${resource}`);
       const adaptive = read(`apps/android/app/src/main/res/mipmap-anydpi-v26/${resource}.xml`);
-      for (const match of adaptive.matchAll(/android:drawable="@(drawable|mipmap)\/([^"]+)"/g)) {
-        const [_, type, name] = match;
-        const candidates = type === 'drawable' ? ['drawable-nodpi'] : ['mipmap-xxxhdpi'];
+      for (const [, name] of adaptive.matchAll(/android:drawable="@drawable\/([^"]+)"/g)) {
         expect(
-          candidates.some((dir) =>
-            existsSync(resolve(root, `apps/android/app/src/main/res/${dir}/${name}.png`)),
-          ),
+          existsSync(resolve(root, `apps/android/app/src/main/res/drawable-nodpi/${name}.png`)),
         ).toBe(true);
       }
+      expect(adaptive.match(/android:drawable=/g)).toHaveLength(3);
       expect(adaptive).toContain('<monochrome');
       const preview = await sharp(
         resolve(root, `apps/android/app/src/main/res/drawable-nodpi/app_icon_${ids[index]}.png`),

@@ -1,5 +1,5 @@
 /** Generate only the selectable mobile icon assets from checked-in artwork.
- * Run through `just app-icons`. The primary launcher artwork stays unchanged.
+ * Run through `just app-icons`. The primary iOS artwork is checked in, not generated.
  * Requires sharp (the pinned dev dependency); no Figma/sibling checkout/network.
  */
 import sharp from 'sharp';
@@ -24,6 +24,49 @@ async function save(file, data) {
   await writeFile(file, data);
 }
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
+// Figma's Android frames (Icon page, section 422:42) are the 72dp visible viewport; a 108dp
+// adaptive layer shows that 1024-unit frame plus 256 units of bleed on each side.
+async function renderAdaptiveLayer(content) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="-256 -256 1536 1536">${content}</svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
+}
+const svgBody = (svg) => svg.replace(/^<svg\b[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+async function renderFigmaLayers(id) {
+  const body = svgBody(await readFile(path.join(source, `android/${id}.svg`), 'utf8'));
+  const tile = body.match(/<rect width="1024" height="1024"[^>]*\/>/)?.[0];
+  if (!tile) throw new Error(`Android icon frame has no 1024px tile: ${id}`);
+  const defs = body.match(/<defs>[\s\S]*<\/defs>/)?.[0] ?? '';
+  const bleed = tile.replace(
+    'width="1024" height="1024"',
+    'x="-256" y="-256" width="1536" height="1536"',
+  );
+  return {
+    foreground: await renderAdaptiveLayer(body.replace(tile, '')),
+    background: await renderAdaptiveLayer(bleed + defs),
+  };
+}
+// Scanlines has no Android frame: its 748.7-unit mole shrinks to the frames' 640 units.
+async function renderScanlinesLayers() {
+  const svg = await readFile(path.join(source, 'website-logo.svg'), 'utf8');
+  const rect = svg.match(/<rect\b[^>]*\/>/)[0];
+  const defs = svg.match(/<defs>[\s\S]*<\/defs>/)?.[0] ?? '';
+  const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 1024 1024">${rect}${defs}</svg>`;
+  // 2px / 6px at a 64px tile, normalized to the 72dp launcher viewport
+  // inside the 108dp adaptive layers (4 pixels per dp).
+  const stripes = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432"><defs><pattern id="s" width="27" height="27" patternUnits="userSpaceOnUse"><rect width="27" height="9" fill="white" fill-opacity=".09"/></pattern></defs><rect width="432" height="432" fill="url(#s)"/></svg>`,
+  );
+  return {
+    foreground: await renderAdaptiveLayer(
+      `<g transform="translate(512 512) scale(${640 / 748.7}) translate(-512 -512)">${svgBody(svg).replace(rect, '')}</g>`,
+    ),
+    background: await sharp(Buffer.from(tile))
+      .ensureAlpha()
+      .composite([{ input: stripes, blend: 'overlay' }])
+      .png()
+      .toBuffer(),
+  };
+}
 for (const [id, name] of choices) {
   let artwork;
   if (id === 'light-standard') {
@@ -76,58 +119,18 @@ for (const [id, name] of choices) {
     );
   }
   await save(path.join(ios, `AppIcon${name}.appiconset/Contents.json`), json(catalog));
-  const resource = `app_icon_${id.replaceAll('-', '_')}`;
-  // Background is the full tile; a smaller transparent mark fits the adaptive
-  // safe region. Scanlines uses only its textured background.
-  let foreground, background;
-  {
-    const svg = await readFile(
-      path.join(source, id === 'website' ? 'website-logo.svg' : `${id}.svg`),
-      'utf8',
-    );
-    const rect = svg.match(/<rect\b[^>]*\/>/)[0];
-    const defs = svg.match(/<defs>[\s\S]*<\/defs>/)?.[0] ?? '';
-    const box = id === 'dark-reversed' ? '32 32 1024 1024' : '0 0 1024 1024';
-    const bgSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="${box}">${rect}${defs}</svg>`;
-    background = await sharp(Buffer.from(bgSvg)).png().toBuffer();
-    let mark = svg.replace(rect, '');
-    if (id === 'dark-reversed')
-      mark = mark.replace('viewBox="0 0 1088 1088"', 'viewBox="32 32 1024 1024"');
-    // Match the shipped primary foreground: a 228 × 208px mark in a 432px layer.
-    foreground = await sharp(Buffer.from(mark))
-      .resize(312, 312)
-      .extend({ top: 60, bottom: 60, left: 60, right: 60, background: '#00000000' })
-      .png()
-      .toBuffer();
-    if (id === 'website') {
-      // 2px / 6px at a 64px tile, normalized to the 72dp launcher viewport
-      // inside the 108dp adaptive layers (4 pixels per dp).
-      const stripes = Buffer.from(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432"><defs><pattern id="s" width="27" height="27" patternUnits="userSpaceOnUse"><rect width="27" height="9" fill="white" fill-opacity=".09"/></pattern></defs><rect width="432" height="432" fill="url(#s)"/></svg>`,
-      );
-      background = await sharp(background)
-        .ensureAlpha()
-        .composite([{ input: stripes, blend: 'overlay' }])
-        .png()
-        .toBuffer();
-    }
-  }
-  await save(path.join(android, `drawable-nodpi/${resource}_foreground.png`), foreground);
-  await save(path.join(android, `drawable-nodpi/${resource}_background.png`), background);
+}
+for (const [id] of choices) {
+  const layers = `app_icon_${id.replaceAll('-', '_')}`;
+  const { foreground, background } =
+    id === 'website' ? await renderScanlinesLayers() : await renderFigmaLayers(id);
+  await save(path.join(android, `drawable-nodpi/${layers}_foreground.png`), foreground);
+  await save(path.join(android, `drawable-nodpi/${layers}_background.png`), background);
+  // Themed icons keep only the alpha: the FUTO frame's white mole serves the five Figma choices.
+  const monochrome = id === 'website' ? `${layers}_foreground` : 'app_icon_futo_foreground';
   await save(
-    path.join(android, `mipmap-anydpi-v26/${resource}.xml`),
-    `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@drawable/${resource}_background"/>\n  <foreground android:drawable="@drawable/${resource}_foreground"/>\n  <monochrome android:drawable="@drawable/${id === 'website' ? resource + '_foreground' : 'app_icon_monochrome'}"/>\n</adaptive-icon>\n`,
+    path.join(android, `mipmap-anydpi-v26/${id === 'light-standard' ? 'ic_launcher' : layers}.xml`),
+    `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@drawable/${layers}_background"/>\n  <foreground android:drawable="@drawable/${layers}_foreground"/>\n  <monochrome android:drawable="@drawable/${monochrome}"/>\n</adaptive-icon>\n`,
   );
 }
-// The monochrome mark is shared: themed icons deliberately discard color/texture.
-const svg = await readFile(path.join(source, 'futo.svg'), 'utf8');
-const mark = svg.replace(/<rect\b[^>]*\/>/, '');
-await save(
-  path.join(android, 'drawable-nodpi/app_icon_monochrome.png'),
-  await sharp(Buffer.from(mark))
-    .resize(312, 312)
-    .extend({ top: 60, bottom: 60, left: 60, right: 60, background: '#00000000' })
-    .png()
-    .toBuffer(),
-);
-console.log('Generated six previews, five alternate catalogs and adaptive icons.');
+console.log('Generated six previews, five alternate iOS catalogs and six adaptive icons.');

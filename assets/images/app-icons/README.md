@@ -2,10 +2,24 @@
 
 Regenerate platform catalogs, adaptive layers, and picker previews with `just app-icons`.
 The generator uses the pinned `sharp` dev dependency and only checked-in sources.
-The existing `assets/images/icon.png`, primary iOS catalog, and Android primary
-foreground/background retain their original artwork and geometry.
+The existing `assets/images/icon.png` and primary iOS catalog are checked in, not generated.
 
-The four SVGs are original vector assets downloaded on 2026-10-02 from the
+Android launcher icons, the primary included, come from the Android section (`422:42`) of the
+Icon page, exported as SVG on 2026-12-02 with only Figma's canvas and section wrapper removed.
+Each 1024px frame is the 72dp visible viewport, so a 108dp adaptive layer renders it with 256
+units of bleed on every side.
+
+| Source                       | Figma frame          |
+| ---------------------------- | -------------------- |
+| `android/light-standard.svg` | `422:22` Light       |
+| `android/light-reversed.svg` | `422:25` Deep Orange |
+| `android/dark-standard.svg`  | `422:28` Dark        |
+| `android/dark-reversed.svg`  | `422:31` Amber       |
+| `android/futo.svg`           | `422:34` FUTO        |
+
+Scanlines has no Android frame: its mole is scaled to the frames' 640-unit mark.
+
+The four SVGs below feed iOS only. They are original vector assets downloaded on 2026-10-02 from the
 [FUTO Notes branding file](https://www.figma.com/design/aRkXaG6PNHotvdR1fnZ4xW/FUTO-Notes---Branding):
 
 | Source               | Figma node |
@@ -29,9 +43,9 @@ composition follows ProjectCard in `src/routes/projects/index.tsx` and
 `.scanlines-sm` in `src/styles/styles.css` in the sibling website project;
 regeneration never accesses that checkout.
 
-Android themed icons use the same monochrome mole for the five branded choices.
+Android themed icons use the FUTO frame's white mole for the five branded choices.
 Scanlines uses its white website mole; system tinting can suppress its colors
 and texture.
 
 Scanlines retains the stable `website` / `Website` asset identity for saved selections.
-Android alternate marks match the original launcher foreground size; picker previews use rounded corners.
+Picker previews use rounded corners.
