@@ -68,6 +68,51 @@ fn deleting_the_password_or_token_clears_it_and_a_second_delete_is_harmless() {
     session_token_delete_impl(&store, root).unwrap();
 }
 
+#[test]
+fn the_password_account_is_still_the_bare_notes_root_path() {
+    // Storage compatibility, not cosmetics: v2.0.3 and every earlier release
+    // keyed the saved sync password by the bare notes-root path and the
+    // self-hosted session token by `session-token:<root>`. Changing either
+    // strands an existing user's saved credentials on upgrade.
+    let store = MemStore::default();
+    let root = Path::new("/home/u/Documents/futo-notes");
+
+    store
+        .set("/home/u/Documents/futo-notes", "saved-by-v2.0.3")
+        .unwrap();
+    store
+        .set(
+            "session-token:/home/u/Documents/futo-notes",
+            "token-by-v2.0.3",
+        )
+        .unwrap();
+    assert_eq!(
+        get_impl(&store, root).unwrap().as_deref(),
+        Some("saved-by-v2.0.3")
+    );
+    assert_eq!(
+        session_token_get_impl(&store, root).unwrap().as_deref(),
+        Some("token-by-v2.0.3")
+    );
+
+    set_impl(&store, root, "new-password").unwrap();
+    session_token_set_impl(&store, root, "new-token").unwrap();
+    assert_eq!(
+        store
+            .get("/home/u/Documents/futo-notes")
+            .unwrap()
+            .as_deref(),
+        Some("new-password")
+    );
+    assert_eq!(
+        store
+            .get("session-token:/home/u/Documents/futo-notes")
+            .unwrap()
+            .as_deref(),
+        Some("new-token")
+    );
+}
+
 // ── Hosted secrets ───────────────────────────────────────────────────
 
 use futo_notes_sync::VaultSecrets;
