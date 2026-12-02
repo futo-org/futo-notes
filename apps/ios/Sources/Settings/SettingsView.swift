@@ -168,6 +168,7 @@ struct SettingsView: View {
                         } label: {
                             Text(localization.localizedText("settings.debug.testCrash.title"))
                         }
+                        TestLicenseButton()
                     #endif
                 }
             }

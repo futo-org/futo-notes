@@ -238,6 +238,14 @@ class LicenseModel(
     }
 
     /**
+     * Debug builds only (Settings → Debug): enters [TEST_LICENSE] through the
+     * path a pasted key takes, so a dev build can be switched to Licensed offline.
+     */
+    suspend fun activateTestLicense() {
+        enterKey(TEST_LICENSE)
+    }
+
+    /**
      * Wiped by Full reset like every other preference (settings.md, Danger
      * zone). Deliberately silent: the user is already looking at a reset.
      */
@@ -269,3 +277,18 @@ class LicenseModel(
         if (BuildConfig.DEBUG) Log.i(LICENSE_LOG_TAG, "license applied: ${acceptance.view.status}")
     }
 }
+
+/**
+ * A real staging license — the pair the instrumented tests' `LicenseFixture`
+ * carries. A release build would reject it: it verifies against the production
+ * key (M3), and the only caller sits behind `BuildConfig.DEBUG`.
+ */
+private const val TEST_LICENSE =
+    "FN-AB12-CD34-EF56-GH78-JK12-MN34-PQ56-RS78/" +
+        "v2.eyJrZXkiOiJGTi1BQjEyLUNEMzQtRUY1Ni1HSDc4LUpLMTItTU4zNC1QUTU2LVJTNzgiLCJwcm9kdWN0IjoiZ" +
+        "nV0by1ub3RlcyIsImlzc3VlZF9hdCI6IjIwMjYtMDEtMTVUMTA6MzA6MDBaIiwiZXhwaXJlc19hdCI6IjIwMjktM" +
+        "DEtMTVUMTA6MzA6MDBaIn0.FGk9lAe8Bh-RumaXsq5guBjWK_CnwZK1UI2qwyiA7_P1j5T-XnX9FJmPZGgaxbALE" +
+        "5vAJO4wqLbJwPduYQMJwQekUfHnh_wo5i4leOzaspS2NlUltCc7kDmB0--BVuWuxU5TWqHfmBop49MFfIZ4zysQ9" +
+        "WSvh8DQ77cJeOv8QI5Sg1y1ThMEeColOxM8QSITNMr3Zo1vAhZxYv4chJw1YQYjop_EAD18L-_oqrlk48v_9EeS-" +
+        "OoQar46Q0hoGR-TKP03TgZs18dVZIeJOZ_k9eQTHaE2vkNXvG59lTDvKyZSKouOJ2rgiyoZV0a65BujEN-rNOyat" +
+        "iauydFjCb2FSw"

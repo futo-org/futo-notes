@@ -13,8 +13,9 @@ package com.futo.notes.license
  * test-only and never baked into a build. Re-mint them with
  * `FUTO_NOTES_STAGING_KEY=… node scripts/gen-license-fixture.mjs --staging`
  * (the staging private key is never in this repo). Same strings as iOS
- * `LicenseFixture.swift`. If the staging key is rotated without re-minting,
- * these tests go red — the correct red.
+ * `LicenseFixture.swift` and every other copy the script lists. If the
+ * staging key is rotated without re-minting, these tests go red — the correct
+ * red.
  */
 object LicenseFixture {
     const val KEY = "FN-AB12-CD34-EF56-GH78-JK12-MN34-PQ56-RS78"

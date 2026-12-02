@@ -151,6 +151,10 @@
             "subscriptionRequired": "Refused 402 (sync paused)"
           },
           "successfulSync": "Successful sync"
+        },
+        "testLicense": {
+          "activate": "Activate test license",
+          "description": "Switches this dev build between Licensed and Unlicensed with the staging test key. Works offline."
         }
       },
       "dialogs": {

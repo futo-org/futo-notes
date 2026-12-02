@@ -12,13 +12,14 @@ import Foundation
 /// test-only and never baked into a build. Re-mint them with
 /// `FUTO_NOTES_STAGING_KEY=… node scripts/gen-license-fixture.mjs --staging`
 /// (the staging private key is never in this repo); the same strings are carried
-/// by Android's `LicenseFixture.kt` and the FFI contract tests. If the staging key
-/// is rotated without re-minting, these tests go red — the correct red.
+/// by Android's `LicenseFixture.kt`, the FFI contract tests and each shell's debug
+/// "Activate test license" (the script lists every copy). If the staging key is
+/// rotated without re-minting, these tests go red — the correct red.
 ///
 /// Deliberately free of `@testable import FutoNotesNative`: `apps/ios/project.yml`
 /// compiles this one file into the UI-test target as well, so
 /// `LicensePlateTests` drives the same pair through a real `futonotes://` link
-/// without a fourth copy of it existing (`scripts/gen-license-fixture.mjs`
+/// without a UI-test copy of it existing (`scripts/gen-license-fixture.mjs`
 /// enumerates the consumers).
 enum LicenseFixture {
     static let key = "FN-AB12-CD34-EF56-GH78-JK12-MN34-PQ56-RS78"

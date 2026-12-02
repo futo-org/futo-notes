@@ -290,6 +290,17 @@ struct LicenseModelTests {
         #expect(LicenseStorage(defaults: defaults).read()?.key == LicenseFixture.key)
     }
 
+    /// Settings' debug toggle carries its own copy of the staging pair; this is
+    /// what goes red if that copy is mistyped or misses a re-mint.
+    @Test("the debug test license licenses a dev build")
+    func debugTestLicenseActivates() async {
+        let license = model().0
+
+        await license.activateTestLicense()
+
+        #expect(license.view?.status == .licensed)
+    }
+
     /// Nothing is stored on a failure, so a bad paste leaves whatever was there
     /// alone — and the user is told the key is not valid, never why.
     @Test("an unrecognisable paste stores nothing")
