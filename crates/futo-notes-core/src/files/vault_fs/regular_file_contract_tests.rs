@@ -65,8 +65,10 @@ regular_file_contract!(shipped_implementation, platform);
 regular_file_contract!(portable_implementation, fallback);
 
 /// Windows' filesystem boundary refuses a `:` in any component (a drive prefix,
-/// an alternate data stream); Unix keeps it as an ordinary character. Both rules
-/// are asserted in every build, by name, against the exact refusal.
+/// an alternate data stream); Unix keeps it as an ordinary character. The Windows
+/// rule is asserted in every build, by name, against the exact refusal. The Unix
+/// rule is asserted only off Windows: a Windows host's own path parser reads a
+/// leading `C:` as a drive prefix whatever the rule says.
 #[test]
 fn a_colon_component_is_refused_only_under_the_windows_rule() {
     use super::relative_components_on;
@@ -80,6 +82,7 @@ fn a_colon_component_is_refused_only_under_the_windows_rule() {
             relative_components_on(relative, true),
             Err(format!("unsafe vault-relative path: {relative}")),
         );
+        #[cfg(not(windows))]
         assert!(
             relative_components_on(relative, false).is_ok(),
             "{relative}"
