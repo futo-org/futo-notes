@@ -10,6 +10,7 @@ import { createExternalChangeCoordinator } from './createExternalChangeCoordinat
 import {
   classifySyncError,
   isCertificateRejection,
+  isNoNetworkError,
   syncErrorDedupeKey,
   syncStopReason,
   type SyncErrorClass,
@@ -294,9 +295,26 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
 
   let syncCoord: SyncCoordinator | null = null;
 
+  /** Offline explains the failure, so the source's reconnecting clock restarts
+   *  rather than escalating the moment the network returns. */
+  function markNoNetwork(source: SyncErrorSource): void {
+    syncOffline = true;
+    failureState.clearSource(source);
+  }
+
+  /** A failure that is not "no network" reached the network (a refusal, a
+   *  timeout, an HTTP error), so error-detected offline no longer holds and must
+   *  not hide it. The webview's own offline report still wins. */
+  function markNetworkReached(): void {
+    if (navigator.onLine) syncOffline = false;
+  }
+
   function handleLiveState(payload: LiveStatePayload): void {
     live = payload.live;
-    if (payload.message) {
+    if (payload.message && isNoNetworkError(payload.message)) {
+      markNoNetwork('stream');
+    } else if (payload.message) {
+      markNetworkReached();
       const source = payload.status === 'cycle-error' ? 'sync' : 'stream';
       const message = syncErrorDedupeKey(payload.message);
       const errorClass =
@@ -305,6 +323,7 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
           : 'actionable';
       failureState.reportFailure(message, { source, class: errorClass });
     } else if (payload.live) {
+      syncOffline = false;
       failureState.clearSource('stream');
     }
   }
@@ -334,6 +353,7 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
    * what clears the banner (`hostedWriteRefusal`).
    */
   function handleSyncComplete(summary: SyncSummary, trigger?: SyncTrigger): Promise<void> {
+    syncOffline = false;
     recordWriteRefusal(summary.writeRefusal);
     return reconcileCompletion(summary, trigger);
   }
@@ -358,6 +378,15 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
     startAutoSync({
       onSyncComplete: (summary, trigger) => void handleSyncComplete(summary, trigger),
       onSyncError: (err, trigger) => {
+        // No network is not a failure to wait out or escalate: the status bar
+        // says offline, and the next cycle that gets through clears it.
+        // Sync now still reports it, because the person asked.
+        if (isNoNetworkError(err)) {
+          if (trigger !== 'manual') return markNoNetwork('sync');
+          syncOffline = true;
+        } else {
+          markNetworkReached();
+        }
         failureState.reportFailure(syncErrorDedupeKey(err), {
           source: 'sync',
           class: classifySyncError(err),

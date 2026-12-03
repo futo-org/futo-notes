@@ -29,6 +29,25 @@
   `apps/tauri/src-tauri/src/sync/tauri_events.rs` (`on_cycle_error`),
   futo-notes-sync `session::run_cycle`
 
+- **Desktop shows offline when the network is gone, whatever the browser says.**
+  The offline icon outranks the syncing, reconnecting, and ⚠ indicators. It
+  shows when the webview reports offline, and also when a sync cycle or the live
+  stream fails because the device has no network: no route out (`Network is
+  unreachable`, `Network is down`, Windows' `unreachable network`) or no name
+  resolution (`dns error`). macOS WebKit keeps `navigator.onLine` true while any
+  interface has an address, and a VPN tunnel such as Tailscale keeps one with
+  Wi-Fi off, so the browser signal alone left the reconnecting spinner up. Such a
+  failure enters neither the reconnecting state nor the 3-minute escalation and
+  toasts nothing (manual Sync now still reports it). Retries continue; the next
+  completed cycle, a stream reconnect, the webview's `online` event, or any
+  failure that reached the network (refused, timed out, an HTTP error) clears
+  offline, so it never hides a ⚠. A refused or timed-out connection is not
+  offline — it may be the server — and keeps the reconnecting path. Trade-off:
+  a server hostname that stops resolving while the network is up also reads as
+  offline, because the OS words it the same as having no DNS at all; Sync now
+  still reports it. → syncErrorClassification.ts
+  (`isNoNetworkError`), syncManager.svelte.ts (`syncOffline`)
+
 - **Native shells surface per-item failures on their Sync screen.** The FFI
   `SyncSummary` carries the per-item `failures` (kind, HTTP status) plus the
   core-computed `failure_message` — on `sync_now` AND live `on_synced` alike

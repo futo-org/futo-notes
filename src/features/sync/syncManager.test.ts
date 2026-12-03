@@ -162,6 +162,76 @@ describe('sync transport grace period', () => {
   });
 });
 
+/**
+ * macOS WebKit keeps `navigator.onLine` true while any interface has an
+ * address — a VPN tunnel such as Tailscale's counts — so turning Wi-Fi off
+ * fired no `offline` event and every cycle fell into the reconnecting spinner.
+ */
+describe('a failure that means the device has no network', () => {
+  const unreachable =
+    'error sending request for url (https://notes.example.com/api/sync): client error (Connect): tcp connect error: Network is unreachable (os error 51)';
+  const noDns =
+    'connect: error sending request for url (https://notes.example.com/api/events): client error (Connect): dns error: failed to lookup address information: nodename nor servname provided, or not known';
+
+  it('shows offline, not the reconnecting spinner, and never escalates', () => {
+    const { manager, toasts } = makeManager();
+    manager.start();
+    const startedAt = Date.parse('2026-12-03T10:00:00Z');
+    for (let elapsed = 0; elapsed <= 600_000; elapsed += 15_000) {
+      vi.setSystemTime(new Date(startedAt + elapsed));
+      autoSyncCallbacks!.onSyncError(new Error(unreachable), 'poll');
+      manager.handleLiveState({ live: false, status: 'reconnecting', message: noDns });
+    }
+
+    expect(manager.syncOffline).toBe(true);
+    expect(manager.reconnecting).toBe(false);
+    expect(manager.syncError).toBe(false);
+    expect(toasts).toEqual([]);
+  });
+
+  it('clears offline when a cycle completes or the stream reconnects', async () => {
+    const { manager } = makeManager();
+    manager.start();
+    autoSyncCallbacks!.onSyncError(new Error(unreachable), 'poll');
+    await manager.handleSyncComplete(emptySummary, 'poll');
+    expect(manager.syncOffline).toBe(false);
+
+    manager.handleLiveState({ live: false, status: 'reconnecting', message: noDns });
+    expect(manager.syncOffline).toBe(true);
+    manager.handleLiveState({ live: true, status: 'connected' });
+    expect(manager.syncOffline).toBe(false);
+  });
+
+  it('a later failure that reached the network ends offline so its ⚠ is not hidden', () => {
+    const { manager } = makeManager();
+    manager.start();
+    manager.handleLiveState({ live: false, status: 'reconnecting', message: noDns });
+    autoSyncCallbacks!.onSyncError(new Error('HTTP 500: internal error'), 'poll');
+    expect(manager.syncOffline).toBe(false);
+    expect(manager.syncError).toBe(true);
+  });
+
+  it('Sync now still reports the failure while showing offline', () => {
+    const { manager, toasts } = makeManager();
+    manager.start();
+    autoSyncCallbacks!.onSyncError(new Error(unreachable), 'manual');
+    expect(manager.syncOffline).toBe(true);
+    expect(manager.syncError).toBe(true);
+    expect(toasts).toHaveLength(1);
+  });
+
+  it('leaves a server that refuses or times out in the reconnecting state', () => {
+    const { manager } = makeManager();
+    manager.start();
+    autoSyncCallbacks!.onSyncError(
+      new Error('error sending request: tcp connect error: Connection refused (os error 61)'),
+      'poll',
+    );
+    expect(manager.syncOffline).toBe(false);
+    expect(manager.reconnecting).toBe(true);
+  });
+});
+
 describe('sync error escalation policy', () => {
   it('surfaces every manual failure immediately', () => {
     const { manager, toasts } = makeManager();
