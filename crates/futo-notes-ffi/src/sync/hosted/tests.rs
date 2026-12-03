@@ -91,11 +91,13 @@ fn a_scanned_code_carries_what_the_confirmation_sheet_shows() {
         Box::new(StubSecrets(None)),
     )
     .expect("client");
-    // A payload in the engine's own format: 32 bytes of key as unpadded
-    // base64url, the version tag, and the two self-reported strings.
+    // A payload in the engine's own format: the version tag, 32 bytes of key
+    // and 32 bytes of code secret as unpadded base64url, and the two
+    // self-reported strings.
     let code = concat!(
-        r#"{"futo_notes_pairing":1,"id":"pairing-1","#,
+        r#"{"futo_notes_pairing":2,"id":"pairing-1","#,
         r#""public_key":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc","#,
+        r#""code_secret":"CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg","#,
         r#""device_name":"Kitchen laptop","platform":"desktop"}"#,
     );
 

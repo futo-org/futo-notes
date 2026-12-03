@@ -27,7 +27,8 @@ use std::time::{Duration, Instant};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64URL;
 use base64::Engine;
 use futo_notes_core::e2ee::{
-    open_sealed_vault_key, seal_vault_key, PairingKeyPair, PAIRING_KEY_BYTES,
+    generate_pairing_code_secret, open_sealed_vault_key, seal_vault_key, PairingKeyPair,
+    PAIRING_CODE_SECRET_BYTES, PAIRING_KEY_BYTES,
 };
 use serde::{Deserialize, Serialize};
 
@@ -55,11 +56,12 @@ const MAX_FIELD_BYTES: usize = 1024;
 
 /// The QR payload's format tag and version. A scanner points at whatever is
 /// in front of it, so a code that is not this is refused rather than
-/// half-parsed.
-const PAYLOAD_VERSION: u8 = 1;
+/// half-parsed. Version 2 added the code secret; a build that speaks only 1
+/// refuses a version-2 code instead of sealing the key without it.
+const PAYLOAD_VERSION: u8 = 2;
 
 /// What the new device shows, and how long it has to be scanned.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct PairingCode {
     /// The string to render as a QR code. A scanner hands exactly this back
     /// to [`HostedSetup::complete_pairing`] on the other device.
@@ -69,18 +71,43 @@ pub struct PairingCode {
     pub expires_at: String,
 }
 
+/// Redacted on purpose: the payload carries the code secret.
+impl std::fmt::Debug for PairingCode {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PairingCode")
+            .field("payload", &"<redacted>")
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
+}
+
 /// A scanned pairing code, parsed and nothing more.
 ///
 /// Only [`HostedSetup::complete_pairing`] builds one and only
 /// [`HostedSetup::confirm_pairing`] takes one, which is what makes the confirm
 /// sheet a real gate instead of a convention: there is no way to reach the
 /// relay with a scanned string that has not been through it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct PairingRequest {
     id: String,
     public_key: [u8; PAIRING_KEY_BYTES],
+    code_secret: [u8; PAIRING_CODE_SECRET_BYTES],
     device_name: String,
     platform: String,
+}
+
+/// Redacted on purpose: the code secret must never reach a log.
+impl std::fmt::Debug for PairingRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PairingRequest")
+            .field("id", &self.id)
+            .field("device_name", &self.device_name)
+            .field("platform", &self.platform)
+            .field("code_secret", &"<redacted>")
+            .finish_non_exhaustive()
+    }
 }
 
 impl PairingRequest {
@@ -108,13 +135,15 @@ pub enum PairingOutcome {
     Cancelled,
 }
 
-/// The one-time keypair and the pairing it belongs to, held only in memory for
-/// the few minutes between drawing the code and collecting the key.
+/// The one-time keypair, the code secret, and the pairing they belong to, held
+/// only in memory for the few minutes between drawing the code and collecting
+/// the key.
 ///
 /// No `Debug`: the secret half is in here.
 pub(super) struct PendingPairing {
     id: String,
     keys: PairingKeyPair,
+    code_secret: [u8; PAIRING_CODE_SECRET_BYTES],
     /// When the relay stops serving this pairing, measured on this device's
     /// own clock so a `404` after it can be reported as expiry rather than as
     /// a pairing somebody else spent.
@@ -129,6 +158,9 @@ struct Payload {
     id: String,
     /// The one-time X25519 public key, 32 bytes as unpadded base64url.
     public_key: String,
+    /// 32 random bytes as unpadded base64url, in the code and nowhere else:
+    /// the relay is never given it.
+    code_secret: String,
     device_name: String,
     platform: String,
 }
@@ -149,9 +181,10 @@ impl HostedSetup {
     /// Opens a pairing and returns the code for this device to show.
     ///
     /// Called on the **new** device, which is signed in and has no vault key.
-    /// It mints a one-time keypair, publishes the public half to the relay
-    /// with `device_name` and this build's platform, and keeps the private
-    /// half here. Follow it with [`HostedSetup::await_pairing`].
+    /// It mints a one-time keypair and a code secret, publishes the public half
+    /// to the relay with `device_name` and this build's platform, and keeps the
+    /// private half and the code secret here. The code secret goes into the QR
+    /// code only. Follow it with [`HostedSetup::await_pairing`].
     ///
     /// Calling it again abandons the previous pairing — which is what a person
     /// pressing "show a new code" means. The abandoned one ages out on the
@@ -159,6 +192,7 @@ impl HostedSetup {
     pub async fn begin_pairing(&self, device_name: &str) -> Result<PairingCode, HostedError> {
         let http = self.authorized().await?;
         let keys = PairingKeyPair::generate();
+        let code_secret = generate_pairing_code_secret();
         let public_key = BASE64URL.encode(keys.public);
         let device_name = bounded(device_name);
         let created = http
@@ -168,11 +202,13 @@ impl HostedSetup {
         // The same four values the relay was given, which is what makes the
         // code self-contained: the server stores them and never serves them
         // back, so the QR payload is the only place the scanning device can
-        // read the public key and the name from.
+        // read the public key and the name from. Plus the code secret, which
+        // the relay never sees.
         let payload = Payload {
             futo_notes_pairing: PAYLOAD_VERSION,
             id: created.id.clone(),
             public_key,
+            code_secret: BASE64URL.encode(code_secret),
             device_name: device_name.to_owned(),
             platform: device_platform().to_owned(),
         };
@@ -182,6 +218,7 @@ impl HostedSetup {
         *self.pairing.lock().expect("pending pairing lock") = Some(PendingPairing {
             id: created.id,
             keys,
+            code_secret,
             deadline: Instant::now() + remaining(&created.expires_at),
         });
         Ok(PairingCode {
@@ -208,6 +245,11 @@ impl HostedSetup {
             .map_err(|_| HostedError::PairingCodeInvalid)?
             .try_into()
             .map_err(|_| HostedError::PairingCodeInvalid)?;
+        let code_secret: [u8; PAIRING_CODE_SECRET_BYTES] = BASE64URL
+            .decode(&payload.code_secret)
+            .map_err(|_| HostedError::PairingCodeInvalid)?
+            .try_into()
+            .map_err(|_| HostedError::PairingCodeInvalid)?;
         if payload.id.is_empty()
             || payload.device_name.is_empty()
             || payload.platform.is_empty()
@@ -220,13 +262,14 @@ impl HostedSetup {
         Ok(PairingRequest {
             id: payload.id,
             public_key,
+            code_secret,
             device_name: payload.device_name,
             platform: payload.platform,
         })
     }
 
     /// The confirm step: seals this device's vault key to the scanned public
-    /// key and posts it to the relay. This is the only thing that sends a
+    /// key and code secret and posts it to the relay. This is the only thing that sends a
     /// vault key anywhere, and the only way to reach it is with a
     /// [`PairingRequest`] that [`HostedSetup::complete_pairing`] produced.
     ///
@@ -237,7 +280,7 @@ impl HostedSetup {
             .stored_vault_key()
             .await?
             .ok_or(HostedError::VaultLocked)?;
-        let sealed = seal_vault_key(&request.public_key, &vault_key)
+        let sealed = seal_vault_key(&request.public_key, &request.code_secret, &vault_key)
             .map_err(|error| HostedError::Crypto(error.to_string()))?;
         self.authorized()
             .await?
@@ -255,10 +298,15 @@ impl HostedSetup {
     /// and walking away are the same thing seen from here: the wait ends at
     /// the code's expiry with [`HostedError::PairingExpired`].
     pub async fn await_pairing(&self, request: WaitRequest) -> Result<PairingOutcome, HostedError> {
-        let (id, secret, deadline) = {
+        let (id, secret, code_secret, deadline) = {
             let pending = self.pairing.lock().expect("pending pairing lock");
             let pending = pending.as_ref().ok_or(HostedError::PairingNotStarted)?;
-            (pending.id.clone(), pending.keys.secret, pending.deadline)
+            (
+                pending.id.clone(),
+                pending.keys.secret,
+                pending.code_secret,
+                pending.deadline,
+            )
         };
         // The wait never outlives what it is waiting on: the relay stops
         // serving this pairing at its own five-minute mark.
@@ -299,11 +347,11 @@ impl HostedSetup {
         let sealed = BASE64URL.decode(&ciphertext).map_err(|error| {
             HostedError::Crypto(format!("the sealed vault key is not base64url: {error}"))
         })?;
-        let vault_key = open_sealed_vault_key(&secret, &sealed)
+        let vault_key = open_sealed_vault_key(&secret, &code_secret, &sealed)
             .map_err(|error| HostedError::Crypto(error.to_string()))?;
         self.keep(vault_key).await?;
-        // Spent: the relay deleted it when it served the key, and the secret
-        // half has no second use.
+        // Spent: the relay deleted it when it served the key, and the secrets
+        // have no second use.
         *self.pairing.lock().expect("pending pairing lock") = None;
         Ok(PairingOutcome::Paired)
     }

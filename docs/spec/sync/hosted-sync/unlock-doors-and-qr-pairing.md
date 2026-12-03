@@ -112,17 +112,26 @@
   `sync.hosted.pairing.expired` / `.refused`
 - **QR pairing moves the vault key between two devices, new-device-shows.** The
   new device opens a pairing on the server's account-scoped relay and shows a
-  code carrying the pairing id, a **one-time X25519 public key**, and its own
-  name and platform; the unlocked device scans it, confirms, seals the vault key
-  to that public key, and posts the ciphertext; the new device collects it,
-  opens it, and keeps the key — after which it is indistinguishable from a
-  device set up by password. The private half of the one-time key never leaves
-  the new device: it lives only in memory for the life of the code and is never
+  code carrying the pairing id, a **one-time X25519 public key**, a **32-byte
+  code secret**, and its own name and platform; the unlocked device scans it,
+  confirms, seals the vault key to that public key and code secret, and posts
+  the ciphertext; the new device collects it, opens it, and keeps the key —
+  after which it is indistinguishable from a device set up by password. The
+  private half of the one-time key never leaves the new device: it lives only in
+  memory, until the pairing completes or a new code replaces it, and is never
   returned across the FFI or Tauri boundary.
   → `hosted/pairing.rs` `begin_pairing` / `await_pairing`, `e2ee/sealed_box.rs`,
   `tests/cross-platform-sync.mjs` (`hosted pairing between two desktop
   instances`, which passes the payload between two real app instances as a
   string, the camera being the one part a test cannot have)
+- **The code secret travels only through the camera.** The relay assigns the
+  pairing id and is given the public key, name and platform, never the code
+  secret, which is held in memory exactly as long as the private key. The box
+  key needs both the X25519 shared secret and the code secret, so a recording
+  of the relay or of the traffic to it cannot open the box even after X25519 is
+  broken (as a large quantum computer could). A code without a code secret, including a
+  version-1 code, is refused as not a pairing code.
+  → `hosted/pairing.rs` `PAYLOAD_VERSION`, `e2ee/sealed_box.rs` `sealed_box_key`
 - **A wrong scan sends nothing, structurally.** Reading a scanned code parses and
   returns the device name for the confirmation sheet; it touches no network, no
   secret store, and no vault key. Sealing and posting happen only in the confirm

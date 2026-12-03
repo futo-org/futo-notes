@@ -44,13 +44,19 @@ release, behind a build-time flag that is off for store builds until launch.
    device touches no other. Self-hosted password mode keeps today's behavior (password stored,
    login derives the key).
 5. **QR pairing, new device shows the code.** The new device, already logged in, generates a
-   one-time X25519 keypair and a pairing id and shows them plus its device name as a QR. The
+   one-time X25519 keypair, opens a pairing on the relay (which assigns its id), and shows the id,
+   the public key and its device name as a QR. The
    unlocked device scans, shows one confirm sheet naming the new device ("Give this device access
    to your notes?"), encrypts the vault key to the public key, and posts the ciphertext to an
    account-scoped relay on the server; the new device polls and decrypts. Desktops can show a
    code, phones can scan one, so laptop-as-new-device works without a camera. The one case with
    no camera on the scanning side (desktop unlocked, phone new) falls back to typing the vault
    password. No verification code beyond the confirm sheet: the screens are side by side.
+   *Amended 2026-12-02:* the code also carries a 32-byte secret the relay is never given, and the
+   box key is derived from the X25519 shared secret and that secret together, so a recorded
+   pairing stays closed to someone who later breaks X25519 (record-now, decrypt-later). Chosen
+   over a post-quantum KEM (ML-KEM) because it needs no new primitive, no server change, and adds
+   about 60 characters to the QR payload instead of about 1,600.
 6. **Recovery key format.** 128 bits of entropy as Crockford base32 with a check character,
    seven groups of four. Case-insensitive, no `0/O` or `1/I` ambiguity, a typo is caught before
    any unwrap. HKDF derives the wrap key; no slow KDF is needed at that entropy. The save screen

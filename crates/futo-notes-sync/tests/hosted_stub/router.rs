@@ -145,6 +145,12 @@ impl Respond for Router {
                 let Ok(sent) = request.body_json::<serde_json::Value>() else {
                     return hosted_error(400, "invalid_request");
                 };
+                // Exactly these three and nothing else: the pairing code's
+                // secret must never reach the relay, so a client that sent
+                // any extra field fails every pairing scenario here.
+                if !has_exactly(&sent, &["public_key", "device_name", "platform"]) {
+                    return hosted_error(400, "invalid_request");
+                }
                 for field in ["public_key", "device_name", "platform"] {
                     match sent.get(field).and_then(serde_json::Value::as_str) {
                         Some(value) if !value.is_empty() && value.chars().count() <= 1024 => {}
@@ -175,6 +181,7 @@ impl Respond for Router {
                 let Some(ciphertext) = request
                     .body_json::<serde_json::Value>()
                     .ok()
+                    .filter(|sent| has_exactly(sent, &["ciphertext"]))
                     .and_then(|sent| sent["ciphertext"].as_str().map(str::to_owned))
                     .filter(|value| !value.is_empty() && value.chars().count() <= 1024)
                 else {
@@ -224,4 +231,11 @@ impl Respond for Router {
             _ => regional::sync_route(&mut state, request, method, &path).unwrap_or_else(not_found),
         }
     }
+}
+
+/// Whether a JSON body is an object with exactly these keys.
+fn has_exactly(sent: &serde_json::Value, fields: &[&str]) -> bool {
+    sent.as_object().is_some_and(|object| {
+        object.len() == fields.len() && fields.iter().all(|field| object.contains_key(*field))
+    })
 }

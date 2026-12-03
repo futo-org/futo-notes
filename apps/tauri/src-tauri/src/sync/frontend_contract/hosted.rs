@@ -339,13 +339,24 @@ impl From<futo_notes_sync::EntitlementOutcome> for EntitlementOutcomeOutput {
 }
 
 /// What the new device shows. `payload` is the string to draw as a QR code.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PairingCodeOutput {
     pub(crate) payload: String,
     /// RFC 3339, five minutes from when the code was opened.
     pub(crate) expires_at: String,
+}
+
+/// Redacted on purpose: the payload carries the pairing code secret.
+impl std::fmt::Debug for PairingCodeOutput {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PairingCodeOutput")
+            .field("payload", &"<redacted>")
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
 }
 
 /// What a scanned code says, for the confirmation sheet — and **only** that.

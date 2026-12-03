@@ -52,8 +52,9 @@ fn a_held_scan_is_replaced_by_the_next_one_and_spent_by_a_confirm() {
     let code = |name: &str| {
         format!(
             concat!(
-                r#"{{"futo_notes_pairing":1,"id":"pairing-1","#,
+                r#"{{"futo_notes_pairing":2,"id":"pairing-1","#,
                 r#""public_key":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc","#,
+                r#""code_secret":"CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg","#,
                 r#""device_name":"{}","platform":"desktop"}}"#,
             ),
             name

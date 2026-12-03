@@ -14,6 +14,7 @@ async fn a_root_removed_during_the_pairing_wait_fails_the_next_poll() {
     *rig.setup.pairing.lock().unwrap() = Some(PendingPairing {
         id: "pairing-1".into(),
         keys: PairingKeyPair::generate(),
+        code_secret: generate_pairing_code_secret(),
         deadline: Instant::now() + Duration::from_secs(3),
     });
 
@@ -42,6 +43,7 @@ fn a_valid_code() -> String {
         futo_notes_pairing: PAYLOAD_VERSION,
         id: "koiKEC2jss5UMppDtKLHp5Zal8NhdQG2_plXmsHL0BI".into(),
         public_key: BASE64URL.encode(PairingKeyPair::generate().public),
+        code_secret: BASE64URL.encode(generate_pairing_code_secret()),
         device_name: "Kitchen laptop".into(),
         platform: "desktop".into(),
     })
@@ -76,11 +78,21 @@ fn anything_that_is_not_a_pairing_code_is_refused() {
 }
 
 /// A payload from a version this build does not speak is refused rather
-/// than read field by field and half-understood.
+/// than read field by field and half-understood — including a version-1 code,
+/// which has no code secret to seal with.
 #[test]
 fn a_payload_from_another_version_is_refused() {
-    let code = a_valid_code().replace(r#""futo_notes_pairing":1"#, r#""futo_notes_pairing":2"#);
-    assert_eq!(payload(&code).unwrap_err(), HostedError::PairingCodeInvalid);
+    for version in ["1", "3"] {
+        let code = a_valid_code().replace(
+            r#""futo_notes_pairing":2"#,
+            &format!(r#""futo_notes_pairing":{version}"#),
+        );
+        assert_eq!(
+            payload(&code).unwrap_err(),
+            HostedError::PairingCodeInvalid,
+            "version {version}"
+        );
+    }
 }
 
 /// A public key that is not 32 bytes cannot be sealed to, so it is caught
@@ -92,6 +104,7 @@ fn a_public_key_of_the_wrong_length_is_refused() {
             futo_notes_pairing: PAYLOAD_VERSION,
             id: "pairing-1".into(),
             public_key: key.to_owned(),
+            code_secret: BASE64URL.encode(generate_pairing_code_secret()),
             device_name: "Kitchen laptop".into(),
             platform: "desktop".into(),
         })
@@ -104,6 +117,27 @@ fn a_public_key_of_the_wrong_length_is_refused() {
     }
 }
 
+/// A code secret that is not 32 bytes is refused the same way.
+#[test]
+fn a_code_secret_of_the_wrong_length_is_refused() {
+    for secret in ["", "not base64url!!", &BASE64URL.encode([7u8; 31])] {
+        let code = serde_json::to_string(&Payload {
+            futo_notes_pairing: PAYLOAD_VERSION,
+            id: "pairing-1".into(),
+            public_key: BASE64URL.encode(PairingKeyPair::generate().public),
+            code_secret: secret.to_owned(),
+            device_name: "Kitchen laptop".into(),
+            platform: "desktop".into(),
+        })
+        .expect("payload");
+        assert_eq!(
+            payload(&code).unwrap_err(),
+            HostedError::PairingCodeInvalid,
+            "code secret: {secret:?}"
+        );
+    }
+}
+
 /// The relay refuses a string over 1024 characters, so a payload carrying
 /// one is refused here rather than after a round trip.
 #[test]
@@ -112,6 +146,7 @@ fn an_over_long_field_is_refused() {
         futo_notes_pairing: PAYLOAD_VERSION,
         id: "pairing-1".into(),
         public_key: BASE64URL.encode(PairingKeyPair::generate().public),
+        code_secret: BASE64URL.encode(generate_pairing_code_secret()),
         device_name: "n".repeat(MAX_FIELD_BYTES + 1),
         platform: "desktop".into(),
     })
@@ -129,6 +164,7 @@ fn a_device_name_crosses_the_code_verbatim() {
         futo_notes_pairing: PAYLOAD_VERSION,
         id: "pairing-1".into(),
         public_key: BASE64URL.encode(PairingKeyPair::generate().public),
+        code_secret: BASE64URL.encode(generate_pairing_code_secret()),
         device_name: name.into(),
         platform: "ios".into(),
     })

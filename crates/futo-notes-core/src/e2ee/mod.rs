@@ -12,7 +12,10 @@ pub use password_key::{
     ARGON2ID_PASSES, PBKDF2_ITERATIONS, SALT_BYTES,
 };
 pub use recovery_key::{RecoveryKey, RECOVERY_KEY_BYTES};
-pub use sealed_box::{open_sealed_vault_key, seal_vault_key, PairingKeyPair, PAIRING_KEY_BYTES};
+pub use sealed_box::{
+    generate_pairing_code_secret, open_sealed_vault_key, seal_vault_key, PairingKeyPair,
+    PAIRING_CODE_SECRET_BYTES, PAIRING_KEY_BYTES,
+};
 pub use vault_key::{
     generate_vault_key, unwrap_vault_key, unwrap_vault_key_with_recovery_key, wrap_vault_key,
     wrap_vault_key_argon2id, KeyKdf, KeyMaterial, RecoveryKdf,

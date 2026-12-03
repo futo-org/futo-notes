@@ -924,7 +924,7 @@
           "noRecoveryKey": "此笔记库没有恢复密钥。",
           "secretStore": "此设备的安全存储拒绝了请求。没有保存任何内容。",
           "crypto": "无法读取笔记库的密钥材料。",
-          "pairingCodeInvalid": "这不是 FUTO 笔记的配对码。",
+          "pairingCodeInvalid": "这不是 FUTO 笔记的配对码。如果它来自 FUTO 笔记，请在两台设备上更新应用。",
           "pairingRefused": "该配对码已失效。请在另一台设备上显示新代码。",
           "pairingAlreadyKeyed": "另一台设备已应答此配对码。请显示新代码。",
           "pairingExpired": "该配对码已过期。请显示新代码。",
