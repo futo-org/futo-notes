@@ -94,20 +94,22 @@
 - _(iOS)_ Backgrounding holds a background task until the graceful stop returns, and the
   expiration handler ends it synchronously if iOS reclaims the time first. →
   `SyncPauseBackgroundTask`
-- _(iOS)_ Backgrounding retires the live listener: the stopped task's late callbacks no
-  longer touch live, error or session state. → `SyncManager.pauseLive`,
+- _(native shells)_ Backgrounding retires the live listener: the stopped task's late
+  callbacks no longer touch live, error or session state. → Android
+  `SyncManager.liveListener` (`aStoppedListenersLateCallbacksAreIgnored`,
+  `aRetiredListenerProjectsItsLastSummaryAndNothingElse`); iOS `SyncManager.pauseLive`,
   `SyncManager.accepts`
-- _(iOS)_ A retired listener's sync summary is still projected (list refresh, open-editor
-  reload), because its last cycle may have written a pulled change to disk. →
-  `LiveListener.onSynced`
-- _(Android)_ Callbacks from a live listener that a later live start replaced are
-  ignored, so a stopped task still finishing cannot turn `live` off or report errors. →
-  `SyncManager.liveListener` (`aStoppedListenersLateCallbacksAreIgnored`)
+- _(native shells)_ A retired listener's sync summary is still projected (list refresh,
+  open-editor reload), because its last cycle may have written a pulled change to disk. →
+  iOS `LiveListener.onSynced`
 - _(iOS)_ A foreground start waits for the last pause's stop to reach the engine first,
   and only the newest start request goes ahead, so one start per foreground reaches the
   engine. → `SyncManager.startLive` (`twoBouncesMakeOneStart`)
 - _(iOS)_ A manual sync that finishes in the foreground while live sync is stopped
   starts it. → `SyncManager.syncNow` (`manualSyncRestartsLive`)
+- _(Android)_ A manager built for a recreated activity restores or connects a session on
+  the same vault only after the previous backgrounding stop has finished. →
+  `SyncManager.lastStop` (`aRecreatedActivitysRestoreWaitsForTheBackgroundingStop`)
 - A stop asked for during a live cycle ends the live task as soon as that cycle ends; a
   timer or safety poll that came due meanwhile does not run another. →
   `session/live/runner.rs` (`a_pending_stop_wins_over_a_due_safety_poll`)

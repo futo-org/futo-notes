@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,10 +117,11 @@ class SyncManager(
     /** Marshals Rust live-sync callbacks onto the main thread. */
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** The listener of the last live start: only its callbacks count. A
-     *  backgrounding stop lets the old task finish its cycle, so its late
-     *  callbacks can land after a quick foreground started a new one. Main
-     *  thread only. Mirrors iOS `SyncManager.liveListener`. */
+    /** The listener of the last live start, until a backgrounding stop
+     *  retires it. A stopped task finishes its cycle, so its callbacks can come
+     *  late: only the current listener's touch live or error state, and any
+     *  listener's sync summary is still projected, because that cycle may have
+     *  written to disk. Main thread only. Mirrors iOS `SyncManager.liveListener`. */
     internal var liveListener: LiveListener? = null
 
     /** Receives live-sync events from Rust (on a tokio thread → hop to main). */
@@ -128,13 +130,12 @@ class SyncManager(
 
         override fun onSynced(summary: SyncSummary) {
             scope.launch {
-                if (!current()) return@launch
                 // Success reports just "Sync complete" — never the
                 // uploaded/downloaded/deleted/conflict counts [sync.md]. A cycle
                 // that COMPLETED with per-item failures (uploads/deletes that
                 // didn't reach the server) is not success — route it to the
                 // red error line instead [sync.md].
-                applyOutcome(summary)
+                if (current()) applyOutcome(summary)
                 // A live cycle wrote to disk — refresh the list + open editor
                 // (skip no-op pulls). Includes push-side merges (F2).
                 if (wroteLocalChanges(summary)) onLocalTreeChanged?.invoke(summary)
@@ -187,6 +188,11 @@ class SyncManager(
 
     internal companion object {
         const val DEFAULT_SERVER = "http://10.0.2.2:3005" // emulator → host loopback (debug only)
+
+        /** The last backgrounding's graceful stop, process-wide: a manager
+         *  built for a recreated activity opens a new session on the same
+         *  vault only after it. Main thread only. */
+        internal var lastStop: Job? = null
 
         // ── Which session wins ───────────────────────────────────────────
         //

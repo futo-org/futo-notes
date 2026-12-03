@@ -17,6 +17,7 @@ import uniffi.futo_notes_ffi.SyncClient
 
 /** Connect (login + unwrap vault key), run an initial sync, then go live. */
 suspend fun SyncManager.connectAndSync(notesRoot: String, password: String) {
+    SyncManager.lastStop?.join()
     storageMigrationGate.runAccessIfAvailable {
         connectAndSyncLocked(notesRoot, password)
     }
@@ -117,6 +118,7 @@ internal suspend fun SyncManager.afterConnect(c: SyncClient, mode: SessionMode, 
  * accepts. Mirrors iOS `SyncManager.connectHosted`.
  */
 suspend fun SyncManager.connectHosted(notesRoot: String, setup: HostedSetupClientInterface) {
+    SyncManager.lastStop?.join()
     storageMigrationGate.runAccessIfAvailable {
         connectHostedLocked(notesRoot, setup)
     }
