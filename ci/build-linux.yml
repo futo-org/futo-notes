@@ -15,6 +15,7 @@ build:linux-packages:
     - $LINUX_RUNNER_TAG
   needs:
     - job: test
+    - job: check:release-notes
   image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
   before_script: &linux-before-script
     # Protected tag variables are present before setup begins. Preserve the
@@ -74,6 +75,7 @@ build:linux-packages:
     expire_in: 4 weeks
   rules:
     - if: $CI_COMMIT_TAG
+    - !reference [.release-rules, rules]
 
 # AppImage bundles its entire userland (WebKitGTK, GLib, GStreamer, libwayland,
 # ...) and relies on the *host's* Mesa at runtime. The post-bundle patch handles
@@ -96,6 +98,7 @@ build:linux-appimage:
     - $LINUX_RUNNER_TAG
   needs:
     - job: test
+    - job: check:release-notes
   image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
   before_script: *linux-before-script
   cache:
@@ -115,11 +118,11 @@ build:linux-appimage:
     - node "$CI_PROJECT_DIR/scripts/patch-appimage.mjs" --dir "$CI_PROJECT_DIR/target/release/bundle/appimage"
     # Updater signature — minisign the FINAL (patched) AppImage so the .sig
     # matches the bytes clients download. MUST be the last touch on the artifact.
-    # Tags use the protected production key. MR rehearsals cannot receive
+    # Release builds (RELEASE_TAG set) use the protected production key. MR rehearsals cannot receive
     # protected variables, so they sign and verify with the committed localdev
     # fixture key, which production clients reject by construction.
     - |
-      if [ -n "$CI_COMMIT_TAG" ]; then
+      if [ -n "$RELEASE_TAG" ]; then
         test -n "$RELEASE_SIGNING_KEY" || { echo "TAURI_SIGNING_PRIVATE_KEY is not set"; exit 1; }
         SIGNING_KEY="$RELEASE_SIGNING_KEY"
         VERIFY_CONFIG="$CI_PROJECT_DIR/apps/tauri/src-tauri/tauri.conf.json"
@@ -158,6 +161,7 @@ build:linux-appimage:
     expire_in: 4 weeks
   rules:
     - if: $CI_COMMIT_TAG
+    - !reference [.release-rules, rules]
 
 # Dogfood download of the futo-notes CLI (apps/cli): a static musl binary that
 # runs on any x86_64 Linux. Manual on purpose: the CLI is not a release

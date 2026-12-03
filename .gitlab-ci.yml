@@ -35,6 +35,11 @@ variables:
   # Short script-only jobs (audits, lint-style checks): runner 71 or 112.
   LIGHT_RUNNER_TAG: dind_fast
   CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
+  # The version a release build stamps and ships, as vX.Y.Z. A prerelease tag
+  # pipeline builds its tag. A release pipeline on main (.release-rules) gets
+  # it from check:release-notes, whose dotenv report overrides this default in
+  # every job that needs it. Empty on every other main pipeline.
+  RELEASE_TAG: $CI_COMMIT_TAG
   # Part of the rolling Rust cache key (ci/templates.yml), and the reset for
   # test:rust:workspace's build folder (ci/test-rust.yml). Neither resets when
   # Cargo.lock changes, so stale dependency builds pile up in target/; bump
@@ -89,6 +94,12 @@ variables:
 
 workflow:
   rules:
+    # A stable vX.Y.Z tag is made by the `ship` job of the release pipeline
+    # that already built and published it (docs/release/shipping.md). Pushing
+    # one by hand publishes nothing, and its pipeline would only rebuild.
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+      when: never
+    # Prerelease tags (v2.0.6-1) still build and publish the internal release.
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 

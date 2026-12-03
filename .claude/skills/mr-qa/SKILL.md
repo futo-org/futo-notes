@@ -275,10 +275,10 @@ author has it.
 
 ## Attributing a red CI job
 
-Merge requests get no pipeline, so red CI shows up on main after a merge, or on
-a tag. "Probably infra" is not evidence — and neither is "it went red after
+Merge requests get no pipeline, so red CI shows up on main after a merge, or in
+a release pipeline. "Probably infra" is not evidence — and neither is "it went red after
 this merge, so it's this MR". **Tally the failing scenario across recent main
-and tag pipelines:**
+pipelines:**
 
 ```bash
 curl -s --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \

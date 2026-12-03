@@ -11,8 +11,9 @@
 //   Numeric names: use sha:<sha> or ref:<branch> to distinguish them from IDs.
 //   options: --timeout <min> (120) --interval <sec> (20) --json --no-trace
 //            --wait-all (keep waiting after a blocking job fails)
-//   exit: 0 success · 1 a blocking job failed, or failed/canceled/skipped/
-//         blocked-on-manual · 2 timeout · 3 usage/auth/no pipeline
+//   exit: 0 success, or a release pipeline held at `ship` (READY TO SHIP) ·
+//         1 a blocking job failed, or failed/canceled/skipped/blocked-on-manual ·
+//         2 timeout · 3 usage/auth/no pipeline
 //
 // It returns as soon as any job that is not allow_failure fails, without
 // waiting for the rest of the pipeline: a tag pipeline keeps "running" for
@@ -252,6 +253,18 @@ export async function waitForPipeline(
   return { pipeline, status: pipeline.status, jobs, timedOut: false, failFast, failed };
 }
 
+// A release pipeline that built and tested everything ends "manual", held at
+// `ship` (docs/release/shipping.md). That is its success: exit 0.
+export function readyToShip(r) {
+  return (
+    r.status === 'manual' &&
+    !r.timedOut &&
+    r.failed.length === 0 &&
+    r.jobs.some((j) => j.name === 'ship' && j.status === 'manual') &&
+    r.jobs.some((j) => j.name === 'release:gate' && j.status === 'success')
+  );
+}
+
 export function formatResult(r) {
   const L = [];
   if (!r.pipeline) return 'no pipeline found';
@@ -272,7 +285,12 @@ export function formatResult(r) {
       '',
       `stopped at the first blocking failure; the pipeline is still ${r.status} (--wait-all to keep waiting)`,
     );
-  if (r.status === 'manual') L.push('', 'blocked on a manual job — a human has to start it');
+  if (readyToShip(r))
+    L.push(
+      '',
+      `READY TO SHIP: release:gate passed. \`just ship ${r.pipeline.id}\` publishes it to every store.`,
+    );
+  else if (r.status === 'manual') L.push('', 'blocked on a manual job — a human has to start it');
   return L.join('\n');
 }
 
@@ -347,6 +365,7 @@ async function main() {
   else process.stdout.write(formatResult(result) + '\n');
   if (!result.pipeline) process.exit(3);
   if (result.failFast || result.failed.length) process.exit(1);
+  if (readyToShip(result)) process.exit(0);
   process.exit(result.timedOut ? 2 : exitCodeFor(result.status));
 }
 

@@ -1,6 +1,7 @@
-// Every main push ships a TestFlight build. These tests evaluate the iOS jobs'
-// rules the way GitLab does — first matching rule wins — for a main push, a
-// UI-started main pipeline and a tag.
+// Every main push ships a TestFlight build, and the push that adds a
+// release-notes file is a release pipeline that waits at `ship`. These tests
+// evaluate job rules the way GitLab does — first matching rule wins — for a
+// main push, a release push, a UI-started main pipeline and a tag.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +35,12 @@ function rulesOf(job) {
   return undefined;
 }
 
+function resolveReference({ reference }) {
+  return reference.slice(1).reduce((node, key) => node[key], config[reference[0]]);
+}
+
 function expand(rules) {
+  if (rules.reference) return expand(resolveReference(rules));
   return rules.flatMap((rule) =>
     rule.reference
       ? expand(rule.reference.slice(1).reduce((node, key) => node[key], config[rule.reference[0]]))
@@ -57,16 +63,48 @@ function matches(expression, env) {
   );
 }
 
+// `changes:` against the push's changed paths (env.CHANGED). GitLab's globs,
+// as far as this pipeline uses them: `**` spans directories, `*` does not.
+function changed(patterns, env) {
+  const toRegExp = (glob) =>
+    new RegExp(
+      `^${glob
+        .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+        .replace(/\*\*\//g, '\u0000')
+        .replace(/\*/g, '[^/]*')
+        .replace(/\u0000/g, '(?:.*/)?')}$`,
+    );
+  return (env.CHANGED ?? []).some((path) => patterns.some((glob) => toRegExp(glob).test(path)));
+}
+
+function firstRule(job, env) {
+  const rules = rulesOf(job);
+  if (!rules) return {};
+  return expand(rules).find(
+    (r) => (r.if === undefined || matches(r.if, env)) && (!r.changes || changed(r.changes, env)),
+  );
+}
+
 // What GitLab does with a job: 'never', 'on_success', 'manual', ...
 function outcome(job, env) {
-  const rules = rulesOf(job);
-  if (!rules) return 'on_success';
-  const rule = expand(rules).find((r) => r.if === undefined || matches(r.if, env));
+  const rule = firstRule(job, env);
   return rule ? (rule.when ?? 'on_success') : 'never';
 }
 
 const MAIN = { CI_COMMIT_BRANCH: 'main', CI_DEFAULT_BRANCH: 'main' };
-const PUSH = { ...MAIN, CI_PIPELINE_SOURCE: 'push' };
+const PUSH = { ...MAIN, CI_PIPELINE_SOURCE: 'push', CHANGED: ['src/app.ts'] };
+const RELEASE_PUSH = { ...PUSH, CHANGED: ['release-notes/v2.0.6.md', 'src/app.ts'] };
+const RELEASE_BUILD = { ...MAIN, CI_PIPELINE_SOURCE: 'api', RELEASE_BUILD: '1' };
+const PUBLISH_JOBS = [
+  'publish:ios',
+  'publish:ios:appstore',
+  'publish:android',
+  'release',
+  'publish:website-post',
+  'update-fdroid',
+  'pkg-futoinfra:prep',
+  'pkg-futoinfra:trigger',
+];
 
 describe('a main push', () => {
   it('builds and uploads a TestFlight build on every push', () => {
@@ -84,12 +122,104 @@ describe('a main push', () => {
     );
   });
 
-  it('still builds the IPA automatically on a tag', () => {
+  it('still builds the IPA automatically on a prerelease tag', () => {
     expect(
-      outcome(config['build:ios-native'], { CI_COMMIT_TAG: 'v1.2.3', CI_PIPELINE_SOURCE: 'push' }),
+      outcome(config['build:ios-native'], {
+        CI_COMMIT_TAG: 'v1.2.3-1',
+        CI_PIPELINE_SOURCE: 'push',
+      }),
     ).toBe('on_success');
-    // A tag uploads through publish:ios, never the main job.
-    const tag = { CI_COMMIT_TAG: 'v1.2.3', CI_DEFAULT_BRANCH: 'main', CI_PIPELINE_SOURCE: 'push' };
+    const tag = {
+      CI_COMMIT_TAG: 'v1.2.3-1',
+      CI_DEFAULT_BRANCH: 'main',
+      CI_PIPELINE_SOURCE: 'push',
+    };
     expect(outcome(config['publish:ios:main'], tag)).toBe('never');
+  });
+});
+
+describe('a release pipeline', () => {
+  it('starts from the push that adds release-notes, or RELEASE_BUILD=1', () => {
+    for (const env of [RELEASE_PUSH, RELEASE_BUILD]) {
+      expect(outcome(config['check:release-notes'], env)).toBe('on_success');
+      expect(outcome(config['release:gate'], env)).toBe('on_success');
+      expect(outcome(config['ship'], env)).toBe('manual');
+    }
+    expect(outcome(config['ship'], PUSH)).toBe('never');
+    expect(outcome(config['release:gate'], PUSH)).toBe('never');
+  });
+
+  it('holds every publish job behind ship, and none run on an ordinary push', () => {
+    // `ship` is `when: manual` with no allow_failure, so it blocks what needs it.
+    expect(firstRule(config['ship'], RELEASE_PUSH).allow_failure).toBeUndefined();
+    for (const name of PUBLISH_JOBS) {
+      expect(outcome(config[name], PUSH), name).toBe('never');
+      expect(outcome(config[name], RELEASE_PUSH), name).toBe('on_success');
+    }
+    const needs = (name) => config[name].needs.map((n) => n.job ?? n);
+    expect(needs('ship')).toContain('release:gate');
+    expect(needs('release')).toContain('ship');
+    // `release` creates the tag that claims the version; stores wait for it.
+    for (const name of ['publish:ios', 'publish:android']) expect(needs(name)).toContain('release');
+    expect(needs('publish:ios:appstore')).toContain('publish:ios');
+    expect(config['ship'].resource_group).toBe('stable-release');
+    expect(config['release'].resource_group).toBe('stable-release');
+  });
+
+  it('runs every gate job and the store builds, blocking', () => {
+    for (const name of config['release:gate'].needs.map((n) => n.job ?? n)) {
+      const rule = firstRule(config[name], RELEASE_PUSH);
+      expect(rule, name).toBeTruthy();
+      expect(rule.when ?? 'on_success', name).toBe('on_success');
+      expect(rule.allow_failure, name).toBeUndefined();
+    }
+  });
+
+  it('leaves out jobs that would upload, block or go red outside the gate', () => {
+    for (const name of [
+      'publish:ios:main',
+      'test:rust:windows',
+      'build:ci-android-image',
+      'build:ci-test-image',
+    ]) {
+      expect(outcome(config[name], RELEASE_PUSH), name).toBe('never');
+      expect(outcome(config[name], { ...RELEASE_BUILD, CI_PIPELINE_SOURCE: 'web' }), name).toBe(
+        'never',
+      );
+    }
+  });
+
+  it('is not auto-canceled by the next push once it starts', () => {
+    expect(config['check:release-notes'].interruptible).toBe(false);
+    expect(config['ship'].interruptible).toBe(false);
+  });
+
+  it('hands the resolved version to every job that stamps or publishes it', () => {
+    for (const name of [
+      'build:android-native',
+      'build:ios-native',
+      'build:macos',
+      'build:linux-packages',
+      'build:linux-appimage',
+      'build:windows',
+      'ship',
+      ...PUBLISH_JOBS.filter((n) => n !== 'pkg-futoinfra:trigger'),
+    ]) {
+      expect(
+        config[name].needs.map((n) => n.job ?? n),
+        name,
+      ).toContain('check:release-notes');
+    }
+  });
+
+  it('runs no pipeline for a stable tag, which only ship creates', () => {
+    const workflow = expand(config.workflow.rules);
+    const decide = (env) => {
+      const rule = workflow.find((r) => r.if === undefined || matches(r.if, env));
+      return rule ? (rule.when ?? 'always') : 'never';
+    };
+    expect(decide({ CI_COMMIT_TAG: 'v2.0.6' })).toBe('never');
+    expect(decide({ CI_COMMIT_TAG: 'v2.0.6-1' })).toBe('always');
+    expect(decide(PUSH)).toBe('always');
   });
 });

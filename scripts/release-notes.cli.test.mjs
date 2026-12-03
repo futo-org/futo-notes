@@ -77,11 +77,11 @@ describe('--check', () => {
     expect(result.stdout).toContain('App Store 9 chars');
   });
 
-  it('fails a missing file and says the notes must be on the tagged commit', () => {
+  it('fails a missing file and says adding it starts the release pipeline', () => {
     const result = run(['--tag', 'v1.7.2', '--check']);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('Missing release-notes/v1.7.2.md');
-    expect(result.stderr).toContain('re-tagging');
+    expect(result.stderr).toContain('starts the release pipeline');
   });
 
   it('fails an oversized file', () => {

@@ -9,9 +9,10 @@ param(
     # before the frontend + Tauri build, same as the Linux/macOS internal jobs.
     [string]$HostedSync = "",
     [string]$HostedServer = "",
-    # test:rust:windows only (ci/windows.yml). -Commit checks out that exact
-    # commit instead of the tip of -Branch, which on main may already be a later
-    # push. -TestsOnly stops after the Rust tests, before the release build.
+    # -Commit checks out that exact commit instead of the tip of -Branch, which
+    # on main may already be a later push (test:rust:windows, build:windows).
+    # -TestsOnly stops after the Rust tests, before the release build
+    # (test:rust:windows only).
     [string]$Commit = "",
     [switch]$TestsOnly
 )

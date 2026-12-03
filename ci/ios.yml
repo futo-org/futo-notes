@@ -5,7 +5,10 @@
 # the signed dogfood IPA for TestFlight.
 build:ios-native:
   stage: build
-  needs: []
+  needs:
+    # RELEASE_TAG (dotenv), when this is a release or prerelease-tag pipeline.
+    - job: check:release-notes
+      optional: true
   tags:
     - macscript
   variables:
@@ -14,7 +17,7 @@ build:ios-native:
     # IOS_ must pass through: the Cirrus task imports Certificates.p12 with
     # $IOS_CERT_PASSWORD on tag builds. CI_-only here yields an empty
     # password and "MAC verification failed during PKCS12 import".
-    - env | grep -E '^(CI_|IOS_)' > "$CI_PROJECT_DIR/.cienv"
+    - env | grep -E '^(CI_|IOS_|RELEASE_)' > "$CI_PROJECT_DIR/.cienv"
   script:
     - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
     - command -v cirrus || brew install cirruslabs/cli/cirrus
@@ -39,6 +42,7 @@ build:ios-native:
     # cover this job's former MR paths (apps/ios, futo-notes-ffi, Cargo.lock,
     # build-rust-ios.sh).
     - if: $CI_COMMIT_TAG
+    - !reference [.release-rules, rules]
     # Every main push ships to TestFlight (publish:ios:main follows this IPA);
     # other main pipelines (web, API) offer it as a button. No changes: filter — editor/UI changes in src/ and
     # packages/editor bundle into the app too.
@@ -61,7 +65,7 @@ test:ios-native:
   variables:
     GIT_STRATEGY: clone
   before_script:
-    - env | grep -E '^(CI_|IOS_)' > "$CI_PROJECT_DIR/.cienv"
+    - env | grep -E '^(CI_|IOS_|RELEASE_)' > "$CI_PROJECT_DIR/.cienv"
   script:
     - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
     - command -v cirrus || brew install cirruslabs/cli/cirrus
@@ -102,6 +106,7 @@ test:ios-native:
         - ci/*.yml
         - .gitlab-ci.yml
     - if: $CI_COMMIT_TAG
+    - !reference [.release-rules, rules]
 
 # Manual disk check/cleanup for the shared macscript runners (61 futomacoss-mini,
 # 110, 111). Jobs cannot pick a runner, so six run at once and each holds its

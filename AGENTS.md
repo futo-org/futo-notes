@@ -97,12 +97,15 @@ infrastructure owner.
   a fresh agent that didn't write the code, ideally one from a different model family. For larger
   changes, open an MR. If there are visual changes or new flows, the MR description shows them
   visually, ideally with video when that helps.
-- **A stable `vX.Y.Z` tag publishes itself to both app stores** — `publish:android` to the Play
-  PRODUCTION track, `publish:ios:appstore` to Apple review (auto-release on approval). So
-  `release-notes/<tag>.md` is the only source of the copy users read, and it must be on the TAGGED
-  commit: write it in the release MR, because afterwards the only fix is a re-tag. `check:release-notes`
-  gates the tag pipeline in its first minute and is in `release:gate.needs`. Format and limits (App
-  Store 4000 / Play 500): `release-notes/README.md`; verify with `just release-notes-check`.
+- **Releases ship from main** (`docs/release/shipping.md`). The push that adds a
+  `release-notes/` file for a new version is a release pipeline: it tests everything, builds the
+  signed store artifacts, and waits at the manual `ship` job. `just ship <pipeline>` publishes to
+  Play PRODUCTION, App Store review (auto-release on approval), the GitLab release and F-Droid,
+  and creates the `vX.Y.Z` tag; a hand-pushed stable tag publishes nothing (except on a commit
+  from before this flow, whose old configuration published on tags). The notes file is the
+  only source of the copy store users read; `check:release-notes` checks it in the pipeline's
+  first minute. Format and limits (App Store 4000 / Play 500): `release-notes/README.md`; verify
+  with `just release-notes-check`.
 - Repo-tooling friction (dead-end tool call, stale doc, broken recipe, missing helper) is a
   **papercut**: file it without stopping the task, `papercuts add "<what you hit>" --tag <area>`.
   Product bugs and spec gaps are never papercuts. Full procedure: `docs/agents/papercuts.md`.
@@ -165,8 +168,9 @@ These are observed failures, not generic advice.
   failure with `-f`, `|| true`, or special-case success.
 - **M12 — CI path assumptions.** Use `$CI_PROJECT_DIR`-anchored paths and verify cleanup effects;
   `cd` persists across GitLab script lines.
-- **M13 — Untested tag job.** Exercise tag-gated work before tagging, propagate secrets into nested
-  VMs, and upload caches `when: always`. Use `/ci-doctor`.
+- **M13 — Untested release job.** A job that only runs in release or tag pipelines first runs on
+  release day: exercise it before then, propagate secrets into nested VMs, and upload caches
+  `when: always`. Use `/ci-doctor`.
 - **M14 — Missing release dependency.** Every new test job enters `release:gate.needs` in the same
   commit or it cannot block publication. Deliberate exceptions: `test:audit` and
   `test:puppet-gates` are non-blocking by design (docs/architecture-gates.md).
@@ -259,8 +263,10 @@ wall-clock in one month of transcripts.
    outside your scratchpad — gitignored ≠ disposable, and `target/` is a 31GB rebuild. Cleanup
    removes only paths the script itself created, never a computed ancestor: `rmSync(rel.split('/')[0])`
    ate a worktree's `target/` and the then-tracked `factory/`.
-4. Publishing: posting to Zulip, F-Droid, and **tagging a release — a stable tag publishes
-   straight to Play production and Apple review, not to a testing track**.
+4. Publishing: posting to Zulip, F-Droid, and **`just ship <pipeline>` (pressing a release
+   pipeline's `ship` job) — it publishes straight to Play production and Apple review, not to a
+   testing track**. Ask with that pipeline's ID, version and commit. Merging a release commit
+   and `just release-build` publish nothing.
 5. Changing specified intent rather than closing a Gap.
 6. Sync payload or `AppState` schema changes.
 

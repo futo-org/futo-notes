@@ -1,10 +1,11 @@
 # Store release notes
 
-One file per stable release, named for its tag: `release-notes/v1.7.2.md`.
+One file per stable release, named for its version: `release-notes/v1.7.2.md`.
 
-This is what users read on the App Store and Google Play. The tag pipeline
-submits both stores automatically, so these files are the only place that copy
-comes from — there is no console step left to fix it in.
+This is what users read on the App Store and Google Play. Adding the file to
+main starts the release pipeline for that version, and pressing its `ship` job
+submits both stores (`docs/release/shipping.md`). These files are the only place
+that copy comes from — there is no console step left to fix it in.
 
 ## Format
 
@@ -36,21 +37,20 @@ jumping when you click into a note.
 
 ## It is required, and it is checked early
 
-`check:release-notes` runs in the test stage of every stable-tag pipeline and
-feeds `release:gate`. A missing, empty, or oversized file fails the pipeline in
-its first minutes — before any binary is built and long before either store is
-published to.
+`check:release-notes` runs first in every release pipeline and feeds
+`release:gate`. An empty or oversized file fails the pipeline in its first
+minutes — before any binary is built and long before either store is published
+to. So does editing the notes of a version that is already tagged: that version
+has shipped.
 
-The notes must exist **on the tagged commit**. Committing them after the fact
-does not help; you have to re-tag. Write the file as part of the release MR.
-
-Check a file before tagging:
+To fix the copy after a failure, push the corrected file; that push is itself a
+release pipeline for the same version. Check a file before merging:
 
 ```bash
 node scripts/release-notes.mjs --tag v1.7.2 --check
 ```
 
-Prerelease tags (`v1.7.2-4`) publish to nothing and need no file.
+Prerelease tags (`v1.7.2-4`) publish only the internal GitLab release and need no file.
 
 ## The website post
 
@@ -62,7 +62,7 @@ to the `futo-notes/website` main branch, which deploys itself.
 - The post body is the App Store text as written (paragraphs and `- ` bullets
   are already markdown); the summary is the `## Short` text. Section titles are
   bare lines in store text, so they are not turned into headings. For a richer
-  post, write it by hand on the website before tagging.
+  post, write it by hand on the website before pressing `ship`.
 - If the website already has a post for the version, the job does nothing.
 - Without the `WEBSITE_REPO_TOKEN` CI variable the job fails with a clear error
   rather than passing green having published nothing. It is `allow_failure` and

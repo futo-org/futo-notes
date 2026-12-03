@@ -77,12 +77,55 @@ release:gate:
       echo "All artifacts present — release gate passed"
   rules:
     - if: $CI_COMMIT_TAG
+    - !reference [.release-rules, rules]
 
 # ─────────────────────────────────────────────────────────────
 # Publish + create GitLab release
 # ─────────────────────────────────────────────────────────────
 
-# Upload the stable-tag IPA to TestFlight once release:gate has passed. It
+# The one manual step of a release (docs/release/shipping.md). Everything
+# before it builds and tests the exact artifacts; nothing before it reaches a
+# store, a tester or a user. Pressing it starts `release`, which claims the
+# version by creating the vX.Y.Z tag on this commit, and every store publish
+# waits for that claim. `just ship <pipeline>` presses it, and refuses all but
+# the newest release pipeline: an older one would ship older code.
+ship:
+  stage: release
+  interruptible: false
+  # With `release`: one at a time across pipelines, so a second ship of the
+  # same version sees the first one's tag.
+  resource_group: stable-release
+  tags:
+    - $LIGHT_RUNNER_TAG
+  needs:
+    - job: release:gate
+      artifacts: false
+    - job: check:release-notes
+  before_script: []
+  script:
+    - test -n "$RELEASE_TAG" || { echo "RELEASE_TAG is empty; check:release-notes named no version" >&2; exit 1; }
+    - |
+      # Another pipeline may have shipped this version since check:release-notes
+      # ran. A failed lookup stops here: it must never read as "not tagged".
+      TAGGED=$(git ls-remote --tags "$CI_REPOSITORY_URL" "refs/tags/$RELEASE_TAG") ||
+        { echo "could not read the remote tags" >&2; exit 1; }
+      if [ -n "$TAGGED" ]; then
+        echo "$RELEASE_TAG is already tagged: it has shipped." >&2
+        exit 1
+      fi
+    - echo "Shipping $RELEASE_TAG from $CI_COMMIT_SHA (pipeline $CI_PIPELINE_ID)"
+  rules:
+    # `when: manual` with no allow_failure holds the pipeline as "blocked"
+    # until someone presses it.
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $RELEASE_BUILD == "1"
+      when: manual
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+      changes:
+        - release-notes/v*.md
+      when: manual
+
+# Upload the release IPA to TestFlight once `ship` is pressed and `release`
+# has claimed the version. It
 # used to upload as soon as build:ios-native had the IPA, so that Apple's 5-30
 # minutes of build processing overlapped the tests. That spent the version on
 # every tag that went on to fail (see the job). publish:ios:appstore submits
@@ -104,13 +147,15 @@ publish:ios:
   # 41455) uploaded here a minute before build:windows failed, which forced
   # v2.0.5, and the same happened on four failed v2.0.0 pipelines.
   needs:
-    - job: release:gate
+    # The version claim: `release` made the tag. See `ship`.
+    - job: release
       artifacts: false
+    - job: check:release-notes
     - job: build:ios-native
   variables:
     GIT_STRATEGY: clone
   before_script:
-    - env | grep -E '^(CI_|IOS_|ASC_)' > "$CI_PROJECT_DIR/.cienv"
+    - env | grep -E '^(CI_|IOS_|ASC_|RELEASE_)' > "$CI_PROJECT_DIR/.cienv"
   script:
     - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
     - command -v cirrus || brew install cirruslabs/cli/cirrus
@@ -122,19 +167,18 @@ publish:ios:
   after_script:
     - bash "$CI_PROJECT_DIR/ci/cirrus-vms.sh" cleanup-job
   rules:
-    # STABLE tags only — same guard as `release:`. A bare $CI_COMMIT_TAG rule
-    # would ship an -rc or throwaway tag straight to TestFlight.
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+    # Release pipelines only, after `ship`.
+    - !reference [.release-rules, rules]
 
 # Ship main to TestFlight — the maintainer's dogfood feedback loop, internal
 # testers only (altool upload; no beta group or review is touched). Follows
 # build:ios-native's IPA, whose rules are the switch: every main push, or
 # a press on any other main pipeline.
 # Publishes the PROD app (com.futo.notes); build:ios-native signs the same
-# bundle id on main as on a tag. Gated on the `test` hard gate (lint + tsc +
-# test:full + build) instead of the tag-only release:gate, so a red main is not
-# shipped. Reuses the SAME Cirrus altool upload as the tag publish:ios; build
-# numbers (CI_PIPELINE_IID) never collide between main and tag pipelines.
+# bundle id on every main pipeline. Gated on the `test` hard gate (lint + tsc +
+# test:full + build) instead of release:gate, so a red main is not shipped.
+# Reuses the SAME Cirrus altool upload as publish:ios; build numbers
+# (CI_PIPELINE_IID) never collide between pipelines.
 publish:ios:main:
   stage: release
   interruptible: false
@@ -150,7 +194,7 @@ publish:ios:main:
   variables:
     GIT_STRATEGY: clone
   before_script:
-    - env | grep -E '^(CI_|IOS_|ASC_)' > "$CI_PROJECT_DIR/.cienv"
+    - env | grep -E '^(CI_|IOS_|ASC_|RELEASE_)' > "$CI_PROJECT_DIR/.cienv"
   script:
     - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
     - command -v cirrus || brew install cirruslabs/cli/cirrus
@@ -162,6 +206,9 @@ publish:ios:main:
   after_script:
     - bash "$CI_PROJECT_DIR/ci/cirrus-vms.sh" cleanup-job
   rules:
+    # A release pipeline's IPA is the store build (hosted sync off, the release
+    # version); it reaches TestFlight through publish:ios once `ship` is pressed.
+    - !reference [.not-release-rules, rules]
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # Upload the signed AAB to Google Play (production track by default) using FUTO's
@@ -190,7 +237,10 @@ publish:android:
   tags:
     - $LINUX_RUNNER_TAG
   needs:
-    - job: release:gate
+    # The version claim: `release` made the tag. See `ship`.
+    - job: release
+      artifacts: false
+    - job: check:release-notes
     - job: build:android-native
       artifacts: true
   # Only a change to the venv recipe re-runs pip; when: always so a failed
@@ -218,7 +268,7 @@ publish:android:
     # already proved this file exists and fits, so a failure here is a bug in
     # the gate, not a missing file.
     - NOTES=$(mktemp)
-    - node scripts/release-notes.mjs --tag "$CI_COMMIT_TAG" --target play > "$NOTES"
+    - node scripts/release-notes.mjs --tag "$RELEASE_TAG" --target play > "$NOTES"
     - PLAY_TRACK="${PLAY_TRACK:-production}"
     # A staged rollout needs BOTH the inProgress status and the fraction; Play
     # rejects either alone, so they are set together or not at all.
@@ -269,9 +319,8 @@ publish:android:
         exit "$PUBLISH_STATUS"
       fi
   rules:
-    # STABLE tags only — same guard as `release:`. A bare $CI_COMMIT_TAG rule
-    # would ship an -rc or throwaway tag straight to Play production.
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+    # Release pipelines only, after `ship`.
+    - !reference [.release-rules, rules]
 
 # Submit the uploaded build to App Store review — the App Store Connect
 # clicking that used to follow every publish:ios upload: create the version,
@@ -298,7 +347,7 @@ publish:ios:appstore:
   stage: release
   interruptible: false
   needs:
-    - job: release:gate
+    - job: check:release-notes
     - job: publish:ios
       artifacts: false
   # Apple processes one build at a time per app and the review submission is
@@ -316,16 +365,15 @@ publish:ios:appstore:
     # assignment itself, so the explanatory message below never printed.
     - KEY=$(ls .secure_files/AuthKey*.p8 2>/dev/null | head -1 || true)
     - test -n "$KEY" || { echo "No AuthKey*.p8 in secure files — the ASC API key is missing." >&2; exit 1; }
-    # build:ios-native stamps MARKETING_VERSION from the tag and
+    # build:ios-native stamps MARKETING_VERSION from RELEASE_TAG and
     # CURRENT_PROJECT_VERSION from the pipeline IID. Both pipelines are the
     # same one, so CI_PIPELINE_IID here names exactly the build just uploaded.
     - node scripts/submit-appstore.mjs
         --bundle-id com.futo.notes
-        --version "${CI_COMMIT_TAG#v}"
+        --version "${RELEASE_TAG#v}"
         --build-number "$CI_PIPELINE_IID"
-        --notes-file "release-notes/${CI_COMMIT_TAG}.md"
+        --notes-file "release-notes/${RELEASE_TAG}.md"
         --key-file "$KEY"
   rules:
-    # STABLE tags only — same guard as `release:`. A bare $CI_COMMIT_TAG rule
-    # would submit an -rc or throwaway tag to Apple for review.
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+    # Release pipelines only, after `ship`.
+    - !reference [.release-rules, rules]

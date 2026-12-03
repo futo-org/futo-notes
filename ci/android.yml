@@ -55,6 +55,7 @@
         - scripts/ci-android-emulator.sh
         - ci/android.yml
     - if: $CI_COMMIT_TAG
+    - !reference [.release-rules, rules]
 
 # Android Rust targets, the hosted-sync switch and the Rust FFI build: what
 # both jobs do between .setup-rust and Gradle. The exports reach the job's
@@ -76,20 +77,20 @@
     # Hosted sync ("Log in with FUTO") is on for debug and for the INTERNAL
     # track, off for the store (ADR 0003 decision 13). On Android the internal
     # build is a prerelease tag (v1.7.2-4): it builds everything and publishes
-    # nothing, because every publish job gates on ^v[0-9]+\.[0-9]+\.[0-9]+$.
-    # So a stable tag — the only build that reaches Play or a GitLab release —
-    # never sets this, and compiles the flow out. Computed here, before the
+    # only the internal GitLab release. A release pipeline (stable RELEASE_TAG)
+    # — the only build that reaches Play or a stable GitLab release — never
+    # sets this, and compiles the flow out. Computed here, before the
     # Rust FFI build below (not just before Gradle), so the internal build's
     # .so also bakes the staging hosted address rather than the production one
     # (C3, ADR 0003 decision 2); FUTO_HOSTED_SYNC and FUTO_HOSTED_SERVER_BAKED
     # both stay exported for the later Gradle step.
     - |
-      if [ -n "$CI_COMMIT_TAG" ] && ! echo "$CI_COMMIT_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+      if [ -n "$RELEASE_TAG" ] && ! echo "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
         export FUTO_HOSTED_SYNC=true
         export FUTO_HOSTED_SERVER_BAKED=https://notes-staging.apps.futo.network
-        echo "Prerelease tag $CI_COMMIT_TAG — internal build, hosted sync ON, baked hosted server: $FUTO_HOSTED_SERVER_BAKED"
+        echo "Prerelease tag $RELEASE_TAG — internal build, hosted sync ON, baked hosted server: $FUTO_HOSTED_SERVER_BAKED"
       else
-        echo "Hosted sync OFF in the release build (stable tag or no tag)"
+        echo "Hosted sync OFF (release build, or no release version)"
       fi
     # Shared Rust FFI (.so per ABI) + UniFFI Kotlin bindings.
     - bash scripts/build-rust-android.sh
@@ -103,7 +104,10 @@ build:android-native:
     - $LINUX_RUNNER_TAG
   # Native verification is independent of the JavaScript suite; starting it
   # immediately removes that suite from the native critical path.
-  needs: []
+  needs:
+    # RELEASE_TAG (dotenv), when this is a release or prerelease-tag pipeline.
+    - job: check:release-notes
+      optional: true
   extends: .ci-android-image
   variables: !reference [.android-native, variables]
   rules: !reference [.android-native, rules]
@@ -123,8 +127,8 @@ build:android-native:
     - !reference [.setup-rust, script]
     - !reference [.android-ffi, script]
     - |
-      if [ -n "$CI_COMMIT_TAG" ]; then
-        VERSION="${CI_COMMIT_TAG#v}"
+      if [ -n "$RELEASE_TAG" ]; then
+        VERSION="${RELEASE_TAG#v}"
         export VERSION_NAME="$VERSION"
         # versionCode = MAJOR*1000000 + MINOR*1000 + PATCH, matching the LEGACY
         # app's scheme (e.g. v1.4.0 = 1004000). The old CI_PIPELINE_IID (~hundreds)
@@ -137,14 +141,19 @@ build:android-native:
         echo "Building native Android release versionName=$VERSION_NAME versionCode=$VERSION_CODE"
       fi
     - |
-      if [ -n "$CI_COMMIT_TAG" ] && [ -n "${KEYSTORE_BASE64:-}" ]; then
+      if [ -n "$RELEASE_TAG" ] && [ -n "${KEYSTORE_BASE64:-}" ]; then
         echo "$KEYSTORE_BASE64" | base64 -d > /tmp/native-release.keystore
         {
           echo "keyAlias=${KEY_ALIAS:-upload}"
           echo "password=${KEYSTORE_PASSWORD}"
           echo "storeFile=/tmp/native-release.keystore"
         } > apps/android/keystore.properties
-      elif [ -n "$CI_COMMIT_TAG" ]; then
+      elif echo "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+        # A store build: Play rejects an unsigned AAB after GitLab and F-Droid
+        # already took the APK, so stop before the gate can pass.
+        echo "ERROR: KEYSTORE_BASE64 is not set; a release build must be signed" >&2
+        exit 1
+      elif [ -n "$RELEASE_TAG" ]; then
         echo "WARNING: No KEYSTORE_BASE64 set — native Android release APK will be unsigned"
       fi
     # On tags build BOTH distribution flavors' shipping artifact: the DIRECT
@@ -168,7 +177,7 @@ build:android-native:
     # which crashed it ("findCompiledFirSymbol only works on compiled
     # declarations").
     - |
-      if [ -n "$CI_COMMIT_TAG" ]; then
+      if [ -n "$RELEASE_TAG" ]; then
         cd apps/android && ./gradlew --no-daemon :app:assembleDirectRelease :app:bundlePlayRelease :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest
       else
         cd apps/android && ./gradlew --no-daemon :app:assembleDirectDebug :app:assemblePlayDebug :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:lintVitalDirectRelease :app:lintVitalPlayRelease
@@ -229,7 +238,10 @@ test:android:instrumentation:
   stage: test
   tags:
     - $LINUX_RUNNER_TAG
-  needs: []
+  needs:
+    # RELEASE_TAG (dotenv), when this is a release or prerelease-tag pipeline.
+    - job: check:release-notes
+      optional: true
   extends: .ci-android-image
   variables: !reference [.android-native, variables]
   rules: !reference [.android-native, rules]

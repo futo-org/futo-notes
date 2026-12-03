@@ -38,7 +38,7 @@ def main():
     ap.add_argument("--aab", required=True, help="Path to .aab file")
     ap.add_argument("--track", default="internal", help="internal|alpha|beta|production")
     ap.add_argument("--status", default="completed", help="draft|inProgress|halted|completed")
-    ap.add_argument("--name", default=None, help="Release name (defaults to CI_COMMIT_TAG)")
+    ap.add_argument("--name", default=None, help="Release name (defaults to RELEASE_TAG)")
     ap.add_argument("--rollout", type=float, default=None, help="For staged rollout: 0 < rollout < 1")
     # FUTO Notes addition (not in the shared grayjay uploader): the release
     # notes users actually see on the Play listing. Optional so the shared
@@ -54,9 +54,9 @@ def main():
     if not os.path.isfile(args.aab):
         die(f"Missing AAB: {args.aab}")
 
-    release_name = args.name or os.environ.get("CI_COMMIT_TAG")
+    release_name = args.name or os.environ.get("RELEASE_TAG") or os.environ.get("CI_COMMIT_TAG")
     if not release_name:
-        die("Missing release name: pass --name or set CI_COMMIT_TAG")
+        die("Missing release name: pass --name or set RELEASE_TAG")
 
     release_notes = None
     if args.release_notes_file:

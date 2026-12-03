@@ -54,26 +54,34 @@ test:
     - pnpm run build
   rules:
     - if: $CI_COMMIT_TAG
+    - !reference [.release-rules, rules]
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-# Store release notes must exist, and fit, BEFORE anything is built.
+# Names the version, and checks its store notes, BEFORE anything is built.
 #
-# The tag pipeline now submits both stores by itself (publish:ios:appstore,
-# publish:android), so release-notes/v<X.Y.Z>.md is the ONLY source of the copy
-# users read — there is no console step left to fix it in. The notes have to be
-# on the tagged commit, so the only remedy for a missing file is a re-tag:
-# failing here, in the first minute, is what keeps that from costing a full
-# build first. Non-stable tags publish to no store and pass trivially, so
-# release:gate can list this job unconditionally (M14).
+# scripts/release-version.mjs: a prerelease tag pipeline builds its tag; a
+# release pipeline builds the newest release-notes/vX.Y.Z.md, which must not be
+# tagged yet. The result reaches every job that needs this one as RELEASE_TAG
+# and RELEASE_VERSION (dotenv). The notes are the ONLY source of the copy store
+# users read, so a missing or oversized file fails here, in the first minute,
+# rather than after a full build. release:gate lists this job (M14).
 check:release-notes:
   stage: test
   needs: []
+  # Once a non-interruptible job has started, GitLab no longer auto-cancels the
+  # pipeline. A release pipeline waits at `ship` while main moves on, and the
+  # next push to main must not cancel it.
+  interruptible: false
   tags:
     - $LIGHT_RUNNER_TAG
   script:
-    - node scripts/release-notes.mjs --tag "$CI_COMMIT_TAG" --check
+    - node scripts/release-version.mjs --env-file "$CI_PROJECT_DIR/release.env"
+  artifacts:
+    reports:
+      dotenv: release.env
   rules:
     - if: $CI_COMMIT_TAG
+    - !reference [.release-rules, rules]
 
 # ── Dependency vulnerability scan ──
 # Fails only on a vulnerability in code that ships — a production npm package or a crate
@@ -141,6 +149,7 @@ test:audit:
     - node "$CI_PROJECT_DIR/scripts/audit.mjs"
   rules:
     - if: $CI_COMMIT_TAG
+    - !reference [.release-rules, rules]
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # Every en.json message needs a translation in every catalog (AGENTS.md §5). Blocking, and in
@@ -157,6 +166,7 @@ test:localization-audit:
     - pnpm run audit:languages
   rules:
     - if: $CI_COMMIT_TAG
+    - !reference [.release-rules, rules]
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       changes:
         - languages/**/*

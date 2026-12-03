@@ -1,7 +1,7 @@
 # Release smoke — deep on the diff, shallow on everything else
 
 `/verify-specs release smoke` (or "smoke test before the release", "pre-release
-QA") is the pre-tag pass. It is a **scoped run plus a baseline**:
+QA") is the pass before `ship`. It is a **scoped run plus a baseline**:
 
 1. **Deep legs**: the scoped run from `references/scoping.md` against
    `git diff "$LAST_TAG"..HEAD`. These legs sweep their surfaces in full, and each

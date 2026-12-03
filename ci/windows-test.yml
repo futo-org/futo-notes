@@ -83,6 +83,9 @@ test:rust:windows:
   # The template's full-clone fallback alone has taken 460 s (v1.9.0).
   timeout: 40m
   rules:
+    # A release pipeline runs these tests inside build:windows, which the gate
+    # needs; a second, ungated copy could go red beside a green gate.
+    - !reference [.not-release-rules, rules]
     # Pushes only: `changes` is always true on a pipeline started by hand,
     # which would clone a VM for a run that changed nothing.
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
