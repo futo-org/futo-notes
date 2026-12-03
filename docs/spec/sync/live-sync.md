@@ -86,6 +86,41 @@
   foreground (re-foregrounding gets a fresh `ready` → catch-up). → Android
   MainActivity `onStart`/`onStop`; iOS `FutoNotesApp` `scenePhase`
   (`SyncManager.pauseLive`/`resumeLiveAsync`).
+- _(iOS)_ Backgrounding stops live sync gracefully (`stop_live_and_wait`), never
+  abruptly, so a sync cycle already under way finishes and keeps the version the server
+  gave its upload. → `SyncManager.pauseLive`;
+  `a_graceful_stop_mid_upload_lets_the_cycle_finish` (server_integration)
+- _(iOS)_ Backgrounding holds a background task until the graceful stop returns, and the
+  expiration handler ends it synchronously if iOS reclaims the time first. →
+  `SyncPauseBackgroundTask`
+- _(iOS)_ Backgrounding retires the live listener: the stopped task's late callbacks no
+  longer touch live, error or session state. → `SyncManager.pauseLive`,
+  `SyncManager.accepts`
+- _(iOS)_ A retired listener's sync summary is still projected (list refresh, open-editor
+  reload), because its last cycle may have written a pulled change to disk. →
+  `LiveListener.onSynced`
+- _(iOS)_ A foreground start waits for the last pause's stop to reach the engine first,
+  and only the newest start request goes ahead, so one start per foreground reaches the
+  engine. → `SyncManager.startLive` (`twoBouncesMakeOneStart`)
+- _(iOS)_ A manual sync that finishes in the foreground while live sync is stopped
+  starts it. → `SyncManager.syncNow` (`manualSyncRestartsLive`)
+- A stop asked for during a live cycle ends the live task as soon as that cycle ends; a
+  timer or safety poll that came due meanwhile does not run another. →
+  `session/live/runner.rs` (`a_pending_stop_wins_over_a_due_safety_poll`)
+
+> **Gap:** _(iOS)_ An edit saved within the live loop's 1 s debounce right before the app
+> goes to the background is not sent by the stop; it uploads at the next foreground's
+> catch-up.
+
+> **Gap:** _(iOS)_ A disconnect or reset right after returning to the foreground waits
+> for the retiring live cycle to finish, which request timeouts bound (minutes for a
+> stalled large upload).
+
+> **Gap:** _(Android)_ Backgrounding still stops live sync abruptly (`stopLive`), so a
+> sync cycle cut off after the server committed its upload can leave the session at the
+> old version and mint a conflict copy on the next edit. The graceful stop waits for a
+> process-wide sync manager (#463).
+
 - A stop wins over any start asked for before it: a `stop_live` (or
   `stop_live_and_wait`, or the stop inside connect/resume/disconnect) that
   lands after `start_live` was called but before the start ran voids that start,

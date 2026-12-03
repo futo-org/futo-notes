@@ -110,8 +110,12 @@ async fn delete_all_collections_raw(server: &str, token: &str) {
     }
 }
 
+#[path = "server_integration/background_stop.rs"]
+mod background_stop;
 #[path = "server_integration/connect.rs"]
 mod connect;
+#[path = "server_integration/held_reply_proxy.rs"]
+mod held_reply_proxy;
 #[path = "server_integration/name_collisions.rs"]
 mod name_collisions;
 #[path = "server_integration/oversize_blob.rs"]

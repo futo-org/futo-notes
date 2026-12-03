@@ -50,11 +50,24 @@ final class SyncManager: ObservableObject {
     /// `resumeLiveAsync`. `startLive` checks it at the last moment, because
     /// the connect cycle before it can straddle a pause.
     var inForeground = true
+    /// The last pause's graceful stop, which `startLive` lets reach Rust first.
+    var pausing: Task<Void, Never>?
+    /// Bumped by every pause and every live start request: a start waiting on
+    /// a pause goes ahead only if nothing came after it, so at most one start
+    /// per foreground reaches Rust (a second would replace the first's task).
+    var lifecycleGeneration = 0
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
 
     func finishCycle() {
         busy = false
         signalIdle()
+    }
+
+    /// Returns once no cycle is busy and no live start is in flight.
+    func waitUntilIdle() async {
+        if busy || liveStartsInFlight > 0 {
+            await withCheckedContinuation { idleWaiters.append($0) }
+        }
     }
 
     func signalIdle() {
@@ -147,9 +160,7 @@ final class SyncManager: ObservableObject {
 
     func disconnectForReset() async {
         resetting = true
-        if busy || liveStartsInFlight > 0 {
-            await withCheckedContinuation { idleWaiters.append($0) }
-        }
+        await waitUntilIdle()
         await client?.stopLiveAndWait()
         await disconnect()
     }

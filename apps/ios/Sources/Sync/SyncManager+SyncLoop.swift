@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 extension SyncManager {
     /// Signal Rust that a local note changed so the live loop debounces and
@@ -22,6 +23,7 @@ extension SyncManager {
             let summary = try await c.syncNow()
             applyOutcome(summary)
             if Self.wroteLocalChanges(summary) { onLocalTreeChanged?(summary) }
+            restartLiveIfStopped()
         } catch {
             // Re-login for both a collapsed vault and an expired bearer token.
             // connect() reuses the persisted cursor/map for the same vault, so
@@ -42,7 +44,17 @@ extension SyncManager {
             NSLog("[Sync] sync failed: %@", describe(error))
             statusMessage = LocalizedMessage("sync.status.error")
             lastErrorMessage = failureMessage(error, fallback: "sync.errors.syncFailed")
+            restartLiveIfStopped()
         }
+    }
+
+    /// A manual sync can still be busy when the app returns to the foreground,
+    /// which then skips restarting live sync; restart it once the cycle is done.
+    private func restartLiveIfStopped() {
+        guard inForeground, connected, !resetting, !healing, liveListener == nil,
+            liveStartsInFlight == 0
+        else { return }
+        Task { await startLive() }
     }
 
     private func isRecoverableSessionError(_ error: Error) -> Bool {
@@ -105,12 +117,18 @@ extension SyncManager {
     /// next `resumeLiveAsync` starts it instead. → live-sync.md
     func startLive() async {
         guard !resetting, inForeground else { return }
+        lifecycleGeneration += 1
+        let generation = lifecycleGeneration
         liveStartsInFlight += 1
         defer {
             liveStartsInFlight -= 1
             signalIdle()
         }
-        guard let c = client else { return }
+        // The last pause's stop reaches Rust first, and only the newest start
+        // goes ahead after it.
+        await pausing?.value
+        guard generation == lifecycleGeneration, !resetting, inForeground, let c = client
+        else { return }
         let listener = LiveListener(manager: self)
         liveListener = listener
         // A live-start failure is a live-stream-health issue, not a sync
@@ -132,11 +150,44 @@ extension SyncManager {
     }
 
     /// Pause the stream (app backgrounded). Keeps the session; a fresh `ready` on
-    /// resume drives a catch-up pull.
+    /// resume drives a catch-up pull. The graceful stop lets a cycle in flight
+    /// finish rather than dropping it after the server took its upload, under
+    /// background time so iOS does not suspend the app partway. The listener is
+    /// retired: the stopped task's late callbacks no longer count, except that
+    /// its last summary is still projected. → live-sync.md
     func pauseLive() {
         inForeground = false
         guard !resetting else { return }
-        client?.stopLive()
         live = false
+        liveListener = nil
+        lifecycleGeneration += 1
+        guard let c = client else { return }
+        let background = SyncPauseBackgroundTask()
+        let previous = pausing
+        pausing = Task {
+            await previous?.value
+            await c.stopLiveAndWait()
+            background.end()
+        }
+    }
+}
+
+/// Background time for a pause's graceful stop. UIKit calls the expiration
+/// handler on the main thread and requires the task to end before it returns,
+/// so it ends there synchronously.
+@MainActor
+final class SyncPauseBackgroundTask {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask(withName: "sync-pause") { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

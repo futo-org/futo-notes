@@ -101,6 +101,8 @@ pub(super) async fn run_connected_stream(
         let local_push_timer = wait_until_scheduled(schedule.local_push_at);
 
         tokio::select! {
+            // A stop wins over a timer that came due during the last cycle.
+            biased;
             _ = cancel.recv() => return StreamOutcome::Stop,
             Some(()) = note_changed.recv() => {
                 schedule.local_push_at = Some(Instant::now() + LOCAL_CHANGE_DEBOUNCE);

@@ -11,8 +11,14 @@ final class LiveListener: SyncEventListener {
 
     func onSynced(summary: SyncSummary) {
         Task { @MainActor in
-            guard let manager, manager.accepts(self) else { return }
-            manager.applyLiveSummary(summary)
+            guard let manager, !manager.resetting else { return }
+            // A retired listener's last cycle may have written to disk: project
+            // that, and nothing else.
+            if manager.accepts(self) {
+                manager.applyLiveSummary(summary)
+            } else if SyncManager.wroteLocalChanges(summary) {
+                manager.onLocalTreeChanged?(summary)
+            }
         }
     }
     func onConnected() {

@@ -178,6 +178,8 @@ where
     tokio::pin!(request);
     loop {
         tokio::select! {
+            // A stop wins over a safety poll that came due during the last one.
+            biased;
             _ = cancel.recv() => return None,
             response = &mut request => return Some(response),
             _ = schedule.safety_poll.tick() => {
@@ -216,6 +218,35 @@ mod tests {
         assert_eq!(polls.load(Ordering::SeqCst), 1);
         cancel_tx.send(()).await.unwrap();
         assert_eq!(task.await.unwrap(), None);
+    }
+
+    /// A stop that arrived while a safety poll was already due ends the wait
+    /// without running that poll, every time.
+    #[tokio::test(start_paused = true)]
+    async fn a_pending_stop_wins_over_a_due_safety_poll() {
+        for _ in 0..32 {
+            let mut schedule = LiveSchedule::start().await;
+            tokio::time::advance(super::super::connected_stream::SAFETY_POLL).await;
+            let (cancel_tx, mut cancel_rx) = mpsc::channel(1);
+            cancel_tx.send(()).await.unwrap();
+            let polls = AtomicUsize::new(0);
+            let outcome = await_with_safety_poll(
+                std::future::pending::<()>(),
+                &mut cancel_rx,
+                &mut schedule,
+                || {
+                    polls.fetch_add(1, Ordering::SeqCst);
+                    async { CycleOutcome::Continue }
+                },
+            )
+            .await;
+            assert_eq!(outcome, None);
+            assert_eq!(
+                polls.load(Ordering::SeqCst),
+                0,
+                "a due poll ran after the stop"
+            );
+        }
     }
 }
 
