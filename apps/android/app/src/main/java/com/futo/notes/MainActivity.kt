@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.NotesStorage
+import com.futo.notes.storage.RunningStorageSwitch
 import com.futo.notes.storage.StorageMigrationJournal
 import com.futo.notes.storage.StorageMode
 import com.futo.notes.storage.StorageRecoveryFailure
@@ -329,6 +330,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { license.load() }
 
         lifecycleScope.launch {
+            RunningStorageSwitch.awaitEnd()
             val recovered = withContext(Dispatchers.IO) {
                 storageMigrationJournal =
                     StorageMigrationJournal(File(filesDir, ".storage-migration"))

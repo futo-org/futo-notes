@@ -60,7 +60,9 @@
     after activation instead of deleting it through a check-then-delete window.
     _(Android)_ A switch keeps running when its activity is recreated part-way
     (a fold, a density change), and ends as it would have: a restart into the
-    destination, or the source kept. → `MainActivityStorage.performSwitch`
+    destination, or the source kept. The recreated activity runs startup
+    recovery and opens a vault only once the switch has ended. →
+    `MainActivityStorage.performSwitch`, `RunningStorageSwitch`
     Other cleanup failures may likewise retain the source as a backup. Recovery
     distinguishes a present or proven-absent source from storage that is
     unmounted, permission-denied, or otherwise uninspectable; an unavailable

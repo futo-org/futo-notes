@@ -9,6 +9,7 @@ import com.futo.notes.storage.activateStagedStorageMigration
 import com.futo.notes.storage.adoptExistingVault
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.PendingStorageMigration
+import com.futo.notes.storage.RunningStorageSwitch
 import com.futo.notes.storage.StorageActivationOutcome
 import com.futo.notes.storage.storageAdoptionFailureMessage
 import com.futo.notes.storage.StorageAdoptionOutcome
@@ -165,7 +166,7 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
     // keeping the source; a source edit during the copy aborts it there.
     val app = applicationContext
     val manager = sync
-    manager.scope.launch {
+    RunningStorageSwitch.job = manager.scope.launch {
         val prepared = PendingStorageMigration(
             from = previousMode,
             to = newMode,
