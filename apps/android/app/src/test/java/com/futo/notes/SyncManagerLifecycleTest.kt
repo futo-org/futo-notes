@@ -44,9 +44,12 @@ class SyncManagerLifecycleTest {
         val stopFinished = CompletableDeferred<Unit>()
 
         override suspend fun syncNow(): SyncSummary = cycle.await()
+        /** When set, a live start returns only once the test completes it. */
+        var startReturns: CompletableDeferred<Unit>? = null
         override suspend fun startLive(listener: SyncEventListener) {
             liveStarts += 1
             listeners += listener
+            startReturns?.await()
         }
         override fun stopLive() { abruptStops += 1 }
         override suspend fun stopLiveAndWait() {
@@ -343,18 +346,55 @@ class SyncManagerLifecycleTest {
         assertEquals(0, b.size)
     }
 
-    /** Destroying the activity mid-migration releases the shared gate, and
-     *  sync does not go live with no activity started. */
+    /** Destroying the activity mid-migration releases the shared gate and
+     *  stops live sync, which stays stopped with no activity started. */
     @Test
     fun aCancelledMigrationReleasesTheGateWithoutGoingLiveInTheBackground() = runTest {
         val mgr = SyncManager.forVault(vault, null, null)
         val client = StandInClient()
+        client.stopFinished.complete(Unit)
         mgr.client = client
         mgr.connected = true
+        mgr.activityStarted("a")
         mgr.beginStorageMigration()
+        mgr.activityStopped("a") // the migration owns the stop, so this skips it
         mgr.releaseCancelledStorageMigration()
         assertTrue(!mgr.storageMigrationGate.isMigrationStarted)
-        assertEquals(0, client.liveStarts)
+        assertEquals("the stream was left running in the background", 1, client.gracefulStops)
+        assertEquals(1, client.liveStarts)
+    }
+
+    /** A migration cancelled after it took the live task, with an activity
+     *  started: the stale listener does not keep live sync off. */
+    @Test
+    fun aCancelledMigrationWithAnActivityStartedGoesLiveAgain() = runTest {
+        val mgr = SyncManager.forVault(vault, null, null)
+        val client = StandInClient()
+        client.stopFinished.complete(Unit)
+        mgr.client = client
+        mgr.connected = true
+        mgr.activityStarted("a")
+        mgr.beginStorageMigration()
+        mgr.releaseCancelledStorageMigration()
+        assertEquals(2, client.liveStarts)
+    }
+
+    /** Settings closing mid-connect cancels the caller, not the start: the
+     *  task Rust installed keeps a listener whose callbacks count. */
+    @Test
+    fun aCancelledCallerKeepsTheListenerOfTheTaskItStarted() = runTest {
+        val mgr = SyncManager()
+        val client = StandInClient()
+        client.startReturns = CompletableDeferred()
+        mgr.client = client
+        mgr.connected = true
+        val caller = launch { mgr.startLiveWithNewListener(client) }
+        testScheduler.runCurrent()
+        caller.cancel()
+        client.startReturns!!.complete(Unit)
+        testScheduler.runCurrent()
+        client.listeners.single().onConnected()
+        assertTrue("the running task's callbacks are ignored", mgr.live)
     }
 
     /** A Settings Connect queued behind a restore that connected opens no

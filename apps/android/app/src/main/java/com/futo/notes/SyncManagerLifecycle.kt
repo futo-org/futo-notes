@@ -4,6 +4,7 @@ import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.SyncManager.Companion.restoreBranch
 import com.futo.notes.SyncManager.RestoreBranch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.futo_notes_ffi.SyncClient
@@ -49,12 +50,16 @@ internal suspend fun SyncManager.startLiveInForeground(start: suspend () -> Unit
 internal suspend fun SyncManager.startLiveWithNewListener(c: SyncClient) {
     val listener = LiveListener()
     liveListener = listener
-    try {
-        c.startLive(listener)
-    } catch (e: Exception) {
-        if (liveListener === listener) liveListener = null
-        throw e
-    }
+    // In the manager's scope: a caller cancelled mid-call (Settings closed
+    // during a connect) must not drop the listener of a task Rust installed.
+    scope.async {
+        try {
+            c.startLive(listener)
+        } catch (e: Exception) {
+            if (liveListener === listener) liveListener = null
+            throw e
+        }
+    }.await()
 }
 
 /** Tear down the live stream (e.g. app backgrounded). Keeps the session.
@@ -87,12 +92,16 @@ suspend fun SyncManager.quiesceForStorageMigration() {
     }
 }
 
-/** The activity running a migration was destroyed mid-way: its source vault
- *  is still authoritative (the journal says so on the next launch), so sync
- *  work is accepted again, live only with an activity started. */
-fun SyncManager.releaseCancelledStorageMigration() {
+/** The activity running a migration was destroyed before it committed: the
+ *  source vault is still authoritative. The cancelled migration may have
+ *  stopped live sync part-way, so stop it to a known state first, then
+ *  accept sync work again, live only with an activity started. */
+suspend fun SyncManager.releaseCancelledStorageMigration() {
+    liveListener = null
+    live = false
+    client?.stopLiveAndWait()
     storageMigrationGate.resume()
-    if (bindings.started.isNotEmpty()) resumeLiveAsync()
+    if (bindings.started.isNotEmpty()) resumeLiveAsync() else inForeground = false
 }
 
 /** Re-enable the old session when vault migration or preference commit fails. */

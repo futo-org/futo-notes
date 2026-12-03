@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.activateStagedStorageMigration
+import com.futo.notes.storage.CancelledMigrationAction
+import com.futo.notes.storage.cancelledStorageMigrationAction
 import com.futo.notes.storage.adoptExistingVault
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.PendingStorageMigration
@@ -236,11 +238,19 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
             )
         }
     }
-    // The sync manager outlives this activity; a destroy that cancels the
-    // migration must not leave it refusing sync work for the next one.
+    // The sync manager outlives this activity, and a destroy cancels this
+    // migration part-way. The journal says which vault is authoritative now.
+    val manager = sync
+    val journal = storageMigrationJournal
+    val app = applicationContext
     migration.invokeOnCompletion { cause ->
-        if (cause is kotlinx.coroutines.CancellationException) {
-            sync.scope.launch { sync.releaseCancelledStorageMigration() }
+        if (cause !is kotlinx.coroutines.CancellationException) return@invokeOnCompletion
+        manager.scope.launch {
+            val phase = withContext(Dispatchers.IO) { journal.read() }
+            when (cancelledStorageMigrationAction(phase)) {
+                CancelledMigrationAction.KEEP_SOURCE -> manager.releaseCancelledStorageMigration()
+                CancelledMigrationAction.RESTART -> restartApp(app)
+            }
         }
     }
 }
@@ -271,10 +281,15 @@ internal fun MainActivity.requestDeviceAccess(onGranted: () -> Unit) {
     }
 }
 
-internal fun MainActivity.restartApp() {
-    packageManager.getLaunchIntentForPackage(packageName)?.let {
+internal fun MainActivity.restartApp() = restartApp(this)
+
+/** Relaunches the app in a new process; startup recovery then reads the
+ *  migration journal. Takes any context, so it works after the activity
+ *  that ran the migration was destroyed. */
+internal fun restartApp(context: android.content.Context) {
+    context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
         it.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
-        startActivity(it)
+        context.startActivity(it)
     }
     Runtime.getRuntime().exit(0)
 }

@@ -58,6 +58,11 @@
     Because external writers to shared Device storage cannot be fenced, a
     successful switch away from Device storage retains that source as a backup
     after activation instead of deleting it through a check-then-delete window.
+    A switch cancelled part-way because its activity was destroyed (a fold, a
+    density change) reads the journal: before `FINALIZING` the app carries on
+    with the source and sync resumes there; from `FINALIZING` on it restarts so
+    startup recovery finishes the handoff. → Android
+    `cancelledStorageMigrationAction` (`CancelledStorageMigrationTest`)
     Other cleanup failures may likewise retain the source as a backup. Recovery
     distinguishes a present or proven-absent source from storage that is
     unmounted, permission-denied, or otherwise uninspectable; an unavailable

@@ -79,3 +79,24 @@ internal suspend fun activateStagedStorageMigration(
     if (preferenceCommitted && !cleanupRequired) clearJournal()
     return StorageActivationOutcome.Restart
 }
+
+internal enum class CancelledMigrationAction { KEEP_SOURCE, RESTART }
+
+/**
+ * A storage switch cancelled part-way (its activity was destroyed). Before
+ * FINALIZING the source is still authoritative, so the app carries on with
+ * it. From FINALIZING on, source cleanup may have started and the
+ * destination may be chosen, so the app restarts and startup recovery
+ * finishes the handoff, as the switch itself would have. A journal that
+ * cannot be read is left to that recovery too.
+ */
+internal fun cancelledStorageMigrationAction(
+    journal: Result<PendingStorageMigration?>,
+): CancelledMigrationAction {
+    val record = journal.getOrElse { return CancelledMigrationAction.RESTART }
+    return when (record?.phase) {
+        null, StorageMigrationPhase.PREPARED -> CancelledMigrationAction.KEEP_SOURCE
+        StorageMigrationPhase.FINALIZING, StorageMigrationPhase.ACTIVATED ->
+            CancelledMigrationAction.RESTART
+    }
+}
