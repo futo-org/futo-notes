@@ -6,8 +6,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.activateStagedStorageMigration
-import com.futo.notes.storage.CancelledMigrationAction
-import com.futo.notes.storage.cancelledStorageMigrationAction
 import com.futo.notes.storage.adoptExistingVault
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.PendingStorageMigration
@@ -161,7 +159,13 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
     // picker Activity loses focus; it must not abort the graceful sync stop.
     sync.beginStorageMigration()
     current.suppressAutoPush = true
-    val migration = lifecycleScope.launch {
+    // In the process-wide sync manager's scope, not this activity's: a
+    // recreation mid-switch (a fold, a density change) must not cancel it
+    // part-way. It ends as designed, restarting into the destination or
+    // keeping the source; a source edit during the copy aborts it there.
+    val app = applicationContext
+    val manager = sync
+    manager.scope.launch {
         val prepared = PendingStorageMigration(
             from = previousMode,
             to = newMode,
@@ -169,7 +173,7 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
             cleanupRequired = false,
         )
         val outcome = runCatching {
-            sync.quiesceForStorageMigration()
+            manager.quiesceForStorageMigration()
             withContext(Dispatchers.IO) {
                 storageMigrationJournal.write(prepared).getOrThrow()
             }
@@ -207,7 +211,7 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
             },
         )
         if (activation == StorageActivationOutcome.Restart) {
-            restartApp()
+            restartApp(app)
             return@launch
         }
 
@@ -223,9 +227,9 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
         current.suppressAutoPush = false
         current.resumeAfterStorageMigrationFailure()
         storageSwitching.value = false
-        sync.resumeAfterStorageMigrationFailure()
+        manager.resumeAfterStorageMigrationFailure()
         showToast(
-            this@performSwitch,
+            app,
             storageSwitchFailureMessage(failureStage).let {
                 localization.localizedText(it.path, it.arguments)
             },
@@ -236,21 +240,6 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
                 "FutoStorage",
                 "Storage switch failed at $failureStage: ${activation.failure}",
             )
-        }
-    }
-    // The sync manager outlives this activity, and a destroy cancels this
-    // migration part-way. The journal says which vault is authoritative now.
-    val manager = sync
-    val journal = storageMigrationJournal
-    val app = applicationContext
-    migration.invokeOnCompletion { cause ->
-        if (cause !is kotlinx.coroutines.CancellationException) return@invokeOnCompletion
-        manager.scope.launch {
-            val phase = withContext(Dispatchers.IO) { journal.read() }
-            when (cancelledStorageMigrationAction(phase)) {
-                CancelledMigrationAction.KEEP_SOURCE -> manager.releaseCancelledStorageMigration()
-                CancelledMigrationAction.RESTART -> restartApp(app)
-            }
         }
     }
 }

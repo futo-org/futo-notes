@@ -53,6 +53,8 @@ internal suspend fun SyncManager.startLiveWithNewListener(c: SyncClient) {
     // In the manager's scope: a caller cancelled mid-call (Settings closed
     // during a connect) must not drop the listener of a task Rust installed.
     scope.async {
+        // Queued behind a stop that already retired this start: nothing to do.
+        if (liveListener !== listener) return@async
         try {
             c.startLive(listener)
         } catch (e: Exception) {
@@ -90,18 +92,6 @@ suspend fun SyncManager.quiesceForStorageMigration() {
         live = false
         liveListener = null
     }
-}
-
-/** The activity running a migration was destroyed before it committed: the
- *  source vault is still authoritative. The cancelled migration may have
- *  stopped live sync part-way, so stop it to a known state first, then
- *  accept sync work again, live only with an activity started. */
-suspend fun SyncManager.releaseCancelledStorageMigration() {
-    liveListener = null
-    live = false
-    client?.stopLiveAndWait()
-    storageMigrationGate.resume()
-    if (bindings.started.isNotEmpty()) resumeLiveAsync() else inForeground = false
 }
 
 /** Re-enable the old session when vault migration or preference commit fails. */

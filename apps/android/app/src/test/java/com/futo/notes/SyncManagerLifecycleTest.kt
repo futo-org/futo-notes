@@ -346,39 +346,6 @@ class SyncManagerLifecycleTest {
         assertEquals(0, b.size)
     }
 
-    /** Destroying the activity mid-migration releases the shared gate and
-     *  stops live sync, which stays stopped with no activity started. */
-    @Test
-    fun aCancelledMigrationReleasesTheGateWithoutGoingLiveInTheBackground() = runTest {
-        val mgr = SyncManager.forVault(vault, null, null)
-        val client = StandInClient()
-        client.stopFinished.complete(Unit)
-        mgr.client = client
-        mgr.connected = true
-        mgr.activityStarted("a")
-        mgr.beginStorageMigration()
-        mgr.activityStopped("a") // the migration owns the stop, so this skips it
-        mgr.releaseCancelledStorageMigration()
-        assertTrue(!mgr.storageMigrationGate.isMigrationStarted)
-        assertEquals("the stream was left running in the background", 1, client.gracefulStops)
-        assertEquals(1, client.liveStarts)
-    }
-
-    /** A migration cancelled after it took the live task, with an activity
-     *  started: the stale listener does not keep live sync off. */
-    @Test
-    fun aCancelledMigrationWithAnActivityStartedGoesLiveAgain() = runTest {
-        val mgr = SyncManager.forVault(vault, null, null)
-        val client = StandInClient()
-        client.stopFinished.complete(Unit)
-        mgr.client = client
-        mgr.connected = true
-        mgr.activityStarted("a")
-        mgr.beginStorageMigration()
-        mgr.releaseCancelledStorageMigration()
-        assertEquals(2, client.liveStarts)
-    }
-
     /** Settings closing mid-connect cancels the caller, not the start: the
      *  task Rust installed keeps a listener whose callbacks count. */
     @Test
