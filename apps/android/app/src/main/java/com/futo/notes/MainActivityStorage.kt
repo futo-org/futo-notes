@@ -159,7 +159,7 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
     // picker Activity loses focus; it must not abort the graceful sync stop.
     sync.beginStorageMigration()
     current.suppressAutoPush = true
-    lifecycleScope.launch {
+    val migration = lifecycleScope.launch {
         val prepared = PendingStorageMigration(
             from = previousMode,
             to = newMode,
@@ -234,6 +234,13 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
                 "FutoStorage",
                 "Storage switch failed at $failureStage: ${activation.failure}",
             )
+        }
+    }
+    // The sync manager outlives this activity; a destroy that cancels the
+    // migration must not leave it refusing sync work for the next one.
+    migration.invokeOnCompletion { cause ->
+        if (cause is kotlinx.coroutines.CancellationException) {
+            sync.scope.launch { sync.releaseCancelledStorageMigration() }
         }
     }
 }

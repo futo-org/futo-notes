@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     // fresh `ready` that drives a catch-up pull. Process-wide
     // ([SyncManager.forVault]); this activity only borrows it.
     internal lateinit var sync: SyncManager
+    internal fun isSyncInitialized(): Boolean = ::sync.isInitialized
 
     /** Keystore-backed secret store for this install: the self-hosted sync
      *  password, and the hosted vault key + session token (scoped per notes

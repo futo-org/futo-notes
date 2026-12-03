@@ -81,64 +81,9 @@ class SyncManager(
     var live by mutableStateOf(false)
         internal set
 
-    /** Invoked on the main thread after a sync that changed the vault on disk.
-     *  The complete summary lets [NotesStore] project only affected rows and
-     *  lets the open editor render the engine's disposition.
-     *
-     *  This manager outlives the activity whose store it reports to, so a
-     *  destroyed activity sets this back to null, and a summary that arrives
-     *  before the recreated activity attaches its store is held and handed to
-     *  that store when it does: a cycle draining across the recreation may
-     *  have written to disk after the new store read it. Main thread only. */
-    var onLocalTreeChanged: ((SyncSummary) -> Unit)? = null
-        set(value) {
-            field = value
-            if (value == null) return
-            val held = heldTreeChanges.toList()
-            heldTreeChanges.clear()
-            held.forEach(value)
-        }
-    private val heldTreeChanges = mutableListOf<SyncSummary>()
-
-    /** The activity whose store [onLocalTreeChanged] reports to. */
-    private var storeOwner: Any? = null
-
-    /** [activity]'s store now receives the summaries, held ones first. */
-    fun attachStore(activity: Any, report: (SyncSummary) -> Unit) {
-        storeOwner = activity
-        onLocalTreeChanged = report
-    }
-
-    /** [activity] is destroyed: it stops counting as started, and its store
-     *  stops receiving summaries unless a successor already attached its own;
-     *  a cycle still running holds its summary for the next store. */
-    fun detachActivity(activity: Any) {
-        activityStopped(activity)
-        if (storeOwner !== activity) return
-        storeOwner = null
-        onLocalTreeChanged = null
-    }
-
-    internal fun reportLocalTreeChanged(summary: SyncSummary) {
-        val report = onLocalTreeChanged
-        if (report != null) report(summary) else heldTreeChanges.add(summary)
-    }
-
-    /** The activities that are started now. Live sync runs while there is at
-     *  least one: during a recreation the old activity can stop after the new
-     *  one started, and that stop must not pause the new one's sync. */
-    private val startedActivities = mutableSetOf<Any>()
-
-    /** An activity holding this manager started. Main thread only. */
-    fun activityStarted(activity: Any) {
-        if (startedActivities.add(activity) && startedActivities.size == 1) resumeLiveAsync()
-    }
-
-    /** An activity holding this manager stopped (or was destroyed without
-     *  stopping). Main thread only. */
-    fun activityStopped(activity: Any) {
-        if (startedActivities.remove(activity) && startedActivities.isEmpty()) pauseLive()
-    }
+    /** The activities borrowing this process-wide manager, and their stores
+     *  ([SyncManagerProcess.kt]). Main thread only. */
+    internal val bindings = ActivityBindings()
 
     internal var client: SyncClient? = null
 
@@ -170,8 +115,10 @@ class SyncManager(
     /** Marshals Rust live-sync callbacks onto the main thread. */
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** The listener of the last live start, until a backgrounding stop
-     *  retires it. A stopped task finishes its cycle, so its callbacks can come
+    /** The listener of the last live start, until a stop retires it or its
+     *  task ends. Non-null means a start was asked for and not yet undone, so
+     *  a resume queued behind a connect does not start a second task (Rust
+     *  aborts the running one, mid-cycle or not). A stopped task finishes its cycle, so its callbacks can come
      *  late: only the current listener's touch live or error state, and any
      *  listener's sync summary is still projected, because that cycle may have
      *  written to disk. Main thread only. Mirrors iOS `SyncManager.liveListener`. */
@@ -203,7 +150,11 @@ class SyncManager(
             }
         }
         override fun onStopped() {
-            scope.launch { if (current()) live = false }
+            scope.launch {
+                if (!current()) return@launch
+                live = false
+                liveListener = null // ended on its own: the next foreground starts it again
+            }
         }
     }
 

@@ -34,6 +34,7 @@ suspend fun SyncManager.syncNow() {
                 lastErrorDiagnostic = describe(e)
                 c.stopLive()
                 live = false
+                liveListener = null
                 statusMessage = LocalizedMessage("sync.status.error")
                 errorMessage = LocalizedMessage("sync.errors.accountPendingDeletion")
             } else {
@@ -74,6 +75,7 @@ internal fun SyncManager.healSession(fallbackMessage: String) {
     }
     healing = true
     client?.stopLive()
+    liveListener = null
     scope.launch {
         try {
             storageMigrationGate.runAccessIfAvailable {

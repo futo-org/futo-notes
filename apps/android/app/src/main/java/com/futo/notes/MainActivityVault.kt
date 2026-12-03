@@ -52,7 +52,9 @@ internal fun MainActivity.initVault(root: File) {
     val s = NotesStore(root, File(filesDir, "search"), NoteSortPreference.read(prefs))
     // One manager per process: a recreated activity re-attaches to the
     // session its predecessor opened instead of opening a second one.
-    sync = SyncManager.forVault(s.rootPath, secure, prefs)
+    val manager = SyncManager.forVault(s.rootPath, secure, prefs)
+    if (isSyncInitialized() && sync !== manager) sync.detachActivity(this)
+    sync = manager
     // Sync writes bypass local mutations, so project the engine-reported
     // affected rows and deliver the same summary to an open editor.
     sync.attachStore(this) { summary -> s.localTreeChanged(summary) }
@@ -61,13 +63,13 @@ internal fun MainActivity.initVault(root: File) {
     s.onLocalChange = { sync.noteChanged() }
     s.onSortOrderChanged = { order -> NoteSortPreference.write(prefs, order) }
 
+    // Before the restore: the vault can open after onStart, or after onStop
+    // (startup recovery is async), and the restore must know which.
+    sync.bindActivity(this, lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     // Silent sync-session restore [sync.md:91] — off-main, fire-and-forget,
     // never gates render. No-op when no password is stored, or when a
     // previous activity's session is still held.
     sync.restoreSession(s.rootPath)
-    // The vault can open after onStart (startup recovery is async), when
-    // onStart had no manager to resume.
-    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) sync.activityStarted(this)
 
     // Crash-log scan [settings.md:43] — backgrounded, never gates render. Each
     // report is scrubbed through the store `s` already owns (no bootstrap

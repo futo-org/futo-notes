@@ -179,7 +179,7 @@ class SyncManagerLifecycleTest {
         mgr.client = client
         mgr.connected = true
         var projected = 0
-        mgr.onLocalTreeChanged = { projected += 1 }
+        mgr.attachStore("activity") { projected += 1 }
         mgr.resumeLiveAsync()
         val old = client.listeners.single()
 
@@ -300,5 +300,73 @@ class SyncManagerLifecycleTest {
         val other = SyncManager.forVault("/elsewhere", null, null)
         assertTrue(other !== old)
         assertEquals(1, client.gracefulStops)
+    }
+
+    /** A start asked for but not yet connected counts: a resume queued behind
+     *  a connect must not start a second task, which Rust would start by
+     *  aborting the first one mid-cycle. */
+    @Test
+    fun aResumeBeforeTheStreamConnectsStartsNoSecondTask() = runTest {
+        val mgr = SyncManager()
+        val client = StandInClient()
+        client.cycle.complete(syncSummary())
+        mgr.afterConnect(client, SyncManager.SessionMode.HOSTED, LocalizedMessage("status"))
+        mgr.resumeLiveAsync() // onConnected has not arrived yet
+        assertEquals(1, client.liveStarts)
+    }
+
+    /** The vault opened after the app went to the background (startup
+     *  recovery is async): the restore's connect does not go live. */
+    @Test
+    fun aVaultBoundWhileBackgroundedDoesNotGoLive() = runTest {
+        val mgr = SyncManager.forVault(vault, null, null)
+        mgr.bindActivity("activity", started = false)
+        val client = StandInClient()
+        client.cycle.complete(syncSummary())
+        mgr.afterConnect(client, SyncManager.SessionMode.HOSTED, LocalizedMessage("status"))
+        assertEquals("live sync started in the background", 0, client.liveStarts)
+        mgr.activityStarted("activity")
+        assertEquals(1, client.liveStarts)
+    }
+
+    /** Two activities with the vault open both get each summary. */
+    @Test
+    fun everyAttachedStoreGetsTheSummary() = runTest {
+        val mgr = SyncManager.forVault(vault, null, null)
+        val a = mutableListOf<SyncSummary>()
+        val b = mutableListOf<SyncSummary>()
+        mgr.attachStore("a") { a += it }
+        mgr.attachStore("b") { b += it }
+        mgr.detachActivity("b")
+        mgr.reportLocalTreeChanged(syncSummary(downloaded = 1u))
+        assertEquals(1, a.size)
+        assertEquals(0, b.size)
+    }
+
+    /** Destroying the activity mid-migration releases the shared gate, and
+     *  sync does not go live with no activity started. */
+    @Test
+    fun aCancelledMigrationReleasesTheGateWithoutGoingLiveInTheBackground() = runTest {
+        val mgr = SyncManager.forVault(vault, null, null)
+        val client = StandInClient()
+        mgr.client = client
+        mgr.connected = true
+        mgr.beginStorageMigration()
+        mgr.releaseCancelledStorageMigration()
+        assertTrue(!mgr.storageMigrationGate.isMigrationStarted)
+        assertEquals(0, client.liveStarts)
+    }
+
+    /** A Settings Connect queued behind a restore that connected opens no
+     *  second session. */
+    @Test
+    fun aConnectQueuedBehindASuccessfulRestoreOpensNothing() = runTest {
+        val mgr = SyncManager()
+        mgr.client = StandInClient()
+        mgr.connected = true
+        var built = 0
+        mgr.makeClient = { _, _ -> built += 1; StandInClient() }
+        mgr.connectAndSync(vault, "password")
+        assertEquals(0, built)
     }
 }

@@ -112,15 +112,23 @@
   re-attaches to its predecessor's session and opens no second one; a reset there waits
   for the cycle the backgrounding stop is finishing. → `SyncManagerProcess.kt` `forVault`
   (`aRecreatedActivityOpensNoSecondSession`, `aResetAfterRecreationWaitsForTheDrainingCycle`)
-- _(Android)_ A sync summary that lands while no activity's store is attached is held and
-  handed to the next store that attaches. → `SyncManager.attachStore`
-  (`aDrainingCyclesSummaryReachesTheRecreatedStore`)
+- _(Android)_ Every activity with the vault open receives each sync summary; one that lands
+  while none is attached is held and handed to the next store that attaches. →
+  `SyncManagerProcess.kt` `attachStore` (`aDrainingCyclesSummaryReachesTheRecreatedStore`,
+  `everyAttachedStoreGetsTheSummary`)
 - _(Android)_ Live sync pauses when the last started activity stops, so an old activity
-  stopping after its replacement started does not pause it. → `SyncManager.activityStopped`
-  (`theOldActivitysLateStopDoesNotPauseTheNewOne`)
+  stopping after its replacement started does not pause it; a vault that opens after the
+  app went to the background does not go live there. → `SyncManagerProcess.kt`
+  (`theOldActivitysLateStopDoesNotPauseTheNewOne`, `aVaultBoundWhileBackgroundedDoesNotGoLive`)
+- _(Android)_ A foreground resume does not start live sync a second time while a start is
+  still connecting. → `SyncManager.liveListener`
+  (`aResumeBeforeTheStreamConnectsStartsNoSecondTask`)
 - _(Android)_ A connect that replaces the session this manager holds (auth recovery)
   opens the new one only after the old one's cycle has finished. →
   `SyncManager.retireClient` (`aHealAfterRecreationWaitsForTheDrainingCycle`)
+- A graceful stop also waits for every live task an earlier graceful stop took and is
+  still finishing, so no stop returns while one could still start a cycle. →
+  `session/mod.rs` (`a_second_graceful_stop_waits_for_the_task_the_first_one_took`)
 - A stop asked for during a live cycle ends the live task as soon as that cycle ends; a
   timer or safety poll that came due meanwhile does not run another. →
   `session/live/runner.rs` (`a_pending_stop_wins_over_a_due_safety_poll`)

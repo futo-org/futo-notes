@@ -2,6 +2,7 @@ package com.futo.notes
 
 import android.content.SharedPreferences
 import kotlinx.coroutines.launch
+import uniffi.futo_notes_ffi.SyncSummary
 
 /** The process's one manager and the vault it syncs. */
 private var process: Pair<String, SyncManager>? = null
@@ -30,3 +31,55 @@ internal fun SyncManager.Companion.forVault(
 
 /** Forgets the process's manager. Tests only. */
 internal fun SyncManager.Companion.forgetProcessManager() { process = null }
+
+/**
+ * The activities borrowing the process's manager. Live sync runs while at
+ * least one is started: in a recreation the old activity can stop after the
+ * new one started, and that stop must not pause the new one's sync. Every
+ * attached store receives each sync summary; one that lands while none is
+ * attached is held for the next, because a cycle draining across a
+ * recreation may write to disk after the new store read it. Main thread only.
+ */
+internal class ActivityBindings {
+    val started = mutableSetOf<Any>()
+    val stores = LinkedHashMap<Any, (SyncSummary) -> Unit>()
+    val held = mutableListOf<SyncSummary>()
+}
+
+/** Invoked on the main thread after a sync that changed the vault on disk:
+ *  the complete summary lets each [NotesStore] project only affected rows
+ *  and lets an open editor render the engine's disposition. */
+internal fun SyncManager.reportLocalTreeChanged(summary: SyncSummary) {
+    val stores = bindings.stores.values.toList()
+    if (stores.isEmpty()) bindings.held += summary else stores.forEach { it(summary) }
+}
+
+/** [activity]'s store now receives sync summaries, held ones first. */
+fun SyncManager.attachStore(activity: Any, report: (SyncSummary) -> Unit) {
+    bindings.stores[activity] = report
+    val held = bindings.held.toList()
+    bindings.held.clear()
+    held.forEach(report)
+}
+
+/** [activity] has its vault open: counted if [started]. Called before the
+ *  session restore, so a vault that opens after the app went to the
+ *  background (startup recovery is async) does not go live there. */
+fun SyncManager.bindActivity(activity: Any, started: Boolean) {
+    if (started) activityStarted(activity) else if (bindings.started.isEmpty()) inForeground = false
+}
+
+fun SyncManager.activityStarted(activity: Any) {
+    if (bindings.started.add(activity) && bindings.started.size == 1) resumeLiveAsync()
+}
+
+/** [activity] stopped, or was destroyed without stopping. */
+fun SyncManager.activityStopped(activity: Any) {
+    if (bindings.started.remove(activity) && bindings.started.isEmpty()) pauseLive()
+}
+
+/** [activity] is destroyed: no longer started, and its store gets no more summaries. */
+fun SyncManager.detachActivity(activity: Any) {
+    activityStopped(activity)
+    bindings.stores.remove(activity)
+}

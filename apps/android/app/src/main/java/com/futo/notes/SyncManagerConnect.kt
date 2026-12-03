@@ -18,7 +18,8 @@ import uniffi.futo_notes_ffi.SyncClient
 /** Connect (login + unwrap vault key), run an initial sync, then go live. */
 suspend fun SyncManager.connectAndSync(notesRoot: String, password: String) {
     storageMigrationGate.runAccessIfAvailable {
-        connectAndSyncLocked(notesRoot, password)
+        // A restore that held the gate may have connected meanwhile.
+        if (!connected) connectAndSyncLocked(notesRoot, password)
     }
 }
 

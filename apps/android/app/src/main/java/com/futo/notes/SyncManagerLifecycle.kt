@@ -25,7 +25,7 @@ fun SyncManager.resumeLiveAsync() {
     scope.launch {
         storageMigrationGate.runAccessIfAvailable {
             val c = client ?: return@runAccessIfAvailable
-            if (!connected || live) return@runAccessIfAvailable
+            if (!connected || liveListener != null) return@runAccessIfAvailable
             try {
                 startLiveInForeground { startLiveWithNewListener(c) }
             } catch (e: Exception) {
@@ -49,7 +49,12 @@ internal suspend fun SyncManager.startLiveInForeground(start: suspend () -> Unit
 internal suspend fun SyncManager.startLiveWithNewListener(c: SyncClient) {
     val listener = LiveListener()
     liveListener = listener
-    c.startLive(listener)
+    try {
+        c.startLive(listener)
+    } catch (e: Exception) {
+        if (liveListener === listener) liveListener = null
+        throw e
+    }
 }
 
 /** Tear down the live stream (e.g. app backgrounded). Keeps the session.
@@ -78,13 +83,22 @@ suspend fun SyncManager.quiesceForStorageMigration() {
     storageMigrationGate.runMigration {
         client?.stopLiveAndWait()
         live = false
+        liveListener = null
     }
+}
+
+/** The activity running a migration was destroyed mid-way: its source vault
+ *  is still authoritative (the journal says so on the next launch), so sync
+ *  work is accepted again, live only with an activity started. */
+fun SyncManager.releaseCancelledStorageMigration() {
+    storageMigrationGate.resume()
+    if (bindings.started.isNotEmpty()) resumeLiveAsync()
 }
 
 /** Re-enable the old session when vault migration or preference commit fails. */
 fun SyncManager.resumeAfterStorageMigrationFailure() {
     storageMigrationGate.resume()
-    resumeLiveAsync()
+    if (bindings.started.isNotEmpty()) resumeLiveAsync()
 }
 
 /** Silent reconnect with the persisted session at startup [sync.md:91].
@@ -154,6 +168,7 @@ internal suspend fun SyncManager.tearDownSession() {
  *  secret — what is left to do once Rust has revoked and demoted one. */
 internal fun SyncManager.forgetSession() {
     client = null
+    liveListener = null
     sessionMode = null
     connected = false
     live = false
