@@ -1,13 +1,13 @@
 ---
 name: release
-description: Full release workflow: run tests, review, push or open an MR, generate changelog with Zulip mentions, monitor pipeline, and post release announcement. Use when the user says "release", "merge and release", or is ready to merge a large change or cut a release. A small change ("ship it") is pushed straight to main after `just check` and a fresh-agent review (AGENTS.md §5); the MR steps below apply only to a large change or one already in an MR.
-argument-hint: [version-tag, e.g. v0.0.8]
+description: Full release workflow: run tests, review, push or open an MR, generate changelog with Zulip mentions, wait for the release pipeline, ship it, and post release announcement. Use when the user says "release", "merge and release", or is ready to merge a large change or cut a release. A small non-release change ("ship it", "land it") is pushed straight to main after `just check` and a fresh-agent review (AGENTS.md §5); `just ship` is only Step 7c of a release, and the MR steps apply only to a large change or one already in an MR.
+argument-hint: [version, e.g. v0.0.8]
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 ---
 
 # Release Workflow
 
-Full release cycle: test → review → commit → push or MR → changelog → pipeline → Zulip announcement.
+Full release cycle: test → review → commit → push or MR → changelog → release pipeline → `just ship` → Zulip announcement.
 
 ## Prerequisites
 
@@ -49,7 +49,7 @@ just check        # with the review below, the AGENTS.md §7.10 bar; use `just p
 
 ## Step 3: Push to main, or Create Merge Request
 
-A small change (bug fix, tooling, small UI tweak) that is not being tagged, and passed Step 1 and its review, is pushed directly: `git fetch origin && git rebase origin/main && git push origin HEAD:main`. If the rebase moved the tree, re-run `just check` first. Stop there: no tag, so no changelog. A release (a tag) goes through an MR, because Step 4d puts the store notes on the tagged commit. Open an MR also when the change is large or already in one:
+A small change (bug fix, tooling, small UI tweak) that is not a release, and passed Step 1 and its review, is pushed directly: `git fetch origin && git rebase origin/main && git push origin HEAD:main`. If the rebase moved the tree, re-run `just check` first. Stop there: no release, so no changelog. A release goes through an MR, because Step 4d puts the store notes in it and merging them starts the release pipeline. Open an MR also when the change is large or already in one:
 
 ```bash
 glab mr create --target-branch main --fill --push
@@ -141,10 +141,14 @@ Present all three versions to the user for review/editing before proceeding.
 
 ### 4d. Commit the store release notes
 
-The tag pipeline submits both app stores by itself, and `release-notes/<tag>.md`
-is the only source of that copy — there is no console step left to fix it in.
-The file must be on the TAGGED commit, so it goes in THIS MR; committing it
-later means re-tagging.
+`release-notes/v<version>.md` is the only source of the store copy — there is no
+console step left to fix it in — and merging it to main is what starts the
+release pipeline (`docs/release/shipping.md`). It goes in THIS MR.
+
+Determine the version:
+- If `$ARGUMENTS` contains a version (e.g. `v0.0.8`), use that.
+- Otherwise suggest a semver bump of `git describe --tags --abbrev=0 --exclude '*-*'`.
+- Show it and ask for approval as numbered plain-text options.
 
 Write `release-notes/v<version>.md` in the format `release-notes/README.md`
 documents (body = App Store, ≤4000 chars; an optional `## Short` section =
@@ -156,8 +160,9 @@ git add release-notes/v<version>.md
 git commit -m "docs(release): store release notes for v<version>"
 ```
 
-`check:release-notes` fails the tag pipeline in its first minute if this is
-missing, too long, or names Android in the App Store text, so do not skip it.
+`check:release-notes` fails the release pipeline in its first minute if this is
+too long, names Android in the App Store text, or is for a version already
+tagged, so do not skip it.
 
 ## Step 5: Copy Changelog to Clipboard
 
@@ -178,7 +183,7 @@ Update the MR description with the **GitLab version** (plain names):
 glab mr update <MR_NUMBER> --description "$GITLAB_CHANGELOG"
 ```
 
-## Step 7: Merge, Tag, and Monitor Pipeline
+## Step 7: Merge, Wait for the Release Pipeline, and Ship
 
 ### 7a. Merge the MR (MR only)
 
@@ -188,42 +193,55 @@ Ask the user if they're ready to merge. If yes:
 glab mr merge <MR_NUMBER>
 ```
 
-### 7b. Tag the release
+Merging publishes nothing. The merge push adds `release-notes/v<version>.md`, so it
+starts a **release pipeline**: every test runs in full and every store artifact is
+built signed at that version. It ends held at the manual `ship` job.
 
-Determine the version tag:
-- If `$ARGUMENTS` contains a version (e.g. `v0.0.8`), use that.
-- Otherwise, check the latest tag and suggest a semver bump:
-  ```bash
-  git describe --tags --abbrev=0
-  ```
-- Show the proposed tag and ask for approval as numbered plain-text options.
-
-Releases are **annotated** `vX.Y.Z` tags — never a lightweight tag:
-
-```bash
-git tag -a <version> -m "<version>"
-git push origin <version>
-```
-
-### 7c. Monitor the pipeline
-
-The tag push runs the build jobs, then `release:gate`, then `publish:ios` (the TestFlight upload), `publish:android`, `publish:ios:appstore`, and `release`, then `publish:website-post` (allow-failure: posts the changelog to notes.futo.tech unless the website already has one; see `release-notes/README.md`).
+### 7b. Wait for READY TO SHIP
 
 Watch it with `just ci-wait`, run with the Bash tool's `run_in_background`. Do not write
 your own polling loop: hand-written watchers have repeatedly missed failed jobs.
 
+Find the release pipeline's ID: the main pipeline for the merge commit that has a `ship`
+job (`glab api "projects/futo-notes%2Ffuto-notes/pipelines?sha=<merge sha>"`, then check its
+jobs). Wait on that ID, never on the moving `main` ref:
+
 ```bash
-just ci-wait ref:v<version>
+just ci-wait <pipeline-id>
 ```
 
-It exits 1 as soon as any blocking job fails, even while the rest of the pipeline is still
-running, and prints that job's log tail. It exits 0 only when the pipeline succeeds. It retries
+It exits 1 as soon as any blocking job fails, and prints that job's log tail. It exits 0
+with `READY TO SHIP` once `release:gate` passed and the pipeline is held at `ship`. It retries
 API errors itself.
 
-**GATE: Do NOT proceed to Step 8 until `just ci-wait` exits 0.**
+- On exit 1, report the failed jobs and **STOP**. Nothing was published and the version is
+  not spent. A flaky job: retry it in the same pipeline. A real failure: fix it on main, run
+  `just release-build` (a release pipeline on the fix), and wait on that one instead.
 
-- On exit 1, report the failed jobs and **STOP**. Ask the user how to proceed. Do NOT post to Zulip.
-- Only continue to Step 8 after confirming pipeline passed.
+### 7c. Ship
+
+**GATE: `just ship` publishes to Play production, TestFlight, App Store review, the GitLab
+release, F-Droid, the package repos and the website. It cannot be undone.** Ask the user, as
+numbered plain-text options, whether to ship v<version> from pipeline <pipeline-id> (commit
+<short sha>). Then ship exactly that pipeline:
+
+```bash
+just ship <pipeline-id>
+```
+
+It refuses unless `release:gate` passed and no newer main pipeline has a `ship` job. If a
+newer release pipeline appeared, wait on that one and ask again. Then follow the publish jobs:
+
+```bash
+just ci-wait <pipeline-id>
+```
+
+`ship` starts `release` (the GitLab release and the `v<version>` tag on the shipped commit,
+which claims the version), then `publish:ios` (the TestFlight upload), `publish:android`,
+`publish:ios:appstore`, F-Droid, the package repos and `publish:website-post` (allow-failure: posts the changelog to
+notes.futo.tech unless the website already has one; see `release-notes/README.md`).
+
+**GATE: Do NOT proceed to Step 8 until `just ci-wait` exits 0** with the pipeline `success`.
 
 The two store-submission jobs are the slow tail, and both are safe to retry:
 
@@ -264,7 +282,9 @@ Report success. If it fails, remind the user the changelog is still on their cli
 |------|-----------|--------|
 | 1 | Tests fail | **STOP**. Report failures. Do not continue. |
 | 3 | MR creation fails | Check `glab auth status`. Report error. |
-| 4d | `just release-notes-check` fails | Fix `release-notes/v<version>.md` before merging — after the tag it costs a re-tag. |
-| 7c | Pipeline fails | Show job logs. Ask user how to proceed. |
+| 4d | `just release-notes-check` fails | Fix `release-notes/v<version>.md` before merging. |
+| 7b | Release pipeline fails | Nothing published. Show job logs; retry a flake, or fix on main and `just release-build`. Ask user how to proceed. |
+| 7c | `just ship` refuses | Read its reason: gate not green yet, an older pipeline, or already shipped. |
+| 7c | A publish job fails | The version is spent once `release` tagged it. Show job logs, retry the job in the same pipeline; ask the user before anything else. |
 | 7c | `publish:ios:appstore` times out | Not a failed release. Retry the job once the build finishes processing. |
 | 8 | Zulip post fails | Changelog is on clipboard — suggest manual post. |

@@ -55,6 +55,14 @@ ci-wait *args:
   #!/usr/bin/env bash
   exec node scripts/ci-wait.mjs wait "$@"
 
+# Start a release pipeline on main's current commit (after a fix on top of the release commit).
+release-build:
+  @node scripts/ship.mjs release-build
+
+# PUBLISH an approved, green release pipeline to every store; see docs/release/shipping.md.
+ship pipeline:
+  @node scripts/ship.mjs ship "{{pipeline}}"
+
 # Open MRs oldest first: iid, draft/ready, created date, branch, title.
 mr-status:
   @node scripts/ci-wait.mjs mr-status

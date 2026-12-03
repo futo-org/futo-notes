@@ -114,13 +114,14 @@ price as the fallback; do not silently change the license behavior.
 
 ### CI/CD submission (automated end to end)
 
-A stable tag submits the build to App Store review with no console step:
+A release pipeline submits the build to App Store review with no console step
+once `ship` is pressed (`docs/release/shipping.md`):
 
-- `publish:ios` waits for `release:gate`, then uploads the IPA to TestFlight
-  (`xcrun altool`, on the macOS Cirrus runner). A tag whose tests or builds fail
-  uploads nothing, so its version can be tagged again. Apple's processing now
-  starts after the gate, which `publish:ios:appstore` waits out below.
-- `publish:ios:appstore` waits for `release:gate`, then runs `scripts/submit-appstore.mjs` **on Linux** —
+- `publish:ios` waits for `ship`, then uploads the IPA to TestFlight
+  (`xcrun altool`, on the macOS Cirrus runner). A release pipeline whose tests or
+  builds fail never reaches `ship` and uploads nothing. Apple's processing starts
+  after `ship`, which `publish:ios:appstore` waits out below.
+- `publish:ios:appstore` waits for `ship` and the upload, then runs `scripts/submit-appstore.mjs` **on Linux** —
   everything past the upload is the App Store Connect REST API, so it does not
   occupy the single macOS runner. It waits for Apple to finish processing the
   build (5-30 minutes is normal), creates the App Store version, attaches that
@@ -150,9 +151,8 @@ version.
 ### Release notes
 
 `release-notes/v<X.Y.Z>.md` is the single source for both stores' release notes;
-`release-notes/README.md` owns the format. The file must exist **on the tagged
-commit**, so write it in the release MR — committing it afterwards means
-re-tagging. Check it before tagging:
+`release-notes/README.md` owns the format. Adding it to main is what starts the
+release pipeline. Check it before merging:
 
 ```bash
 just release-notes-check v1.7.2
@@ -214,16 +214,17 @@ fallback is a public deletion-request page (see Privacy policy host).
 
 ### CI/CD publishing (automated end to end)
 
-A stable tag (`vX.Y.Z`) builds, uploads, and **releases to production** with no
-console step, using FUTO's shared `publish_playstore.py` uploader (the same one
+A release pipeline builds, and once `ship` is pressed uploads and **releases to
+production**, with no console step, using FUTO's shared `publish_playstore.py` uploader (the same one
 grayjay uses — Android Publisher API v3 with a resumable chunked upload,
 transient-error retry, and staged-rollout support):
 
-- `build:android-native` builds a signed `direct` APK **and** `play` AAB on tags.
+- `build:android-native` builds a signed `direct` APK **and** `play` AAB in a
+  release pipeline.
 - `check:release-notes` fails the pipeline in its first minute if
   `release-notes/<tag>.md` is missing or too long for either store.
 - `release:gate` blocks the release if any test job (or artifact) is missing.
-- `publish:android` (gated by `release:gate`) builds the
+- `publish:android` (after `ship`, which follows `release:gate`) builds the
   `google-api-python-client` venv (`scripts/venv-playstore.sh`) and runs
   `scripts/publish_playstore.py --package com.futo.notes --aab <…> --track
 production --status completed --release-notes-file <…>`. It consumes the
@@ -242,7 +243,7 @@ rejected 28 minutes after submission over the All-files-access permission
 declaration. A green `publish:android` means Play accepted the release, not that
 it is live — watch Play Console's Publishing overview for a rejection.
 
-**One-time setup required before the first tag pipeline can publish:**
+**One-time setup required before the first release pipeline can publish:**
 
 1. **Create the app in Play Console** (`com.futo.notes`) and complete the
    content declarations (Data Safety, content rating, target audience). The

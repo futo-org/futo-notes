@@ -81,11 +81,11 @@ def parse_tag() -> tuple[str, str, int]:
     """Return (tag, version, version_code) using the repo's release scheme:
     versionCode = MAJOR*1_000_000 + MINOR*1_000 + PATCH  (matches .gitlab-ci.yml).
     """
-    tag = os.environ.get("CI_COMMIT_TAG", "").strip()
+    tag = (os.environ.get("RELEASE_TAG") or os.environ.get("CI_COMMIT_TAG", "")).strip()
     if not tag:
         tag = run(["git", "describe", "--tags"]).strip()
     if not tag:
-        raise Fatal("No tag: set CI_COMMIT_TAG or run on a tagged commit.")
+        raise Fatal("No tag: set RELEASE_TAG (check:release-notes) or CI_COMMIT_TAG.")
 
     version = tag[1:] if tag.lower().startswith("v") else tag
 

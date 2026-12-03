@@ -29,7 +29,12 @@ import {
 const NOTES_DIR = 'release-notes';
 
 function parseArgs(argv) {
-  const args = { tag: process.env.CI_COMMIT_TAG || '', target: null, check: false, all: false };
+  const args = {
+    tag: process.env.RELEASE_TAG || process.env.CI_COMMIT_TAG || '',
+    target: null,
+    check: false,
+    all: false,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--check') args.check = true;
@@ -86,7 +91,7 @@ function main() {
   }
 
   if (!args.tag) {
-    die('No tag: pass --tag v1.2.3, --all, or set CI_COMMIT_TAG.');
+    die('No tag: pass --tag v1.2.3, --all, or set RELEASE_TAG.');
     return;
   }
 
@@ -115,9 +120,8 @@ function main() {
   } catch {
     die(
       `Missing ${path}.\n` +
-        `Every stable tag needs store release notes — see ${NOTES_DIR}/README.md.\n` +
-        `They must exist ON the tagged commit, so write the file in the release MR; ` +
-        `committing them afterwards means re-tagging.`,
+        `Every stable release needs store release notes — see ${NOTES_DIR}/README.md.\n` +
+        `Adding the file to main starts the release pipeline (docs/release/shipping.md).`,
     );
     return;
   }

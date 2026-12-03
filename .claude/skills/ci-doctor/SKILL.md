@@ -1,6 +1,6 @@
 ---
 name: ci-doctor
-description: Diagnose and fix GitLab CI/pipeline failures, and harden .gitlab-ci.yml against this repo's recurring failure classes. Use when the user says "pipeline failed", "CI is red", "the tag build failed", "publish:android/publish:ios failed", "check the pipeline", "why didn't the release go out", "harden CI", or before tagging a release ("pre-tag check"). Also load this BEFORE editing .gitlab-ci.yml for any reason — it encodes the hard rules that past pipeline breakage taught.
+description: Diagnose and fix GitLab CI/pipeline failures, and harden .gitlab-ci.yml against this repo's recurring failure classes. Use when the user says "pipeline failed", "CI is red", "the release pipeline failed", "publish:android/publish:ios failed", "check the pipeline", "why didn't the release go out", "harden CI", or before shipping a release ("pre-ship check"). Also load this BEFORE editing .gitlab-ci.yml for any reason — it encodes the hard rules that past pipeline breakage taught.
 allowed-tools: Bash, Read, Edit, Grep, Glob
 ---
 
@@ -58,7 +58,7 @@ red pipelines here:
 
 | Class | Symptom | Root cause pattern |
 |---|---|---|
-| **First-contact tag job** | A publish/release job fails on its first real run at tag time | Job only executes on tags, so it was never exercised: secrets not propagated (especially into nested VMs like Cirrus), cold caches hitting timeouts, wrong artifact lookup paths |
+| **First-contact release job** | A publish job fails on its first real run after `ship` | Job only executes in release pipelines, so it was never exercised: secrets not propagated (especially into nested VMs like Cirrus), cold caches hitting timeouts, wrong artifact lookup paths |
 | **CWD/path assumption** | A step "succeeds" but its effect didn't happen; later step fails mysteriously | GitLab preserves `cd` across script lines; relative path resolved elsewhere; `-f`/`|| true` masked it |
 | **Silent green** | "Job succeeded" but nothing was published/uploaded | An error branch special-cased to `exit 0` |
 | **Missing release-gate wiring** | A test failed but the release published anyway | New test job absent from `release:gate.needs` (deliberate exception: `test:audit` — see rule 3) |
@@ -91,41 +91,50 @@ Apply the rule for the class; do not just patch the symptom:
    means find the real cause.
 7. Keep blocking vs `allow_failure`/manual intent explicit in `rules:` — don't accidentally
    promote a manual job to blocking or vice versa.
-8. **Merge requests get no pipeline.** `workflow:` in `.gitlab-ci.yml` admits only tags and the
-   default branch; the MR author runs `just check` locally instead. Don't add an MR rule to a
-   job: a suite that must run before tag time gets a default-branch `changes:` rule.
+8. **Merge requests get no pipeline.** `workflow:` in `.gitlab-ci.yml` admits only prerelease
+   tags and the default branch; the MR author runs `just check` locally instead. Don't add an MR
+   rule to a job: a suite that must run before a release gets a default-branch `changes:` rule.
+9. **Releases ship from main** (`docs/release/shipping.md`). A job that must run in a release
+   lists `- !reference [.release-rules, rules]` (next to its `if: $CI_COMMIT_TAG` rule, which
+   now means prerelease tags only), and a job that stamps or publishes the version `needs`
+   `check:release-notes` for `RELEASE_TAG`. Read the version from `$RELEASE_TAG`, never
+   `$CI_COMMIT_TAG`: a release pipeline has no tag.
 
-## Step 4 — Verify without burning a tag
+## Step 4 — Verify before release day
 
 - **Main-pipeline jobs**: run the job's script locally where possible, merge, then watch the main
   push with `just ci-wait main` and confirm the job ran (not skipped by `changes:`) and passed.
-- **Tag-only jobs**: never verify by tagging. Options, in order of preference:
-  1. Run the job's script locally with the same inputs (most publish scripts are
-     `scripts/*.py|mjs|sh` — they run outside CI).
-  2. A numeric prerelease tag (`v1.9.0-4`): it runs every build plus `release:gate`, but no
-     stable publish job. Tagging is still an ask-first action. `release:internal` creates a
-     GitLab Release, so first confirm it still passes `--released-at 2000-01-01` (otherwise it
-     takes over `releases/permalink/latest`, the production updater URL), and afterwards check
-     that permalink still resolves to the stable version. A branch cannot get a pipeline:
-     `workflow:` admits only tags and the default branch.
+- **Release-only build and test jobs** run in every release pipeline, which stops at `ship` and
+  publishes nothing until it is pressed. A pipeline that ends `READY TO SHIP` has exercised them.
+- **Publish jobs** (after `ship`) first run for real on release day. Before that:
+  1. Run the job's script locally against fixtures or in a dry-run mode (most publish
+     scripts are `scripts/*.py|mjs|sh` and run outside CI). Never with real store or
+     registry credentials: that publishes.
+  2. A numeric prerelease tag (`v1.9.0-4`) runs every build plus `release:gate` and the
+     internal release, but no store publish. Tagging is still an ask-first action.
+     `release:internal` creates a GitLab Release, so first confirm it still passes
+     `--released-at 2000-01-01` (otherwise it takes over `releases/permalink/latest`, the
+     production updater URL), and afterwards check that permalink still resolves to the
+     stable version.
   3. For the updater path specifically: `node scripts/release-build.mjs e2e` rehearses
      build→sign→serve→verify end-to-end with localdev keys.
-- **After a failed tag**: fix on main first. Then ask the user before any retag/new tag
-  (publishing is an ask-first action). Repo convention favors bumping the patch version over
-  deleting tags; release creation is retag-safe but partially-published artifacts from the failed
-  run must be accounted for.
+- **After a failed release pipeline** (before `ship`): nothing was published. Fix on main,
+  then `just release-build` for a release pipeline on the fix. Shipping it is the user's call:
+  ask them to approve that exact pipeline (ID, version, commit) before `just ship <id>`.
+- **After a failed publish job** (post-`ship`): retry the job. If a store already took the
+  upload, account for it before anything else; ask the user before shipping a new version.
 
 Watch a pipeline after pushing a fix with `just ci-wait <pipeline-id|sha|ref>` (Bash
 `run_in_background`). It exits 1 on the first blocking job failure without waiting for the slow
 tail, and 0 only on success.
 
-## Pre-tag checklist (run when asked for a "pre-tag check" or before /release tags)
+## Pre-ship checklist (run when asked for a "pre-ship check" or before /release ships)
 
 - [ ] `just check` green locally
 - [ ] Last main pipeline fully green (not "green with failed-but-allowed jobs you care about")
 - [ ] `.gitlab-ci.yml` diff since the last tag reviewed against the rules above (`git diff
       $(git describe --tags --abbrev=0) -- .gitlab-ci.yml ci/`)
-- [ ] Any NEW tag-only job since the last tag has been exercised (Step 4)
+- [ ] Any NEW publish job since the last release has been exercised (Step 4)
 - [ ] `release:gate.needs` still lists every test job except the `allow_failure` reporter
       `test:audit`, non-blocking by design (`grep -A30 'release:gate' ci/publish.yml`)
 - [ ] `test:audit` was yellow because it FOUND something, not because it never ran — its log has
@@ -137,4 +146,4 @@ tail, and 0 only on success.
 
 State: pipeline + failing job(s) with links · the class from the taxonomy · root cause (quote the
 log line) · the fix and which hard rule it enforces · how it was verified (pipeline link or local
-run output) · any follow-up risk (e.g. "publish:ios remains unexercised until next tag").
+run output) · any follow-up risk (e.g. "publish:ios remains unexercised until the next ship").

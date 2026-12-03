@@ -19,6 +19,7 @@ update-fdroid:
   interruptible: false
   needs:
     - job: release # ensure the package asset is uploaded first
+    - job: check:release-notes
     - job: build:android-native # the signed APK, to compute its sha256
       artifacts: true
   before_script:
@@ -32,10 +33,10 @@ update-fdroid:
   script:
     - python3 scripts/update-fdroid-index.py
   rules:
-    # STABLE tags only. Also structurally required: this job `needs: release`,
-    # which exists only on stable tags — a bare-tag rule made prerelease-tag
+    # Release pipelines only. Also structurally required: this job `needs:
+    # release`, which exists only there — a bare-tag rule made prerelease-tag
     # pipelines fail creation ("needs 'release' which was not created").
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+    - !reference [.release-rules, rules]
 
 # ─────────────────────────────────────────────────────────────
 # Publish to the FUTO Linux package repo (pkg.futoinfra.com)
@@ -52,11 +53,12 @@ pkg-futoinfra:prep:
   stage: trigger
   needs:
     - job: release
+    - job: check:release-notes
   before_script: []
   script:
     - |
-      VERSION="${CI_COMMIT_TAG#v}"
-      REGISTRY_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/futo-notes/${CI_COMMIT_TAG}"
+      VERSION="${RELEASE_TAG#v}"
+      REGISTRY_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/futo-notes/${RELEASE_TAG}"
       {
         echo "PKG_VERSION=${VERSION}"
         echo "PKG_DEB_URLS=${REGISTRY_URL}/futo-notes_${VERSION}_amd64.deb"
@@ -68,9 +70,8 @@ pkg-futoinfra:prep:
     reports:
       dotenv: pkg.env
   rules:
-    # STABLE tags only — needs: release, which exists only on stable tags
-    # (see update-fdroid).
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+    # Release pipelines only — needs: release (see update-fdroid).
+    - !reference [.release-rules, rules]
 
 pkg-futoinfra:trigger:
   stage: trigger
@@ -86,5 +87,5 @@ pkg-futoinfra:trigger:
     project: devops/cloudflare/pkg.futoinfra.com
     branch: main
   rules:
-    # STABLE tags only — chained off pkg-futoinfra:prep (see update-fdroid).
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+    # Release pipelines only — chained off pkg-futoinfra:prep (see update-fdroid).
+    - !reference [.release-rules, rules]

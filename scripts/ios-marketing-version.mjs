@@ -3,17 +3,24 @@
 // iOS build and print it to stdout.
 //
 //   * On a SemVer release tag (e.g. v1.6.0)      -> that version (1.6.0).
-//   * Otherwise (main / dogfood builds)          -> the latest GitLab release
-//     with its patch bumped (latest 1.6.0 -> 1.6.1), so main builds read as one
-//     patch ahead of the last release in TestFlight.
+//   * Otherwise (main / dogfood builds)          -> the newer of the latest
+//     GitLab release and the newest release-notes/ file, with its patch bumped
+//     (latest 1.6.0 -> 1.6.1), so main builds read as one patch ahead of the
+//     last release in TestFlight.
 //
-// The build NUMBER (CFBundleVersion), not this string, is what must strictly
-// increase per TestFlight upload; CI passes CI_PIPELINE_IID for that. This value
-// is cosmetic version labeling only, so a temporarily out-of-order latest
-// release cannot break the upload — the build number still governs ordering.
+// The release-notes/ file matters while a release waits at `ship`
+// (docs/release/shipping.md): its IPA is version 1.6.1 with build N, and Apple
+// takes a build of a version only if its build number is higher than every
+// earlier upload of that version. A dogfood 1.6.1 build N+1 uploaded meanwhile
+// would make the release IPA unuploadable, so dogfood moves on to 1.6.2 as soon
+// as 1.6.1's notes land. The build NUMBER (CFBundleVersion) is CI_PIPELINE_IID.
 //
 // Mirrors the convention in polycentric's tools/expo/resolve-version.js.
-// Reads CI_COMMIT_TAG, CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN.
+// Reads RELEASE_TAG (else CI_COMMIT_TAG), CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN.
+
+import { readdirSync } from 'node:fs';
+
+import { newestNotesTag } from './release-version.mjs';
 
 const TAG_PATTERN = /^v(\d+\.\d+\.\d+.*)$/;
 const FALLBACK_VERSION = '0.0.1';
@@ -26,12 +33,22 @@ export function bumpPatch(version) {
   return `${major}.${minor}.${Number(patch) + 1}`;
 }
 
+function newer(a, b) {
+  if (!a || !b) return a || b;
+  const parts = (v) => v.replace(/^v/, '').split('-')[0].split('.').map(Number);
+  const [pa, pb] = [parts(a), parts(b)];
+  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] > pb[i] ? a : b;
+  return a;
+}
+
 // Pure resolution: a release tag maps to its own version; anything else maps to
-// the latest release patch-bumped, or the fallback when no release is known.
-export function resolveMarketingVersion({ tag, latestReleaseTag }) {
+// the newer of the latest release and the newest release-notes version,
+// patch-bumped, or the fallback when neither is known.
+export function resolveMarketingVersion({ tag, latestReleaseTag, newestNotesTag = '' }) {
   const tagMatch = (tag ?? '').match(TAG_PATTERN);
   if (tagMatch) return tagMatch[1];
-  if (latestReleaseTag) return bumpPatch(latestReleaseTag);
+  const base = newer(latestReleaseTag, newestNotesTag);
+  if (base) return bumpPatch(base);
   return FALLBACK_VERSION;
 }
 
@@ -53,7 +70,7 @@ async function fetchLatestReleaseTag({ apiUrl, projectId, token }) {
 }
 
 async function main() {
-  const tag = process.env.CI_COMMIT_TAG || '';
+  const tag = process.env.RELEASE_TAG || process.env.CI_COMMIT_TAG || '';
   // Skip the network call entirely on tag builds — the version comes from the tag.
   const latestReleaseTag = TAG_PATTERN.test(tag)
     ? null
@@ -62,7 +79,12 @@ async function main() {
         projectId: process.env.CI_PROJECT_ID,
         token: process.env.CI_JOB_TOKEN,
       });
-  const version = resolveMarketingVersion({ tag, latestReleaseTag });
+  const notes = readdirSync(new URL('../release-notes/', import.meta.url));
+  const version = resolveMarketingVersion({
+    tag,
+    latestReleaseTag,
+    newestNotesTag: newestNotesTag(notes),
+  });
   // The fallback means the releases lookup failed. Harmless for upload ordering
   // (the build number governs that) but the build is mislabeled, so say so
   // rather than shipping 0.0.1 to TestFlight silently.

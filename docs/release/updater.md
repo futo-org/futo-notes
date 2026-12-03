@@ -29,7 +29,8 @@ The localdev↔prod trust boundary (why the localdev key is safe to commit) is i
 
 ## CI release wiring
 
-`.gitlab-ci.yml` + `.cirrus.yml`, tag pipelines. Each desktop build emits a
+`.gitlab-ci.yml` + `.cirrus.yml`, release pipelines (`docs/release/shipping.md`) and
+prerelease tag pipelines. Each desktop build emits a
 signed updater artifact + `.sig` (minisign), which `release:` assembles into one
 `latest.json`. Per-OS the re-sign is always the LAST touch on the bytes:
 
@@ -58,15 +59,16 @@ blocks the release unless every `.sig` + the macOS `.app.tar.gz` are present.
 The manual MR form of `build:linux-appimage` cannot receive that protected
 variable. It signs and verifies its rehearsal artifact with the committed
 localdev fixture key instead. Production clients reject that signature by
-construction; tag pipelines continue to require and verify the production key.
-Tags stamp the tag version, while untagged MR rehearsals retain the checked-in
-desktop version. Before either build, CI removes only the generated
+construction; release builds (`RELEASE_TAG` set) require and verify the
+production key. Release builds stamp `RELEASE_TAG`'s version, while rehearsals
+without one retain the checked-in desktop version. Before either build, CI removes only the generated
 `target/release/bundle/appimage` directory so a restored Cargo cache cannot add
 an older-version AppImage to the new output.
 
 ## Channel = stable only
 
-The `release:` job runs only on stable semver tags (`/^v\d+\.\d+\.\d+$/`).
+The `release:` job runs only in release pipelines on main, after `ship`, for the one
+stable `vX.Y.Z` version `check:release-notes` resolved (`docs/release/shipping.md`).
 Prerelease tags (`-rc`/`-nightly`/numeric `-N`) still run the build jobs (for
 artifact validation), and `release:internal` DOES create a GitLab Release for
 them: the internal hosted-sync build, with the package-registry files linked as
@@ -83,7 +85,7 @@ a fixed far-past date keeps every internal release behind every stable one, and
 `scripts/release-channel.test.mjs` fails if that flag is dropped. The client
 never downgrades (semver compare), so installs only move UP to the newest stable.
 
-Edge: a backport stable tag (older patch published after a newer minor) becomes
+Edge: a backport stable release (older patch published after a newer minor) becomes
 `permalink/latest` by date — clients above it won't downgrade, but clients below
 get the backport, not the highest minor. A future **nightly channel** = a second
 fixed manifest URL + a client `updateChannel` setting that selects the endpoint.

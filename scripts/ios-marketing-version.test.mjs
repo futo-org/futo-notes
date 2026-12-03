@@ -35,3 +35,21 @@ describe('resolveMarketingVersion', () => {
     expect(resolveMarketingVersion({ tag: '', latestReleaseTag: null })).toBe('0.0.1');
   });
 });
+
+describe('a release waiting at ship', () => {
+  it('moves dogfood builds past the pending release version', () => {
+    expect(
+      resolveMarketingVersion({ tag: '', latestReleaseTag: 'v2.0.5', newestNotesTag: 'v2.0.6' }),
+    ).toBe('2.0.7');
+    expect(
+      resolveMarketingVersion({ tag: '', latestReleaseTag: 'v2.0.6', newestNotesTag: 'v2.0.6' }),
+    ).toBe('2.0.7');
+    expect(
+      resolveMarketingVersion({
+        tag: 'v2.0.6',
+        latestReleaseTag: 'v2.0.5',
+        newestNotesTag: 'v2.0.6',
+      }),
+    ).toBe('2.0.6');
+  });
+});

@@ -146,10 +146,10 @@ Moved verbatim to [check-node-modules.md](check-node-modules.md).
 
 ## release-notes-check
 
-What App Store and Google Play users read. The tag pipeline submits both stores by itself,
-so `release-notes/vX.Y.Z.md` is the only source of that copy and it must be on the TAGGED
-commit — write it in the release MR. CI runs the same command in `check:release-notes`; run
-it before tagging.
+What App Store and Google Play users read. A release pipeline submits both stores once `ship`
+is pressed, so `release-notes/vX.Y.Z.md` is the only source of that copy, and adding it to
+main is what starts the release pipeline (`docs/release/shipping.md`). CI checks the same
+rules in `check:release-notes`; run this before merging the release commit.
 
 ## qa-shot
 

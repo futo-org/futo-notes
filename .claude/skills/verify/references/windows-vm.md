@@ -16,8 +16,9 @@ frames) is `$WIN_VM_DIR` (default `~/Developer/win-vm`), kept out of the repo.
 
 ## Stage the build under test
 
-CI builds the signed NSIS `.exe` on git tags only (`windows:sign` job in
-`.gitlab-ci.yml`). Download that tag's artifact and rebuild the app ISO:
+CI builds the signed NSIS `.exe` only in release pipelines and prerelease tag pipelines
+(`windows:sign` in `ci/windows.yml`; `docs/release/shipping.md`). Download that pipeline's
+artifact and rebuild the app ISO:
 
 ```bash
 export WIN_VM_DIR=~/Developer/win-vm

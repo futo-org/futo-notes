@@ -163,7 +163,10 @@ export async function publishWebsitePost({ tag, env, fetchImpl = fetch, readNote
 
 if (import.meta.main) {
   const flag = process.argv.indexOf('--tag');
-  const tag = (flag > -1 ? process.argv[flag + 1] : '') || process.env.CI_COMMIT_TAG;
+  const tag =
+    (flag > -1 ? process.argv[flag + 1] : '') ||
+    process.env.RELEASE_TAG ||
+    process.env.CI_COMMIT_TAG;
   publishWebsitePost({
     tag,
     env: process.env,

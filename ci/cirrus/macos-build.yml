@@ -77,14 +77,16 @@ build_macos_task:
     # Pinned: see scripts/drift-registry/tauri-cli-pin.json.
     - cargo install tauri-cli --version 2.11.4 --locked
 
-    # Derive version from git tag
-    - VERSION="${CI_COMMIT_TAG#v}"
+    # The version check:release-notes resolved: the tag on a prerelease tag
+    # pipeline, the newest release-notes file on a release pipeline.
+    - VERSION="${RELEASE_TAG#v}"
+    - test -n "$VERSION" || { echo "RELEASE_TAG is empty" >&2; exit 1; }
     - echo "Building macOS version $VERSION"
 
     # Install dependencies
     - pnpm install --frozen-lockfile
 
-    # Set desktop/Tauri version sources from git tag.
+    # Set desktop/Tauri version sources from the release version.
     - node scripts/desktop-version.mjs "$VERSION"
 
     # Build universal macOS DMG + the updater bundle. The release overlay turns on

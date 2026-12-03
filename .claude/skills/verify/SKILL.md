@@ -94,7 +94,7 @@ no pipeline, so a CI change first runs on main after the merge: run the CI
 contract tests (`scripts/premerge-test-parity.test.mjs` and its siblings, part of
 `just check`) before it, and
 after it confirm with `just ci-wait main` that the affected jobs actually ran and
-passed. Tag-only jobs follow `/ci-doctor` Step 4.
+passed. Release-only jobs follow `/ci-doctor` Step 4.
 
 Do not pipe checks through `head` or `tail` without `pipefail`; use the recipes so
 failed builds cannot look green. Read each check's result before continuing.

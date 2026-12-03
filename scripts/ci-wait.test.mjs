@@ -7,6 +7,7 @@ import {
   formatResult,
   makeApi,
   parseTarget,
+  readyToShip,
   resolveToken,
   summarizeJobs,
   tailLines,
@@ -470,5 +471,22 @@ describe('resolveToken', () => {
       'Set GITLAB_TOKEN (read_api scope) or run glab auth login --hostname gitlab.futo.org',
     );
     expect(() => resolveToken({ env: {}, run: () => result })).not.toThrow(/sensitive|do-not-use/);
+  });
+});
+
+describe('readyToShip', () => {
+  const base = { status: 'manual', timedOut: false, failed: [] };
+  it('is a release pipeline held at ship with nothing failed', () => {
+    const gate = { name: 'release:gate', status: 'success' };
+    expect(readyToShip({ ...base, jobs: [{ name: 'ship', status: 'manual' }, gate] })).toBe(true);
+    expect(readyToShip({ ...base, jobs: [{ name: 'ship', status: 'manual' }] })).toBe(false);
+  });
+  it('is not another manual job, a failure or a timeout', () => {
+    const jobs = [{ name: 'ship', status: 'manual' }];
+    expect(readyToShip({ ...base, jobs: [{ name: 'build:cli:linux', status: 'manual' }] })).toBe(
+      false,
+    );
+    expect(readyToShip({ ...base, jobs, failed: [{ name: 'test' }] })).toBe(false);
+    expect(readyToShip({ ...base, jobs, timedOut: true })).toBe(false);
   });
 });

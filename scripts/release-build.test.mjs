@@ -227,14 +227,14 @@ describe('AppImage CI rehearsal', () => {
     expect(firstInstall).toBeGreaterThan(keyBoundary);
   });
 
-  it('uses the fixture key only for MRs and verifies the one produced artifact', () => {
+  it('uses the production key only for release builds and verifies the one produced artifact', () => {
     const ci = readGitlabCiSource(fileURLToPath(new URL('..', import.meta.url)));
     const job = ci.slice(
       ci.indexOf('build:linux-appimage:'),
       ci.indexOf('build:ci-android-image:'),
     );
 
-    expect(job).toContain('if [ -n "$CI_COMMIT_TAG" ]');
+    expect(job).toContain('if [ -n "$RELEASE_TAG" ]');
     expect(job).toContain('before_script: *linux-before-script');
     expect(job).toContain('keys/localdev-updater.key');
     expect(job).toContain('TAURI_SIGNING_PRIVATE_KEY="$SIGNING_KEY" cargo tauri signer sign');
@@ -268,25 +268,25 @@ describe('AppImage CI rehearsal', () => {
     ]);
   });
 
-  it('falls back to the checked-in desktop version when an MR has no tag', () => {
+  it('falls back to the checked-in desktop version when there is no release version', () => {
     const ci = readGitlabCiSource(fileURLToPath(new URL('..', import.meta.url)));
     const setVersion = ci.slice(
       ci.indexOf('.set-version:'),
       ci.indexOf('.setup-futo-notes-server:'),
     );
 
-    expect(setVersion).toContain('--resolve-ci "${CI_COMMIT_TAG:-}"');
+    expect(setVersion).toContain('--resolve-ci "${RELEASE_TAG:-}"');
     expect(setVersion).toContain('node "$CI_PROJECT_DIR/scripts/desktop-version.mjs" "$VERSION"');
   });
 
   it.each([
     {
-      name: 'tag',
+      name: 'release',
       tag: 'v1.2.3',
       expectedRetainedKey: 'production-secret',
     },
     {
-      name: 'MR with a surprisingly available protected variable',
+      name: 'non-release with a surprisingly available protected variable',
       tag: '',
       expectedRetainedKey: '',
     },
@@ -306,7 +306,7 @@ describe('AppImage CI rehearsal', () => {
         encoding: 'utf8',
         env: {
           PATH: process.env.PATH,
-          CI_COMMIT_TAG: tag,
+          RELEASE_TAG: tag,
           RELEASE_SIGNING_KEY: 'stale-exported-release-secret',
           SIGNING_KEY: 'stale-exported-signing-secret',
           TAURI_SIGNING_PRIVATE_KEY: 'production-secret',

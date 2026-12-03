@@ -1,10 +1,14 @@
-# Included by .gitlab-ci.yml: the stable GitLab release.
+# Included by .gitlab-ci.yml: the stable GitLab release, created by a release
+# pipeline once `ship` is pressed (docs/release/shipping.md).
 
 release:
   stage: release
   interruptible: false
+  # One at a time with `ship` across pipelines; see the claim step below.
+  resource_group: stable-release
   needs:
-    - job: release:gate
+    - job: ship
+    - job: check:release-notes
     - job: build:linux-packages
       artifacts: true
     - job: build:linux-appimage
@@ -18,8 +22,39 @@ release:
     - job: windows:sign
       artifacts: true
   script:
-    - VERSION="${CI_COMMIT_TAG#v}"
-    - REGISTRY_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/futo-notes/${CI_COMMIT_TAG}"
+    - VERSION="${RELEASE_TAG#v}"
+    - REGISTRY_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/futo-notes/${RELEASE_TAG}"
+    # The vX.Y.Z tag is the claim on this version, and every store publish
+    # needs this job. Checked FIRST, before any upload: a second pipeline of the
+    # same version (ship is one-at-a-time with this job through the
+    # stable-release resource group) must not overwrite the first one's files.
+    # - No tag yet: this pipeline claims the version (release-cli creates it
+    #   at the end, on CI_COMMIT_SHA).
+    # - The tag is on this commit: a retry of this job. Upload again, and keep
+    #   a Release that already exists rather than recreating it, which would
+    #   move its date and could make GitLab's "latest" (the updater) change.
+    # - The tag is elsewhere (another pipeline, or pushed by hand): stop.
+    # A failed lookup stops the job rather than reading as "free".
+    - |
+      TAGGED=$(git ls-remote --tags --refs "$CI_REPOSITORY_URL" "refs/tags/${RELEASE_TAG}") ||
+        { echo "could not read the remote tags" >&2; exit 1; }
+      RELEASE_EXISTS=0
+      if [ -n "$TAGGED" ]; then
+        TAG_SHA=$(printf '%s' "$TAGGED" | cut -f1)
+        if [ "$TAG_SHA" != "$CI_COMMIT_SHA" ]; then
+          echo "${RELEASE_TAG} is already tagged at ${TAG_SHA}, not this pipeline's ${CI_COMMIT_SHA}; not publishing it again" >&2
+          exit 1
+        fi
+        CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H "JOB-TOKEN: $CI_JOB_TOKEN" \
+          "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/${RELEASE_TAG}") ||
+          { echo "could not look up the ${RELEASE_TAG} release" >&2; exit 1; }
+        case "$CODE" in
+          200) RELEASE_EXISTS=1 ;;
+          404) ;;
+          *) echo "looking up the ${RELEASE_TAG} release returned HTTP ${CODE}" >&2; exit 1 ;;
+        esac
+        echo "${RELEASE_TAG} is already tagged on this commit: a retry (release exists: ${RELEASE_EXISTS})"
+      fi
     # Every artifact kind must resolve to EXACTLY ONE file. The old for-loops
     # uploaded every match under one fixed name (the last one in glob order won,
     # so a deb/rpm restored from the Cargo cache could replace this build's), and
@@ -109,18 +144,16 @@ release:
     - |
       curl -sL "https://gitlab.com/api/v4/projects/gitlab-org%2Frelease-cli/packages/generic/release-cli/latest/release-cli-linux-amd64" \
         -o /usr/local/bin/release-cli && chmod +x /usr/local/bin/release-cli
-    # Retag-same-version is the standing release policy (a not-yet-published
-    # tag is deleted and re-pushed at the fix commit). release-cli create is
-    # not idempotent — it 409s when a Release for the tag already exists from
-    # a prior attempt — so drop any existing Release for this tag first.
     - |
-      curl -s -X DELETE -H "JOB-TOKEN: $CI_JOB_TOKEN" \
-        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/${CI_COMMIT_TAG}" || true
-    - |
+      if [ "$RELEASE_EXISTS" = 1 ]; then
+        echo "The ${RELEASE_TAG} release already exists from an earlier attempt of this job; keeping it"
+        exit 0
+      fi
       release-cli create \
-        --name "FUTO Notes ${CI_COMMIT_TAG}" \
-        --tag-name "${CI_COMMIT_TAG}" \
-        --description "FUTO Notes release ${CI_COMMIT_TAG}" \
+        --name "FUTO Notes ${RELEASE_TAG}" \
+        --tag-name "${RELEASE_TAG}" \
+        --ref "${CI_COMMIT_SHA}" \
+        --description "FUTO Notes release ${RELEASE_TAG} (pipeline ${CI_PIPELINE_ID})" \
         --assets-link "{\"name\":\"futo-notes_${VERSION}_amd64.deb\",\"url\":\"${REGISTRY_URL}/futo-notes_${VERSION}_amd64.deb\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"futo-notes-${VERSION}-1.x86_64.rpm\",\"url\":\"${REGISTRY_URL}/futo-notes-${VERSION}-1.x86_64.rpm\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"FUTO-Notes-${VERSION}-x86_64.AppImage\",\"url\":\"${REGISTRY_URL}/FUTO-Notes-${VERSION}-x86_64.AppImage\",\"link_type\":\"package\"}" \
@@ -131,15 +164,14 @@ release:
         --assets-link "{\"name\":\"FUTO-Notes-${VERSION}-universal.app.tar.gz\",\"url\":\"${REGISTRY_URL}/FUTO-Notes-${VERSION}-universal.app.tar.gz\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"latest.json\",\"url\":\"${REGISTRY_URL}/latest.json\",\"filepath\":\"/latest.json\",\"link_type\":\"other\"}"
   rules:
-    # STABLE tags only (vX.Y.Z — no -rc/-nightly suffix). The updater endpoint is
-    # the "latest release" permalink, which GitLab resolves by release DATE, so a
-    # published prerelease would become "latest" and be served to stable clients.
-    # Gating publish to stable tags keeps the channel stable-only; the Tauri
-    # client never downgrades (semver compare), so clients only move UP to the
-    # newest stable. (Prerelease tags still run the build jobs for validation;
-    # they just don't publish a release. A future nightly channel = a second
-    # fixed manifest + a client channel setting.)
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+    # Release pipelines only, after `ship`: they build stable vX.Y.Z versions.
+    # This job creates that tag on the shipped commit (--ref above), which
+    # starts no pipeline (workflow: in .gitlab-ci.yml). The updater endpoint is
+    # the "latest release" permalink, which GitLab resolves by release DATE, so
+    # a published prerelease would become "latest" and be served to stable
+    # clients; prerelease tags publish through release:internal instead, dated
+    # in the past. The Tauri client never downgrades (semver compare).
+    - !reference [.release-rules, rules]
 
 # Changelog post on notes.futo.tech, generated from release-notes/<tag>.md.
 # After `release` so the download links are live. allow_failure and nothing
@@ -152,8 +184,9 @@ publish:website-post:
   needs:
     - job: release
       artifacts: false
+    - job: check:release-notes
   allow_failure: true
   script:
-    - node "$CI_PROJECT_DIR/scripts/publish-website-post.mjs" --tag "$CI_COMMIT_TAG"
+    - node "$CI_PROJECT_DIR/scripts/publish-website-post.mjs" --tag "$RELEASE_TAG"
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+    - !reference [.release-rules, rules]

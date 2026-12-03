@@ -129,17 +129,21 @@ describe('pre-merge CI routing contracts', () => {
     expect(testImageJob).toContain('interruptible: false');
   });
 
-  it('publishes stores and package repos only from stable tags', () => {
-    const stableTag = 'if: $CI_COMMIT_TAG =~ /^v[0-9]+\\.[0-9]+\\.[0-9]+$/';
+  it('publishes stores and package repos only from release pipelines, after ship', () => {
+    // Rule behavior is evaluated in ci-main-push-pipeline.test.mjs; this pins
+    // that no publish job can run on a tag pipeline any more.
     for (const jobName of [
       /^publish:ios:$/m,
       /^publish:android:$/m,
+      /^publish:ios:appstore:$/m,
       /^release:$/m,
       /^update-fdroid:$/m,
       /^pkg-futoinfra:prep:$/m,
       /^pkg-futoinfra:trigger:$/m,
     ]) {
-      expect(topLevelBlock(gitlabPipeline, jobName)).toContain(stableTag);
+      const job = topLevelBlock(gitlabPipeline, jobName);
+      expect(job).toContain('    - !reference [.release-rules, rules]');
+      expect(job).not.toContain('$CI_COMMIT_TAG');
     }
   });
 
@@ -181,7 +185,9 @@ describe('pre-merge CI routing contracts', () => {
     // were pinned to a one-job-at-a-time runner; they run by hand now
     // (`pnpm run test:cross-platform`). Jobs must be able to overlap.
     expect(gitlabPipeline).not.toContain('futo_notes_serial');
-    expect(gitlabPipeline).not.toMatch(/^\s+resource_group: (?!ios-)/m);
+    // ios-* serialize App Store Connect calls; stable-release serializes `ship`
+    // and `release` so two pipelines cannot both claim one version.
+    expect(gitlabPipeline).not.toMatch(/^\s+resource_group: (?!ios-|stable-release$)/m);
     expect(gitlabPipeline).not.toMatch(/^test:cross-platform-sync/m);
     const releaseGate = topLevelBlock(gitlabPipeline, /^release:gate:$/m);
     expect(releaseGate).not.toContain('test:cross-platform-sync');
@@ -231,16 +237,28 @@ describe('pre-merge CI routing contracts', () => {
     // is a run-pipeline variable, not an edit.
     expect(gitlabPipeline).not.toMatch(/^ {4}- dind(_fast)?$/m);
   });
-  it('uploads stable-tag iOS builds to TestFlight only after the gate, then submits', () => {
+  it('claims the version before the release job uploads anything', () => {
+    // A second pipeline of the same version must stop before it overwrites the
+    // first one's package files (same versioned URLs; GitLab serves the newest).
+    const release = topLevelBlock(gitlabPipeline, /^release:$/m);
+    const claim = release.indexOf('git ls-remote --tags --refs');
+    expect(claim).toBeGreaterThan(-1);
+    expect(claim).toBeLessThan(release.indexOf('upload_one target/release/bundle/deb'));
+    expect(release).toContain('if [ "$TAG_SHA" != "$CI_COMMIT_SHA" ]; then');
+    // A retry keeps an existing Release: recreating it would move its date.
+    expect(release).not.toContain('-X DELETE');
+  });
+
+  it('uploads release iOS builds to TestFlight only after the version claim, then submits', () => {
     const upload = topLevelBlock(gitlabPipeline, /^publish:ios:$/m);
     const submit = topLevelBlock(gitlabPipeline, /^publish:ios:appstore:$/m);
     const releaseGate = topLevelBlock(gitlabPipeline, /^release:gate:$/m);
     // An upload spends the version: v2.0.4 reached TestFlight a minute before
-    // build:windows failed (pipeline 41455), so no store upload precedes the gate.
-    expect(upload).toContain('    - job: release:gate\n');
+    // build:windows failed (pipeline 41455), so no store upload precedes ship,
+    // and `release` (after ship) claims the version with its tag first.
+    expect(upload).toContain('    - job: release\n');
     expect(upload).toContain('    - job: build:ios-native\n');
     expect(upload).toContain('resource_group: ios-testflight');
-    expect(submit).toContain('    - job: release:gate\n');
     expect(submit).toContain('    - job: publish:ios\n');
     // A publish job in the gate would make an Apple outage block every store.
     expect(releaseGate).not.toContain('job: publish:ios');
