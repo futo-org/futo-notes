@@ -183,14 +183,20 @@
       - .pnpm-store/
     policy: pull-push
 
-.cache-cargo-tauri:
+# Native shells (Compose / SwiftUI) build futo-notes-ffi for the Android NDK
+# targets (aarch64/armv7/x86_64-linux-android) plus a host lib for binding
+# generation. Those target/ subtrees and the cargo-ndk toolchain are disjoint
+# from what the Tauri jobs build, so sharing one target/ with them just
+# thrashes both (each job evicts the other's artifacts on push). Give the
+# native cargo work its own key.
+.cache-cargo-native:
   cache:
     # One rolling key, not a Cargo.lock hash: a hash key misses on every
-    # lockfile change and strands a 40-85 GB archive per lockfile. Only main
-    # and tag pipelines run (merge requests get none), so only they write it;
-    # cargo recompiles only what differs. Bump CARGO_CACHE_EPOCH to drop a
-    # bloated target/.
-    key: cargo-tauri-$CARGO_CACHE_EPOCH-$CI_DEFAULT_BRANCH
+    # lockfile change and strands an archive per lockfile. Only main and tag
+    # pipelines run (merge requests get none), so only they write it; cargo
+    # recompiles only what differs. Bump CARGO_CACHE_EPOCH to drop a bloated
+    # target/.
+    key: native-$CARGO_CACHE_EPOCH-$CI_DEFAULT_BRANCH
     paths:
       - .cargo-home/
       - target/
@@ -198,24 +204,6 @@
     # Upload even on failure/timeout: a cold compile that dies at the job
     # wall still seeds the cache, so the retry resumes instead of starting
     # cold again (cargo handles partial target/ dirs fine).
-    when: always
-
-# Native shells (Compose / SwiftUI) build futo-notes-ffi for the Android NDK
-# targets (aarch64/armv7/x86_64-linux-android) plus a host lib for binding
-# generation. Those target/ subtrees and the cargo-ndk toolchain are disjoint
-# from what the Tauri jobs build, so sharing .cache-cargo-tauri's target/ just
-# thrashes both caches (each job evicts the other's artifacts on push). Give
-# the native cargo work its own key.
-.cache-cargo-native:
-  cache:
-    # One rolling key; see .cache-cargo-tauri.
-    key: native-$CARGO_CACHE_EPOCH-$CI_DEFAULT_BRANCH
-    paths:
-      - .cargo-home/
-      - target/
-    policy: pull-push
-    # when: always — see .cache-cargo-tauri. Critical here: this job only
-    # runs on tags, so without failure uploads every tag retry starts cold.
     when: always
 
 # Gradle wrapper distribution + dependency cache for the native Android build.

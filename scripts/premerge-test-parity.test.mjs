@@ -104,12 +104,21 @@ describe('pre-merge CI routing contracts', () => {
     }
   });
 
-  it('keeps every Rust cache on one main key that only main and tags write', () => {
+  it('keeps the native Rust cache on one main key that only main and tags write', () => {
     const templates = readFileSync(new URL('../ci/templates.yml', import.meta.url), 'utf8');
     expect(templates).not.toContain('CI_COMMIT_REF_SLUG');
-    for (const name of ['cargo-tauri', 'native']) {
-      expect(templates).toContain(`key: ${name}-$CARGO_CACHE_EPOCH-$CI_DEFAULT_BRANCH`);
-    }
+    expect(templates).toContain('key: native-$CARGO_CACHE_EPOCH-$CI_DEFAULT_BRANCH');
+  });
+
+  it('keeps the Rust workspace build on the runner disk instead of in a cache archive', () => {
+    // Zipping target/ took 43 of the job's 46 minutes (job 297561, v2.0.2).
+    const job = topLevelBlock(gitlabPipeline, /^test:rust:workspace:$/m);
+    expect(job).toContain('CARGO_TARGET_DIR: $CI_PROJECT_DIR/.ci-persist/rust-workspace/target');
+    expect(job).toContain('CARGO_HOME: $CI_PROJECT_DIR/.ci-persist/rust-workspace/cargo-home');
+    expect(job).not.toMatch(/cache-cargo/);
+    // Every job must spare the folder, or the next job on the slot deletes it.
+    expect(gitlabPipeline).toMatch(/^ {2}GIT_CLEAN_FLAGS: -ffdx -e \.ci-persist\/$/m);
+    expect(gitlabPipeline).not.toMatch(/^ {4}GIT_CLEAN_FLAGS:/m);
   });
 
   it('does not cancel manual image rebuilds when a newer pipeline starts', () => {

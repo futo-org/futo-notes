@@ -4,15 +4,41 @@ test:rust:workspace:
   extends: .ci-test-image
   stage: test
   needs: []
-  # The runners only have node-local Cargo caches today. Keep Rust workspace
-  # tests on the fast office runner that already owns the warm archive until
-  # the R2 distributed cache is configured on every runner manager.
   tags:
     - $LINUX_RUNNER_TAG
+  # No Cargo cache: the build folder stays on the runner's disk instead. The
+  # cache was a zip of .cargo-home/ and target/ (130k files) kept on that same
+  # disk, and handling it was the job: on v2.0.2 (job 297561) restoring took
+  # 22.8 min and saving 19.8 min around 3.6 min of compiling and testing, and
+  # this job was the longest step of most releases. Each runner slot keeps its
+  # own checkout between jobs, and GIT_CLEAN_FLAGS (.gitlab-ci.yml) spares
+  # .ci-persist/, so a folder there is already what the cache was restoring.
+  # The folder is this job's alone: another job's image has another glibc, and
+  # cargo does not notice that a build script was linked against one.
+  variables:
+    # The folder lives in the slot's checkout, which only `fetch` keeps.
+    GIT_STRATEGY: fetch
+    CARGO_HOME: $CI_PROJECT_DIR/.ci-persist/rust-workspace/cargo-home
+    CARGO_TARGET_DIR: $CI_PROJECT_DIR/.ci-persist/rust-workspace/target
+    # target/ only grows: cargo never deletes the builds of a dependency version
+    # the lockfile has left. Past this size the job starts cold once.
+    RUST_PERSIST_LIMIT_MB: "30000"
   cache:
-    - !reference [.cache-cargo-tauri, cache]
     - !reference [.cache-pnpm, cache]
   script:
+    - |
+      PERSIST="$CI_PROJECT_DIR/.ci-persist/rust-workspace"
+      mkdir -p "$PERSIST"
+      USED_MB=$(du -sm "$PERSIST" | cut -f1)
+      echo "Rust build folder on this runner slot: ${USED_MB} MB (limit ${RUST_PERSIST_LIMIT_MB} MB, epoch $(cat "$PERSIST/.epoch" 2>/dev/null || echo none))"
+      # Bumping CARGO_CACHE_EPOCH is the manual reset, as it is for the caches.
+      if [ "$USED_MB" -gt "$RUST_PERSIST_LIMIT_MB" ] || [ "$(cat "$PERSIST/.epoch" 2>/dev/null)" != "$CARGO_CACHE_EPOCH" ]; then
+        echo "Starting cold: over the limit, or the epoch changed"
+        rm -rf "$PERSIST/target" "$PERSIST/cargo-home"
+        test ! -e "$PERSIST/target"
+        test ! -e "$PERSIST/cargo-home"
+        echo "$CARGO_CACHE_EPOCH" > "$PERSIST/.epoch"
+      fi
     # `cargo test --workspace` compiles the futo-notes-tauri desktop crate,
     # which links gtk-sys/gobject-sys and needs the GTK/WebKit dev libs.
     # .ci-test-image already includes them; .setup-linux-deps is a no-op there
@@ -46,10 +72,9 @@ test:rust:workspace:
     - !reference [.setup-futo-notes-server, script]
     - cargo test -p futo-notes-cli --test server -- --ignored
     - node --experimental-strip-types "$CI_PROJECT_DIR/tests/conformance/title-rules-differential.mjs"
-  # Job 189242 exhausted the default 60m on a completely cold cache while
-  # still compiling dependencies. Give that first run enough wall time to
-  # finish and seed the existing when:always Cargo cache; warm runs remain
-  # unchanged. This is the same cold-cache policy used by the native builds.
+  # Job 189242 exhausted the default 60m starting cold while still compiling
+  # dependencies. A slot's first run, and the run after a reset, start cold;
+  # what they compile stays in the build folder even if the job then fails.
   timeout: 90m
   rules:
     - if: $CI_COMMIT_TAG

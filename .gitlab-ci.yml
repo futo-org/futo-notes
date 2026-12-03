@@ -35,10 +35,16 @@ variables:
   # Short script-only jobs (audits, lint-style checks): runner 71 or 112.
   LIGHT_RUNNER_TAG: dind_fast
   CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
-  # Part of every rolling Rust cache key (ci/templates.yml). Those keys do not
-  # reset when Cargo.lock changes, so stale dependency builds pile up
-  # in target/; bump this to start every Rust cache fresh.
+  # Part of the rolling Rust cache key (ci/templates.yml), and the reset for
+  # test:rust:workspace's build folder (ci/test-rust.yml). Neither resets when
+  # Cargo.lock changes, so stale dependency builds pile up in target/; bump
+  # this to start both fresh.
   CARGO_CACHE_EPOCH: "1"
+  # A runner slot keeps its checkout between jobs and `git clean` empties it of
+  # everything untracked before each one. .ci-persist/ is spared, for build
+  # folders that are meant to outlive the job (ci/test-rust.yml). This is the
+  # default `-ffdx` plus that one exclusion.
+  GIT_CLEAN_FLAGS: -ffdx -e .ci-persist/
   # Cache archives are 4 GB Cargo trees on a LAN S3 server: zip time, not
   # transfer, is the cost, so trade size for speed.
   FF_USE_FASTZIP: "true"
