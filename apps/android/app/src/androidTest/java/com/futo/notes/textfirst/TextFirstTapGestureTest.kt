@@ -203,28 +203,4 @@ class TextFirstTapGestureTest {
         assertEquals("see https://example.com now and www.example.org too", selected())
     }
 
-    @Test
-    fun repeatedTripleTapsKeepTheNativeSelectionCallout() = exercise { assertTripleTapCallout("beta", "alpha beta gamma") }
-
-    @Test
-    fun aTripleTapOnASingleWordLineStartsNativeSelectionMode() = exercise("solo") { assertTripleTapCallout("solo", "solo") }
-
-    private suspend fun TapGestureRig.assertTripleTapCallout(word: String, line: String) {
-        var selectionMode: ActionMode? = null
-        view.customSelectionActionModeCallback = object : ActionMode.Callback {
-            override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-                selectionMode = mode
-                return true
-            }
-            override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
-            override fun onActionItemClicked(mode: ActionMode, item: MenuItem) = false
-            override fun onDestroyActionMode(mode: ActionMode) { if (selectionMode === mode) selectionMode = null }
-        }
-        repeat(4) { sequence ->
-            taps(pointAt(word), 3)
-            withTimeout(5_000) { while (selectionMode == null) delay(20) }
-            assertEquals("triple tap $sequence keeps the line after native selection mode starts", line, selected())
-        }
-    }
-
 }

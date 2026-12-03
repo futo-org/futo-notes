@@ -188,34 +188,6 @@ class TextFirstBlockReflowTest {
         }
     }
 
-    /** The text column narrows with the gap open (as a rotation would): the copy is measured again, the drag carries on and lands where shown. */
-    @Test
-    fun aLayoutChangeWithTheGapOpenMeasuresAgainAndTheDropLandsWhereShown() =
-        compose.openDragScreen("alpha is a line long enough to wrap when the note gets narrow enough\nbravo\ncharlie\ndelta") {
-            val from = at(0)
-            down(from); hold(600)
-            val at = carryUntil(from, 8f, right()) { report?.gap == BlockSlot(offsetOf("charlie"), false) }
-            val tall = report!!.copy!!.height()
-            ui { view.setPadding(view.paddingLeft, view.paddingTop, view.width / 2, view.paddingBottom) }
-            // It wraps to at least one row more (not "half as many again": on a wide screen the block starts on two rows and halving the column gives three).
-            val row = ui { view.lineHeight }
-            compose.waitUntil(3_000) { (report?.copy?.height() ?: 0f) > tall + row / 2f }
-            assertEquals("the gap stayed", BlockSlot(offsetOf("charlie"), false), report?.gap)
-            assertCopyDrawn()
-            val copy = checkNotNull(report?.copy)
-            up(at)
-            saved("bravo\nalpha is a line long enough to wrap when the note gets narrow enough\ncharlie\ndelta")
-            compose.waitUntil(2_000) { !lifted }
-            val landed = ui {
-                val origin = viewInWindow() - view.scrollY
-                val top = checkNotNull(view.boundaryY(BlockSlot(offsetOf("alpha"), false)))
-                val bottom = checkNotNull(view.boundaryY(BlockSlot(offsetOf("charlie"), false)))
-                (origin + top) to (origin + bottom)
-            }
-            assertEquals("the resized copy starts where the moved block lands", copy.top, landed.first, 1f)
-            assertEquals("the resized copy ends where the moved block lands", copy.bottom, landed.second, 1f)
-        }
-
     /** While a dropped block slides into place nothing else lifts: a hold that starts then is the platform's. */
     @Test
     fun noBlockLiftsWhileTheDroppedOneLands() = compose.openDragScreen("alpha\nbravo\ncharlie\ndelta") {

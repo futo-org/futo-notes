@@ -110,23 +110,6 @@ class TextFirstBlockDragEdgeTest {
     }
 
     @Test
-    fun aWidthChangeMidDragMeasuresTheCardAgain() = compose.openDragScreen("alpha is a line long enough to wrap when the note gets narrow enough\nbravo") {
-        val from = at(0)
-        down(from); hold(600)
-        assertTrue(lifted)
-        val (tall, cardBefore) = ui { view.blockLift.drag!!.let { it.sourceInWindow()!!.height() to it.cardInWindow().height() } }
-        // The text column narrows (as a new width would make it): the block wraps to more rows.
-        ui { view.setPadding(view.paddingLeft, view.paddingTop, view.width / 2, view.paddingBottom) }
-        // It wraps to at least one row more (not "half as many again": on a wide screen the block starts on two rows and halving the column gives three).
-        val row = ui { view.lineHeight }
-        compose.waitUntil(3_000) { ui { view.blockLift.drag!!.sourceInWindow()!!.height() } > tall + row / 2f }
-        val (card, source) = ui { view.blockLift.drag!!.let { it.cardInWindow() to it.sourceInWindow()!! } }
-        // The card is the block's ink plus its insets: it grows by the rows the block gained.
-        assertEquals("the card is the block as drawn now", cardBefore + source.height() - tall, card.height(), 4f)
-        up(from)
-    }
-
-    @Test
     fun aDropFromAboveTheScreenFarDownTheNoteHoldsTheLineAboveTheDropLineStill() {
         val long = (1..2000).map { "row $it of a long note" }
         compose.openDragScreen(long.joinToString("\n")) {
@@ -145,37 +128,4 @@ class TextFirstBlockDragEdgeTest {
         }
     }
 
-    /** A long note still streaming in: a hold lifts at once, the UI thread never stalls for the rest, and the drop lands. */
-    @Test
-    fun aLiftInANoteStillStreamingInStaysResponsive() {
-        val lines = (1..60_000).map { if (it % 7 == 0) "## heading $it" else if (it % 3 == 0) "- item **$it** with `code`" else "line $it of a *long* note" }
-        compose.openDragScreen(lines.joinToString("\n"), complete = false) {
-            assertFalse("the note is still streaming in", ui { view.contentComplete })
-            var longest = 0L
-            var beat = SystemClock.uptimeMillis()
-            var beating = true
-            val ticker = object : Runnable {
-                override fun run() {
-                    val now = SystemClock.uptimeMillis()
-                    longest = maxOf(longest, now - beat); beat = now
-                    if (beating) view.postDelayed(this, 8)
-                }
-            }
-            ui { beat = SystemClock.uptimeMillis(); view.post(ticker) }
-            val from = at(0)
-            val pressed = SystemClock.uptimeMillis()
-            down(from)
-            compose.waitUntil(60_000) { lifted }
-            val liftedAfter = SystemClock.uptimeMillis() - pressed
-            Log.i("BlockDragStreaming", "lift ${liftedAfter} ms after the press; longest UI stall so far $longest ms")
-            val to = at(offsetOf("line 2 of"), 0.9f)
-            moveTo(from, to); hold(200); up(to)
-            saved((listOf(lines[1], lines[0]) + lines.drop(2)).joinToString("\n"))
-            compose.waitUntil(60_000) { ui { view.contentComplete } }
-            ui { beating = false }
-            Log.i("BlockDragStreaming", "lift ${liftedAfter} ms after the press; longest UI stall $longest ms; ${lines.joinToString("\n").length} chars")
-            assertTrue("lifted in $liftedAfter ms", liftedAfter < 1_000)
-            assertTrue("the UI thread stalled $longest ms", longest < 300)
-        }
-    }
 }

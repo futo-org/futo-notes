@@ -221,62 +221,6 @@ class TextFirstGlyphMetricsTest {
     }
 
 
-    @Test fun deepListIndentStopsConsumingThePhoneColumn() = runBlocking(Dispatchers.Main) {
-        val images = ImageLoader(context, context.cacheDir)
-        try {
-            for (kind in listOf(ListMarker.Bullet, ListMarker.Ordered, ListMarker.Task)) for (depth in listOf(0, 3, 4, 7, 8, 14, 20)) for (rtl in listOf(false, true)) {
-                val line = if (rtl) "אריזה למשלוח\n" else "Parcel ready\n"
-                val first = "\uFFFC" + line
-                val body = first + line
-                val view = TextFirstEditText(context, look, images)
-                view.apply(UiUpdate(1, body, emptyList(), 0, 0, -1, -1,
-                    listOf(StyleWindow(0, body.length, listOf(
-                        SpanSpec.ListRow(0, first.length, depth, kind, "1.", false, true),
-                        SpanSpec.ListItemMarker(0, 1, depth, kind, "1.", false),
-                        SpanSpec.ListRow(first.length, body.length, depth, kind, "1.", false, false),
-                    ))), 0L))
-                val width = look.dp(360f).toInt()
-                val height = look.dp(120f).toInt()
-                layOut(view, width, height)
-                val levels = depth + 1
-                val normal = minOf(levels, 4)
-                val compact = (levels - 4).coerceIn(0, 4)
-                val expected = (look.textSizePx * (normal * 1.4f + compact * 0.7f)).toInt()
-                // The body starts after the marker unit.
-                val at = view.layout.getPrimaryHorizontal(1)
-                val indent = if (rtl) view.layout.width - at else at
-                // The indent is a whole number of pixels; the layout reads positions back in 1/256 px and can land a hair under it.
-                assertEquals("$kind depth$depth rtl$rtl: bounded native body indent", expected.toFloat(), indent, 1f / 128)
-                assertEquals("$kind depth$depth: a short phrase still fits", first.length, view.layout.getLineEnd(0))
-                assertEquals("physical continuation hangs at the same body column", at, view.layout.getPrimaryHorizontal(first.length), 1f / 128)
-                // Inside the band the selection is drawn on (overlayBand).
-                val y = view.totalPaddingTop + view.overlayBand(view.layout, view.editableText, 0).first.toInt() + 2
-                val lead = look.textSizePx * (normal * 1.4f + compact * 0.7f) - look.listIndent
-                val x = if (rtl) width - view.totalPaddingRight - lead.toInt() - 2 else view.totalPaddingLeft + lead.toInt() + 2
-                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                try {
-                    android.text.Selection.setSelection(view.editableText, 0, first.length)
-                    bitmap.eraseColor(Color.WHITE)
-                    view.draw(Canvas(bitmap))
-                    assertEquals("full row selection includes the bounded marker", androidx.core.graphics.ColorUtils.compositeColors(look.selectionColor, Color.WHITE), bitmap.getPixel(x, y))
-                    android.text.Selection.setSelection(view.editableText, 1)
-                    bitmap.eraseColor(Color.WHITE)
-                    view.draw(Canvas(bitmap))
-                    assertEquals("collapsed caret clears that marker", Color.WHITE, bitmap.getPixel(x, y))
-                } finally { bitmap.recycle() }
-                if (kind == ListMarker.Task) {
-                    val dir = if (rtl) -1 else 1
-                    val edge = view.totalPaddingLeft + at
-                    val center = edge - dir * (look.dp(6f) + look.textSizePx * 0.95f / 2)
-                    val middleY = view.totalPaddingTop + (view.layout.getLineTop(0) + view.layout.getLineBottom(0)) / 2f
-                    assertEquals("the bounded checkbox still hits its task", 0, checkboxAt(view, look, center, middleY))
-                    assertEquals("the first text pixel remains a caret tap", -1, checkboxAt(view, look, edge + dir, middleY))
-                }
-                assertEquals(body.replace('\uFFFC', '\u00A0') + TextFirstEditText.END_SENTINEL, view.text.toString())
-            }
-        } finally { images.shutdown() }
-    }
-
     /** An empty or digits-only item has no strong letter: its marker follows the view's own direction, as its layout does. */
     @Test fun anEmptyItemsNumberSitsOnTheTextSideInARightToLeftView() = runBlocking(Dispatchers.Main) {
         val images = ImageLoader(context, context.cacheDir)

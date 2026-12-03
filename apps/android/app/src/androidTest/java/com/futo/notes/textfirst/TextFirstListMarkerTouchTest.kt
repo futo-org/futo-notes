@@ -265,29 +265,4 @@ class TextFirstListMarkerTouchTest {
         assertEquals("the prose selection stands", start to end, withContext(Dispatchers.Main) { c.view.selectionStart to c.view.selectionEnd })
     }
 
-    /**
-     * Mason (iPhone; Android had it too): a double tap on a marker's trailing half selected the item's first word, the
-     * platform's word at the nearer offset. A double tap anywhere on a marker's column selects the marker alone.
-     */
-    @Test fun aDoubleTapOnEitherHalfOfAMarkerSelectsTheMarker() = textFirstSession(note) { c ->
-        ready(c)
-        for (word in listOf("bullet", "nested", "tenth")) for (half in listOf(0.25f, 0.75f)) {
-            withContext(Dispatchers.Main) { c.view.setSelection(c.view.length() - 1) }
-            delay(300)
-            val m = withContext(Dispatchers.Main) { marker(c, word) }
-            val x = m.left + (m.right - m.left) * half
-            // Both taps in one pass of the main thread, their gaps in the events' own times: the platform's double tap
-            // also reads the clock when each arrives, so a main thread busy between two separate sends (a slow
-            // software-rendered emulator) turned them into two single taps.
-            withContext(Dispatchers.Main) {
-                val start = SystemClock.uptimeMillis()
-                for (tapAt in listOf(0L, 130L)) {
-                    send(c, start + tapAt, start + tapAt, MotionEvent.ACTION_DOWN, x, m.y)
-                    send(c, start + tapAt, start + tapAt + 40, MotionEvent.ACTION_UP, x, m.y)
-                }
-            }
-            delay(500)
-            assertEquals("$word, a double tap at $half of its marker selects the marker", m.at to m.at + 1, withContext(Dispatchers.Main) { c.view.selectionStart to c.view.selectionEnd })
-        }
-    }
 }

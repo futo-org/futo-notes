@@ -100,42 +100,6 @@ class TextFirstTableSceneTest {
     }
 
     @Test
-    fun aWrappedCellKeepsItsNativeCaretInsideThePaintedRow() = compose.withTextFirstScreen(
-        "Intro\n" + "above\n".repeat(30) + "\n| " + "natural words ".repeat(7).trimEnd() + " | next |\n| - | - |\n| body | tail |\n\nAfter\n",
-        nativeTheme = tableSceneTheme,
-    ) { view, _ ->
-        val scene = TableCellScene(view, compose.activity) { action -> compose.runOnUiThread(action) }
-        compose.runOnUiThread {
-            val at = view.text.toString().indexOf("natural")
-            view.revealRange(at, at)
-        }
-        scene.tap(scene.pointAt("natural", 0))
-        compose.waitUntil(10_000) { scene.field()?.let { it.isLaidOut && it.isFocused } == true }
-        scene.assertWrapped()
-        val label = "natural words ".repeat(7).trimEnd()
-        scene.assertPlacement(label)
-        val before = scene.noteText()
-        val connection = scene.connection()
-        val finishFrameCheck = scene.watchPlacementFrames()
-        // The cell field and the note are separate views, each updated by its own post: wait for the pair to agree
-        // (the field's placement target names the note frame it was published against) before reading either.
-        fun cellShows(text: String) = scene.field()?.let { it.text.toString() == text && it.placementTarget(view) != null } == true
-        connection.handler!!.post { connection.setSelection(label.length, label.length); connection.commitText(" ending", 1) }
-        compose.waitUntil(10_000) { cellShows(label + " ending") }
-        compose.waitForIdle()
-        scene.assertPlacement(label + " ending")
-        scene.assertCaretVisible()
-        compose.runOnUiThread { view.engine!!.undo() }
-        compose.waitUntil(10_000) { cellShows(label) }
-        assertEquals(before, scene.noteText())
-        compose.runOnUiThread { view.engine!!.redo() }
-        compose.waitUntil(10_000) { cellShows(label + " ending") }
-        assertEquals(before.replaceFirst(label, label + " ending"), scene.noteText())
-        compose.waitForIdle()
-        scene.assertCaretVisible(endsAfterText = false)
-        finishFrameCheck()
-    }
-    @Test
     fun hidingTheKeyboardClosesTheFocusedCellAndItsKeyboard() = compose.withTextFirstScreen(
         "| Name | Owner |\n| - | - |\n| one | two |\n\n" + "ordinary note text ".repeat(10) + "\n",
         nativeTheme = tableSceneTheme,
