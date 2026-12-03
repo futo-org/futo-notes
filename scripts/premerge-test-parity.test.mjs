@@ -203,12 +203,13 @@ describe('pre-merge CI routing contracts', () => {
     // is a run-pipeline variable, not an edit.
     expect(gitlabPipeline).not.toMatch(/^ {4}- dind(_fast)?$/m);
   });
-  it('uploads stable-tag iOS builds to TestFlight before the gate, but submits after it', () => {
+  it('uploads stable-tag iOS builds to TestFlight only after the gate, then submits', () => {
     const upload = topLevelBlock(gitlabPipeline, /^publish:ios:$/m);
     const submit = topLevelBlock(gitlabPipeline, /^publish:ios:appstore:$/m);
     const releaseGate = topLevelBlock(gitlabPipeline, /^release:gate:$/m);
-    // Apple's processing overlaps the tests; only App Store review waits.
-    expect(upload).not.toContain('job: release:gate');
+    // An upload spends the version: v2.0.4 reached TestFlight a minute before
+    // build:windows failed (pipeline 41455), so no store upload precedes the gate.
+    expect(upload).toContain('    - job: release:gate\n');
     expect(upload).toContain('    - job: build:ios-native\n');
     expect(upload).toContain('resource_group: ios-testflight');
     expect(submit).toContain('    - job: release:gate\n');
