@@ -116,6 +116,7 @@ include:
   - local: ci/android.yml
   - local: ci/ios.yml
   - local: ci/windows.yml
+  - local: ci/windows-test.yml
   - local: ci/windows-internal.yml
   - local: ci/publish.yml
   - local: ci/release.yml

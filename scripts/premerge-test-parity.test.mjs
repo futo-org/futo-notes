@@ -190,17 +190,32 @@ describe('pre-merge CI routing contracts', () => {
     expect(ffiJob).not.toContain('resource_group');
   });
 
-  it('runs the Windows Rust tests on crate changes behind the bring-up switch', () => {
+  it('runs the Windows Rust tests on main when Rust changes, on a VM it deletes', () => {
     const win = topLevelBlock(gitlabPipeline, /^test:rust:windows:$/m);
+    const rules = topLevelBlock(gitlabPipeline, /^\.windows-test-rules:$/m);
     const releaseGate = topLevelBlock(gitlabPipeline, /^release:gate:$/m);
+    const buildScript = readFileSync(new URL('../ci/win-build.ps1', import.meta.url), 'utf8');
 
-    expect(win).toContain('    - windows_persist');
-    // PowerShell shell: the bash default before_script must not run.
-    expect(win).toContain('before_script: []');
-    expect(win).toContain('cargo test --workspace --locked');
-    expect(win).toMatch(/- if: \$WINDOWS_PERSIST_RUNNER != "1"\n {6}when: never/);
-    expect(win).toContain('        - crates/**/*');
-    expect(releaseGate).toMatch(/- job: test:rust:windows\n {6}optional: true/);
+    // v2.0.4 (pipeline 41455) was the first run of a Windows-only test.
+    expect(rules).toContain('    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH');
+    expect(rules).toContain('        - crates/**/*');
+    expect(rules).not.toContain('CI_COMMIT_TAG');
+    expect(win).toContain('    - proxmoxshell');
+    expect(win).toContain('-Commit ${CI_COMMIT_SHA} -TestsOnly');
+    // The job fails unless the output shows tests that ran and passed (M11).
+    expect(win).toContain("'^test result: ok\\. [1-9][0-9]* passed'");
+    expect(buildScript).toContain('=== Rust tests passed; -TestsOnly, so no build ===');
+    // A canceled pipeline skips cleanup, so none of the chain may be canceled.
+    for (const name of ['windows:provision:test', 'test:rust:windows', 'windows:cleanup:test']) {
+      const job = topLevelBlock(gitlabPipeline, new RegExp(`^${name}:$`, 'm'));
+      expect(job, name).toContain('  interruptible: false');
+      expect(job, name).toContain('  extends: .windows-test-rules');
+    }
+    const cleanup = topLevelBlock(gitlabPipeline, /^windows:cleanup:test:$/m);
+    expect(cleanup).toContain('  when: always');
+    // On tags build:windows runs the same tests, gated through windows:sign.
+    expect(releaseGate).not.toContain('test:rust:windows');
+    expect(releaseGate).toContain('    - job: windows:sign');
   });
 
   it('sends every Linux job to the office runners through one variable', () => {

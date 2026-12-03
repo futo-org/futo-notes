@@ -22,10 +22,6 @@ release:gate:
     - job: test:rust:macos
     - job: test:desktop-smoke:macos
     - job: test:ios-native
-    # Exists only while the WINDOWS_PERSIST_RUNNER bring-up switch is on
-    # (ci/windows.yml); optional so a tag without it still gates.
-    - job: test:rust:windows
-      optional: true
     - job: build:linux-packages
       artifacts: true
     - job: build:linux-appimage
