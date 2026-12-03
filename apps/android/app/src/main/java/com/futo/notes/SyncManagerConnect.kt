@@ -17,7 +17,6 @@ import uniffi.futo_notes_ffi.SyncClient
 
 /** Connect (login + unwrap vault key), run an initial sync, then go live. */
 suspend fun SyncManager.connectAndSync(notesRoot: String, password: String) {
-    SyncManager.lastStop?.join()
     storageMigrationGate.runAccessIfAvailable {
         connectAndSyncLocked(notesRoot, password)
     }
@@ -50,7 +49,8 @@ internal suspend fun SyncManager.connectAndSyncLocked(notesRoot: String, passwor
     statusMessage = LocalizedMessage("sync.status.connecting")
     this.notesRoot = notesRoot
     try {
-        val c = SyncClient(notesRoot, url)
+        retireClient()
+        val c = makeClient(notesRoot, url)
         val info = c.connect(password)
         // Persist the session so the next launch reconnects silently
         // [sync.md:91]. Keystore + prefs I/O — off the main thread.
@@ -82,6 +82,13 @@ internal suspend fun SyncManager.connectAndSyncLocked(notesRoot: String, passwor
     }
 }
 
+/** Before a connect opens a new session on this vault, the one this manager
+ *  holds (a heal's expired session) stops and finishes any cycle it is
+ *  running, so two sessions never write the vault at once. → live-sync.md */
+internal suspend fun SyncManager.retireClient() {
+    client?.stopLiveAndWait()
+}
+
 /**
  * The tail every connect shares, whichever door opened the session: adopt
  * the client, run one ORDINARY cycle, and go live. Hosted and self-hosted
@@ -98,7 +105,7 @@ internal suspend fun SyncManager.afterConnect(c: SyncClient, mode: SessionMode, 
     applyOutcome(initial)
     // Refresh the list/editor if the initial (catch-up) sync changed
     // the local tree — pulls OR push-side merges (F2).
-    if (wroteLocalChanges(initial)) onLocalTreeChanged?.invoke(initial)
+    if (wroteLocalChanges(initial)) reportLocalTreeChanged(initial)
     // Not if the app went to the background during that cycle: the next
     // foreground's resumeLiveAsync goes live instead.
     startLiveInForeground { startLiveWithNewListener(c) } // onConnected flips `live`
@@ -118,7 +125,6 @@ internal suspend fun SyncManager.afterConnect(c: SyncClient, mode: SessionMode, 
  * accepts. Mirrors iOS `SyncManager.connectHosted`.
  */
 suspend fun SyncManager.connectHosted(notesRoot: String, setup: HostedSetupClientInterface) {
-    SyncManager.lastStop?.join()
     storageMigrationGate.runAccessIfAvailable {
         connectHostedLocked(notesRoot, setup)
     }
@@ -145,7 +151,8 @@ internal suspend fun SyncManager.connectHostedLocked(
     statusMessage = LocalizedMessage("sync.status.connecting")
     this.notesRoot = notesRoot
     try {
-        val c = SyncClient(notesRoot, setup.serverUrl())
+        retireClient()
+        val c = makeClient(notesRoot, setup.serverUrl())
         setup.connectSync(c)
         afterConnect(
             c, SessionMode.HOSTED, LocalizedMessage("sync.status.hostedConnectedAndSyncing"))

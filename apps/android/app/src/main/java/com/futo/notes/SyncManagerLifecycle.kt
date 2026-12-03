@@ -64,7 +64,7 @@ fun SyncManager.pauseLive() {
     val c = client
     live = false
     liveListener = null // retired: its late callbacks no longer count
-    if (c != null) SyncManager.lastStop = scope.launch { c.stopLiveAndWait() }
+    if (c != null) scope.launch { c.stopLiveAndWait() }
 }
 
 /** Synchronously reject new sync work before migration starts. The later
@@ -104,7 +104,6 @@ fun SyncManager.resumeAfterStorageMigrationFailure() {
  *  to both; read its doc before changing the order here. → sync.md */
 fun SyncManager.restoreSession(notesRoot: String) {
     scope.launch {
-        SyncManager.lastStop?.join()
         storageMigrationGate.runAccessIfAvailable {
             if (connected) return@runAccessIfAvailable
             val password = withContext(Dispatchers.IO) {

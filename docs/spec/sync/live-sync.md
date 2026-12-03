@@ -107,9 +107,20 @@
   engine. → `SyncManager.startLive` (`twoBouncesMakeOneStart`)
 - _(iOS)_ A manual sync that finishes in the foreground while live sync is stopped
   starts it. → `SyncManager.syncNow` (`manualSyncRestartsLive`)
-- _(Android)_ A manager built for a recreated activity restores or connects a session on
-  the same vault only after the previous backgrounding stop has finished. →
-  `SyncManager.lastStop` (`aRecreatedActivitysRestoreWaitsForTheBackgroundingStop`)
+- _(Android)_ One sync manager and session per vault per process: a recreated activity
+  (Back at the root, fold, split-screen, keyboard attached, "Don't keep activities")
+  re-attaches to its predecessor's session and opens no second one; a reset there waits
+  for the cycle the backgrounding stop is finishing. → `SyncManagerProcess.kt` `forVault`
+  (`aRecreatedActivityOpensNoSecondSession`, `aResetAfterRecreationWaitsForTheDrainingCycle`)
+- _(Android)_ A sync summary that lands while no activity's store is attached is held and
+  handed to the next store that attaches. → `SyncManager.attachStore`
+  (`aDrainingCyclesSummaryReachesTheRecreatedStore`)
+- _(Android)_ Live sync pauses when the last started activity stops, so an old activity
+  stopping after its replacement started does not pause it. → `SyncManager.activityStopped`
+  (`theOldActivitysLateStopDoesNotPauseTheNewOne`)
+- _(Android)_ A connect that replaces the session this manager holds (auth recovery)
+  opens the new one only after the old one's cycle has finished. →
+  `SyncManager.retireClient` (`aHealAfterRecreationWaitsForTheDrainingCycle`)
 - A stop asked for during a live cycle ends the live task as soon as that cycle ends; a
   timer or safety poll that came due meanwhile does not run another. →
   `session/live/runner.rs` (`a_pending_stop_wins_over_a_due_safety_poll`)
@@ -118,7 +129,7 @@
 > before the app goes to the background is not sent by the stop; it uploads at the next
 > foreground's catch-up.
 
-> **Gap:** _(iOS)_ A disconnect or reset right after returning to the foreground waits
+> **Gap:** _(native shells)_ A disconnect or reset right after returning to the foreground waits
 > for the retiring live cycle to finish, which request timeouts bound (minutes for a
 > stalled large upload).
 

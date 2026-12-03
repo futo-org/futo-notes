@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,8 +83,62 @@ class SyncManager(
 
     /** Invoked on the main thread after a sync that changed the vault on disk.
      *  The complete summary lets [NotesStore] project only affected rows and
-     *  lets the open editor render the engine's disposition. */
+     *  lets the open editor render the engine's disposition.
+     *
+     *  This manager outlives the activity whose store it reports to, so a
+     *  destroyed activity sets this back to null, and a summary that arrives
+     *  before the recreated activity attaches its store is held and handed to
+     *  that store when it does: a cycle draining across the recreation may
+     *  have written to disk after the new store read it. Main thread only. */
     var onLocalTreeChanged: ((SyncSummary) -> Unit)? = null
+        set(value) {
+            field = value
+            if (value == null) return
+            val held = heldTreeChanges.toList()
+            heldTreeChanges.clear()
+            held.forEach(value)
+        }
+    private val heldTreeChanges = mutableListOf<SyncSummary>()
+
+    /** The activity whose store [onLocalTreeChanged] reports to. */
+    private var storeOwner: Any? = null
+
+    /** [activity]'s store now receives the summaries, held ones first. */
+    fun attachStore(activity: Any, report: (SyncSummary) -> Unit) {
+        storeOwner = activity
+        onLocalTreeChanged = report
+    }
+
+    /** [activity] is destroyed: it stops counting as started, and its store
+     *  stops receiving summaries unless a successor already attached its own;
+     *  a cycle still running holds its summary for the next store. */
+    fun detachActivity(activity: Any) {
+        activityStopped(activity)
+        if (storeOwner !== activity) return
+        storeOwner = null
+        onLocalTreeChanged = null
+    }
+
+    internal fun reportLocalTreeChanged(summary: SyncSummary) {
+        val report = onLocalTreeChanged
+        if (report != null) report(summary) else heldTreeChanges.add(summary)
+    }
+
+    /** The activities that are started now. Live sync runs while there is at
+     *  least one: during a recreation the old activity can stop after the new
+     *  one started, and that stop must not pause the new one's sync. */
+    private val startedActivities = mutableSetOf<Any>()
+
+    /** An activity holding this manager started. Main thread only. */
+    fun activityStarted(activity: Any) {
+        if (startedActivities.add(activity) && startedActivities.size == 1) resumeLiveAsync()
+    }
+
+    /** An activity holding this manager stopped (or was destroyed without
+     *  stopping). Main thread only. */
+    fun activityStopped(activity: Any) {
+        if (startedActivities.remove(activity) && startedActivities.isEmpty()) pauseLive()
+    }
 
     internal var client: SyncClient? = null
 
@@ -138,7 +191,7 @@ class SyncManager(
                 if (current()) applyOutcome(summary)
                 // A live cycle wrote to disk — refresh the list + open editor
                 // (skip no-op pulls). Includes push-side merges (F2).
-                if (wroteLocalChanges(summary)) onLocalTreeChanged?.invoke(summary)
+                if (wroteLocalChanges(summary)) reportLocalTreeChanged(summary)
             }
         }
         override fun onConnected() {
@@ -173,6 +226,11 @@ class SyncManager(
         }
     }
 
+    /** Builds the Rust client for a new session. A property so a JVM test can
+     *  hand over a stand-in with no native library behind it. */
+    internal var makeClient: (notesRoot: String, serverUrl: String) -> SyncClient =
+        { notesRoot, serverUrl -> SyncClient(notesRoot, serverUrl) }
+
     // Visible for testing: the boolean-driven seed selection is pure (no
     // BuildConfig), so the SyncManagerDefaultsTest unit test can pin both
     // branches. `defaultServer()` wires in the real BuildConfig.DEBUG.
@@ -188,11 +246,6 @@ class SyncManager(
 
     internal companion object {
         const val DEFAULT_SERVER = "http://10.0.2.2:3005" // emulator → host loopback (debug only)
-
-        /** The last backgrounding's graceful stop, process-wide: a manager
-         *  built for a recreated activity opens a new session on the same
-         *  vault only after it. Main thread only. */
-        internal var lastStop: Job? = null
 
         // ── Which session wins ───────────────────────────────────────────
         //

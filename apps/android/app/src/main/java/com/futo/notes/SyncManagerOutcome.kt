@@ -21,7 +21,7 @@ suspend fun SyncManager.syncNow() {
         try {
             val summary = c.syncNow()
             applyOutcome(summary)
-            if (wroteLocalChanges(summary)) onLocalTreeChanged?.invoke(summary)
+            if (wroteLocalChanges(summary)) reportLocalTreeChanged(summary)
         } catch (e: Exception) {
             // Re-login for both a collapsed vault and an expired bearer token.
             // The same-vault path keeps the persisted cursor/object map, so
