@@ -1,8 +1,8 @@
 #!/bin/bash
 # The Mac jobs put this directory first on PATH, so the Cirrus CLI's
 # `tart clone <image> cirrus-cli-<task>-<uuid>` is recorded in our ledger and in
-# the job's checkout BEFORE the VM exists. ci/cirrus-vms.sh deletes only VMs
-# recorded here.
+# the job's checkout BEFORE the VM exists, and the image in a second ledger.
+# ci/cirrus-vms.sh deletes only VMs and images recorded here.
 set -u
 self_dir=$(cd "$(dirname "$0")" && pwd -P)
 real=""
@@ -18,6 +18,16 @@ if [ "${1:-}" != clone ] || [ $# -lt 3 ] || ! [[ $3 =~ ^cirrus-cli-[0-9]+-[0-9A-
 fi
 
 name=$3
+# Best effort: the image this clone came from, so ci/cirrus-vms.sh sweep can
+# delete it once no task uses it. A failure here only means it is never swept.
+images="$HOME/.futo-notes-ci/tart-images"
+if [[ $2 =~ ^[a-z0-9.-]+(/[a-z0-9._-]+)+:[A-Za-z0-9._-]+$ ]] &&
+  [ ! -L "$(dirname "$images")" ] && [ ! -L "$images" ] && mkdir -p "$images" 2>/dev/null &&
+  [ ! -L "$(dirname "$images")" ] && [ ! -L "$images" ]; then
+  img_entry="$images/$(printf '%s' "$2" | tr '/:' '__')"
+  # Only a new file: never write through a link, a FIFO or an older entry.
+  [ -e "$img_entry" ] || [ -L "$img_entry" ] || (set -C; printf '%s\n' "$2" > "$img_entry") 2>/dev/null || true
+fi
 ledger="$HOME/.futo-notes-ci/tart-vms"
 entry="$ledger/$name"
 vm="${TART_HOME:-$HOME/.tart}/vms/$name"

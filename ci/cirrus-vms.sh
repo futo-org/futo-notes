@@ -3,39 +3,40 @@
 #
 #   report       df, VM dirs, image cache, Tart/Cirrus dir sizes (read-only, no tart calls)
 #   cleanup-job  after_script: delete the VMs THIS job's `cirrus run` cloned
-#   sweep        delete our ledger's stopped VMs older than 6 h and our retired
-#                Cirrus cache blobs, then `tart prune --older-than=30`
+#   sweep        before every Mac job: delete what we left on the host and no
+#                longer need (stale VMs, cache blobs, VM images; see below)
 #   clean        sweep, with df before and after
 #
-# A VM counts as ours only if ci/tart-shim/tart recorded its clone in the
-# ledger from a futo-notes/futo-notes job. The `cirrus-cli-` name prefix is not
-# proof: every Cirrus CLI user on the host gets it. tart runs only for a VM we
-# are deleting (the stop/delete the Cirrus CLI makes when it cleans up after
-# itself), via tart_on_our_vm, and for `tart prune`, which drops image and IPSW
-# caches (any team's) unused for 30 days. It never deletes a VM.
+# The Macs are shared with other FUTO teams, so the sweep deletes only what is
+# provably ours and unused:
+#   - VMs ci/tart-shim/tart recorded us cloning, stopped and older than 6 h. The
+#     `cirrus-cli-` name prefix is not proof: every Cirrus CLI user gets it.
+#   - Cirrus cache blobs whose key no task in this checkout reads, untouched
+#     for BLOB_IDLE_DAYS. The Cirrus CLI never evicts a blob, so every renamed
+#     or bumped fingerprint_key would otherwise strand its old blob for good.
+#   - VM images the shim recorded us cloning from (plus OLD_IMAGES) that no task
+#     in this checkout uses and nobody, of any team, has used for
+#     IMAGE_IDLE_DAYS. Each is ~80 GB: two of them filled the 228 GB
+#     futomacoss-mini on 2026-12-03 (job 299883).
+# Another team's image, cache or VM is never deleted. tart runs only on a VM or
+# image we are deleting. Tart's own dead temp entries (a failed pull left 20 GB)
+# need nothing here: every tart command but pull/clone clears them at start-up,
+# and each Cirrus job runs several.
 set -u
 
 LEDGER="$HOME/.futo-notes-ci/tart-vms"
 OUR_PROJECT=futo-notes/futo-notes
 TART_DIR="${TART_HOME:-$HOME/.tart}"
+IMAGE_LEDGER="$HOME/.futo-notes-ci/tart-images"
 # Cirrus CLI keys its cache dir by the checkout's basename (build.go: cache.New),
-# so a fork shares it: only the retired blobs below are ever deleted from it.
+# so a fork shares it.
 CIRRUS_CACHE="$HOME/Library/Caches/cirrus/projects/futo-notes"
-# Cache blobs no task reads any more. The Cirrus CLI never evicts a blob, so a
-# renamed or bumped fingerprint_key strands the old one on every Mac runner
-# (15 GB of them on the 228 GB futomacoss-mini, 2026-12-03). When you retire a
-# key, add its file name here (`$CIRRUS_OS` is `darwin`).
-RETIRED_CACHE_BLOBS=(
-  futo-notes-cargo-registry-darwin-v1
-  futo-notes-cargo-git-darwin-v1
-  futo-notes-target-ios-darwin-v1
-  futo-notes-target-ios-test-darwin-v1
-  futo-notes-target-test-rust-macos-darwin-v1
-  futo-notes-target-test-rust-macos-darwin-v2
-  futo-notes-target-desktop-smoke-darwin-v1
-  futo-notes-target-macos-desktop-darwin-v1
-  futo-notes-target-macos-internal-darwin-v1
-)
+BLOB_IDLE_DAYS=7
+IMAGE_IDLE_DAYS=3
+# Images our tasks used before the shim recorded them.
+OLD_IMAGES=(ghcr.io/cirruslabs/macos-sequoia-xcode:26.2)
+# The Cirrus config this job runs: .cirrus.star appends ci/cirrus/*.yml.
+REPO_DIR=$(cd "$(dirname "$0")/.." && pwd -P)
 STALE_MIN=360
 VM_NAME_RE='^cirrus-cli-[0-9]+-[0-9A-Fa-f-]{36}$'
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -170,20 +171,97 @@ sweep() {
       rc=1
     fi
   done < <(ledger_entries -mmin +"$STALE_MIN")
-  delete_retired_cache_blobs || rc=1
-  tart_tmp_settled && tart prune --older-than=30 || echo "tart prune skipped or failed; not fatal"
+  delete_stale_cache_blobs || rc=1
+  delete_unused_images || rc=1
   return $rc
 }
 
-delete_retired_cache_blobs() {
-  local name f rc=0
-  [ -d "$CIRRUS_CACHE" ] && [ ! -L "$CIRRUS_CACHE" ] || return 0
-  for name in "${RETIRED_CACHE_BLOBS[@]}"; do
-    f="$CIRRUS_CACHE/$name"
-    [ -f "$f" ] && [ ! -L "$f" ] || continue
-    echo "deleting retired Cirrus cache blob $name ($(du -sh "$f" | cut -f1))"
-    rm -f "$f" || rc=1
+# What this checkout's Cirrus tasks use: fingerprint keys as blob file names
+# ($CIRRUS_OS is `darwin` on a macOS task), and VM images.
+# Reads every ci/cirrus/*.yml, a superset of .cirrus.star's TASK_FILES, so a
+# stray file can only keep more. Prints nothing (so nothing is deleted) if a
+# file is unreadable or a value is not a plain or quoted scalar.
+cirrus_config_values() {
+  local f lines values
+  for f in "$REPO_DIR/.cirrus.yml" "$REPO_DIR"/ci/cirrus/*.yml; do
+    [ -f "$f" ] && [ -r "$f" ] || return 0
   done
+  lines=$(grep -hE "^[[:space:]]*[\"']?$1[\"']?:" "$REPO_DIR/.cirrus.yml" "$REPO_DIR"/ci/cirrus/*.yml) || return 0
+  values=$(printf '%s\n' "$lines" |
+    sed -nE "s/^[[:space:]]*[\"']?$1[\"']?:[[:space:]]*[\"']?([A-Za-z0-9._/:@\$\{\}-]+)[\"']?[[:space:]]*(#.*)?\$/\1/p")
+  [ "$(printf '%s\n' "$values" | grep -c .)" -eq "$(printf '%s\n' "$lines" | grep -c .)" ] || return 0
+  printf '%s\n' "$values" | sed 's/\$CIRRUS_OS/darwin/g; s/\${CIRRUS_OS}/darwin/g' | sort -u
+}
+
+is_listed() {
+  printf '%s\n' "$2" | grep -Fqx -- "$1"
+}
+
+delete_stale_cache_blobs() {
+  local live f name rc=0
+  [ -d "$CIRRUS_CACHE" ] && [ ! -L "$CIRRUS_CACHE" ] || return 0
+  live=$(cirrus_config_values fingerprint_key)
+  [ -n "$live" ] || { echo "skip cache blobs: no fingerprint_key found in $REPO_DIR"; return 0; }
+  while IFS= read -r -d '' f; do
+    name=$(basename "$f")
+    is_listed "$name" "$live" && continue
+    echo "deleting Cirrus cache blob $name ($(du -sh "$f" | cut -f1)): no task reads it, unchanged for ${BLOB_IDLE_DAYS}+ days"
+    rm -f "$f" || rc=1
+  done < <(find -P "$CIRRUS_CACHE" -mindepth 1 -maxdepth 1 -type f -name 'futo-notes-*' -mtime +"$BLOB_IDLE_DAYS" -print0)
+  return $rc
+}
+
+image_ledger_ok() {
+  [ -d "$IMAGE_LEDGER" ] && [ ! -L "$IMAGE_LEDGER" ] && [ ! -L "$(dirname "$IMAGE_LEDGER")" ]
+}
+
+# One image reference per regular file; anything else is skipped.
+image_ledger_refs() {
+  local f
+  image_ledger_ok || return 0
+  find -P "$IMAGE_LEDGER" -mindepth 1 -maxdepth 1 -type f -size -4096c -print0 |
+    while IFS= read -r -d '' f; do head -n 1 "$f"; done
+}
+
+# ghcr.io/org/name:tag -> Tart's tag link, ~/.tart/cache/OCIs/ghcr.io/org/name/tag
+image_tag_path() {
+  [[ $1 =~ ^[a-z0-9.-]+(/[a-z0-9._-]+)+:[A-Za-z0-9._-]+$ ]] || return 1
+  echo "$TART_DIR/cache/OCIs/${1%:*}/${1##*:}"
+}
+
+delete_unused_images() {
+  local live ref f path used now age rc=0
+  live=$(cirrus_config_values image)
+  [ -n "$live" ] || { echo "skip images: no image found in $REPO_DIR"; return 0; }
+  now=$(date +%s)
+  while IFS= read -r ref; do
+    [ -n "$ref" ] || continue
+    f="$IMAGE_LEDGER/$(printf '%s' "$ref" | tr '/:' '__')"
+    image_ledger_ok || f=/nonexistent
+    path=$(image_tag_path "$ref") || { echo "skip image $ref: not a tag reference"; continue; }
+    if is_listed "$ref" "$live"; then continue; fi
+    if [ ! -L "$path" ]; then
+      rm -f "$f"
+      continue
+    fi
+    # Tart stamps the image's access time on every clone, whoever runs it.
+    used=$(stat -L -f %a "$path" 2>/dev/null) || continue
+    age=$(( (now - used) / 86400 ))
+    if [ "$age" -lt "$IMAGE_IDLE_DAYS" ]; then
+      echo "keeping image $ref: unused by our tasks, but used ${age} day(s) ago"
+      continue
+    fi
+    tart_tmp_settled || { rc=1; continue; }
+    # Someone may have cloned it while we waited.
+    [ "$(stat -L -f %a "$path" 2>/dev/null)" = "$used" ] || { echo "keeping image $ref: just used"; continue; }
+    echo "deleting image $ref ($(du -sh "$(cd -P "$path" && pwd)" 2>/dev/null | cut -f1)): no task uses it, last used ${age} days ago"
+    if tart delete "$ref" && [ ! -e "$path" ] && [ ! -L "$path" ]; then
+      rm -f "$f"
+    else
+      echo "ERROR: could not delete image $ref" >&2
+      rc=1
+    fi
+  done < <({ printf '%s\n' "${OLD_IMAGES[@]}"; image_ledger_refs; } | sort -u)
   return $rc
 }
 

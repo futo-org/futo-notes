@@ -22,9 +22,8 @@
 # rewritten in place each run (`reupload_on_changes: true` — it defaults to
 # false whenever a fingerprint is set, so it has to be explicit), and a hit on
 # every run: cargo, not the cache key, decides what to recompile. Bump the
-# trailing -vN of a key to force a cold rebuild. The old blob stays on every
-# Mac runner's disk until you add its name to RETIRED_CACHE_BLOBS in
-# ci/cirrus-vms.sh, whose sweep then deletes it.
+# trailing -vN of a key to force a cold rebuild. The old blob stays on the
+# Mac runners until ci/cirrus-vms.sh sweep deletes it a week later.
 #
 # Restoring `target/` reintroduces the mtime-skew hazard that
 # scripts/ci-cargo-cache-freshness.mjs exists for (see its header, and
