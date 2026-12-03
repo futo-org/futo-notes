@@ -182,6 +182,9 @@
     paths:
       - .pnpm-store/
     policy: pull-push
+    # A failed job still keeps what it downloaded, so its retry does not
+    # download the store again (M13).
+    when: always
 
 # Native shells (Compose / SwiftUI) build futo-notes-ffi for the Android NDK
 # targets (aarch64/armv7/x86_64-linux-android) plus a host lib for binding

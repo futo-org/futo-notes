@@ -22,6 +22,7 @@ release:gate:
     - job: test:rust:macos
     - job: test:desktop-smoke:macos
     - job: test:ios-native
+    - job: test:android:instrumentation
     - job: build:linux-packages
       artifacts: true
     - job: build:linux-appimage

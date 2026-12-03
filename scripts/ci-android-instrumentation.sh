@@ -19,11 +19,22 @@ source "$CI_PROJECT_DIR/scripts/ci-android-emulator.sh"
 # only proves that tests actually executed (M11).
 RESULTS_DIR="$CI_PROJECT_DIR/apps/android/app/build/outputs/androidTest-results/connected"
 
+# The log ends with the names of the tests that failed. Gradle prints only
+# "There were failing tests. See the report", and the emulator tail that
+# follows is noise that reads like a cause (19 failed runs in two weeks each
+# ended on a qemu "Unable to connect character device modem" line).
+report_failed_tests() {
+  echo "=== Failed Android instrumentation tests ==="
+  node "$CI_PROJECT_DIR/scripts/android-instrument.mjs" --check-junit "$RESULTS_DIR" ||
+    echo "(the lines above are the failures; none listed means no JUnit XML was written)"
+}
+
 report_failure() {
   local status=$?
   trap - EXIT
   ci_emulator_log_tail
   ci_emulator_stop
+  report_failed_tests
   exit "$status"
 }
 

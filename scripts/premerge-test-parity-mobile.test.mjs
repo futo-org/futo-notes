@@ -42,18 +42,34 @@ describe('pre-merge CI routing contracts: native mobile jobs', () => {
     expect(buildScript).toContain('--target x86_64-apple-ios --profile');
   });
 
-  it('runs Android instrumentation tests in the required native build job', () => {
-    const androidJob = topLevelBlock(gitlabPipeline, /^build:android-native:$/m);
+  it('runs Android instrumentation tests in their own required job, beside the build', () => {
+    const buildJob = topLevelBlock(gitlabPipeline, /^build:android-native:$/m);
+    const testJob = topLevelBlock(gitlabPipeline, /^test:android:instrumentation:$/m);
+    const shared = topLevelBlock(gitlabPipeline, /^\.android-native:$/m);
     const releaseGate = topLevelBlock(gitlabPipeline, /^release:gate:$/m);
 
-    expect(androidJob).toContain('bash "$CI_PROJECT_DIR/scripts/ci-android-instrumentation.sh"');
-    expect(androidJob).toContain(
+    // The emulator suite is the slow, retried half; a retry must not rebuild
+    // and re-upload the release.
+    expect(buildJob).not.toContain('ci-android-instrumentation.sh');
+    expect(testJob).toContain('bash "$CI_PROJECT_DIR/scripts/ci-android-instrumentation.sh"');
+    expect(testJob).toContain(
       'apps/android/app/build/outputs/androidTest-results/connected/**/TEST-*.xml',
     );
-    expect(androidJob).toContain('- scripts/ci-android-instrumentation.sh');
-    expect(androidJob).not.toContain('- docs/**/*');
-    expect(androidJob).not.toContain('- .gitlab-ci.yml');
+    for (const job of [buildJob, testJob]) {
+      expect(job).toContain('  rules: !reference [.android-native, rules]');
+      expect(job).toContain('    - !reference [.android-ffi, script]');
+    }
+    expect(shared).toContain('- scripts/ci-android-instrumentation.sh');
+    // The tests assert Rust contracts through the FFI (pipelines 40800-40833).
+    expect(shared).toContain('        - crates/**/*');
+    expect(shared).not.toContain('- docs/**/*');
+    expect(shared).not.toContain('- .gitlab-ci.yml');
     expect(releaseGate).toContain('- job: build:android-native');
+    expect(releaseGate).toContain('- job: test:android:instrumentation');
+    // Release lint first ran on a tag (v2.0.0, job 296554); main runs it now.
+    expect(buildJob).toContain(':app:lintVitalDirectRelease :app:lintVitalPlayRelease');
+    // A red run names its failed tests at the end of the log.
+    expect(androidInstrumentationScript).toContain('--check-junit "$RESULTS_DIR"');
     // Device readiness now lives in the shared emulator script (both CI
     // emulator users source it), so assert the wiring plus the wait itself.
     expect(androidInstrumentationScript).toContain('scripts/ci-android-emulator.sh');

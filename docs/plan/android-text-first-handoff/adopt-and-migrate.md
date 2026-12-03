@@ -64,6 +64,7 @@ the Kotlin half and the device checks, listed per item.
   In Kotlin these should be `editorExternalLinkUrl`, `session.resolveNoteLink` and
   `session.normalizeLinkDestination`, by UniFFI's camelCase mapping. I haven't checked that
   against generated bindings.
+
 - **Kotlin wiring:**
   - The native cutover extracted `openExternalUrl` and its allowed-scheme check to
     `ui/ExternalLinks.kt`. The native session resolves note destinations and normalizes
@@ -89,22 +90,22 @@ the Kotlin half and the device checks, listed per item.
 
 **Spec bookkeeping.** `docs/spec/editor/mobile/` differs between the two branches
 (`git diff origin/android-text-first origin/ios-text-first -- docs/spec/editor/mobile/`).
-Carry the shared *(mobile)* changes onto this branch. Keep Android's own *(Android)* lines.
+Carry the shared _(mobile)_ changes onto this branch. Keep Android's own _(Android)_ lines.
 
 ## 6. Kotlin → Rust migration opportunities (follow-ups, not blockers)
 
 All of these host APIs are on main and on the branch. Each swap deletes Kotlin and makes Android share iOS's code path.
 Do them one at a time, each with its owning device tests.
 
-| Kotlin today | Rust on main | MR | Notes |
-|---|---|---|---|
-| `DisplayIndex.kt` (219 lines), `DisplayMirror.kt` index half | `host::DisplayMirror` / `EditorDisplayMirror.apply_change` (returns UTF-16 edit and selection) | !589 | The Rust mirror has no revision check (!589 review M1), so it is not a drop-in replacement for all of `DisplayMirror.kt`. |
-| `TextFirstToolbar.kt` `toolbarActive`, `EditorEngineCaret.kt` disabled-id set | `NativeEditorSession.toolbar_highlights()` | !594 | Known low-severity bug: H4–H6 light "paragraph" in the Rust mapping. Android hides "paragraph" anyway. |
-| `EditorEngineTables.kt` lookup half of `publishCell` | `NativeEditorSession.cell_view` | !596 | |
-| `EditorEngineFind.kt` `snapshot` (UTF-16 marks, hidden while composing, reveal target), `findStep` first-press rule | `find_snapshot`, `find_step_landing`, `EditorFindLanding` | !598 | `FindMarks.kt` (drawing) stays. |
-| `EditorEngineOpening.kt` `selectWhileOpening`, `RenderWork.map` | `host::PendingEdits` / `EditorPendingEdits` | !603 | |
-| `EditorEngineStream.kt` `OpenSlices.sliceEnd`; `EditorEngineStorage.kt:101` `display.startsWith(quick)` | `EditorDisplayMirror.slice_end`, `begins_with` | !603 | |
-| `ToolbarCommandGate.kt` | none | — | Stays Kotlin; iOS runs commands differently. |
+| Kotlin today                                                                                                        | Rust on main                                                                                   | MR   | Notes                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------- |
+| `DisplayIndex.kt` (219 lines), `DisplayMirror.kt` index half                                                        | `host::DisplayMirror` / `EditorDisplayMirror.apply_change` (returns UTF-16 edit and selection) | !589 | The Rust mirror has no revision check (!589 review M1), so it is not a drop-in replacement for all of `DisplayMirror.kt`. |
+| `TextFirstToolbar.kt` `toolbarActive`, `EditorEngineCaret.kt` disabled-id set                                       | `NativeEditorSession.toolbar_highlights()`                                                     | !594 | Known low-severity bug: H4–H6 light "paragraph" in the Rust mapping. Android hides "paragraph" anyway.                    |
+| `EditorEngineTables.kt` lookup half of `publishCell`                                                                | `NativeEditorSession.cell_view`                                                                | !596 |                                                                                                                           |
+| `EditorEngineFind.kt` `snapshot` (UTF-16 marks, hidden while composing, reveal target), `findStep` first-press rule | `find_snapshot`, `find_step_landing`, `EditorFindLanding`                                      | !598 | `FindMarks.kt` (drawing) stays.                                                                                           |
+| `EditorEngineOpening.kt` `selectWhileOpening`, `RenderWork.map`                                                     | `host::PendingEdits` / `EditorPendingEdits`                                                    | !603 |                                                                                                                           |
+| `EditorEngineStream.kt` `OpenSlices.sliceEnd`; `EditorEngineStorage.kt:101` `display.startsWith(quick)`             | `EditorDisplayMirror.slice_end`, `begins_with`                                                 | !603 |                                                                                                                           |
+| `ToolbarCommandGate.kt`                                                                                             | none                                                                                           | —    | Stays Kotlin; iOS runs commands differently.                                                                              |
 
 Nothing to migrate for !595 (image Backspace), !597 (carried formats across OS replace) and
 !600 (heading toggle ignores blank lines). They are engine-only and Android benefits once main

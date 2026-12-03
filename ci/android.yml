@@ -1,35 +1,26 @@
-# Included by .gitlab-ci.yml: native Android build.
+# Included by .gitlab-ci.yml: native Android build and emulator tests.
 
 # ─────────────────────────────────────────────────────────────
 # Native app shells (Compose / SwiftUI) — NOT Tauri. Same Rust core
-# (futo-notes-ffi via UniFFI). On tags this builds the release Android app; on
-# default-branch pushes that touch its `changes:` paths it builds both flavors'
-# debug APKs. Every run also runs the JVM unit tests and the instrumentation
-# suite on a CI emulator (scripts/ci-android-instrumentation.sh,
-# connectedDirectDebugAndroidTest).
+# (futo-notes-ffi via UniFFI). Two jobs, both built from source:
+#
+#   build:android-native           the apps and the JVM unit tests. On tags the
+#                                  release APK and AAB; on main both flavors'
+#                                  debug APKs plus the release variants' lint.
+#   test:android:instrumentation   the instrumentation suite on a CI emulator
+#                                  (scripts/ci-android-instrumentation.sh,
+#                                  connectedDirectDebugAndroidTest).
+#
+# They were one job. The emulator suite is 24 of its 28 minutes (job 297569,
+# v2.0.2) and the half that fails on timing, so a retry rebuilt and re-uploaded
+# a release that had already built, and the signed artifacts waited on the
+# emulator. Both jobs are release:gate dependencies (M14).
 # ─────────────────────────────────────────────────────────────
 
-build:android-native:
-  stage: build
-  # Pin to our own runner via the futo_notes_debian1 tag (only runner 112 has
-  # it; the DigitalOcean dind droplet has just `dind`). It keeps a warm local cargo
-  # cache and has far faster CPU — ~5m here vs ~88m cold on the droplet.
-  # Trade-off: every Linux job shares that one box and loses the droplet
-  # as failover. It runs two jobs at once, and since the JavaScript jobs moved
-  # here too (`test`, test:e2e:*) those slots are this repo's main MR bottleneck.
-  tags:
-    - $LINUX_RUNNER_TAG
-  # Native verification is independent of the JavaScript suite; starting it
-  # immediately removes that suite from the native MR critical path.
-  needs: []
-  extends: .ci-android-image
-  cache:
-    - !reference [.cache-pnpm, cache]
-    # Native cargo work (NDK targets + host lib) is disjoint from the Tauri
-    # jobs — own key so the two don't evict each other's target/.
-    - !reference [.cache-cargo-native, cache]
-    # Gradle wrapper dist + dependency cache (GRADLE_USER_HOME below).
-    - !reference [.cache-gradle-native, cache]
+# What the two jobs share, reached with !reference. Each job still names its
+# image template and runner tag itself: text checks pair those per job
+# (scripts/premerge-test-parity-images.test.mjs).
+.android-native:
   variables:
     ANDROID_HOME: /opt/android-sdk
     ANDROID_SDK_ROOT: /opt/android-sdk
@@ -45,13 +36,31 @@ build:android-native:
     # .cache-gradle-native.
     GRADLE_USER_HOME: $CI_PROJECT_DIR/.gradle-native
     ANDROID_CI_AVD: ci
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - apps/android/**/*
+        # The app is a shell over the Rust crates, and its instrumentation
+        # tests assert their contracts through the FFI. Listing only the FFI
+        # crate let df4c6b828 change a store contract with no Android job run;
+        # TextFirstExternalRefreshTest then failed five main pipelines running
+        # (40800-40833) once something else triggered the job.
+        - crates/**/*
+        - Cargo.lock
+        - languages/**/*
+        - tests/localization/**/*
+        - scripts/generate-native-language-resources.mjs
+        - scripts/build-rust-android.sh
+        - scripts/ci-android-instrumentation.sh
+        - scripts/ci-android-emulator.sh
+        - ci/android.yml
+    - if: $CI_COMMIT_TAG
+
+# Android Rust targets, the hosted-sync switch and the Rust FFI build: what
+# both jobs do between .setup-rust and Gradle. The exports reach the job's
+# later script lines.
+.android-ffi:
   script:
-    - export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-    # SDK platform 37.1 + build-tools 36 are baked into ci/android.Dockerfile
-    # (the same image build:android uses), so no inline sdkmanager install is
-    # needed here.
-    - pnpm install --frozen-lockfile
-    - !reference [.setup-rust, script]
     # Android Rust targets + cargo-ndk for the per-ABI .so build. The image
     # bakes the targets, but re-adding is a no-op if present. cargo-ndk is
     # cached in .cache-cargo-native's .cargo-home/bin — only build it (FROM
@@ -84,6 +93,35 @@ build:android-native:
       fi
     # Shared Rust FFI (.so per ABI) + UniFFI Kotlin bindings.
     - bash scripts/build-rust-android.sh
+
+build:android-native:
+  stage: build
+  # Pin to our own runner via the futo_notes_debian1 tag (only runner 112 has
+  # it; the DigitalOcean dind droplet has just `dind`). It keeps a warm local cargo
+  # cache and has far faster CPU — ~5m here vs ~88m cold on the droplet.
+  tags:
+    - $LINUX_RUNNER_TAG
+  # Native verification is independent of the JavaScript suite; starting it
+  # immediately removes that suite from the native critical path.
+  needs: []
+  extends: .ci-android-image
+  variables: !reference [.android-native, variables]
+  rules: !reference [.android-native, rules]
+  cache:
+    - !reference [.cache-pnpm, cache]
+    # Native cargo work (NDK targets + host lib) is disjoint from the Tauri
+    # jobs — own key so the two don't evict each other's target/.
+    - !reference [.cache-cargo-native, cache]
+    # Gradle wrapper dist + dependency cache (GRADLE_USER_HOME below).
+    - !reference [.cache-gradle-native, cache]
+  script:
+    - export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+    # SDK platform 37.1 + build-tools 36 are baked into ci/android.Dockerfile
+    # (the same image build:android uses), so no inline sdkmanager install is
+    # needed here.
+    - pnpm install --frozen-lockfile
+    - !reference [.setup-rust, script]
+    - !reference [.android-ffi, script]
     - |
       if [ -n "$CI_COMMIT_TAG" ]; then
         VERSION="${CI_COMMIT_TAG#v}"
@@ -123,11 +161,17 @@ build:android-native:
     # publish (M14) without a separate test job.
     # FUTO_HOSTED_SYNC (and, on a prerelease tag, the baked hosted server
     # address) is already exported above, before the Rust FFI build.
+    #
+    # Off tags the release variants' lint runs too. Only a release build runs
+    # it, and only a tag built a release: v2.0.0 (job 296554) was the first run
+    # of lintVitalAnalyzeDirectRelease against app/dependency-pins.gradle.kts,
+    # which crashed it ("findCompiledFirSymbol only works on compiled
+    # declarations").
     - |
       if [ -n "$CI_COMMIT_TAG" ]; then
         cd apps/android && ./gradlew --no-daemon :app:assembleDirectRelease :app:bundlePlayRelease :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest
       else
-        cd apps/android && ./gradlew --no-daemon :app:assembleDirectDebug :app:assemblePlayDebug :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest
+        cd apps/android && ./gradlew --no-daemon :app:assembleDirectDebug :app:assemblePlayDebug :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:lintVitalDirectRelease :app:lintVitalPlayRelease
       fi
     # M11 guard: a "0 tests executed" gradle run must fail red, not pass green.
     # Assert the JUnit result XML exists and holds at least one <testcase>.
@@ -149,25 +193,22 @@ build:android-native:
         fi
         echo "JVM unit-test results OK ($UNIT_TASK): $(grep -rho '<testcase' "$RESULTS_DIR" | wc -l) testcase(s)"
       done
-    - bash "$CI_PROJECT_DIR/scripts/ci-android-instrumentation.sh"
   after_script:
     - find apps/android/app/build/outputs/apk -name "*.apk" -type f 2>/dev/null || true
     - find apps/android/app/build/outputs/bundle -name "*.aab" -type f 2>/dev/null || true
   artifacts:
     # No artifacts:when here on purpose: GitLab uploads artifacts:reports
     # (the junit below) on success AND failure regardless of artifacts:when,
-    # so failed runs still populate the MR test-report widget; `when: always`
+    # so failed runs still populate the test report; `when: always`
     # would only additionally retain release APK/AAB binaries from failed
     # tag builds.
     # Only the artifacts a later job actually reads. `play` is built to prove it
     # COMPILES and to run its unit tests, but nothing downstream consumes a play
-    # APK: the sync leg takes apk/direct/debug, release + F-Droid take
-    # apk/direct/release, and Play takes the AAB from bundle/playRelease. A bare
-    # apk/**/*.apk also uploaded app-play-debug.apk — a second ~135 MB copy of a
-    # file with no reader — on every Android MR and tag pipeline.
+    # APK: release + F-Droid take apk/direct/release, and Play takes the AAB
+    # from bundle/playRelease. A bare apk/**/*.apk also uploaded
+    # app-play-debug.apk — a second ~135 MB copy of a file with no reader.
     paths:
       - apps/android/app/build/outputs/apk/direct/**/*.apk
-      - apps/android/app/build/outputs/apk/androidTest/**/*.apk
       - apps/android/app/build/outputs/bundle/**/*.aab
     reports:
       junit:
@@ -176,7 +217,6 @@ build:android-native:
         # per-flavor constants on both sides; the duplicate is cosmetic.
         - apps/android/app/build/test-results/testDirectDebugUnitTest/**/TEST-*.xml
         - apps/android/app/build/test-results/testPlayDebugUnitTest/**/TEST-*.xml
-        - apps/android/app/build/outputs/androidTest-results/connected/**/TEST-*.xml
     expire_in: 4 weeks
   # A cold/partial .cache-cargo-native cache makes the Rust FFI compile across
   # 3 NDK ABIs swing wide (observed 8m warm → 27m near-cold → 45m timeout
@@ -184,16 +224,36 @@ build:android-native:
   # cold run finish; the caches now upload when: always so even a failed run
   # warms the next attempt.
   timeout: 90m
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      changes:
-        - apps/android/**/*
-        - crates/futo-notes-ffi/**/*
-        - Cargo.lock
-        - languages/**/*
-        - tests/localization/**/*
-        - scripts/generate-native-language-resources.mjs
-        - scripts/build-rust-android.sh
-        - scripts/ci-android-instrumentation.sh
-        - scripts/ci-android-emulator.sh
-    - if: $CI_COMMIT_TAG
+
+test:android:instrumentation:
+  stage: test
+  tags:
+    - $LINUX_RUNNER_TAG
+  needs: []
+  extends: .ci-android-image
+  variables: !reference [.android-native, variables]
+  rules: !reference [.android-native, rules]
+  cache:
+    - !reference [.cache-pnpm, cache]
+    - !reference [.cache-cargo-native, cache]
+    - !reference [.cache-gradle-native, cache]
+  script:
+    - export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+    # SDK platform 37.1 + build-tools 36 are baked into ci/android.Dockerfile
+    # (the same image build:android uses), so no inline sdkmanager install is
+    # needed here.
+    - pnpm install --frozen-lockfile
+    - !reference [.setup-rust, script]
+    - !reference [.android-ffi, script]
+    # Builds the debug app and its test APK, runs them on the emulator, and
+    # ends by naming every failed test.
+    - bash "$CI_PROJECT_DIR/scripts/ci-android-instrumentation.sh"
+  artifacts:
+    # artifacts:reports upload on failure too, whatever artifacts:when says.
+    reports:
+      junit:
+        - apps/android/app/build/outputs/androidTest-results/connected/**/TEST-*.xml
+    expire_in: 4 weeks
+  # Cold, the FFI compile for 3 NDK ABIs alone has taken 45 minutes; see
+  # build:android-native.
+  timeout: 90m
