@@ -2,7 +2,7 @@
   "_comment": "Exact lines that name a retired UI driver WITHOUT teaching it \u2014 a ban that cannot name what it bans is unenforceable, and a learning rewritten to mention a tool it never used is a falsified record. A pin whose line disappears fails the gate, so this file cannot rot. See scripts/check-puppet-first.mjs.",
   "entries": [
     {
-      "file": "AGENTS.md",
+      "file": "docs/agents/platform-traps.md",
       "rule": "axe-input",
       "text": "Android throttles frames; iOS 26 nav items evade a11y taps, and `axe gesture`/`axe tap` report",
       "reason": "M21 names these tools in order to warn that they report success while doing nothing. Naming a trap is how the trap gets avoided."

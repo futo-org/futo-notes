@@ -85,33 +85,6 @@ internal class TableCellScene(
         }
         return result
     }
-    /** The note's text, read on the UI thread: the editable is mutated there, so the test thread must not read it. */
-    fun noteText(): String {
-        var text = ""
-        ui { text = view.text.toString() }
-        return text
-    }
-    /**
-     * [endsAfterText] holds only right after typing. The system keyboard is a second, asynchronous writer: after an
-     * Undo or Redo it can reconvert a word it still thinks the caret is in, and that moves the caret to the end of the
-     * reconverted word (the spec's unchanged-reconversion rule), so a later caret position is not the test's to pin.
-     */
-    fun assertCaretVisible(endsAfterText: Boolean = true) = ui {
-        val field = checkNotNull(fieldInWindow())
-        if (endsAfterText) assertEquals("typing ends after the inserted text", field.length(), field.selectionEnd)
-        assertEquals(field.selectionStart, field.selectionEnd)
-        val layout = field.layout
-        val line = layout.getLineForOffset(field.selectionEnd)
-        val cell = IntArray(2).also(field::getLocationOnScreen)
-        val x = cell[0] + field.totalPaddingLeft + layout.getPrimaryHorizontal(field.selectionEnd) - field.scrollX
-        val y = cell[1] + field.totalPaddingTop + layout.getLineBottom(line) - field.scrollY
-        val viewport = Rect().also { view.getGlobalVisibleRect(it) }
-        assertTrue("the wrapped caret is reachable in the note viewport", viewport.contains(x.toInt(), y.toInt()))
-    }
-    fun assertWrapped() = ui {
-        val field = checkNotNull(fieldInWindow())
-        assertTrue("an in-place field wraps its cell text like the grid", field.layout.lineCount > 1)
-    }
     fun assertPlacement(expected: String) = ui { checkPlacement(expected) }
     private fun checkPlacement(expected: String) {
         val field = checkNotNull(fieldInWindow())
@@ -136,36 +109,6 @@ internal class TableCellScene(
         val bounds = Rect().also { view.getGlobalVisibleRect(it) }
         assertTrue("the field is within the note viewport", bounds.contains(visible))
         assertTrue("the field owns native focus", field.isFocused)
-    }
-    /** Observe the actual window draw, after root pre-draw, rather than a manual note bitmap. */
-    fun watchPlacementFrames(): () -> Unit {
-        var frames = 0
-        var firstMismatch: String? = null
-        lateinit var observer: android.view.ViewTreeObserver
-        val listener = android.view.ViewTreeObserver.OnDrawListener {
-            val field = fieldInWindow()
-            val target = field?.placementTarget(view)
-            if (field != null && target != null && field.isFocused) {
-                frames += 1
-                try { checkPlacement(field.text.toString()) }
-                catch (failure: AssertionError) {
-                    if (firstMismatch == null) {
-                        firstMismatch = "frame=$frames noteSeq=${view.appliedSeq} cellSeq=${target.viewSeq} row=${target.rowStart} column=${target.column}: ${failure.message}"
-                    }
-                }
-            }
-        }
-        ui {
-            observer = view.rootView.viewTreeObserver
-            observer.addOnDrawListener(listener)
-        }
-        return {
-            ui {
-                if (observer.isAlive) observer.removeOnDrawListener(listener)
-                assertTrue("typing drew real root frames", frames > 0)
-                assertNull("cell placement must match its note in every displayed frame", firstMismatch)
-            }
-        }
     }
     /** [overClippedField]: the drag starts in the part of the open field the table has scrolled out of view, which Android still reports as its own. */
     fun drag(from: Pair<Float, Float>, to: Pair<Float, Float>, overClippedField: Boolean = false) {

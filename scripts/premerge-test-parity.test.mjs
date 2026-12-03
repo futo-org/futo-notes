@@ -104,12 +104,21 @@ describe('pre-merge CI routing contracts', () => {
     }
   });
 
-  it('keeps every Rust cache on one main key that only main and tags write', () => {
+  it('keeps the native Rust cache on one main key that only main and tags write', () => {
     const templates = readFileSync(new URL('../ci/templates.yml', import.meta.url), 'utf8');
     expect(templates).not.toContain('CI_COMMIT_REF_SLUG');
-    for (const name of ['cargo-tauri', 'native']) {
-      expect(templates).toContain(`key: ${name}-$CARGO_CACHE_EPOCH-$CI_DEFAULT_BRANCH`);
-    }
+    expect(templates).toContain('key: native-$CARGO_CACHE_EPOCH-$CI_DEFAULT_BRANCH');
+  });
+
+  it('keeps the Rust workspace build on the runner disk instead of in a cache archive', () => {
+    // Zipping target/ took 43 of the job's 46 minutes (job 297561, v2.0.2).
+    const job = topLevelBlock(gitlabPipeline, /^test:rust:workspace:$/m);
+    expect(job).toContain('CARGO_TARGET_DIR: $CI_PROJECT_DIR/.ci-persist/rust-workspace/target');
+    expect(job).toContain('CARGO_HOME: $CI_PROJECT_DIR/.ci-persist/rust-workspace/cargo-home');
+    expect(job).not.toMatch(/cache-cargo/);
+    // Every job must spare the folder, or the next job on the slot deletes it.
+    expect(gitlabPipeline).toMatch(/^ {2}GIT_CLEAN_FLAGS: -ffdx -e \.ci-persist\/$/m);
+    expect(gitlabPipeline).not.toMatch(/^ {4}GIT_CLEAN_FLAGS:/m);
   });
 
   it('does not cancel manual image rebuilds when a newer pipeline starts', () => {
@@ -181,17 +190,36 @@ describe('pre-merge CI routing contracts', () => {
     expect(ffiJob).not.toContain('resource_group');
   });
 
-  it('runs the Windows Rust tests on crate changes behind the bring-up switch', () => {
+  it('runs the Windows Rust tests on main when Rust changes, on a VM it deletes', () => {
     const win = topLevelBlock(gitlabPipeline, /^test:rust:windows:$/m);
     const releaseGate = topLevelBlock(gitlabPipeline, /^release:gate:$/m);
+    const buildScript = readFileSync(new URL('../ci/win-build.ps1', import.meta.url), 'utf8');
+    const vmScript = readFileSync(new URL('../ci/proxmox-vm.sh', import.meta.url), 'utf8');
 
-    expect(win).toContain('    - windows_persist');
-    // PowerShell shell: the bash default before_script must not run.
-    expect(win).toContain('before_script: []');
-    expect(win).toContain('cargo test --workspace --locked');
-    expect(win).toMatch(/- if: \$WINDOWS_PERSIST_RUNNER != "1"\n {6}when: never/);
+    // v2.0.4 (pipeline 41455) was the first run of a Windows-only test.
+    expect(win).toContain(
+      '    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"',
+    );
     expect(win).toContain('        - crates/**/*');
-    expect(releaseGate).toMatch(/- job: test:rust:windows\n {6}optional: true/);
+    expect(win).toContain('        - ci/windows-test.yml');
+    expect(win).not.toContain('CI_COMMIT_TAG');
+    expect(win).toContain('    - proxmoxshell');
+    expect(win).toContain('-Commit ${CI_COMMIT_SHA} -TestsOnly');
+    // The job fails unless the output shows tests that ran and passed (M11).
+    expect(win).toContain("'^test result: ok\\. [1-9][0-9]* passed'");
+    expect(buildScript).toContain('=== Rust tests passed; -TestsOnly, so no build ===');
+    // The VM goes in after_script, which also runs on failure and cancel; a
+    // separate cleanup job is skipped when the pipeline is canceled.
+    expect(win).toMatch(
+      / {2}after_script:\n {4}- \|\n {6}bash "\$CI_PROJECT_DIR\/ci\/proxmox-vm\.sh" destroy "\$VM_NAME"/,
+    );
+    expect(gitlabPipeline).not.toMatch(/^windows:(provision|cleanup):test:$/m);
+    // Deleted by name, never by a remembered VMID, and proven gone.
+    expect(vmScript).toContain('select(.name == $name)');
+    expect(vmScript).toContain('are still on ${PROXMOX_NODE}');
+    // On tags build:windows runs the same tests, gated through windows:sign.
+    expect(releaseGate).not.toContain('test:rust:windows');
+    expect(releaseGate).toContain('    - job: windows:sign');
   });
 
   it('sends every Linux job to the office runners through one variable', () => {
@@ -203,12 +231,13 @@ describe('pre-merge CI routing contracts', () => {
     // is a run-pipeline variable, not an edit.
     expect(gitlabPipeline).not.toMatch(/^ {4}- dind(_fast)?$/m);
   });
-  it('uploads stable-tag iOS builds to TestFlight before the gate, but submits after it', () => {
+  it('uploads stable-tag iOS builds to TestFlight only after the gate, then submits', () => {
     const upload = topLevelBlock(gitlabPipeline, /^publish:ios:$/m);
     const submit = topLevelBlock(gitlabPipeline, /^publish:ios:appstore:$/m);
     const releaseGate = topLevelBlock(gitlabPipeline, /^release:gate:$/m);
-    // Apple's processing overlaps the tests; only App Store review waits.
-    expect(upload).not.toContain('job: release:gate');
+    // An upload spends the version: v2.0.4 reached TestFlight a minute before
+    // build:windows failed (pipeline 41455), so no store upload precedes the gate.
+    expect(upload).toContain('    - job: release:gate\n');
     expect(upload).toContain('    - job: build:ios-native\n');
     expect(upload).toContain('resource_group: ios-testflight');
     expect(submit).toContain('    - job: release:gate\n');

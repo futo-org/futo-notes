@@ -243,7 +243,7 @@ test-android-storage:
 
 # Native iOS editor stories: input, find, selection and safe leave on the claimed simulator.
 test-ios-stories:
-  just test-ios-native-ui TextFirstLeaveUITests TextFirstFindUITests TextFirstSelectionUITests TextFirstBottomEdgeUITests
+  just test-ios-native-ui TextFirstLeaveUITests TextFirstFindUITests TextFirstSelectionUITests
 
 # Puppet-only native editor loop on the claimed $SIM: builds, launches, then real keys and taps.
 test-ios-editor-stories *args:

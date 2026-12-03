@@ -146,6 +146,8 @@ futo-notes-data
 # enumerates untracked files — `git ls-files --others` — must not see them.
 .pnpm-store/
 .cargo-home/
+# Build folders a CI job keeps on its runner between runs (GIT_CLEAN_FLAGS).
+.ci-persist/
 # Cirrus restores the cached cargo-tauri binary here inside the Tart VM
 # (.cirrus.yml, cargo_tauri_cli_cache) — never on a developer machine.
 .cirrus-cargo-bin/

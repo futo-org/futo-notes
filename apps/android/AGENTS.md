@@ -204,7 +204,7 @@ Never edit them — regenerate (M8).
 
 ## Testable logic goes down, not sideways
 
-CI **does** run instrumented tests: `build:android-native` executes
+CI **does** run instrumented tests: `test:android:instrumentation` executes
 `scripts/ci-android-instrumentation.sh` on a headless emulator and publishes
 its `apps/android/app/build/outputs/androidTest-results/` JUnit XML. They are not part of local `just check`, which has no
 emulator — run them with `just test-android-ui`.

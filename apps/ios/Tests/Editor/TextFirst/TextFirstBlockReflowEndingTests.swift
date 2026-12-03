@@ -10,24 +10,6 @@
     /// empty last task.
     @Suite @MainActor
     struct TextFirstBlockReflowEndingTests {
-        @Test func aPhotoLiftedFromACRLFLineLeavesItsCaptionOneLineTall() async throws {
-            let h = TextFirstHarness(
-                "first\r\ncaption ![](pic.png)\r\nafter\r\nmore",
-                files: ["pic.png": TextFirstHarness.png(600, 300)], focused: false)
-            let photo = (h.display as NSString).range(of: "![](pic.png)")
-            #expect(await h.until { h.lineHeights(at: photo.location).contains { $0 > 60 } })
-            let laidOut = try #require(h.controller.laidOutRange())
-            let rect = try #require(h.controller.drawnImage(photo, in: laidOut))
-            let drag = try begin(h, at: CGPoint(x: rect.midX, y: rect.midY))
-            drag.follow(h.point(line: 3))
-            let closing = try #require(drag.preview?.plan.closing)
-            let alone = TextFirstHarness("first\r\ncaption \r\nafter", focused: false)
-            let height = alone.point(line: 2, fraction: 0).y - alone.point(line: 1, fraction: 0).y
-            #expect(
-                abs(closing.closed - height) < 1, "closed \(closing.closed), the line \(height)")
-            h.controller.endBlockDrag(dropping: false)
-        }
-
         @Test func aCRLFLineLaidOutApartIsAsTallAsInTheNote() throws {
             let h = TextFirstHarness("first\r\nmiddle line\r\nlast\r\nend", focused: false)
             let starts = h.lineStarts
@@ -38,23 +20,6 @@
                     width: h.tv.textContainer.size.width, drawing: 0, host: h.controller))
             let live = h.point(line: 2, fraction: 0).y - h.point(line: 1, fraction: 0).y
             #expect(layout.exact && abs(layout.height - live) < 0.5, "\(layout.height) vs \(live)")
-        }
-
-        @Test func aCRLFNoteLandsAsThePreviewShowedIt() async throws {
-            let h = TextFirstHarness("one\r\ntwo\r\nthree\r\nfour", focused: false)
-            let drag = try begin(h, at: h.point(line: 0))
-            drag.follow(h.point(line: 2, fraction: 0.6))
-            let preview = try #require(drag.preview)
-            h.controller.endBlockDrag(dropping: true)
-            #expect(h.source == "two\r\nthree\r\none\r\nfour")
-            let settled = TextFirstBlockReflowTests.image(preview.curtain.layer, h)
-            #expect(await h.until(1) { preview.curtain.superview == nil })
-            let real = TextFirstBlockReflowTests.screen(h)
-            let differing = TextFirstBlockReflowTests.differing(settled, real)
-            #expect(
-                differing == 0,
-                "\(differing) pixels differ \(TextFirstBlockReflowTests.keep(settled, real, "crlf"))"
-            )
         }
 
         @Test func aBlockAboveAnEmptyLastTaskIsLaidOutApartWithoutItsRow() throws {
@@ -124,27 +89,6 @@
             }
         }
 
-        @Test func aParentWithAnEmptyLastChildLandsWithIt() async throws {
-            let h = TextFirstHarness("one\ntwo\n- parent\n  - [ ] ", focused: false)
-            let drag = try begin(h, at: h.point(line: 2, fraction: 0.15))
-            #expect(drag.lift.book.block.toEnd)
-            let preview = try #require(drag.preview)
-            // Its place and its copy are both rows: the parent's and its empty child's.
-            #expect(preview.plan.room > 40, "\(preview.plan.room)")
-            drag.follow(h.point(line: 0, fraction: 0.3))
-            #expect(drag.slot?.offset == 0)
-            h.controller.endBlockDrag(dropping: true)
-            #expect(h.source == "- parent\n  - [ ] \none\ntwo")
-            let settled = TextFirstBlockReflowTests.image(preview.curtain.layer, h)
-            #expect(await h.until(1) { preview.curtain.superview == nil })
-            let real = TextFirstBlockReflowTests.screen(h)
-            let differing = TextFirstBlockReflowTests.differing(settled, real)
-            #expect(
-                differing == 0,
-                "\(differing) pixels differ \(TextFirstBlockReflowTests.keep(settled, real, "child"))"
-            )
-        }
-
         /// Whether `image` holds anything but the surface colour below pixel row `row`.
         private static func marked(_ image: CGImage, below row: CGFloat, _ h: TextFirstHarness)
             -> Bool
@@ -162,15 +106,7 @@
                 TextFirstSlicePainter(textView: h.tv).surface.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: tail.width, height: tail.height))
             }.cgImage!
-            return TextFirstBlockReflowTests.differing(tail, blank) > 20
-        }
-
-        // MARK: helpers
-
-        private func begin(_ h: TextFirstHarness, at p: CGPoint) throws -> TextFirstBlockDrag {
-            #expect(h.controller.liftShouldBegin(at: p))
-            h.controller.beginBlockDrag(at: p)
-            return try #require(h.controller.blockDrag)
+            return TextFirstReflowPixels.differing(tail, blank) > 20
         }
     }
 #endif

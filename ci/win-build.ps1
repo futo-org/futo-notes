@@ -8,7 +8,12 @@ param(
     # unchanged. When set, VITE_HOSTED_SYNC/FUTO_HOSTED_SERVER_BAKED are exported
     # before the frontend + Tauri build, same as the Linux/macOS internal jobs.
     [string]$HostedSync = "",
-    [string]$HostedServer = ""
+    [string]$HostedServer = "",
+    # test:rust:windows only (ci/windows.yml). -Commit checks out that exact
+    # commit instead of the tip of -Branch, which on main may already be a later
+    # push. -TestsOnly stops after the Rust tests, before the release build.
+    [string]$Commit = "",
+    [switch]$TestsOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -90,13 +95,29 @@ if (Test-Path C:\build\futo-notes) {
     Remove-Item -Recurse -Force C:\build\futo-notes
 }
 
-Invoke-Step "Cloning repo (branch: $Branch)" {
-    # Disable credential manager to avoid wincredman errors
-    git config --global credential.helper ""
-    git clone --depth 1 --branch $Branch $RepoUrl C:\build\futo-notes
+if ($Commit) {
+    # One native command per step: PowerShell 5.1 does not stop on a native
+    # command's exit code, so a failed fetch followed by a passing command
+    # would read as success.
+    Invoke-Step "Creating the checkout" { git init --quiet C:\build\futo-notes }
+    Set-Location C:\build\futo-notes
+    # No credential manager (wincredman errors). Per command: PowerShell 5.1
+    # drops an empty native argument, so `git config ... credential.helper ""`
+    # reads the setting instead of clearing it.
+    Invoke-Step "Fetching commit $Commit" {
+        git -c credential.helper= fetch --depth 1 $RepoUrl $Commit
+    }
+    Invoke-Step "Checking out $Commit" { git checkout --quiet --detach FETCH_HEAD }
+    $head = (git rev-parse HEAD).Trim()
+    if ($head -ne $Commit) { throw "checked out $head, expected $Commit" }
+} else {
+    Invoke-Step "Cloning repo (branch: $Branch)" {
+        # Disable credential manager to avoid wincredman errors
+        git config --global credential.helper ""
+        git clone --depth 1 --branch $Branch $RepoUrl C:\build\futo-notes
+    }
+    Set-Location C:\build\futo-notes
 }
-
-Set-Location C:\build\futo-notes
 
 # The only place a Rust suite runs on Windows, and the only build that compiles
 # the `#[cfg(not(unix))]` vault layer at all. A defect there reaches users
@@ -125,6 +146,11 @@ Set-Location C:\build\futo-notes
 # and a bigger budget, not a longer timeout (M15).
 Invoke-Step "Rust tests (Windows)" {
     cargo test -p futo-notes-core
+}
+
+if ($TestsOnly) {
+    Write-Host "=== Rust tests passed; -TestsOnly, so no build ==="
+    exit 0
 }
 
 # .nvmrc only exists now that the repo is cloned; that is why win-install-deps

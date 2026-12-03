@@ -116,11 +116,10 @@ price as the fallback; do not silently change the license behavior.
 
 A stable tag submits the build to App Store review with no console step:
 
-- `publish:ios` uploads the IPA to TestFlight (`xcrun altool`, on the macOS
-  Cirrus runner) as soon as `build:ios-native` finishes — before `release:gate`,
-  so Apple processes the build while the tests run. A tag whose tests fail can
-  therefore leave its build in TestFlight, as every main build does; it
-  never reaches review.
+- `publish:ios` waits for `release:gate`, then uploads the IPA to TestFlight
+  (`xcrun altool`, on the macOS Cirrus runner). A tag whose tests or builds fail
+  uploads nothing, so its version can be tagged again. Apple's processing now
+  starts after the gate, which `publish:ios:appstore` waits out below.
 - `publish:ios:appstore` waits for `release:gate`, then runs `scripts/submit-appstore.mjs` **on Linux** —
   everything past the upload is the App Store Connect REST API, so it does not
   occupy the single macOS runner. It waits for Apple to finish processing the

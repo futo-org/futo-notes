@@ -22,10 +22,7 @@ release:gate:
     - job: test:rust:macos
     - job: test:desktop-smoke:macos
     - job: test:ios-native
-    # Exists only while the WINDOWS_PERSIST_RUNNER bring-up switch is on
-    # (ci/windows.yml); optional so a tag without it still gates.
-    - job: test:rust:windows
-      optional: true
+    - job: test:android:instrumentation
     - job: build:linux-packages
       artifacts: true
     - job: build:linux-appimage
@@ -85,12 +82,11 @@ release:gate:
 # Publish + create GitLab release
 # ─────────────────────────────────────────────────────────────
 
-# Upload the stable-tag IPA to TestFlight as soon as build:ios-native has it —
-# deliberately NOT behind release:gate, so Apple's 5-30 minutes of build
-# processing overlaps the test wall instead of following it. TestFlight is
-# not a release: every main push already lands there (publish:ios:main) with
-# only the `test` gate. What reaches App Store REVIEW is publish:ios:appstore,
-# which still needs release:gate, so a red test still stops the submission.
+# Upload the stable-tag IPA to TestFlight once release:gate has passed. It
+# used to upload as soon as build:ios-native had the IPA, so that Apple's 5-30
+# minutes of build processing overlapped the tests. That spent the version on
+# every tag that went on to fail (see the job). publish:ios:appstore submits
+# the uploaded build for review.
 # Its own job rather than a step inside build:ios-native: release:gate needs
 # that build, so an Apple outage there would block every other store and the
 # GitLab release, and a retry would rebuild the app just to re-upload it.
@@ -103,7 +99,13 @@ publish:ios:
   resource_group: ios-testflight
   tags:
     - macscript
+  # Behind the gate like every other store upload. An upload cannot be taken
+  # back, and a version that reached TestFlight is spent: v2.0.4 (pipeline
+  # 41455) uploaded here a minute before build:windows failed, which forced
+  # v2.0.5, and the same happened on four failed v2.0.0 pipelines.
   needs:
+    - job: release:gate
+      artifacts: false
     - job: build:ios-native
   variables:
     GIT_STRATEGY: clone
@@ -281,10 +283,8 @@ publish:android:
 # lets the job poll for half an hour without holding it.
 #
 # needs publish:ios because the build must be UPLOADED before it can be found;
-# Apple then processes it for 5-30 minutes, which is what this job waits out —
-# usually less here, since publish:ios uploads before the gate and processing
-# runs while the tests do. release:gate stays: nothing reaches review unless
-# every test passed.
+# Apple then processes it for 5-30 minutes, which is what this job waits out.
+# release:gate stays: nothing reaches review unless every test passed.
 # Timing out is not a failure of the release — the binary is already in
 # TestFlight — so the job says so and is safe to retry without a rebuild.
 #

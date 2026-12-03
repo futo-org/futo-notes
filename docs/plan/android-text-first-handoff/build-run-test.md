@@ -78,23 +78,24 @@ so double- and triple-tap can't be driven (papercut pc_a064c59be877).
 
 ### CI jobs that cover this branch
 
-| Job | What it covers for Android text-first |
-|---|---|
-| `build:android-native` (`ci/android.yml`) | Rust FFI for every ABI, `assembleDirectDebug` + `assemblePlayDebug`, JVM unit tests for both flavors, then `scripts/ci-android-instrumentation.sh`, which runs the **whole** androidTest suite (`textfirst` included) via `connectedDirectDebugAndroidTest` on a CI emulator (Android 14 AVD). Runs when an MR touches `apps/android/**`, `crates/futo-notes-ffi/**`, `Cargo.lock`, and a few others. About 33–65 min. |
-| `test:rust:ffi-android` | FFI cross-compile for aarch64 Android. |
-| `test:rust:workspace` | All engine/store/FFI Rust tests. |
-| `test:cross-platform-sync:android` | Real Compose app plus sync on an emulator, using the native editor. The native cutover passed all three Android/desktop scenarios. |
-| `test`, `test:e2e:*`, `test:ios-native`, `test:cross-platform-sync` | Not Android-specific, but they break when shared crates or spec-driven fixtures change. |
+| Job                                                                 | What it covers for Android text-first                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build:android-native` (`ci/android.yml`)                           | Rust FFI for every ABI, `assembleDirectDebug` + `assemblePlayDebug`, JVM unit tests for both flavors, and the release variants' lint.                                                                                                                                                                       |
+| `test:android:instrumentation` (`ci/android.yml`)                   | `scripts/ci-android-instrumentation.sh`, which runs the **whole** androidTest suite (`textfirst` included) via `connectedDirectDebugAndroidTest` on a CI emulator (Android 14 AVD). Runs when an MR touches `apps/android/**`, `crates/futo-notes-ffi/**`, `Cargo.lock`, and a few others. About 33–65 min. |
+| `test:rust:ffi-android`                                             | FFI cross-compile for aarch64 Android.                                                                                                                                                                                                                                                                      |
+| `test:rust:workspace`                                               | All engine/store/FFI Rust tests.                                                                                                                                                                                                                                                                            |
+| `test:cross-platform-sync:android`                                  | Real Compose app plus sync on an emulator, using the native editor. The native cutover passed all three Android/desktop scenarios.                                                                                                                                                                          |
+| `test`, `test:e2e:*`, `test:ios-native`, `test:cross-platform-sync` | Not Android-specific, but they break when shared crates or spec-driven fixtures change.                                                                                                                                                                                                                     |
 
 Pipeline 39656 at `c6392ed34` passed. The pipeline for `dbe0c2a92` (39724) was still running
 when this was written.
 
 ### Known CI flakes, and how to tell them from real failures
 
-- **Five "failed" tests in the JUnit report of a green `build:android-native`.** These are the
+- **Five "failed" tests in the JUnit report of a green `test:android:instrumentation`.** These are the
   opt-in perf tests above throwing `AssumptionViolatedException`. GitLab counts them as
   failures, but the job passes. Open !587 moves them out of the instrumentation run.
-- **AGP test-listener crash.** In pipeline 39656 the first `build:android-native` attempt
+- **AGP test-listener crash.** In pipeline 39656 the first `build:android-native` attempt (the job that ran the emulator suite then)
   failed with
   `failed to report executionFinished for ...NativeEditorContractSurfaceTest.tagsFindAndClipboardKeepExactBytes`
   / `ArrayIndexOutOfBoundsException` in `AndroidTestResultListener`. A retry with no code

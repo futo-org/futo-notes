@@ -207,7 +207,7 @@ git push origin <version>
 
 ### 7c. Monitor the pipeline
 
-The tag push runs the build jobs (`publish:ios` uploads to TestFlight as soon as `build:ios-native` is done), then `release:gate`, then `publish:android`, `publish:ios:appstore`, and `release`, then `publish:website-post` (allow-failure: posts the changelog to notes.futo.tech unless the website already has one; see `release-notes/README.md`).
+The tag push runs the build jobs, then `release:gate`, then `publish:ios` (the TestFlight upload), `publish:android`, `publish:ios:appstore`, and `release`, then `publish:website-post` (allow-failure: posts the changelog to notes.futo.tech unless the website already has one; see `release-notes/README.md`).
 
 Watch it with `just ci-wait`, run with the Bash tool's `run_in_background`. Do not write
 your own polling loop: hand-written watchers have repeatedly missed failed jobs.

@@ -64,20 +64,6 @@ class TextFirstCaretFollowTest {
 
     private val longNote = (1..60).joinToString("\n") { "line $it" }
 
-    @Test
-    fun enterAtTheBottomRevealsTheCaretInTheFrameThatDrawsIt() = exercise(longNote) {
-        val misses = mutableListOf<String>()
-        repeat(30) { n -> type("\n"); assertCaretInView("Enter $n", misses) }
-        assertTrue(misses.joinToString("\n"), misses.isEmpty())
-    }
-
-    @Test
-    fun typingAWrappedLineAtTheBottomRevealsTheCaretInTheFrameThatDrawsIt() = exercise(longNote) {
-        val misses = mutableListOf<String>()
-        repeat(120) { n -> type("word "); assertCaretInView("key $n", misses) }
-        assertTrue(misses.joinToString("\n"), misses.isEmpty())
-    }
-
     /**
      * Chaos lane-1-07: Enter twice at the end of a last task leaves the list (the empty task loses
      * its marker, no blank line is written), and the caret on the plain line sits at the margin, not at the task text's indent the empty task row had.

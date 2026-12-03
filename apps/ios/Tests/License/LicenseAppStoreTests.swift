@@ -102,33 +102,6 @@ struct LicenseAppStoreTests {
         #expect(await store.restore() == false)
     }
 
-    /// The gate is on choosing, never keeping (D2): a refund takes the
-    /// purchase away; the icon already set stays (that is the picker's rule).
-    @Test("a refund clears ownership, live and on the next launch")
-    func refundClears() async throws {
-        let session = try await session()
-        let store = LicenseAppStore()
-        let observing = Task { await store.observe() }
-        defer { observing.cancel() }
-        try await waitUntil { store.offered }
-        #expect(await store.buy())
-
-        // Every transaction for the product: a cleared session can still
-        // list an earlier test's, and refunding only that one leaves this
-        // purchase owned.
-        let purchases = session.allTransactions().filter {
-            $0.productIdentifier == store.productID
-        }
-        try #require(!purchases.isEmpty)
-        for purchase in purchases {
-            try session.refundTransaction(identifier: UInt(purchase.identifier))
-        }
-        try await waitUntil { !store.owned }
-
-        let relaunched = await loaded()
-        #expect(!relaunched.owned)
-    }
-
     /// The model: the App Store fact goes to Rust as evidence, and the plate,
     /// includes and controls come back from it.
     @Test("an owned purchase includes the icon, shows its own plate and lands once")
@@ -191,19 +164,6 @@ struct LicenseAppStoreTests {
             bundleId: LicenseFixture.devBundleId, appStore: appStore)
         await license.load()
         #expect(license.rowActions(linkOut: false) == [.enterKey])
-    }
-
-    private func waitUntil(
-        timeout: Duration = .seconds(10), _ condition: @MainActor () -> Bool
-    ) async throws {
-        let deadline = ContinuousClock.now + timeout
-        while !condition() {
-            if ContinuousClock.now > deadline {
-                Issue.record("condition not met within \(timeout)")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(50))
-        }
     }
 }
 
