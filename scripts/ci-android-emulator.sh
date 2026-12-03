@@ -64,8 +64,8 @@ ci_emulator_start() {
   # drew the supporter coin, taking the whole run with it
   # ("Instrumentation run failed due to Process crashed", job 255825). SwANGLE
   # routes GL through ANGLE onto SwiftShader's Vulkan device, and ANGLE's
-  # translator compiles those shaders: the same run goes 10/10 green, coin
-  # pixel assertion included. Reproduce either way locally with
+  # translator compiles those shaders: the same run went 10/10 green.
+  # Reproduce either way locally with
   # `emulator -avd <name> -no-window -gpu <mode>`.
   "$EMULATOR" \
     -avd "$AVD_NAME" \
