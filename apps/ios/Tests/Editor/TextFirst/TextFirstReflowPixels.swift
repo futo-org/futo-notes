@@ -4,49 +4,9 @@
 
     @testable import FutoNotesNative
 
-    /// Pixels for the block drag preview's tests: the note as the editor draws it, a layer
-    /// tree drawn, and comparisons of the two.
-    extension TextFirstBlockReflowTests {
-        /// The note on screen as the editor draws it (the test host cannot capture its real
-        /// screen; the UI tests compare the preview with real screenshots).
-        static func screen(_ h: TextFirstHarness) -> CGImage {
-            h.tv.layoutIfNeeded()
-            let drawn = TextFirstSlicePainter(textView: h.tv).paint(h.tv.bounds)!
-            let layer = CALayer()
-            layer.frame = CGRect(origin: .zero, size: h.tv.bounds.size)
-            layer.contents = drawn
-            layer.contentsGravity = .topLeft
-            layer.contentsScale = h.tv.traitCollection.displayScale
-            return image(layer, h)
-        }
-
-        /// `layer` drawn as its model tree stands (no animation in flight), the text view's
-        /// size at the screen's scale.
-        static func image(_ layer: CALayer, _ h: TextFirstHarness, over: UIColor? = nil) -> CGImage
-        {
-            h.tv.layoutIfNeeded()
-            let format = UIGraphicsImageRendererFormat(for: h.tv.traitCollection)
-            format.opaque = true
-            return UIGraphicsImageRenderer(size: h.tv.bounds.size, format: format).image { ui in
-                if let over {
-                    over.setFill()
-                    ui.cgContext.fill(CGRect(origin: .zero, size: h.tv.bounds.size))
-                }
-                h.tv.traitCollection.performAsCurrent { layer.render(in: ui.cgContext) }
-            }.cgImage!
-        }
-
-        /// When a comparison fails: both images, kept where the run's log names them.
-        static func keep(_ a: CGImage, _ b: CGImage, _ name: String) -> String {
-            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("reflow")
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            for (image, side) in [(a, "a"), (b, "b")] {
-                try? UIImage(cgImage: image).pngData()?.write(
-                    to: dir.appendingPathComponent("\(name)-\(side).png"))
-            }
-            return dir.path
-        }
-
+    /// Pixel measures for the block drag preview's tests: the box of an image's ink and how many
+    /// pixels of two images differ.
+    enum TextFirstReflowPixels {
         /// The box of an image's ink (dark pixels) in `rows` (points from the top), in pixels:
         /// top, bottom, left, right.
         static func ink(_ image: CGImage, rows: Range<CGFloat>, scale: CGFloat? = nil) -> [Int] {
