@@ -22,7 +22,9 @@
 # rewritten in place each run (`reupload_on_changes: true` — it defaults to
 # false whenever a fingerprint is set, so it has to be explicit), and a hit on
 # every run: cargo, not the cache key, decides what to recompile. Bump the
-# trailing -vN of a key to force a cold rebuild and drop the old blob.
+# trailing -vN of a key to force a cold rebuild. The old blob stays on every
+# Mac runner's disk until you add its name to RETIRED_CACHE_BLOBS in
+# ci/cirrus-vms.sh, whose sweep then deletes it.
 #
 # Restoring `target/` reintroduces the mtime-skew hazard that
 # scripts/ci-cargo-cache-freshness.mjs exists for (see its header, and
@@ -42,7 +44,7 @@
 test_rust_macos_task:
   name: testRustMacOS
   macos_instance:
-    image: ghcr.io/cirruslabs/macos-sequoia-xcode:26.2
+    image: ghcr.io/cirruslabs/macos-tahoe-xcode:27.2
   env:
     # Incremental artifacts are per-machine scratch that a fresh VM can never
     # reuse, and they are ~0.6 GB of pure churn in every target/ cache upload.
@@ -53,21 +55,21 @@ test_rust_macos_task:
     CARGO_PROFILE_DEV_DEBUG: "0"
   cargo_registry_cache:
     folder: $HOME/.cargo/registry
-    fingerprint_key: futo-notes-cargo-registry-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-cargo-registry-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   cargo_git_cache:
     # Empty today (Cargo.lock has no git dependencies) — the agent then just
     # logs "All cache folders are empty! Skipping uploading". Declared anyway so
     # a future git dependency does not silently re-clone in every task.
     folder: $HOME/.cargo/git
-    fingerprint_key: futo-notes-cargo-git-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-cargo-git-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   cargo_target_cache:
     # Own blob: this task fills target/debug (cargo test --workspace) and
     # target/aarch64-apple-ios/debug (the cargo check), which is a different set
     # from the release-ffi libs the iOS tasks build.
     folder: target
-    fingerprint_key: futo-notes-target-test-rust-macos-$CIRRUS_OS-v2
+    fingerprint_key: futo-notes-target-test-rust-macos-xcode27-$CIRRUS_OS-v2
     reupload_on_changes: true
   testRustMacOS_script:
     - brew install fnm
@@ -121,27 +123,27 @@ test_rust_macos_task:
 test_desktop_smoke_macos_task:
   name: testDesktopSmokeMacOS
   macos_instance:
-    image: ghcr.io/cirruslabs/macos-sequoia-xcode:26.2
+    image: ghcr.io/cirruslabs/macos-tahoe-xcode:27.2
   env:
     # Incremental artifacts are per-machine scratch that a fresh VM can never
     # reuse, and they are ~0.6 GB of pure churn in every target/ cache upload.
     CARGO_INCREMENTAL: "0"
   cargo_registry_cache:
     folder: $HOME/.cargo/registry
-    fingerprint_key: futo-notes-cargo-registry-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-cargo-registry-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   cargo_git_cache:
     # Empty today (Cargo.lock has no git dependencies) — the agent then just
     # logs "All cache folders are empty! Skipping uploading". Declared anyway so
     # a future git dependency does not silently re-clone in every task.
     folder: $HOME/.cargo/git
-    fingerprint_key: futo-notes-cargo-git-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-cargo-git-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   cargo_target_cache:
     # Own blob: host debug build of the tauri crate (cargo tauri build
     # --debug), which no other task produces.
     folder: target
-    fingerprint_key: futo-notes-target-desktop-smoke-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-target-desktop-smoke-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   cargo_tauri_cli_cache:
     # `cargo install tauri-cli` is a multi-minute compile all of its own that

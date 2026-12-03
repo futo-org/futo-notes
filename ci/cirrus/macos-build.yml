@@ -3,27 +3,27 @@
 build_macos_task:
   name: buildFutoNotesMacOS
   macos_instance:
-    image: ghcr.io/cirruslabs/macos-sequoia-xcode:26.2
+    image: ghcr.io/cirruslabs/macos-tahoe-xcode:27.2
   env:
     # Incremental artifacts are per-machine scratch that a fresh VM can never
     # reuse, and they are ~0.6 GB of pure churn in every target/ cache upload.
     CARGO_INCREMENTAL: "0"
   cargo_registry_cache:
     folder: $HOME/.cargo/registry
-    fingerprint_key: futo-notes-cargo-registry-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-cargo-registry-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   cargo_git_cache:
     # Empty today (Cargo.lock has no git dependencies) — the agent then just
     # logs "All cache folders are empty! Skipping uploading". Declared anyway so
     # a future git dependency does not silently re-clone in every task.
     folder: $HOME/.cargo/git
-    fingerprint_key: futo-notes-cargo-git-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-cargo-git-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   cargo_target_cache:
     # Own blob: target/universal-apple-darwin release artifacts, produced by
     # no other task. Tag-only job, so this entry is only refreshed at releases.
     folder: target
-    fingerprint_key: futo-notes-target-macos-desktop-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-target-macos-desktop-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   buildFutoNotesMacOS_script:
     # Fetch secure files (certificates, API keys)
@@ -141,21 +141,21 @@ build_macos_task:
 build_macos_internal_task:
   name: buildFutoNotesMacOSInternal
   macos_instance:
-    image: ghcr.io/cirruslabs/macos-sequoia-xcode:26.2
+    image: ghcr.io/cirruslabs/macos-tahoe-xcode:27.2
   env:
     # Incremental artifacts are per-machine scratch that a fresh VM can never
     # reuse, and they are ~0.6 GB of pure churn in every target/ cache upload.
     CARGO_INCREMENTAL: "0"
   cargo_registry_cache:
     folder: $HOME/.cargo/registry
-    fingerprint_key: futo-notes-cargo-registry-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-cargo-registry-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   cargo_git_cache:
     # Empty today (Cargo.lock has no git dependencies) — the agent then just
     # logs "All cache folders are empty! Skipping uploading". Declared anyway so
     # a future git dependency does not silently re-clone in every task.
     folder: $HOME/.cargo/git
-    fingerprint_key: futo-notes-cargo-git-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-cargo-git-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   cargo_target_cache:
     # Own blob, NOT shared with buildFutoNotesMacOS despite the same target
@@ -163,7 +163,7 @@ build_macos_internal_task:
     # skips the release updater overlay, so one shared blob would flip-flop
     # between the two configurations on every alternating run.
     folder: target
-    fingerprint_key: futo-notes-target-macos-internal-$CIRRUS_OS-v1
+    fingerprint_key: futo-notes-target-macos-internal-xcode27-$CIRRUS_OS-v1
     reupload_on_changes: true
   cargo_tauri_cli_cache:
     # Same key as testDesktopSmokeMacOS, so both run the one pinned tauri-cli

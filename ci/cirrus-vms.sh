@@ -3,7 +3,8 @@
 #
 #   report       df, VM dirs, image cache, Tart/Cirrus dir sizes (read-only, no tart calls)
 #   cleanup-job  after_script: delete the VMs THIS job's `cirrus run` cloned
-#   sweep        delete our ledger's stopped VMs older than 6 h, then `tart prune --older-than=30`
+#   sweep        delete our ledger's stopped VMs older than 6 h and our retired
+#                Cirrus cache blobs, then `tart prune --older-than=30`
 #   clean        sweep, with df before and after
 #
 # A VM counts as ours only if ci/tart-shim/tart recorded its clone in the
@@ -18,8 +19,23 @@ LEDGER="$HOME/.futo-notes-ci/tart-vms"
 OUR_PROJECT=futo-notes/futo-notes
 TART_DIR="${TART_HOME:-$HOME/.tart}"
 # Cirrus CLI keys its cache dir by the checkout's basename (build.go: cache.New),
-# so a fork shares it: reported, never deleted.
+# so a fork shares it: only the retired blobs below are ever deleted from it.
 CIRRUS_CACHE="$HOME/Library/Caches/cirrus/projects/futo-notes"
+# Cache blobs no task reads any more. The Cirrus CLI never evicts a blob, so a
+# renamed or bumped fingerprint_key strands the old one on every Mac runner
+# (15 GB of them on the 228 GB futomacoss-mini, 2026-12-03). When you retire a
+# key, add its file name here (`$CIRRUS_OS` is `darwin`).
+RETIRED_CACHE_BLOBS=(
+  futo-notes-cargo-registry-darwin-v1
+  futo-notes-cargo-git-darwin-v1
+  futo-notes-target-ios-darwin-v1
+  futo-notes-target-ios-test-darwin-v1
+  futo-notes-target-test-rust-macos-darwin-v1
+  futo-notes-target-test-rust-macos-darwin-v2
+  futo-notes-target-desktop-smoke-darwin-v1
+  futo-notes-target-macos-desktop-darwin-v1
+  futo-notes-target-macos-internal-darwin-v1
+)
 STALE_MIN=360
 VM_NAME_RE='^cirrus-cli-[0-9]+-[0-9A-Fa-f-]{36}$'
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -154,7 +170,20 @@ sweep() {
       rc=1
     fi
   done < <(ledger_entries -mmin +"$STALE_MIN")
+  delete_retired_cache_blobs || rc=1
   tart_tmp_settled && tart prune --older-than=30 || echo "tart prune skipped or failed; not fatal"
+  return $rc
+}
+
+delete_retired_cache_blobs() {
+  local name f rc=0
+  [ -d "$CIRRUS_CACHE" ] && [ ! -L "$CIRRUS_CACHE" ] || return 0
+  for name in "${RETIRED_CACHE_BLOBS[@]}"; do
+    f="$CIRRUS_CACHE/$name"
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    echo "deleting retired Cirrus cache blob $name ($(du -sh "$f" | cut -f1))"
+    rm -f "$f" || rc=1
+  done
   return $rc
 }
 
