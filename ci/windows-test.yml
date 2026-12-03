@@ -1,4 +1,4 @@
-# Included by .gitlab-ci.yml: Windows Rust tests on main pushes (Proxmox VM chain).
+# Included by .gitlab-ci.yml: Windows Rust tests on main pushes (Proxmox VM).
 # The provision script and Proxmox templates are ci/windows.yml's, reached with !reference.
 
 # ─────────────────────────────────────────────────────────────
@@ -8,69 +8,44 @@
 # win-build.ps1 first ran when a release was tagged. v2.0.4 (pipeline 41455)
 # died there on a_colon_component_is_refused_only_under_the_windows_rule, a
 # test from a merge request that no Windows machine had run, and github#48's
-# cfg(not(unix)) vault bug shipped for three releases the same way. This chain
+# cfg(not(unix)) vault bug shipped for three releases the same way. This job
 # runs the same tests, at the pushed commit, on every main push that touches
 # Rust: clone a VM from the template, install the toolchain, run win-build.ps1
 # with -TestsOnly, delete the VM. About 8 minutes (v2.0.3's build:windows spent
 # 45 s provisioning, 3 min installing and 3 min in the tests).
+#
+# One job, not the tag chain's provision/build/cleanup three. A canceled
+# pipeline never starts a later cleanup job, and main pipelines are canceled by
+# the next push all day; and retrying a failed test job would reuse the IP of a
+# VM its cleanup had already deleted. Here the VM is deleted in after_script,
+# which runs on failure and on cancel, and a retry provisions its own.
 #
 # The Proxmox host is the only Windows machine there is, and the tag chain
 # builds on it too. A release that queues behind this waits those 8 minutes.
 #
 # Not on tags: build:windows runs the same tests there, and release:gate
 # already needs it through windows:sign.
-.windows-test-rules:
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      changes:
-        - Cargo.toml
-        - Cargo.lock
-        - rust-toolchain.toml
-        - .cargo/**/*
-        - crates/**/*
-        - ci/windows.yml
-        - ci/win-build.ps1
-        - ci/win-install-deps.ps1
-
-windows:provision:test:
+test:rust:windows:
   stage: test
   needs: []
-  extends: .windows-test-rules
   tags:
     - proxmoxshell
-  # A canceled pipeline never reaches windows:cleanup:test, and main pipelines
-  # are canceled by the next push all day. Once this job has started the
-  # pipeline is no longer auto-canceled, so the VM it makes is always deleted.
-  interruptible: false
-  before_script:
-    - !reference [.proxmox_guard]
-    - !reference [.proxmox_auth]
   variables:
     PROXMOX_HOST: "127.0.0.1"
     PROXMOX_NODE: "green"
     TEMPLATE_VMID: "101"
     VM_NAME: "futo-notes-wintest-${CI_PIPELINE_ID}"
-  script: !reference [.proxmox_provision]
-  artifacts:
-    # when: always — see windows:provision.
-    when: always
-    reports:
-      dotenv: provision.env
-
-test:rust:windows:
-  stage: test
-  extends: .windows-test-rules
-  tags:
-    - proxmoxshell
-  interruptible: false
-  needs:
-    - job: windows:provision:test
-      artifacts: true
-  variables:
     SSHPASS: "$PROXMOX_WIN_PASSWORD"
-  before_script: []
+  before_script:
+    - !reference [.proxmox_guard]
+    - !reference [.proxmox_auth]
   script:
+    # A runner that died mid-job never ran its after_script. Nothing of ours
+    # legitimately runs for two hours: the job's limit is 40 minutes.
+    - bash "$CI_PROJECT_DIR/ci/proxmox-vm.sh" sweep futo-notes-wintest- 7200
+    - !reference [.proxmox_provision]
     - |
+      source "$CI_PROJECT_DIR/provision.env"
       READY=0
       for i in $(seq 1 30); do
         if sshpass -e ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 "${PROXMOX_WIN_USER}@${VM_IP}" "echo ready" 2>/dev/null; then
@@ -98,58 +73,27 @@ test:rust:windows:
         || { echo "ERROR: no passing 'test result' line in the Windows test output"; exit 1; }
       grep -F '=== Rust tests passed; -TestsOnly, so no build ===' "$CI_PROJECT_DIR/windows-test.log" >/dev/null \
         || { echo "ERROR: win-build.ps1 did not reach the end of its test step"; exit 1; }
-  timeout: 30m
-
-windows:cleanup:test:
-  stage: test
-  extends: .windows-test-rules
-  tags:
-    - proxmoxshell
-  interruptible: false
-  needs:
-    - job: windows:provision:test
-      artifacts: true
-    - job: test:rust:windows
-  when: always
-  before_script:
-    - !reference [.proxmox_auth]
-  variables:
-    PROXMOX_HOST: "127.0.0.1"
-    PROXMOX_NODE: "green"
-    VM_NAME: "futo-notes-wintest-${CI_PIPELINE_ID}"
-  script:
+  # By name, and checked: see ci/proxmox-vm.sh. An after_script cannot fail its
+  # job, so a VM it could not delete is reported here and removed by the next
+  # run's sweep.
+  after_script:
     - |
-      # Same fallback as windows:cleanup: with no VMID from provision, find the
-      # VM by its pipeline-scoped name.
-      if [ -z "$VMID" ]; then
-        echo "No VMID from provision; looking up VM by name ${VM_NAME}..."
-        VMID=$(curl -s -k \
-          -H "Authorization: ${PROXMOX_AUTH}" \
-          "https://${PROXMOX_HOST}:8006/api2/json/nodes/${PROXMOX_NODE}/qemu" \
-          | jq -r ".data[] | select(.name==\"${VM_NAME}\") | .vmid" | head -1)
-      fi
-      if [ -z "$VMID" ] || [ "$VMID" = "null" ]; then
-        echo "No VM found for this pipeline, nothing to clean up."
-        exit 0
-      fi
-      echo "Stopping VM $VMID..."
-      curl -s -k -X POST \
-        -H "Authorization: ${PROXMOX_AUTH}" \
-        "https://${PROXMOX_HOST}:8006/api2/json/nodes/${PROXMOX_NODE}/qemu/${VMID}/status/stop"
-    - |
-      echo "Waiting for VM to stop..."
-      for i in $(seq 1 30); do
-        STATUS=$(curl -s -k \
-          -H "Authorization: ${PROXMOX_AUTH}" \
-          "https://${PROXMOX_HOST}:8006/api2/json/nodes/${PROXMOX_NODE}/qemu/${VMID}/status/current" | jq -r '.data.status')
-        if [ "$STATUS" = "stopped" ]; then
-          echo "VM stopped!"
-          break
-        fi
-        sleep 5
-      done
-    - |
-      curl -s -k -X DELETE \
-        -H "Authorization: ${PROXMOX_AUTH}" \
-        "https://${PROXMOX_HOST}:8006/api2/json/nodes/${PROXMOX_NODE}/qemu/${VMID}"
-      echo "VM ${VMID} deleted"
+      bash "$CI_PROJECT_DIR/ci/proxmox-vm.sh" destroy "$VM_NAME" ||
+        echo "ERROR - VM $VM_NAME was NOT deleted; the next run's sweep will retry"
+  # The template's full-clone fallback alone has taken 460 s (v1.9.0).
+  timeout: 40m
+  rules:
+    # Pushes only: `changes` is always true on a pipeline started by hand,
+    # which would clone a VM for a run that changed nothing.
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+      changes:
+        - Cargo.toml
+        - Cargo.lock
+        - rust-toolchain.toml
+        - .cargo/**/*
+        - crates/**/*
+        - ci/windows.yml
+        - ci/windows-test.yml
+        - ci/proxmox-vm.sh
+        - ci/win-build.ps1
+        - ci/win-install-deps.ps1

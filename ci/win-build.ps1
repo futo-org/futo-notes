@@ -99,13 +99,14 @@ if ($Commit) {
     # One native command per step: PowerShell 5.1 does not stop on a native
     # command's exit code, so a failed fetch followed by a passing command
     # would read as success.
-    Invoke-Step "Creating the checkout" {
-        # Disable credential manager to avoid wincredman errors
-        git config --global credential.helper ""
-        git init --quiet C:\build\futo-notes
-    }
+    Invoke-Step "Creating the checkout" { git init --quiet C:\build\futo-notes }
     Set-Location C:\build\futo-notes
-    Invoke-Step "Fetching commit $Commit" { git fetch --depth 1 $RepoUrl $Commit }
+    # No credential manager (wincredman errors). Per command: PowerShell 5.1
+    # drops an empty native argument, so `git config ... credential.helper ""`
+    # reads the setting instead of clearing it.
+    Invoke-Step "Fetching commit $Commit" {
+        git -c credential.helper= fetch --depth 1 $RepoUrl $Commit
+    }
     Invoke-Step "Checking out $Commit" { git checkout --quiet --detach FETCH_HEAD }
     $head = (git rev-parse HEAD).Trim()
     if ($head -ne $Commit) { throw "checked out $head, expected $Commit" }
