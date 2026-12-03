@@ -6,6 +6,7 @@ import com.futo.notes.SyncManager.RestoreBranch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.futo_notes_ffi.SyncClient
 import uniffi.futo_notes_ffi.SyncException
 
 /** Signal Rust that a local note changed so the live loop debounces and
@@ -26,7 +27,7 @@ fun SyncManager.resumeLiveAsync() {
             val c = client ?: return@runAccessIfAvailable
             if (!connected || live) return@runAccessIfAvailable
             try {
-                startLiveInForeground { c.startLive(LiveListener()) }
+                startLiveInForeground { startLiveWithNewListener(c) }
             } catch (e: Exception) {
                 lastErrorDiagnostic = describe(e)
                 errorMessage = LocalizedMessage("sync.errors.liveUnavailable")
@@ -44,14 +45,25 @@ internal suspend fun SyncManager.startLiveInForeground(start: suspend () -> Unit
     if (inForeground) start()
 }
 
-/** Tear down the live stream (e.g. app backgrounded). Keeps the session. */
+/** Starts live sync with a fresh listener, which becomes [SyncManager.liveListener]. */
+internal suspend fun SyncManager.startLiveWithNewListener(c: SyncClient) {
+    val listener = LiveListener()
+    liveListener = listener
+    c.startLive(listener)
+}
+
+/** Tear down the live stream (e.g. app backgrounded). Keeps the session.
+ *  The graceful stop lets a cycle in flight finish rather than dropping it
+ *  after the server took its upload; it runs in [SyncManager.scope], which
+ *  outlives the activity's stop. → live-sync.md */
 fun SyncManager.pauseLive() {
     inForeground = false
     // Storage migration owns a graceful stop. An onStop callback landing
     // between the synchronous latch and quiescence must not abort that task.
     if (storageMigrationGate.isMigrationStarted) return
-    client?.stopLive()
+    val c = client
     live = false
+    if (c != null) scope.launch { c.stopLiveAndWait() }
 }
 
 /** Synchronously reject new sync work before migration starts. The later

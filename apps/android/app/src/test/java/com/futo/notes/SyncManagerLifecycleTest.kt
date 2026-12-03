@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import uniffi.futo_notes_ffi.NoHandle
@@ -33,10 +34,22 @@ class SyncManagerLifecycleTest {
     private class StandInClient : SyncClient(NoHandle) {
         val cycle = CompletableDeferred<SyncSummary>()
         var liveStarts = 0
+        val listeners = mutableListOf<SyncEventListener>()
+        var abruptStops = 0
+        var gracefulStops = 0
+        /** The graceful stop returns only once the test completes this. */
+        val stopFinished = CompletableDeferred<Unit>()
 
         override suspend fun syncNow(): SyncSummary = cycle.await()
-        override suspend fun startLive(listener: SyncEventListener) { liveStarts += 1 }
-        override fun stopLive() {}
+        override suspend fun startLive(listener: SyncEventListener) {
+            liveStarts += 1
+            listeners += listener
+        }
+        override fun stopLive() { abruptStops += 1 }
+        override suspend fun stopLiveAndWait() {
+            gracefulStops += 1
+            stopFinished.await()
+        }
     }
 
     @Before
@@ -87,5 +100,41 @@ class SyncManagerLifecycleTest {
         client.cycle.complete(syncSummary())
         mgr.afterConnect(client, SyncManager.SessionMode.HOSTED, LocalizedMessage("status"))
         assertEquals(1, client.liveStarts)
+    }
+
+    /** Backgrounding stops live sync gracefully, so a cycle in flight
+     *  finishes instead of being dropped after the server took its upload. */
+    @Test
+    fun backgroundingStopsLiveSyncGracefully() = runTest {
+        val mgr = SyncManager()
+        val client = StandInClient()
+        mgr.client = client
+        mgr.connected = true
+
+        mgr.pauseLive()
+
+        assertEquals(1, client.gracefulStops)
+        assertEquals("backgrounding must not abort a cycle in flight", 0, client.abruptStops)
+    }
+
+    /** A quick foreground starts a new live task while the stopped one is
+     *  still finishing: the old listener's late callbacks change nothing. */
+    @Test
+    fun aStoppedListenersLateCallbacksAreIgnored() = runTest {
+        val mgr = SyncManager()
+        val client = StandInClient()
+        mgr.client = client
+        mgr.connected = true
+        mgr.resumeLiveAsync()
+        val old = client.listeners.single()
+        old.onConnected()
+
+        mgr.pauseLive() // its graceful stop is still running
+        mgr.resumeLiveAsync()
+        client.listeners.last().onConnected()
+        old.onStopped()
+
+        assertEquals(2, client.liveStarts)
+        assertTrue("the old listener's onStopped turned live off", mgr.live)
     }
 }

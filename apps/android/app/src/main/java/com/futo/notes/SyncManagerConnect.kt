@@ -100,7 +100,7 @@ internal suspend fun SyncManager.afterConnect(c: SyncClient, mode: SessionMode, 
     if (wroteLocalChanges(initial)) onLocalTreeChanged?.invoke(initial)
     // Not if the app went to the background during that cycle: the next
     // foreground's resumeLiveAsync goes live instead.
-    startLiveInForeground { c.startLive(LiveListener()) } // onConnected flips `live`
+    startLiveInForeground { startLiveWithNewListener(c) } // onConnected flips `live`
 }
 
 // ── Hosted sessions ─────────────────────────────────────────────────────

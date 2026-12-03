@@ -116,10 +116,19 @@ class SyncManager(
     /** Marshals Rust live-sync callbacks onto the main thread. */
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** The listener of the last live start: only its callbacks count. A
+     *  backgrounding stop lets the old task finish its cycle, so its late
+     *  callbacks can land after a quick foreground started a new one. Main
+     *  thread only. Mirrors iOS `SyncManager.liveListener`. */
+    internal var liveListener: LiveListener? = null
+
     /** Receives live-sync events from Rust (on a tokio thread → hop to main). */
     internal inner class LiveListener : SyncEventListener {
+        private fun current() = liveListener === this
+
         override fun onSynced(summary: SyncSummary) {
             scope.launch {
+                if (!current()) return@launch
                 // Success reports just "Sync complete" — never the
                 // uploaded/downloaded/deleted/conflict counts [sync.md]. A cycle
                 // that COMPLETED with per-item failures (uploads/deletes that
@@ -132,15 +141,15 @@ class SyncManager(
             }
         }
         override fun onConnected() {
-            scope.launch { live = true }
+            scope.launch { if (current()) live = true }
         }
         override fun onError(message: String) {
             scope.launch {
-                handleLiveError(message)
+                if (current()) handleLiveError(message)
             }
         }
         override fun onStopped() {
-            scope.launch { live = false }
+            scope.launch { if (current()) live = false }
         }
     }
 
