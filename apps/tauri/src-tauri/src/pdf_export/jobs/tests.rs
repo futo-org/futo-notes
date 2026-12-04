@@ -11,15 +11,26 @@ mod installing;
 
 static FOLDERS: AtomicU32 = AtomicU32::new(0);
 
+/// A new folder in `parent` that this test made, never one that was there before (so removing
+/// it removes only what the test put there).
+fn own_folder(parent: &Path, prefix: &str) -> PathBuf {
+    loop {
+        let folder = parent.join(format!(
+            "{prefix}-{}-{}",
+            std::process::id(),
+            FOLDERS.fetch_add(1, Ordering::Relaxed)
+        ));
+        match std::fs::create_dir(&folder) {
+            Ok(()) => return folder,
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(error) => panic!("cannot make {}: {error}", folder.display()),
+        }
+    }
+}
+
 /// A folder holding `Roadmap.pdf` from before the export.
 fn folder() -> (PathBuf, PathBuf) {
-    let folder = std::env::temp_dir().join(format!(
-        "futo-pdf-jobs-{}-{}",
-        std::process::id(),
-        FOLDERS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = own_folder(&std::env::temp_dir(), "futo-pdf-jobs");
     let destination = folder.join("Roadmap.pdf");
     std::fs::write(&destination, OLD).unwrap();
     (folder, destination)

@@ -55,17 +55,14 @@ fn only_the_very_file_the_dialog_asked_about_is_replaced() {
 }
 
 /// The app's own folder for prints staged away from the destination (`Request::stage_in`).
-fn runtime_folder(folder: &Path) -> PathBuf {
-    let runtime = folder.with_extension("runtime");
-    let _ = std::fs::remove_dir_all(&runtime);
-    std::fs::create_dir_all(&runtime).unwrap();
-    runtime
+fn runtime_folder() -> PathBuf {
+    own_folder(&std::env::temp_dir(), "futo-pdf-runtime")
 }
 
 #[test]
 fn a_print_staged_away_from_its_destination_is_published_the_same_way() {
     let (folder, destination) = folder();
-    let runtime = runtime_folder(&folder);
+    let runtime = runtime_folder();
     let jobs = PdfJobs::default();
     let mut away = request(&destination, true);
     away.stage_in = Some(runtime.clone());
@@ -122,8 +119,8 @@ fn a_new_pdf_is_never_installed_by_copying_into_the_destination() {
     }
     let source = folder.join("staged.pdf");
     std::fs::write(&source, NEW).unwrap();
-    let destination = other_filesystem.join(format!("futo-pdf-no-copy-{}.pdf", std::process::id()));
-    let _ = std::fs::remove_file(&destination);
+    let elsewhere = own_folder(other_filesystem, "futo-pdf-no-copy");
+    let destination = elsewhere.join("Roadmap.pdf");
     assert_eq!(
         install::install(&source, &destination, None)
             .unwrap_err()
@@ -132,6 +129,7 @@ fn a_new_pdf_is_never_installed_by_copying_into_the_destination() {
     );
     assert!(destination.symlink_metadata().is_err(), "nothing published");
     assert_eq!(std::fs::read(&source).unwrap(), NEW);
+    std::fs::remove_dir(&elsewhere).unwrap();
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
@@ -149,9 +147,7 @@ fn a_document_portal_grant_is_published_without_a_folder_beside_it() {
         private_folder().create(granted.join(".a-folder")).is_err(),
         "the portal refuses a folder beside the granted file"
     );
-    let runtime = runtime_folder(
-        &std::env::temp_dir().join(format!("futo-pdf-portal-{}", std::process::id())),
-    );
+    let runtime = runtime_folder();
     let jobs = PdfJobs::default();
 
     let mut confirmed = request(&destination, true);

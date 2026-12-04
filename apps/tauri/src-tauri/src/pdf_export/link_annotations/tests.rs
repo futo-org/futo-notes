@@ -240,7 +240,8 @@ fn the_file_is_rewritten_with_its_links_and_an_unreadable_one_is_kept() {
             .unwrap()
             .as_nanos()
     ));
-    std::fs::create_dir_all(&directory).unwrap();
+    // Made here, never one already there: it is removed whole at the end.
+    std::fs::create_dir(&directory).unwrap();
     let pdf = directory.join("note.pdf");
     std::fs::write(&pdf, PDF).unwrap();
     add_to_file(&pdf, &links());
