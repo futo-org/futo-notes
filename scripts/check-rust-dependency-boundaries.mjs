@@ -99,10 +99,14 @@ export function dependencyBoundaryViolations(metadata, boundaries = BOUNDARIES) 
 }
 
 function main() {
-  const result = spawnSync('cargo', ['metadata', '--locked', '--format-version=1'], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const result = spawnSync(
+    'cargo',
+    ['metadata', '--locked', '--all-features', '--format-version=1'],
+    {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
   if (result.status !== 0) {
     process.stderr.write(result.stderr);
     process.exit(result.status ?? 1);

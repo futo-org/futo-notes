@@ -49,9 +49,10 @@ export const RULES = [
     why: 'Svelte 5 runes only: no svelte/store, createEventDispatcher or on:event directives. Use $state/$derived/$effect, onclick= attributes and callback props.',
     applies: (file) => /^(src|packages)\/.*\.(svelte|ts)$/.test(file),
     find: (text, file) =>
-      matches(text, /from\s+['"]svelte\/store['"]|\bcreateEventDispatcher\b/g).concat(
-        file.endsWith('.svelte') ? matches(text, /\son:[a-z]+(\|[a-z|]+)?=/g) : [],
-      ),
+      matches(
+        text,
+        /(from\s+|import\s*\(\s*)['"]svelte\/store['"]|\bcreateEventDispatcher\b/g,
+      ).concat(file.endsWith('.svelte') ? matches(text, /\son:[a-z]+(\|[a-z|]+)?=/g) : []),
   },
   {
     id: 'no-plan-citations',

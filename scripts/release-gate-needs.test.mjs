@@ -29,7 +29,9 @@ describe('release:gate', () => {
   it('needs every test job that runs in release pipelines', () => {
     const blocks = jobBlocks();
     const needs = new Set(
-      [...blocks.get('release:gate').matchAll(/- job: (\S+)/g)].map((m) => m[1]),
+      [...blocks.get('release:gate').matchAll(/^\s+- (?:job: )?["']?([\w:.-]+)["']?\s*$/gm)].map(
+        (m) => m[1],
+      ),
     );
     const missing = [...blocks.keys()].filter(
       (job) =>

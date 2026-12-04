@@ -22,10 +22,28 @@ describe('command-guard', () => {
   });
 
   it('refuses a bare force push but allows --force-with-lease', () => {
-    expect(id('git push --force origin feat')).toBe('bare-force-push');
-    expect(id('git push -f origin feat')).toBe('bare-force-push');
+    expect(id('git push --force origin feat')).toBe('force-push');
+    expect(id('git push -f origin feat')).toBe('force-push');
     expect(id('git push --force-with-lease origin feat')).toBeNull();
     expect(id('git push -u origin feat')).toBeNull();
+  });
+
+  it('only fires on commands that run, not on text that mentions them', () => {
+    expect(id("rg -n 'cargo tauri' .claude")).toBeNull();
+    expect(id("cat <<'EOF'\nDo not use git push --force.\nEOF")).toBeNull();
+    expect(id('git push origin topic && rg -f patterns.txt src')).toBeNull();
+    expect(id('echo done # pkill -f vite')).toBeNull();
+    expect(id('cargo tauri build # cargo tauri dev --config src-tauri/tauri.prod.conf.json')).toBe(
+      'cargo-tauri',
+    );
+    expect(id('cargo tauri dev --config src-tauri/tauri.prod.conf.json.bak')).toBe('cargo-tauri');
+  });
+
+  it('catches force pushes to main and +refspecs', () => {
+    expect(id('git push --force-with-lease origin main')).toBe('force-push');
+    expect(id('git push origin +HEAD:refs/heads/topic')).toBe('force-push');
+    expect(id('git push -uf origin topic')).toBe('force-push');
+    expect(id('git push --force-with-lease origin topic')).toBeNull();
   });
 
   it('allows git stash outside a linked worktree', () => {

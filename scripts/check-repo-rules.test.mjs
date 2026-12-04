@@ -13,11 +13,13 @@ describe('check-repo-rules', () => {
         'src/B.svelte':
           '<script>\nconst d = createEventDispatcher();\n</script>\n<button on:click={go}>x</button>',
         'src/C.svelte': '<button onclick={go}>x</button>',
+        'src/d.ts': "const load = () => import('svelte/store');",
       }),
     ).toEqual([
       'svelte5-runes-only src/a.ts:1',
       'svelte5-runes-only src/B.svelte:2',
       'svelte5-runes-only src/B.svelte:4',
+      'svelte5-runes-only src/d.ts:1',
     ]);
   });
 
