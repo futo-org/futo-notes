@@ -59,7 +59,9 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   > file's details, not its contents (device, inode, size and modification time on Linux and
   > macOS; creation and modification times, size and attributes on Windows), so another app
   > rewriting the file in place to the same length and putting its old modification time
-  > back goes unnoticed, and the export replaces it. _(desktop)_
+  > back goes unnoticed, and the export replaces it. Last, no system offers a rename that
+  > replaces only a given file: a file another app swaps in between the export's final look
+  > and its rename (microseconds apart) is replaced too. _(desktop)_
 - One export runs per window, from the dialog until the print has answered (a timed-out
   print included): another asked for meanwhile fails with "Couldn't export to PDF: another
   export is still finishing", before any save dialog opens. _(desktop)_
