@@ -17,11 +17,17 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   opened; a failure toasts "Couldn't export to PDF: <reason>", the reason in the app's
   language, followed by the system's own words in parentheses when it gave any. _(desktop)_
 - An export never destroys or partly overwrites a file already at its destination: the note
-  prints into a hidden file of its own beside it, and only a finished, checked print of the
-  note still open replaces the file there, in one step. A failed, blank, unreadable or
-  timed-out print, or a note change, removes only that hidden file; a print that answers after
-  the export gave up removes its own file and is never saved. _(desktop)_
+  prints into a file of its own in a hidden folder of its own beside it, and only a finished,
+  checked print of the note still open replaces the file there, in one step. A failed, blank,
+  unreadable or timed-out print, or a note change, removes only that file and its folder; a
+  print that answers after the export gave up removes its own file and is never saved.
+  _(desktop)_
   → `apps/tauri/src-tauri/src/pdf_export/jobs.rs`
+- No other user of the computer can read the note at any step: the hidden folder and the
+  file in it are owner-only from the moment they are made (0700 and 0600), and the saved PDF
+  is owner-only (0600), a new one or one replacing a file that others could read alike. On
+  Windows they take the destination folder's access rules, as any file saved there.
+  _(desktop)_ → `apps/tauri/src-tauri/src/pdf_export/jobs.rs`
 - Only the file that was at the chosen path when the save dialog closed (the one the dialog
   asked before replacing) is ever replaced. A name nothing had when it was chosen, or a path
   given without the dialog (the agent's `ExportNoteToPdf`), never replaces a file, even one

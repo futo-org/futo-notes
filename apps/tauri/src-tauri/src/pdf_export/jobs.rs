@@ -1,10 +1,16 @@
 //! One export's private file, from the print to where the person asked for it. The engine
-//! prints into a hidden file this export made, beside the destination (so the last step is a
-//! rename on one filesystem); it is checked and post-processed there; and only when the page
-//! says the note it printed is still the one it shows does `publish` move it onto the
-//! destination in one step. Every other ending (a failed or blank print, unreadable output, a
-//! note change, a timeout, an engine that answers after the timeout) removes only that hidden
-//! file: an export never destroys or partly writes over a file already there.
+//! prints into a file this export made inside a hidden folder of its own, beside the
+//! destination (so the last step is a rename on one filesystem); it is checked and
+//! post-processed there; and only when the page says the note it printed is still the one it
+//! shows does `publish` move it onto the destination in one step. Every other ending (a failed
+//! or blank print, unreadable output, a note change, a timeout, an engine that answers after
+//! the timeout) removes only that file and its folder: an export never destroys or partly
+//! writes over a file already there.
+//!
+//! The note is the person's own: on Unix the folder is owner-only (0700) and the file in it
+//! too (0600), so no other user reads a print however the engine or the link pass rewrites the
+//! file, and the PDF it publishes is owner-only (0600) whatever the file it replaces allowed.
+//! On Windows both inherit the destination folder's access rules, as any file saved there.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
@@ -236,6 +242,13 @@ impl PdfJobs {
                 Some(format!("export {job} is not waiting to be saved")),
             )
         })?;
+        if let Err(error) = owner_only(&staged.file) {
+            remove(&staged.file);
+            return Err(PdfExportError::new(
+                Reason::WriteFailed,
+                Some(error.to_string()),
+            ));
+        }
         let installed = if staged.replace {
             std::fs::rename(&staged.file, &staged.destination)
                 .map(|()| true)
@@ -244,7 +257,18 @@ impl PdfJobs {
             futo_notes_core::files::move_no_replace(&staged.file, &staged.destination)
         };
         match installed {
-            Ok(true) => Ok(staged.destination),
+            Ok(true) => {
+                remove(&staged.file);
+                // A filesystem with no link or rename to install by copies the bytes into a
+                // new file, made with the default mode.
+                if let Err(error) = owner_only(&staged.destination) {
+                    futo_notes_core::log_to_stderr!(
+                        "[pdf-export] could not make {} owner-only: {error}",
+                        staged.destination.display()
+                    );
+                }
+                Ok(staged.destination)
+            }
             Ok(false) => {
                 remove(&staged.file);
                 Err(PdfExportError::new(Reason::Exists, None))
@@ -370,29 +394,71 @@ fn no_answer() -> PdfExportError {
     )
 }
 
-/// A new hidden file beside `destination`, made by this export (never one already there).
+/// A new file for the engine to print into, in a new hidden owner-only folder beside
+/// `destination` (never a folder or file already there).
 fn create_private_file(destination: &Path, job: u64) -> Result<PathBuf, PdfExportError> {
     let parent = destination.parent().unwrap_or(Path::new("."));
+    let failed = |error: std::io::Error| {
+        PdfExportError::new(
+            Reason::WriteFailed,
+            Some(format!("{error} ({})", parent.display())),
+        )
+    };
     for attempt in 0..16 {
-        let file = parent.join(format!(
-            ".futo-notes-export-{}-{job}-{attempt}.pdf",
+        let folder = parent.join(format!(
+            ".futo-notes-export-{}-{job}-{attempt}",
             std::process::id()
         ));
-        match OpenOptions::new().write(true).create_new(true).open(&file) {
-            Ok(_) => return Ok(file),
+        match private_folder().create(&folder) {
+            Ok(()) => {}
             Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-            Err(error) => {
-                return Err(PdfExportError::new(
-                    Reason::WriteFailed,
-                    Some(format!("{error} ({})", parent.display())),
-                ))
-            }
+            Err(error) => return Err(failed(error)),
         }
+        let file = folder.join(STAGED_NAME);
+        return match private_file().open(&file) {
+            Ok(_) => Ok(file),
+            Err(error) => {
+                remove(&file);
+                Err(failed(error))
+            }
+        };
     }
     Err(PdfExportError::new(
         Reason::WriteFailed,
         Some(format!("no free name in {}", parent.display())),
     ))
+}
+
+/// The staged file's name in its folder.
+const STAGED_NAME: &str = "print.pdf";
+
+fn private_folder() -> std::fs::DirBuilder {
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder
+}
+
+fn private_file() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+}
+
+/// `file` readable and writable by its owner only (Unix; elsewhere left to the folder's rules).
+fn owner_only(file: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = file;
+        Ok(())
+    }
 }
 
 /// The engine wrote a PDF: something, starting with the PDF header.
@@ -407,16 +473,21 @@ fn check_pdf(file: &Path) -> Result<(), PdfExportError> {
     }
 }
 
+/// Removes a staged `file` and the hidden folder this export made for it (only once empty).
 fn remove(file: &Path) {
-    match std::fs::remove_file(file) {
-        Ok(()) => {}
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => {
-            futo_notes_core::log_to_stderr!(
-                "[pdf-export] could not remove {}: {error}",
-                file.display()
-            );
-        }
+    let gone = |result: std::io::Result<()>| match result {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        other => other,
+    };
+    let removed = gone(std::fs::remove_file(file)).and_then(|()| {
+        file.parent()
+            .map_or(Ok(()), |folder| gone(std::fs::remove_dir(folder)))
+    });
+    if let Err(error) = removed {
+        futo_notes_core::log_to_stderr!(
+            "[pdf-export] could not remove {}: {error}",
+            file.display()
+        );
     }
 }
 

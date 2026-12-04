@@ -148,9 +148,10 @@ fn a_print_that_times_out_cleans_up_when_it_answers_late_and_never_publishes() {
     let busy = print(&jobs, request(&destination, true), writes(NEW));
     assert_eq!(busy.unwrap_err().reason, Reason::Busy);
 
-    // The engine writes after all, then answers: its file goes, the destination stays.
+    // The engine tries to write after all, then answers: its folder is gone, so nothing lands
+    // beside the destination, which stays.
     let (file, done) = late.lock().unwrap().take().unwrap();
-    std::fs::write(&file, NEW).unwrap();
+    assert!(std::fs::write(&file, NEW).is_err());
     done(Ok(()));
     assert_eq!(names(&folder), ["Roadmap.pdf"]);
     assert_eq!(std::fs::read(&destination).unwrap(), OLD);
@@ -289,8 +290,11 @@ fn exiting_removes_every_private_file_printed_or_printing() {
     );
     assert_eq!(timed_out.unwrap_err().reason, Reason::Timeout);
     let (file, done) = late.lock().unwrap().take().unwrap();
-    std::fs::write(&file, NEW).unwrap();
-    assert_eq!(names(&folder).len(), 3);
+    assert!(
+        std::fs::write(&file, NEW).is_err(),
+        "its folder went at the timeout"
+    );
+    assert_eq!(names(&folder).len(), 2);
 
     jobs.discard_all();
     assert_eq!(names(&folder), ["Roadmap.pdf"]);
@@ -315,4 +319,45 @@ fn a_path_the_engine_cannot_take_is_refused_before_it_prints() {
         destination("/home/me/Roadmap.pdf"),
         Ok(PathBuf::from("/home/me/Roadmap.pdf"))
     );
+}
+
+#[cfg(unix)]
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[cfg(unix)]
+#[test]
+fn the_note_stays_owner_only_from_the_print_to_the_published_pdf() {
+    use std::os::unix::fs::PermissionsExt;
+    let (folder, destination) = folder();
+    std::fs::set_permissions(&destination, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let jobs = PdfJobs::default();
+
+    // The engine finds an owner-only file in an owner-only folder, then rewrites it the way the
+    // Linux link pass does (a new file renamed over it), with the default mode.
+    let job = staged_job(print(
+        &jobs,
+        request(&destination, true),
+        |file, _, done| {
+            assert_eq!(mode(&file), 0o600, "the staged file");
+            assert_eq!(mode(file.parent().unwrap()), 0o700, "its folder");
+            let rewritten = file.with_extension("tmp");
+            std::fs::write(&rewritten, NEW).unwrap();
+            std::fs::set_permissions(&rewritten, std::fs::Permissions::from_mode(0o644)).unwrap();
+            std::fs::rename(&rewritten, &file).unwrap();
+            done(Ok(()));
+        },
+    ));
+    assert_eq!(jobs.publish("main", job), Ok(destination.clone()));
+    assert_eq!(std::fs::read(&destination).unwrap(), NEW);
+    assert_eq!(mode(&destination), 0o600, "replacing a 0644 PDF");
+
+    let fresh = folder.join("Fresh.pdf");
+    let job = staged_job(print(&jobs, request(&fresh, false), writes(NEW)));
+    assert_eq!(jobs.publish("main", job), Ok(fresh.clone()));
+    assert_eq!(mode(&fresh), 0o600, "a new PDF");
+    assert_eq!(names(&folder), ["Fresh.pdf", "Roadmap.pdf"]);
+    std::fs::remove_dir_all(&folder).unwrap();
 }

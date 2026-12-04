@@ -6,8 +6,8 @@
 //! (Windows), and an `NSPrintOperation` that saves to a file (macOS). No print dialog is
 //! shown; the page already asked where to save.
 //!
-//! An export is three commands: `export_note_pdf` prints into a private file beside the
-//! destination (`jobs.rs`), then the page checks the note it printed is still open and calls
+//! An export is three commands: `export_note_pdf` prints into a private, owner-only file in a
+//! hidden folder beside the destination (`jobs.rs`), then the page checks the note it printed is still open and calls
 //! `publish_note_pdf` (which moves the file onto the destination in one step) or
 //! `discard_note_pdf`. A file already at the destination is never destroyed or partly written.
 
