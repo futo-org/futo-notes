@@ -241,7 +241,7 @@ function hasTranslatableWords(value) {
 
 /**
  * Message namespaces that stay English-only for now, so a catalog missing them
- * is not a finding: the dogfood CLI's strings (Justin, 2026-10-26).
+ * is not a finding: the command-line client's strings (Justin, 2026-10-26).
  */
 const ENGLISH_ONLY_PREFIXES = ['cli.'];
 

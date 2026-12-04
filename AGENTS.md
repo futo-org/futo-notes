@@ -40,7 +40,7 @@ usually means a locked phone.
   safety + atomic files) · `-store` (THE local note engine) · `-sync` (push-first `run_sync`, SSE) ·
   `-license` (the paid-client-license rule: v2 FUTOpay activation, offline verification) ·
   `-search` (Tantivy BM25) · `-ffi` (UniFFI projection; bindings gitignored).
-- `apps/`: Tauri desktop, iOS and Android shells, Linux CLI.
+- `apps/`: Tauri desktop, iOS and Android shells, the `futo-notes` CLI.
 - `docs/spec/`: behavioral truth; `docs/qa/`: story documents for what only a real
   device can show (a camera, an OS auth sheet, a keychain), each carrying the result of
   the last run and what that run could not prove; `tests/` (unit, Playwright, Puppet
@@ -81,7 +81,7 @@ infrastructure owner.
   `languages/en.json` and read back through the platform's accessor (`localizedText` in TS/Swift/
   Kotlin), never written as a literal at the call site. Every catalog in `languages/`
   translates it in the same change (the `translator` agent); `test:localization-audit`
-  blocks otherwise. Exception for now: `cli.*` messages (the dogfood CLI) stay English-only. User data is the opposite rule: note titles,
+  blocks otherwise. Exception for now: `cli.*` messages (the command-line client) stay English-only. User data is the opposite rule: note titles,
   filenames, folder names, tags, paths and URLs render verbatim (M2). `languages/README.md` owns
   the naming and placeholder grammar; `pnpm run check:languages` validates the catalogs.
 - The note cache (`notesCache` in `src/features/notes/notes.svelte.ts`) is a projection. Apply the

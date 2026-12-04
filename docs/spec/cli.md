@@ -1,6 +1,6 @@
 # CLI — Spec
 
-`futo-notes` is a terminal client for one Markdown vault on a headless Linux machine, syncing
+`futo-notes` is a terminal client for one Markdown vault on a headless Linux or macOS machine, syncing
 with a self-hosted server in password mode or through an invite from the app (agent pairing). Every line in this file is about the CLI unless it
 names shared engine behavior.
 
@@ -8,10 +8,10 @@ names shared engine behavior.
 
 - The CLI runs with no graphical session, no FUTO Notes app, no Tauri runtime, no WebView, and no Node.js.
 - Local note commands need no account and no network.
-- The first version supports Linux x86_64 only; it is built and tested there and nowhere else.
+- Every release ships it for Linux x86_64 and arm64 and macOS arm64 and x86_64: [cli/releases.md](cli/releases.md). Its test suite runs on Linux only.
 - Sync uses the existing server protocol and encryption formats in password mode; that needs no server changes. Agent pairing (`auth pair`) needs a server that speaks pairing v1.
 - The CLI must not be pointed at a vault that a desktop or mobile app also has open. Its lock coordinates CLI processes only; the engine's write locks are per-process and do not see each other across processes.
-- Out of scope for the first version: hosted (FUTO account) sign-in, OS keychain storage, continuous or watch-mode sync, note and folder deletion, more than one configured vault, macOS and Windows builds, and a terminal UI.
+- Out of scope for the first version: hosted (FUTO account) sign-in, OS keychain storage, continuous or watch-mode sync, note and folder deletion, more than one configured vault, Windows builds, and a terminal UI.
 
 ## Vault selection
 
@@ -113,7 +113,7 @@ Global options, accepted before or after the command: `--vault <path>` and `--js
 
 ## Locking
 
-- Each command that touches the vault holds one exclusive OS file lock for its whole run, keyed by the canonical vault path and stored in the per-user state directory, never in the vault.
+- Each command that touches the vault holds one exclusive OS file lock for its whole run, keyed by the canonical vault path and stored in the per-user state directory (on macOS, which has none, the local data directory), never in the vault.
 - `edit` holds the lock only while reading the note and while saving it, never while the editor is open.
 - A command waits up to 30 seconds for the lock, so a timer-driven `sync` and an interactive command wait for each other, then fails with `vault_busy`.
 - The OS releases the lock when the process exits, including on a crash. The CLI never deletes a lock file or kills a process to take one over.
@@ -138,8 +138,7 @@ Global options, accepted before or after the command: `--vault <path>` and `--js
 - Sync goes through `SyncSession`. The CLI keeps no sync state of its own.
 - Building the CLI does not build Tauri, the editor bundle, or the mobile bindings.
 - Root `just` recipes build, run, and test the CLI, and a CI job runs its tests and is listed in `release:gate.needs`.
-- The CLI is dogfood, not a release product: no tag job builds it and no GitLab Release or package carries it.
-- `just build-cli-static` builds a static x86_64 binary that runs on any Linux distribution; the manual CI job `build:cli:linux` builds the same binary as a download.
+- Release binaries, their CI jobs, and the install page: [cli/releases.md](cli/releases.md). `just build-cli-static` builds the static Linux x86_64 binary locally.
 - Sync over HTTPS verifies the server against the system's CA certificates, so the machine needs them installed (`ca-certificates` on Debian and Ubuntu).
 
 ## Acceptance
