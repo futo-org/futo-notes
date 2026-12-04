@@ -85,6 +85,10 @@
     titleEl = $bindable(),
   }: Props = $props();
 
+  // An install ends in the process exiting, after one last save: an edit made meanwhile would
+  // be lost, so the title, the tags and the body all refuse input until the app restarts.
+  const locked = $derived(vaultAvailability.unavailable || updateChecker.installRunning);
+
   let headerTags = $state<string[]>([]);
   let headerTagEdits = $state<HeaderTagEdits | null>(null);
 
@@ -237,7 +241,7 @@
       rows="1"
       spellcheck="false"
       placeholder={localizedText('notes.untitledPlaceholder')}
-      readonly={vaultAvailability.unavailable || rulesLoadError !== null || updateChecker.installRunning}
+      readonly={locked || rulesLoadError !== null}
       oninput={session.handleTitleInput}
       onkeydown={session.handleTitleKeydown}
       {@attach (title) =>
@@ -258,7 +262,7 @@
     tags={headerTags}
     edits={headerTagEdits}
     {notes}
-    readonly={vaultAvailability.unavailable}
+    readonly={locked}
     onreturntonote={() => editorApi?.focus()}
   />
 
@@ -275,7 +279,7 @@
       onsaved={session.editorSaved}
       onfindstate={(state) => (find = state)}
       {onopenlink}
-      readonly={vaultAvailability.unavailable}
+      readonly={locked}
     />
   </div>
 

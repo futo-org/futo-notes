@@ -39,7 +39,7 @@ class UpdateChecker {
     return this.phase === 'checking' || this.installRunning;
   }
 
-  /** From Update until the app exits: the title is read-only, so no rename is left unsaved. */
+  /** From Update until the app exits: the title, tags and body are read-only, so no edit is left unsaved. */
   get installRunning(): boolean {
     return this.phase === 'downloading' || this.phase === 'installing' || this.phase === 'restart';
   }
