@@ -5,13 +5,10 @@ description: "Invoke whenever writing, changing, reviewing, or sweeping tests. A
 
 # Test Audit
 
-Three modes, one value bar. Authoring mode gates every new or changed test at
-write time. Audit mode runs focused sweeps of tests that re-assert source,
-duplicate stronger proof, couple behavior to implementation, or keep test-only
-production seams alive. Continue broad audits as separate coherent follow-up
-MRs; optimize for confidence, not deletion count. Campaign mode reviews every
-test in a scope, up to the whole repo, against a ledger; before starting one,
-read [CAMPAIGN.md](CAMPAIGN.md).
+Authoring mode gates every new or changed test. Audit mode sweeps tests that re-assert source,
+duplicate stronger proof, couple to implementation, or keep test-only production seams alive;
+optimize for confidence, not deletion count. Campaign mode reviews every test in a scope against a
+ledger: read [CAMPAIGN.md](CAMPAIGN.md) first.
 
 ## Authoring gate
 
@@ -34,11 +31,9 @@ independently guards. A test that would break under behavior-preserving
 refactoring is asserting implementation, not behavior; rewrite it at the
 owning boundary before landing it.
 
-Bug regression tests must fail on the pre-fix code for the intended reason and
-pass after the owner-boundary repair. A regression test that never demonstrably
-failed proves the mock, not the fix. One regression at the owner boundary
-covers the bug; do not replay the same scenario at every layer it crosses
-(Rust store → Tauri command → TS adapter → Svelte component → Playwright).
+A regression test must fail on the pre-fix code for the intended reason; one that never failed
+proves the mock, not the fix. One regression at the owner boundary covers the bug; do not replay it
+at every layer it crosses.
 
 ## Junk patterns
 
@@ -67,110 +62,39 @@ matches one, and audits hunt for existing tests that do.
 - names or fixtures that promise more than the input exercises, such as a
   "retires the window" test asserting the window was not cleared.
 
-## Value bar
+## Audit
 
-Tests justify their maintenance cost by protecting behavior, a credible
-regression, or an independently meaningful contract. In an audit, an existing
-test that must change for behavior-preserving source reorganization is suspect,
-not automatically deletable; the authoring gate still rejects new ones.
+Read-only discovery first, evidence before editing; prefer a few high-confidence candidates over a
+speculative inventory. Before judging one, read the full test and its production owner, callers,
+overlapping tests, CI routing (`.gitlab-ci.yml`, `package.json` scripts, justfile) and history; for
+dependency-backed behavior read the dependency's source. Broad scope: parallel lanes (Rust crates,
+TS/Svelte and editor, native shells, scripts and tooling, a cross-cutting pattern sweep). An
+existing test that must change for behavior-preserving reorganization is suspect, not automatically
+deletable.
 
-Before judging a candidate, read the complete test and production owner, its
-entry point, callers, callees, sibling implementations, overlapping tests, CI
-routing (`.gitlab-ci.yml`, the `package.json` test scripts, the justfile), and
-relevant history. Read root and nested `AGENTS.md` files first. When the test
-claims dependency-backed behavior, inspect the dependency source or types
-directly.
+### Retention bar
 
-## Discovery
-
-Keep discovery read-only and report evidence before editing. For broad scope,
-run parallel discovery lanes:
-
-- Rust crates (`crates/`, `apps/tauri/src-tauri/`);
-- TS/Svelte app and editor (`src/`, `packages/editor/`);
-- native shells (`apps/ios/`, `apps/android/`);
-- scripts, harnesses, and tooling (`scripts/`, `tests/`);
-- a cross-cutting pattern sweep.
-
-Outside campaign mode, prefer a few high-confidence candidates over a large
-speculative inventory.
-Hunt for the [junk patterns](#junk-patterns).
-
-## Retention bar
-
-Keep a test when it independently enforces a public API, bridge, protocol,
-config, migration, storage, security, platform, default, sync-payload,
-cross-language golden (`tests/conformance/`), package, release, or architecture
-contract. Also keep:
-
-- call ordering when order is observable behavior;
-- regressions with a credible failure mode;
-- source inspection when it is the cheapest independent guard: it fails when
-  the contract changes (the user-facing key, byte, or path) and survives an
-  identifier-only refactor;
-- a retained test that fails on the baseline: treat it as a possible product
-  bug, reproduce it, and repair the owner rather than deleting it.
-
-Static or slow is not a deletion reason. A test that resembles implementation
-may still be the independent contract; prove otherwise before removing it.
+Keep a test that independently enforces a public API, bridge, protocol, config, migration, storage,
+security, platform, default, sync-payload, cross-language golden (`tests/conformance/`), package,
+release or architecture contract, plus: call ordering when observable; regressions with a credible
+failure mode; source inspection when it is the cheapest guard that fails on a contract change (key,
+byte, path) and survives an identifier-only refactor. A retained test that fails on the baseline is
+a possible product bug: reproduce and repair the owner. Static or slow is not a deletion reason.
 Hand-reviewed goldens are never edited or deleted to make a run green.
 
-## Candidate evidence
+### Candidate evidence
 
-Record every field below before editing. A missing field means the candidate is
-not ready for deletion:
+Before deleting, record: exact test name and location; the failure it can detect; non-test callers
+of the seam; the stronger remaining owner-boundary proof (or why none is needed); history and why it
+exists; the production or support deletion it unlocks; risk and the focused validation command.
 
-- exact test name and location;
-- what failure it can actually detect;
-- non-test callers of the covered production or support seam;
-- stronger remaining owner-boundary proof, or why no proof is needed;
-- relevant history and the reason the test or seam exists;
-- production or test-support deletion unlocked;
-- risk and the focused validation command.
+### Edit shape
 
-## Edit shape
-
-Choose one coherent owner-boundary batch. Delete obsolete test-only exports,
-globals, wrappers, and dead production paths instead of preserving aliases.
-Move retained regressions to their canonical owners. Consolidate repeated
-package or dependency assertions into one generic contract.
-
-Prefer net-negative production LOC. Do not add replacement tests that restate
-the same implementation, and do not convert uncertain candidates into cleanup
-to increase deletion counts. A deleted test that CI names explicitly (a justfile
-recipe, a CI job) is
-removed from that list in the same commit.
-
-## Validation
-
-Never edit source or tests while a test run is in progress in the checkout.
-
-1. Run the smallest owner and sibling tests: `just test-unit <path-or-filter>`
-   for Vitest, `cargo test -p <crate> <filter>` for Rust, and the nearest
-   nested `AGENTS.md` recipe for Swift/Kotlin/Playwright.
-2. For removed source greps or plan assertions, run the executable script or
-   check that owns the real contract.
-3. Run targeted formatting (`just format`, `just rust-format`), then
-   `git diff --check`.
-4. Run the owning layer's chain from root `AGENTS.md` §7, then `just check`.
-5. Inspect `git diff --numstat`; report production/tooling separately from
-   tests and test support.
-6. After final audit edits, run `/code-review` on the diff.
-
-## Landing and continuation
-
-Commit, push, open an MR, or land only when authorized. Land one coherent MR
-at a time; after landing, refresh from current `main` and rerun read-only
-discovery for the next high-confidence batch.
-
-## Handoff
-
-Report:
-
-- root cause and removed low-value categories;
-- production owner simplifications;
-- retained false positives and why they remain valuable;
-- focused and full proof actually run;
-- production versus test LOC;
-- MR and merge state;
-- named follow-ups.
+One coherent owner-boundary batch. Delete obsolete test-only exports, globals, wrappers and dead
+production paths instead of keeping aliases; move retained regressions to their owners; fold repeated
+dependency assertions into one generic contract; prefer net-negative production LOC; no replacement
+tests restating the implementation. A deleted test that a justfile recipe or CI job names is removed
+from that list in the same commit. Never edit source or tests while a run is in progress. Land one
+MR at a time and only when authorized; then refresh from main and rediscover. Validate with the
+owner's tests (`just test-unit <filter>`, `cargo test -p <crate>`), `git diff --check`, then the
+AGENTS.md §7 chain and `/code-review` on the final diff. Report production vs test LOC separately.

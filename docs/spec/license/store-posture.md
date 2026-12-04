@@ -21,8 +21,7 @@ and the decision, not the rules, is what this section records.
   2026 and worldwide coverage not before September 2027. Google enforces after
   publication (removals, strikes) and has enforced against external payment
   links in 2026.
-- **Decision 2026-09-24 — follow each store's rules** (@justin; ADR-0005,
-  plan `docs/plan/license-store-compliance.md`):
+- **Decision 2026-09-24 — follow each store's rules** (@justin; ADR-0005):
   - _(ios)_ One binary reads `Storefront.current` and `Storefront.updates`. The **US** storefront offers the full surface, with Buy in the default browser. Every other or unknown storefront has the key field and deep link only; it has no Buy, Renew, Lost-your-key, payment headline, or payment explanation. The initial answer is key-only until StoreKit responds. EU and Japan are not special-cased. → `license_link_out`, `LicenseStorefront.swift`
   - _(android)_ `direct` offers the full surface worldwide and opens Buy in a Custom Tab; `play` names the website in plain text and accepts keys and deep links, worldwide (revised 2026-10-19, below). Both flavors keep the same app identity and signing, so installing one over the other preserves notes. The flavor reports only its distribution; Rust decides the surface. → `BuildConfig.LICENSE_DISTRIBUTION`, `license_purchase_surface`, `LicenseModel.kt`, `browser/CustomTabs.kt`
   - _(desktop)_ Unchanged.

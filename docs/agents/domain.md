@@ -1,42 +1,9 @@
-# Domain Docs
+# Domain docs
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase.
+Single-context repo. Before exploring, read `CONTEXT.md` (the glossary) and the ADRs in `docs/adr/`
+that touch your area; proceed silently if one is missing. `/domain-modeling` creates them lazily.
 
-## Before exploring, read these
-
-- **`CONTEXT.md`** at the repo root, or
-- **`CONTEXT-MAP.md`** at the repo root if it exists — it points at one `CONTEXT.md` per context. Read each one relevant to the topic.
-- **`docs/adr/`** — read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
-
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
-
-## File structure
-
-This is a **single-context** repo: one `CONTEXT.md` + `docs/adr/` at the repo root.
-
-```
-/
-├── CONTEXT.md
-├── docs/adr/
-│   ├── 0001-shells-are-projections.md
-│   ├── 0002-roundtrip-normalization-accepted.md
-│   ├── 0003-hosted-sync-client-flow.md
-│   ├── 0004-license-reuse-is-never-rejected.md
-│   ├── 0005-license-purchase-follows-store-rules.md
-│   └── 0010-every-platform-links-out-to-buy.md
-└── src/
-```
-
-For reference, a multi-context repo (signaled by a `CONTEXT-MAP.md` at the root) would instead scope a `CONTEXT.md` and `docs/adr/` per context under `src/<context>/`. This repo is governed as one shared context (a single `AGENTS.md`), so the flat layout above applies.
-
-## Use the glossary's vocabulary
-
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `CONTEXT.md`. Don't drift to synonyms the glossary explicitly avoids.
-
-If the concept you need isn't in the glossary yet, that's a signal — either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
-
-## Flag ADR conflicts
-
-If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
-
-> _Contradicts ADR-0001 (shells are projections) — but worth reopening because…_
+- Use glossary terms in issue titles, proposals, hypotheses and test names; do not drift to synonyms
+  it avoids. A missing term means you are inventing language or there is a gap for `/domain-modeling`.
+- Flag an ADR contradiction instead of silently overriding it: "Contradicts ADR-0001 — but worth
+  reopening because...".

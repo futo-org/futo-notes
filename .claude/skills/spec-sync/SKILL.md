@@ -6,36 +6,10 @@ allowed-tools: Bash, Read, Edit, Write, Grep, Glob
 
 # Spec Sync
 
-`docs/spec/<area>.md` states what the app should do, by surface, across Tauri desktop, native iOS,
-and native Android; a large area is an index whose sections live in `docs/spec/<area>/`. A
-requirement exists in one place even when a platform doesn't satisfy it yet — that's what makes
-gaps visible. This skill keeps that file set true.
-
-## The model (internalize before editing)
-
-- **One behavior per line**, plain prose. A spec line is a requirement, not a test.
-- A behavior is true on **all platforms by default**. Platform-specific lines get an inline tag:
-  `*(Android)*`, `*(iOS)*`, `*(desktop)*`, `*(native shells)*`. Whole platform-specific sections
-  get the tag in the heading (`## Tag bar *(desktop)*`).
-- `→ path` at the end of a line points at the authority — the code where the behavior is
-  load-bearing, the guarding test/scenario by name, or a learning doc.
-- Intended divergence is stated as such ("intentional platform difference, not a gap"), so it
-  never reads as an accident.
-- Verified behavior may carry a dated note ("Verified on the emulator 2026-06-09").
-- **Layering:** the spec sits above `tests/conformance/*.json` (TS↔Rust rule parity) and the
-  desktop editor's own suites (`tests/desktop-editor-*-stories.mjs`, `src/features/editor/desktop/*.test.ts`).
-  Reference those corpora, never duplicate their cases as prose.
-- The `> **Gap:**` notes in the area files ARE the gap inventory — nothing generates an index from
-  them. List every open gap with `rg '> \*\*Gap' docs/spec/`.
-
-Example lines to imitate:
-
-```markdown
-- **The filename IS the title.** `"grocery list.md"` → title `"grocery list"`. No case changes,
-  no dash→space, no transformations; only filesystem-breaking characters are stripped. → `sanitizeTitle`
-- A blurred editor reveals nothing — all markers stay hidden.
-- An edit made on one device appears on another device after a sync cycle.
-```
+`docs/spec/<area>.md` states what the app should do across desktop, iOS and Android. Line
+conventions (one behavior per line, platform tags, `→ path` authority refs, dated verification)
+are `docs/spec/README.md`; reference `tests/conformance/*.json` and the desktop editor suites, never
+duplicate their cases as prose. The `> **Gap:**` notes ARE the gap inventory: `rg '> \*\*Gap' docs/spec/`.
 
 ## Mode A — After a behavior change (the default, run on every behavior-touching diff)
 
@@ -62,7 +36,7 @@ Example lines to imitate:
 
 ## Mode B — Recording a gap
 
-A gap is a **known missing or divergent behavior**, recorded inline where the requirement lives.
+A gap is a known missing or divergent behavior, recorded inline where the requirement lives.
 **Exception: never add a `> **Gap:**` note to `docs/spec/editor.md`** (maintainer decision #264, commit
 8b4cac8c, 2026-10-06) — that file carries none and no separate record of them. Other area files:
 
@@ -72,19 +46,9 @@ A gap is a **known missing or divergent behavior**, recorded inline where the re
 > not visible in a file manager. *(Android)*
 ```
 
-(`> **Gap (iOS):**` / `> **Gap (parity):**` qualifiers are also used.)
-
-**Before recording "X has no UI", run the hidden-affordance checklist** (from
-`docs/spec/AGENTS.md` — "no caller I noticed while clicking around" is not evidence):
-
-- [ ] Right-click / long-press context menus on the relevant element
-- [ ] Swipe actions (iOS list `custom_actions`, Android swipe)
-- [ ] Overflow (`…`) menus and toolbars
-- [ ] Keyboard shortcuts (check `keyboard.svelte.ts` and `tabs.md`)
-- [ ] Drag & drop targets
-- [ ] Hover-revealed controls and empty-state affordances
-- [ ] Grep for the store/core method — "exists in core but no caller" is a REAL gap; phrase it
-      that way
+**Before recording "X has no UI"**, run the hidden-affordance checklist in `docs/spec/AGENTS.md`;
+"no caller I noticed while clicking around" is not evidence. "Exists in core but no caller" is a real
+gap; phrase it that way.
 
 Then write the `> **Gap:**` blockquote inline in the area file, next to the requirement it
 qualifies, naming the missing symbol or behavior concretely enough that a reader looking at a later
@@ -112,9 +76,3 @@ missing now.
    execute Modes A–C on it.
 4. Finish by re-listing the gaps (`rg '> \*\*Gap' docs/spec/`) and confirming every one still
    describes something genuinely missing.
-
-## Done criteria
-
-- [ ] Every behavior the diff touched has a current line in the right area file
-- [ ] New gaps passed the hidden-affordance checklist and name the missing behavior concretely
-- [ ] Closed gaps were runtime-verified, with date, and their notes deleted

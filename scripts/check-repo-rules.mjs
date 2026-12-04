@@ -59,7 +59,7 @@ export const RULES = [
     applies: (file) =>
       !file.startsWith('docs/') &&
       file !== '.papercuts.jsonl' &&
-      !file.endsWith('check-repo-rules.mjs'),
+      !/check-repo-rules(\.test)?\.mjs$/.test(file),
     find: (text) => matches(text, /docs\/plan\//g),
   },
   {

@@ -12,8 +12,7 @@ translator. A string's meaning comes from where it shows up: a button label, a
 toast after an action, an accessibility label read by a screen reader, an error
 in a sync banner. Find that out before you write a word.
 
-Read `languages/README.md` (catalog shape, placeholder grammar) and the
-"Every new user-visible string" rule in `AGENTS.md` §5 first.
+Read `languages/README.md` (catalog shape, placeholder grammar) first.
 
 ## Inputs
 
@@ -55,18 +54,13 @@ missing" or a list of message paths to translate or review. With no list, run
 
 ## Editing the catalog
 
-Insert each message at its path, following `en.json`'s key order so it lands
-beside its siblings. Edit JSON with a script (`node -e`) or the Edit tool, keep
-2-space indentation, and never reformat or reorder untouched messages. Write
-non-ASCII text literally (it is UTF-8), but write any invisible or exotic
-whitespace as an escape (AGENTS.md M27).
+Insert each message at its path in `en.json`'s key order, never reformatting or reordering untouched
+messages. Write non-ASCII text literally, but invisible or exotic whitespace as an escape.
 
 ## Done means
 
-- `pnpm run check:languages` exits 0 (structure and placeholders).
-- `pnpm run audit:languages` exits 0, or every remaining warning is outside your
-  brief and listed in the report.
-- `git diff --stat languages/` touches only the target catalog.
+`pnpm run check:languages` and `pnpm run audit:languages` exit 0 (or every remaining warning is
+outside your brief and listed), and `git diff --stat languages/` touches only the target catalog.
 
 ## Report
 

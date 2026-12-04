@@ -1,50 +1,37 @@
 # Verification speed
 
-What made the agent verification chain slow, measured, and why each fix is safe.
-Command authority is still the justfile; `justfile-notes.md` holds the other per-recipe rationale.
+Measured causes of slow verification; the justfile is the command authority.
 
 ## test-android-native (bindings only, both flavors)
 
-The JVM unit tests never load `libfuto_notes_ffi`: they read the generated Kotlin bindings and
-nothing else of the Rust build. So the recipe depends on `_android-bindings`
-(`ABIS=none bash scripts/build-rust-android.sh`: host library + bindgen, no `cargo ndk`)
-instead of the three-ABI `release-ffi` build, which was ~120s of every call after a Rust change
-(~130s down to ~8s). `none` also skips the NDK and cargo-ndk lookups, and still empties
-`jniLibs/` first, so a later bare `./gradlew` install cannot carry a stale `.so`.
-`build-android-native`, `test-android-native-ui` and every install recipe still build the ABIs.
-
-Both flavors keep running: the only flavor-dependent code is `BuildConfig.IS_PLAY_BUILD` /
-`LICENSE_DISTRIBUTION` (read by `LicenseModel.kt`, observed by `DistributionFlavorTest` and
-`LicenseDistributionTest`), but the whole `play` pass costs ~1s warm (490 tests run in under 1s;
-Kotlin compile is incremental), so narrowing it would save nothing and could miss the next
-flavor-dependent test.
+JVM unit tests read only the generated Kotlin bindings, never `libfuto_notes_ffi`, so the recipe
+depends on `_android-bindings` (`ABIS=none`: host library + bindgen, no `cargo ndk`): ~130s to ~8s.
+`none` still empties `jniLibs/` so a later bare `./gradlew` install cannot carry a stale `.so`.
+`build-android-native`, `test-android-native-ui` and install recipes still build all three ABIs (that
+~124s `release-ffi` build is what CI builds; a cheaper profile would stop checking it). Both flavors
+run: the `play` pass costs ~1s warm and flavor-dependent tests (`BuildConfig.IS_PLAY_BUILD`) could
+otherwise be missed.
 
 ## Cargo thrash between package selections
 
-Cargo unifies features across the packages named by `-p`, so `cargo test -p A -p B`, `cargo build
--p B --example x`, `cargo build -p ffi --features bindgen` and the Tauri contract test each resolve
-`serde`, `smallvec` (via `ropey`) and `serde_json` differently. The workspace crates keep one metadata
-hash across those resolutions, so each switch dirties `futo-notes-editor` ("info of dependency
-`ropey` changed") and rebuilds editor, store and ffi (5-12s). It is not a bug in any one recipe:
-`cargo build -v ... | grep Dirty` names the cause. Feature-pinning on editor's dependencies or a
-workspace-hack crate would remove it; neither is in place, so keep consecutive Rust commands on
-one selection where you can (the docs name `-p futo-notes-editor -p futo-notes-store -p
-futo-notes-core`, `just test-rust` adds `-p futo-notes-merge`).
+Cargo unifies features across `-p` selections, so `cargo test -p A -p B`, `cargo build -p ffi
+--features bindgen` and the Tauri contract test resolve `serde`/`smallvec`/`serde_json` differently;
+each switch dirties `futo-notes-editor` and rebuilds editor, store and ffi (5-12s). No recipe is at
+fault (`cargo build -v ... | grep Dirty` names it); keep consecutive Rust commands on one selection.
+The host build in `build-rust-android.sh`/`build-rust-ios.sh` passes `--features bindgen` for the same
+reason. This also made the wasm script's 17-25s: the `portable_host` example re-resolves features.
 
-## Looked at and left alone
+## Parallel cargo and locks
 
-- **`test:full` and `just test-editor-wasm` do not rebuild the WASM or the host on every call.**
-  vitest compiles nothing. The wasm script runs `cargo build` for the wasm target (a no-op when
-  fresh, 0.1s) and for the host `portable_host` example, then wasm-bindgen (0.3s) and thirteen
-  node consumers (~4s). Its 17-25s came from the cargo thrash above: the example build re-resolves
-  features and rebuilds editor+store (~12s) after any other cargo command, and the next cargo
-  command rebuilds them back.
-- **vitest** is ~48s for 374 files on 4 workers: ~21s of tests and ~14s spawning 374 isolated
-  workers. `--no-isolate` and `--pool=threads` were tried or are suggested by vitest itself;
-  threads fails 69 tests and no-isolate trades test independence for speed, so neither is a
-  tooling-only change. The worker cap (`UNIT_TEST_MAX_WORKERS`) is deliberate.
-- **Both Android flavors** run for the JVM tests: the play pass costs ~1s warm.
-- **The three-ABI `release-ffi` build** (~124s warm after a Rust change, serial per ABI under
-  one target-dir lock) is what `build-android-native` verifies; a cheaper profile or one ABI
-  would stop checking what CI builds. Per-ABI target dirs could run them concurrently but
-  recompile the host-side build scripts three times.
+`Blocking waiting for file lock on build directory` means another Cargo owns the target dir; it is not
+a hang, so do not stop it. Run an independent check with
+`CARGO_TARGET_DIR="$PWD/target/parallel-review"` (`just wt new` worktrees already have their own).
+App QA launchers can require the ordinary `target/debug`.
+
+## Left alone
+
+- **vitest** (~48s on 4 workers, ~14s of it spawning isolated workers): `--pool=threads` fails 69 tests
+  and `--no-isolate` trades test independence for speed. The `UNIT_TEST_MAX_WORKERS` cap
+  (`scripts/lib/test-worker-budget.mjs`) is deliberate: native builds and peer worktrees starve
+  uncapped pools. On a busy host lower it with `--maxWorkers=2`; do not infer a product regression
+  from an overloaded host without reproducing under a bounded pool.

@@ -5,8 +5,6 @@ argument-hint: [channel-name]
 allowed-tools: Bash
 ---
 
-Fetch messages from the FUTO self-hosted Zulip instance and present them to the user.
-
 ## Configuration
 
 - **Zulip URL**: https://zulip.futo.org
@@ -31,16 +29,6 @@ source ~/.zshrc && curl -sSX GET -G "https://zulip.futo.org/api/v1/messages" \
 
 Replace `CHANNEL_NAME` with the target channel.
 
-4. Parse the JSON response and present messages grouped by topic, in chronological order
-5. For each message show: **topic**, **sender name**, **timestamp**, and **content** (strip HTML tags for readability)
-6. Summarize the key themes/issues at the end
+4. Present messages grouped by topic, chronological: sender, timestamp, content (HTML stripped); end with key themes.
 
 If the response has `found_newest: false`, paginate by using the last message ID as the next anchor with `num_before=0, num_after=5000` until all messages are fetched.
-
-## Zulip API Reference
-
-- **Auth**: HTTP Basic Auth with `email:api_key`
-- **Endpoint**: `GET /api/v1/messages`
-- **Narrow syntax**: `[{"operator": "channel", "operand": "channel-name"}]`
-- **Anchor values**: `oldest`, `newest`, or a message ID
-- **Max per request**: 5000 messages

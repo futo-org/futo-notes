@@ -1,297 +1,131 @@
 # Justfile notes
 
-The justfile is the command authority (`just --list` shows every recipe with its one-line
-doc comment). This file holds the longer rationale that used to sit above individual
-recipes as multi-line comments — `just --list` only ever prints the single comment line
-directly above a recipe, so anything longer was dead weight in the file that nobody saw
-short of opening the source. One `##` section per recipe (or per cross-cutting topic).
-
-The root `justfile` holds only the settings, aliases, and `import` lines; the recipes live in
-`just/<job>.justfile` (setup, test, desktop, mobile, android-test, perf, qa, checks), each kept under the
-5,000-token pre-commit limit (`scripts/check-file-tokens.mjs`). Scripts that grep recipe text
-read all of them through `readJustfileSource` in `scripts/lib/justfile.mjs`.
+`just --list` is the command authority. One section per recipe whose rationale does not fit its doc
+line (recipe comments point here by name).
 
 ## positional-arguments
 
-`just` runs each unshebanged line via a fresh `sh -c`, and a variadic `*args` is joined
-with spaces before `{{args}}` is interpolated — so the shell re-splits it. A label
-`'Connect & Sync'` forwarded that way ran `node ... Connect` in the background and then
-`Sync` (pc_9b7fd5dba746), and `just journal where --dir '/tmp/a b'` read `/tmp/a`. Recipes
-that forward user-supplied text — a label, a test-name pattern, a path — pass `"$@"` for
-that reason (enabled by `set positional-arguments := true` at the top of the file);
-flag-only recipes still interpolate with `{{args}}`.
-
-## Rust build troubleshooting
-
-For shared build-directory waits and constrained ICU lockfile downgrades, see
-[Rust build troubleshooting](rust-builds.md). Preserve the cache and the owning process; use a
-separate target for an independent Rust check.
+`just` re-splits a variadic `*args` through `sh -c`: the label `'Connect & Sync'` ran `node ... Connect`
+in the background (pc_9b7fd5dba746). Recipes forwarding user text (label, test pattern, path) pass
+`"$@"`; flag-only recipes interpolate `{{args}}`.
 
 ## CI image pins
 
-Resolve multi-platform pins with `docker buildx imagetools inspect <image>` (or `--raw`).
-Pin the top-level `Digest:` only after confirming OCI index/Docker manifest-list media type
-and the required platforms under `Manifests`. Preserve intentional platform-specific pins.
-`docker manifest inspect -v` may return child descriptors: `[0].Descriptor.digest` pins only
-one platform. GitLab CI lint cannot prove architecture coverage; resolve the intended image anew.
-
-## skill-validate
-
-`just skill-validate .claude/skills/bugfix` runs
-`$CODEX_HOME/skills/.system/skill-creator/scripts/quick_validate.py` (`CODEX_HOME` defaults to
-`~/.codex`); a missing validator reports the path issue. Requires `uv` and installed Python.
-PyYAML uses a private temporary environment/cache, removed afterwards; project Python config,
-interpreter downloads, system Python and installed skills are untouched. Validator output/exit
-are preserved. This optional, non-CI check proves structure; verify workflow behavior separately.
-
-## rust-format / rust-format-check
-
-The repo rule is that every command goes through `just`, but only the TypeScript side had
-formatting recipes — so Rust changes had no sanctioned way to be formatted or checked.
-rustfmt is pinned by `rust-toolchain.toml` (1.100.0), so both recipes are reproducible
-across machines and CI.
+Pin the top-level `Digest:` of `docker buildx imagetools inspect <image>` only after confirming an OCI
+index / manifest list with the needed platforms. `docker manifest inspect -v` child descriptors pin one
+platform. Keep intentional platform-specific pins; CI lint cannot prove architecture coverage.
 
 ## rust-lint
 
-The lint levels live in the root `Cargo.toml`'s `[workspace.lints]`: the print macros and
-`dbg!` are denied because `println!`/`eprintln!` panic once stdout/stderr is gone (the
-launching terminal closed: EPIPE/EIO) and the desktop release profile aborts on panic, so
-shipped code logs through `futo_notes_core::log_to_stderr!`. Only lib/bin targets are linted,
-and only for the host target, so code behind another platform's cfg goes unchecked. Other
-clippy findings are warnings and do not fail it. CI's `test:rust:workspace` runs the same
-command (Linux).
+Print macros and `dbg!` are denied (`[workspace.lints]`): they panic once stdout/stderr is gone and the
+desktop release profile aborts, so shipped code logs via `futo_notes_core::log_to_stderr!`. Only
+lib/bin targets on the host are linted; code behind another platform's cfg goes unchecked.
 
 ## tauri-build
 
-`NO_STRIP=true`: linuxdeploy ships an old `strip` that can't read `.relr.dyn` sections
-emitted by newer binutils (Fedora 39+, Arch, etc.), which breaks AppImage bundling. CI runs
-on `ubuntu:22.04` where stock strip matches, so this is local-only noise.
+`NO_STRIP=true`: linuxdeploy's old `strip` cannot read `.relr.dyn` from newer binutils. Local-only; CI
+(ubuntu:22.04) is unaffected.
 
 ## build-ios-native / test-ios-native* (simulator destination)
 
-`build-ios-native` uses the _generic_ simulator destination, which links both arm64 and
-x86_64 — `build-rust-ios.sh` lipos a universal simulator slice so both resolve.
-The `test-ios-native*` recipes instead resolve a _concrete_ `-destination "id=$SIM"`, which links only
-ONE arm64 simulator, so the arm64-only FFI sim slice links without `EXCLUDED_ARCHS`. It
-also ad-hoc signs so the app test host launches with its keychain entitlement (mirrors
-`run.sh`).
-
-`test-ios-native` also turns the simulator's accessibility back on however the run ends: the UI
-tests switch it off when they finish, and the puppet listener's screen reader needs it on.
+`build-ios-native` uses the generic simulator destination (arm64 + x86_64; `build-rust-ios.sh` lipos a
+universal slice). `test-ios-native*` use a concrete `id=$SIM` (one arm64 slice, no `EXCLUDED_ARCHS`) and
+ad-hoc sign so the test host keeps its keychain entitlement. `test-ios-native` re-enables simulator
+accessibility afterwards: the UI tests switch it off and the puppet listener needs it.
 
 ## sim-boot (SHOW=1)
 
-`sim-boot` deliberately does NOT foreground `Simulator.app` by default: `simctl` boots,
-installs, launches and screenshots a headless device just fine, while activating the app
-drags whoever is typing to another space (parallel QA sessions on one Mac). Pass `SHOW=1`
-when a human needs to watch, or when measuring anything that awaits a frame — an occluded
-window has its rendering suspended.
-
-## Local crash and feedback collectors
-
-`eval "$(just ports env)"` exports `CRASHLOG_PORT` (`5100 + slot`) for the local collector.
-Debug Vite embeds it, Android projects it into BuildConfig, and iOS runs `ios-dev-ports` on the
-actual build host to write its Debug resource. Rebuild native apps after moving a checkout
-between paths/hosts. The feedback form shows the target; its staging toggle selects the shared
-staging service, and Release always uses production. The 50 slots can collide: check `just orient`
-and verify listener ownership before fixture traffic; a port alone does not establish ownership.
+Does not foreground `Simulator.app`: that drags whoever is typing to another space. Pass `SHOW=1` to
+watch, or to measure anything awaiting a frame (an occluded window suspends rendering).
 
 ## prepush (--retries=1)
 
-The local 30s Playwright test timeout (CI gets 90s) makes a ~250-test run flake on the odd
-slow navigation/click; one retry absorbs those while a genuinely broken test still fails
-both attempts. A test reported "flaky" because it only passed on retry is a real bug —
-treat repeat offenders as such, not as environment noise.
+Local Playwright timeout is 30s (CI 90s); one retry absorbs slow-navigation flakes. A test that only
+passes on retry is a real bug, not environment noise.
 
-## deploy-deb / deploy-rpm (pkill)
+## deploy-deb / deploy-rpm
 
-Both recipes stop every running FUTO Notes on the machine right before overwriting
-`/usr/bin` — the only sanctioned pattern kill in this repo, and both exact lines are pinned
-in `scripts/qa-input-safety-allowlist.json` so a third one anywhere else in the justfile
-still fails `check-qa-input-safety`. This is a single-checkout install step, NOT a QA
-cleanup template: on a multi-worktree machine, killing by process name takes out your
-peers' apps too (AGENTS.md M25). QA cleanup uses `just qa-target kill`.
+Both stop every running FUTO Notes before overwriting `/usr/bin` (the one sanctioned pattern kill,
+pinned in `scripts/qa-input-safety-allowlist.json`). That is a single-checkout install step, not a QA
+cleanup template; QA uses `just qa-target kill`.
 
-## deploy-rpm (dnf vs rpm)
-
-Install does NOT route through dnf's version solver. `dnf reinstall` exits 0 while
-installing NOTHING when the installed version differs from the file (it just prints
-"Nothing to do."), so the old `reinstall || install` chain silently kept a stale binary on
-disk for 20 days — and a suppressed stderr hid the one message that explained why.
-`rpm -U --force` is unconditional: it replaces the installed package whatever its version.
-First-time installs still go through dnf so dependencies get resolved.
-
-The recipe then asserts the install actually landed by comparing the sha256 the package
-records for the binary against what is now on disk — the package's own digest is the
-reference, NOT `target/release/futo-notes-tauri` (the bundler strips the binary, so build
-output legitimately differs from the packaged copy). This also catches the same-version
-no-op case, where the version string alone would prove nothing.
+`deploy-rpm` uses `rpm -U --force`, not dnf: `dnf reinstall` exits 0 installing nothing when the
+installed version differs, which kept a stale binary for 20 days. It then compares the package's
+recorded sha256 with the binary on disk; `target/release/futo-notes-tauri` is the wrong reference (the
+bundler strips it).
 
 ## test-sync-integration
 
-Two families need two different services: `server_integration.rs` and `sse_live.rs` need a
-DEV-mode self-hosted server, and `hosted_stack.rs` needs futo-notes-server's hosted test
-stack (the `api`, `storage` and `mock-oidc` binaries and the bundle that runs them with
-Postgres and MinIO in Docker). This starts both on this worktree's slot-derived ports, runs
-each family against its own, and stops what it started. The hosted leg runs only when a
-stack can be had (`node scripts/lib/hosted-stack.mjs source` says which): the release pinned
-under `hosted` in `scripts/sync-server-pin.json`, a local build
-(`FUTO_NOTES_HOSTED_STACK_DIST=<server checkout's build-release.sh hosted/ dir>`), or a
-running stack (`HOSTED_STACK_API_URL` and `HOSTED_STACK_ISSUER`). When none is, those
-scenarios stay covered by the in-test stub (`just test-sync`).
+`server_integration.rs`/`sse_live.rs` need a DEV-mode server; `hosted_stack.rs` needs the hosted test
+stack (`node scripts/lib/hosted-stack.mjs source` says which source is available; otherwise the
+in-test stub in `just test-sync` covers it).
 
 ## check-node-modules
 
-Moved verbatim to [check-node-modules.md](check-node-modules.md).
+A fresh worktree's first JS recipe dies with `Command "tsx" not found`, which names a binary, not the
+missing install (pc_40406aa84bc1). `check` is a gate, so it deliberately does not depend on
+`node-deps` (which self-installs): the guard refuses and prints the command, never mutates. It also
+verifies every `patchedDependencies` patch is applied in every installed copy, because an incremental
+`pnpm install` can link an unpatched `<pkg>_patch_hash` directory that CI's fresh install never shows.
+Recovery: `rm -rf node_modules && pnpm install`.
+
+## test-sync timeouts
+
+`just test-sync` runs under a pinned nextest (`scripts/cargo-nextest-pin.json`); a missing or wrong
+version fails before testing, never falling back to unbounded Cargo.
 
 ## release-notes-check
 
-What App Store and Google Play users read. A release pipeline submits both stores once `ship`
-is pressed, so `release-notes/vX.Y.Z.md` is the only source of that copy, and adding it to
-main is what starts the release pipeline (`docs/release/shipping.md`). CI checks the same
-rules in `check:release-notes`; run this before merging the release commit.
+`release-notes/vX.Y.Z.md` is the only source of store copy and adding it to main starts the release
+pipeline (`docs/release/shipping.md`); run before merging the release commit.
 
 ## qa-shot
 
-No space switch and no stolen keyboard focus, so a parallel QA session cannot yank the
-human out of whatever they are typing in: it captures the window where it lives, even on
-another space (`screencapture -l <window id>`). Refuses anything `scripts/qa-target.mjs`
-will not verify as a debug build of THIS worktree, since a window can show the user's real
-vault (M24). With a live bridge, prefer its `capture_native_screenshot`; frame/paint probes
-still need a genuinely VISIBLE window, which no capture tool can substitute for.
+Captures the window where it lives (`screencapture -l <id>`) with no space switch or focus steal.
+Refuses targets `scripts/qa-target.mjs` cannot verify as a debug build of this worktree (M24). Frame
+and paint probes still need a genuinely visible window.
 
 ## qa-server
 
-Runs the futo-notes-server release pinned in `scripts/sync-server-pin.json`, downloaded on
-first use — no checkout, no database server, no Docker — in password mode. The hosted
-service is not a mode of it: `node scripts/lib/hosted-stack.mjs up` starts this
-worktree's hosted test stack on its own ports and prints its `HOSTED_STACK_*` lines (point a
-debug app at `HOSTED_STACK_API_URL` with `FUTO_HOSTED_SERVER`), and `down` stops it.
-`--standin`, the old stand-in server, is gone and says so.
+Pinned release in password mode. The hosted service is a separate stack:
+`node scripts/lib/hosted-stack.mjs up|down`.
 
-## deploy-android (keystore gate, flavors)
+## deploy-android
 
-`deploy-deb`/`deploy-rpm`/`deploy-ios` all install production builds; this is Android's
-counterpart. Release signing needs `apps/android/keystore.properties` (gitignored) —
-without it Gradle produces an unsigned APK that can't install, so the recipe refuses up
-front and says what's missing instead of failing later at `adb install`. Defaults to the
-`direct` flavor — what GitLab/Obtainium/F-Droid users get. `just deploy-android play`
-installs the Google Play flavor's release build instead, which is the only way to put the
-exact bytes Play will review on a device (Play itself is fed the AAB from CI, and an AAB
-cannot be adb-installed). NOTE: this recipe is intentionally NOT in the "Removed recipes"
-list below even though the 2026-09 usage audit flagged it as zero-invocation — it is
-asserted live by `scripts/premerge-test-parity-mobile.test.mjs` ("builds both Android
-distribution flavors..."), which requires `deploy-android flavor="direct":` to exist in the
-justfile.
-
-## test-android-ui / test-android-native-ui
-
-The device-test recipes, why several classes used to run only the first, sharding and the
-build skip: [android-device-tests.md](android-device-tests.md).
-
-## test-android-native / cargo thrash
-
-Why the JVM tests build no `.so`, and why consecutive cargo commands on different `-p`
-selections rebuild editor+store+ffi:
-[verification-speed.md](verification-speed.md).
+Release signing needs gitignored `apps/android/keystore.properties`; the recipe refuses without it
+(an unsigned APK cannot install). `play` installs the exact release bytes Play will review (an AAB
+cannot be adb-installed). Not removable: `scripts/premerge-test-parity-mobile.test.mjs` requires
+`deploy-android flavor="direct":`.
 
 ## check-puppet-verbs / check-puppet-first
 
-Both warn rather than block, by design: CI runs them in `test:puppet-gates` (`allow_failure`),
-not in `arch-gate` (docs/architecture-gates.md).
-
-`check-puppet-verbs` fails if a TS module under `src/` wires its own DOM listener
-(`addEventListener` or `el.onX =` for an event in `DOM_EVENTS`, `scripts/lib/puppet-controls.mjs`:
-click, dblclick, auxclick, the mouse, pointer, touch and key events, input, change, submit,
-contextmenu, focus, blur, drag and drop, paste, copy, cut, wheel; a window keydown shortcut table
-is one), or a SwiftUI view or Compose screen has a control, with no verb registered beside it and
-no allowlist entry: every user-triggerable action must be a `futo-puppet` verb
-(`docs/research/agent-native-app-design.md`). Svelte is checked per control, as every labelled
-SwiftUI and Compose control is: a control labelled with a catalog key must be claimed by a verb's
-`controls`, and a verb's controls must exist, read from source at build time. Exceptions with
-reasons: `scripts/puppet-verbs-allowlist.json` (files) and
-`scripts/puppet-controls-allowlist/<platform>.json` (controls and verbs).
-
-`check-puppet-first` fails if any instruction surface teaches an agent to DRIVE this app with
-anything but `just puppet`: the retired simulator/emulator input tools (axe, idb, adb input),
-OS-level input (xdotool, ydotool, wtype), the legacy per-platform UI readers, or the MCP bridge's
-input calls. Oracles (screenshots, the vault on disk, device lifecycle, state hooks) are
-untouched; the `puppet` skill lists what stays. A surface the verbs genuinely cannot reach marks
-its section with `<!-- check-puppet-first: <why> -->`, which covers it up to the next heading of
-any level; one-off prose that names a retired idiom in order to forbid it pins the exact line in
-`scripts/puppet-first-allowlist.json`. Measured cause: five pilot agents given a real bug report
-and the CLI documented in-repo; one used it, once.
+Both warn rather than block: CI runs them in `test:puppet-gates` (`allow_failure`;
+`docs/architecture-gates.md`). Allowlists: `scripts/puppet-verbs-allowlist.json`,
+`scripts/puppet-controls-allowlist/<platform>.json`, `scripts/puppet-first-allowlist.json`; a
+surface the verbs cannot reach is marked `<!-- check-puppet-first: <why> -->`. Cause: five pilot
+agents given a bug report and the in-repo CLI docs; one used it, once.
 
 ## puppet
 
-The agent's hands and eyes (`crates/futo-puppet`, design: `docs/research/agent-native-app-design.md`;
-the full command guide is the `puppet` skill). The target comes from the environment, never
-flags: `FUTO_PUPPET_TARGET=desktop` (default, found through `scripts/qa-target.mjs` on this
-worktree's mcp band), `ios` (`just ios-native` launches the listener on this worktree's puppet
-port; the first request checks the app runs on this worktree's simulator), or `android` (the CLI
-forwards this worktree's Android port into its claimed emulator, and refuses a port another
-worktree's emulator holds: `FUTO_PUPPET_ANDROID_PORT` picks a free one). Every action's record
-lands in `.puppet/trace.jsonl`.
-
-`cargo run` spent 0.4-0.7 s of every call deciding nothing had changed, so the recipe execs the
-built binary while it is provably current: the stamp is written BEFORE the build that made the
-binary (an edit landing mid-build is newer, so it rebuilds) and names this checkout (a `target/`
-cloned by `qa-clone-target` has another worktree's paths baked in). Anything newer than the
-stamp, or any doubt, goes through cargo. It is one line, not a shebang script: just writes a
-shebang recipe to a fresh temp file, and executing that costs ~35 ms more.
+Target comes from `FUTO_PUPPET_TARGET` (`desktop` default, `ios`, `android`), never flags. The recipe
+execs the built binary while a stamp (written before the build, naming this checkout) proves it
+current; `cargo run` spent 0.4-0.7 s per call deciding nothing changed. It is one line, not a shebang
+script: a shebang recipe costs ~35 ms more.
 
 ## Removed recipes
 
-Cut 2026-09 for zero invocations across both of Justin's machines in the prior 30 days
-(shell history + agent transcripts) with only incidental repo references — see the
-usage-audit findings in the MR that removed them. Their bodies are kept here verbatim so
-the procedure isn't lost; run the commands directly instead of through `just`.
+Cut 2026-09 for zero use. Run directly.
 
-### tauri-prod
+- `tauri-prod` (desktop dev against PRODUCTION endpoints; the one sanctioned direct `cargo tauri`):
 
-Desktop dev pointed at PRODUCTION endpoints instead of localhost — the one sanctioned
-exception to "never call `cargo tauri`" directly (root `AGENTS.md` §1), because this mode
-has no `just tauri-dev` equivalent.
+  ```bash
+  pnpm run build
+  cd apps/tauri && WINIT_UNIX_BACKEND=wayland GDK_BACKEND=wayland WEBKIT_DISABLE_DMABUF_RENDERER=1 cargo tauri dev --config src-tauri/tauri.prod.conf.json
+  ```
 
-```bash
-pnpm run build
-cd apps/tauri && WINIT_UNIX_BACKEND=wayland GDK_BACKEND=wayland WEBKIT_DISABLE_DMABUF_RENDERER=1 cargo tauri dev --config src-tauri/tauri.prod.conf.json
-```
-
-### updater-localdev
-
-Local updater dry-run with stand-in keys (Linux/AppImage only; see `keys/README.md`):
-`node scripts/release-build.mjs e2e`.
-
-### audit
-
-Dependency vulnerability scan (Rust + npm; needs network + `cargo-audit`):
-`node scripts/audit.mjs [--fix]`. Also what CI's `test:audit` job runs directly, since the
-pinned CI image has no `just`.
-
-### gate-redproofs
-
-Proves architecture gates fail for the violations they claim to catch — deliberately
-manual, run when adding or changing a gate: `node scripts/gate-redproofs.mjs
---include-cargo`.
-
-### remote / remote-check / remote-rust / remote-doctor / remote-android
-
-Thin `just` wrappers around `scripts/remote-test.mjs`, which still does the work — only the
-wrappers were removed (`remote-sync` is the one kept). Call the script directly:
-
-```bash
-node scripts/remote-test.mjs --doctor              # remote environment report
-node scripts/remote-test.mjs <recipe>               # any other portable recipe
-node scripts/remote-test.mjs check                  # the pre-merge umbrella
-node scripts/remote-test.mjs test-rust-full          # the full Rust workspace
-node scripts/remote-test.mjs build-android-native \
-  && node scripts/remote-test.mjs test-android-native   # Android .so + bindings + JVM tests
-```
-
-`--rsync`/other flags go before the recipe name, same as before. See `docs/remote-testing.md`
-for the full flag list and the macOS-only/interactive/local-machine refusal tiers.
-
-## Rust sync timeouts
-
-Moved verbatim to [rust-sync-timeouts.md](rust-sync-timeouts.md).
+- `updater-localdev`: `node scripts/release-build.mjs e2e`.
+- `audit`: `node scripts/audit.mjs [--fix]` (also CI's `test:audit`).
+- `gate-redproofs`: `node scripts/gate-redproofs.mjs --include-cargo` (manual, when changing a gate).
+- `remote*` wrappers: call `node scripts/remote-test.mjs` directly (`--doctor`, `<recipe>`, `check`,
+  `test-rust-full`, `build-android-native`, `test-android-native`); flags precede the recipe name;
+  see `docs/remote-testing.md`.

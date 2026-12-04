@@ -18,8 +18,7 @@ summarised below.
 [ADR 0003](../adr/0003-hosted-sync-client-flow.md) decisions 1, 3, 8 and 10 are superseded,
 and decisions 5 and 6 are partly superseded. A new client ADR replaces it in M2. Under
 AGENTS §11 that is a change of specified intent and a sync-payload change, so it needs
-maintainer approval. `hosted-sync-client-flow.md` and this file are deleted when that work
-ships (archive rule).
+maintainer approval. This file is deleted when that work ships (archive rule).
 
 ## Decisions (2026-11-17, product owner)
 

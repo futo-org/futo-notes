@@ -78,7 +78,6 @@ External Content Links program. The decision is a third purchase surface owned b
 its distribution (@justin, research in `docs/plan/license-ios-app-store/research-2026-10-19.md`
 on the iOS App Store branch).
 
-Implementation plan: [`docs/plan/license-store-compliance.md`](../plan/license-store-compliance.md).
 Behavioral truth: `docs/spec/license.md` § Store posture.
 
 Sources read 2026-09-24:

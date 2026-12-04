@@ -14,7 +14,7 @@ You are improving `futo-puppet`, the command-line tool an AI agent uses to drive
 - `crates/futo-puppet/` — the CLI: subcommands, rendering, usage text (`USAGE`), hints. New subcommands are welcome when transcripts justify them.
 - `src/app/puppet/` — the in-page inspector, registry, elements, trace: queries, receipts, refusals.
 - `registerPuppetVerbs(...)` blocks inside `src/**` components — verb names, arguments, receipts, refusals; **new verbs** are welcome when a UI capability has no verb or needs a consolidated one. Every DOM handler must remain a verb (`just check-puppet-verbs`); presentation-only exceptions go in `scripts/puppet-verbs-allowlist.json` with a reason.
-- `.claude/skills/puppet/references/commands.md` and `gotchas.md` — the reference the agent reads. Keep it and `USAGE` self-consistent with the code in the same change.
+- `.claude/skills/puppet/references/gotchas.md` — the reference the agent reads. Keep it and `USAGE` self-consistent with the code in the same change.
 - `docs/research/agent-native-app-design.md` when a design fact changes.
 - Tests beside what you change: `crates/futo-puppet/src/tests/*.rs` and the per-module tests, `src/app/puppet/*.test.ts`.
 

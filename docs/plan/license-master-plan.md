@@ -22,7 +22,7 @@ Read first, in this order:
 4. Root `AGENTS.md`, then the `AGENTS.md` of every layer a workstream touches, before editing it.
 
 Older plans, absorbed: the ship plan (shipped, since deleted; last version at commit 0774e8a2e; its
-execution log is history), [`license-store-compliance.md`](license-store-compliance.md) (M1-M5 shipped 2026-09-24;
+execution log is history), `license-store-compliance.md` (since deleted; M1-M5 shipped 2026-09-24;
 its M6 "real purchase on each shape" and M7 "store submission" are not scheduled; the posture it
 shipped, ADR-0005, is still the one in force).
 
@@ -64,7 +64,7 @@ Status legend: `done` · `in MR` (on a branch, not merged) · `in progress` · `
 | W7 | QA + release | futo-notes | § 6 below | — | W1, W2 merged | **next after W2**; release notes in `release-notes/`; a stable tag needs @justin's OK |
 | W8 | M6 license follows the vault (one proof kind) | futo-notes | cosmetics § 7 | L, `/slow-review` | @justin OK to start | **deferred** (D28) |
 | W9 | Android `play` names the website: plain-text `pay.futo.org`, no link, no price; Rust's yes/no `license_link_out` becomes a three-way purchase surface (link out, name the website, key only) | futo-notes | research `license-ios-app-store/research-2026-10-19.md` § Android `play` | S-M | W2 | **next after W2** (same agent). FUTO Notes is unhidden on the pay storefront by manifest-inventory !5 (not merged) |
-| W10 | iOS App Store-only purchase: a StoreKit non-consumable that includes what a license includes, no key, no server | futo-notes | [`license-ios-app-store.md`](license-ios-app-store.md), [ADR-0009](../adr/0009-ios-sells-an-app-store-only-purchase.md) | M | W9 (rebase), App Store Connect setup for real purchases | **implemented 2026-10-19** on `feat/license-ios-appstore` (rebased on W9): Rust evidence rule, StoreKit shell, simulator-verified; TestFlight purchase pending |
+| W10 | iOS App Store-only purchase: a StoreKit non-consumable that includes what a license includes, no key, no server | futo-notes | [ADR-0009](../adr/0009-ios-sells-an-app-store-only-purchase.md) | M | W9 (rebase), App Store Connect setup for real purchases | **implemented 2026-10-19** on `feat/license-ios-appstore` (rebased on W9): Rust evidence rule, StoreKit shell, simulator-verified; TestFlight purchase pending |
 
 MRs !427 (`feat/license-store-redeem`) and lib-polar!62 implemented the deferred path and were
 closed 2026-10-19; their branches remain on the remotes.
@@ -187,4 +187,4 @@ in-app purchase as deferred in its Store posture section instead (2026-10-19).
   plain text everywhere (Google's consumption-only rule) → W9, using `pay.futo.org`; manifest-inventory
   !5 unhides the product there. It also found that on iOS a key enabling the icon picker breaks
   3.1.1 in every storefront; @justin chose a low-key App Store-only purchase with no key
-  (ADR-0009) → W10, planned in `license-ios-app-store.md` for an agent on a Mac.
+  (ADR-0009) → W10, implemented (see W10).
