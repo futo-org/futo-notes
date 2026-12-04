@@ -41,7 +41,10 @@ extension TextFirstEditorController {
     @discardableResult
     func insertImage(data: Data, ext: String, claim: UInt64) async -> Bool {
         pendingImageInserts += 1
-        defer { pendingImageInserts -= 1 }
+        defer {
+            pendingImageInserts -= 1
+            if pendingImageInserts == 0 { onImageInsertsSettled?() }
+        }
         guard
             let filename = await VaultImages.save(
                 data: data, preferredExtension: ext, root: imageRoot)

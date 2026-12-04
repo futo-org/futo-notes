@@ -84,6 +84,7 @@ final class TextFirstEditorController: NSObject {
     var engineJobs = 0
     /// Photos `insertImage` is saving: not dirty yet, so a peer deletion must not close.
     var pendingImageInserts = 0
+    var onImageInsertsSettled: (() -> Void)?
     /// Changes the engine queued for this view that a running job kept the drain from taking.
     var drainDeferred = false
     /// The edit menu (Cut, Copy, Select All) is showing.

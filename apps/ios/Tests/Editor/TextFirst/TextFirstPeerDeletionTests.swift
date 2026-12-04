@@ -113,19 +113,54 @@
         }
 
         // A photo still saving leaves the editor clean; closing then would refuse the insertion
-        // and delete the saved file. `insertImage` holds the counter for the length of the
-        // save (TextFirstImageTests checks it returns to zero): a held counter is a slow save.
-        @Test func aPeerDeletionKeepsTheEditorWhileAPhotoIsStillSaving() async throws {
+        // and delete the saved file. The Task's first run (after the yield) takes the counter
+        // and suspends on the save; the deletion is published before the main actor is free for
+        // the save to finish, so the screen decides while the photo is in flight.
+        private func startPhoto(_ screen: Screen, claim: UInt64) async -> Task<Bool, Never> {
+            let controller = screen.controller!
+            let insert = Task { @MainActor in
+                await controller.insertImage(
+                    data: TextFirstHarness.png(8, 8), ext: "png", claim: claim)
+            }
+            await Task.yield()
+            #expect(controller.pendingImageInserts == 1)
+            return insert
+        }
+
+        @Test func aPeerDeletionKeepsTheEditorWhileAPhotoSavesAndThePhotoLands() async throws {
             let screen = Screen()
             try await screen.open()
             defer { screen.tearDown() }
-            screen.controller.pendingImageInserts = 1
-            #expect(!screen.controller.dirty)
+            let claim = try #require(screen.controller.beginImageInsertion())
+            let insert = await startPhoto(screen, claim: claim)
             try await screen.peerDelete()
+            #expect(await insert.value)
+            let source = try screen.controller.session.sourceText()
+            let name = try #require(
+                source.range(of: #"image-[^)]*\.png"#, options: .regularExpression)
+                    .map { String(source[$0]) })
+            defer {
+                try? FileManager.default.removeItem(
+                    at: screen.controller.imageRoot.appendingPathComponent(name))
+            }
             #expect(screen.path == [.note("note")])
             #expect(!screen.controller.isClosed)
             #expect(screen.store.transientMessage == nil)
-            screen.controller.pendingImageInserts = 0
+        }
+
+        @Test func aPeerDeletionClosesTheNoteWhenTheDeferredPhotoNeverLands() async throws {
+            let screen = Screen()
+            try await screen.open()
+            defer { screen.tearDown() }
+            // A claim from another session is stale: the save succeeds, the insert is refused.
+            let other = TextFirstHarness("other\n", id: "other")
+            let foreign = try #require(other.controller.beginImageInsertion())
+            let insert = await startPhoto(screen, claim: foreign)
+            try await screen.peerDelete()
+            #expect(!(await insert.value))
+            #expect(await screen.fixture.until { screen.path.isEmpty })
+            #expect(screen.controller.isClosed)
+            #expect(screen.store.transientMessage?.path == "notes.deletedElsewhere")
         }
 
         @Test func aCoveredEditorDoesNotPopTheScreenAboveIt() async throws {
