@@ -184,6 +184,7 @@ internal fun RemoveAccessDialog(
     pairing: SyncPairing,
     session: AccessSession,
     onRemoved: () -> Unit,
+    onSignedOut: () -> Unit = onRemoved,
     onDismiss: () -> Unit,
 ) {
     val localization = LocalLocalization.current
@@ -196,7 +197,11 @@ internal fun RemoveAccessDialog(
         confirmLabelKey = "sync.access.removeConfirm",
         onConfirm = {
             onDismiss()
-            if (pairing.removeAccess(session.id)) onRemoved()
+            when (pairing.removeAccess(session.id)) {
+                SyncPairing.Removal.REMOVED -> onRemoved()
+                SyncPairing.Removal.SIGNED_OUT -> onSignedOut()
+                SyncPairing.Removal.FAILED -> Unit
+            }
         },
         onDismiss = onDismiss,
     )
