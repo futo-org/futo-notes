@@ -28,6 +28,13 @@ const rowOf = (text) => {
 };
 /** Just inside the left edge of `text`'s first character. */
 const before = (text) => ({ x: shown(text).x + 1, y: rowOf(text) });
+/** `row 1`… lines, `end` after each number, more than the window can show (no row is under
+ *  12 px) by forty: what a drag or a key selects past the pane is decided by the scroll. */
+const rowsPastThePane = (end = '') =>
+  Array.from(
+    { length: Math.ceil(read('elements').viewport.h / 12) + 40 },
+    (_, index) => `row ${index + 1}${end}`,
+  ).join('\n');
 /** Wheel the pane up to its top: one turn scrolls at most 1000 px, so it turns until the pane
  *  stops. */
 async function scrollPaneToTop() {
@@ -149,9 +156,7 @@ await story('a double-click drag extends by words, keeping the first word', () =
 // undecorated window's resize border once kept a held button's motion there from the page.
 await story('a drag past the bottom of the pane scrolls it and selects on', () =>
   inNewNote(async () => {
-    // Longer than any pane, so what the drag selects is decided by the scroll, whatever the
-    // window's size.
-    pasted(Array.from({ length: 200 }, (_, index) => `row ${index + 1}`).join('\n'));
+    pasted(rowsPastThePane());
     await untilIdle();
     act('do', 'PlaceCaret', { at: 0 });
     await scrollPaneToTop();
@@ -289,8 +294,7 @@ await story('a caret at a soft wrap stays on the row it was put on', () =>
 
 await story('Up and Down past the pane scroll it one row a press', () =>
   inNewNote(async () => {
-    // Longer than any pane, whatever the window's size.
-    pasted(Array.from({ length: 200 }, (_, index) => `row ${index + 1}.`).join('\n'));
+    pasted(rowsPastThePane('.'));
     await untilIdle();
     act('do', 'PlaceCaret', { at: 0 });
     await scrollPaneToTop();
