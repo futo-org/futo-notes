@@ -28,6 +28,7 @@ struct FeedbackMessageField: UIViewRepresentable {
         context.coordinator.text = $text
         context.coordinator.editing = $editing
         context.coordinator.toolbarLocalization.update(localization)
+        view.accessibilityLabel = localization.localizedText("feedback.messageLabel")
         if view.text != text { view.text = text }
     }
 

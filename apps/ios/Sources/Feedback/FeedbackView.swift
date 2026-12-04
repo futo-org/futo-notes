@@ -147,6 +147,7 @@ struct FeedbackView: View {
             .keyboardType(.emailAddress)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .accessibilityLabel(localization.localizedText("feedback.emailLabel"))
             .padding(12)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
             .overlay(
