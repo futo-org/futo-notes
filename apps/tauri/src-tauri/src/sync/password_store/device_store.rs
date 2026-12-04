@@ -45,9 +45,8 @@ impl FileStore {
         }
         let dir = self.path.parent().ok_or("invalid sync secrets path")?;
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        // The atomic write's temp file takes the default mode, so the
-        // directory is what keeps other users out — enforced on every write
-        // in case it was created looser.
+        // The file itself is written owner-only; the directory is tightened
+        // too, on every write, in case it was created looser.
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -55,7 +54,7 @@ impl FileStore {
                 .map_err(|e| e.to_string())?;
         }
         let json = serde_json::to_string(secrets).map_err(|e| e.to_string())?;
-        futo_notes_core::files::write_atomic_text(&self.path, &json)
+        futo_notes_core::files::write_atomic_private_text(&self.path, &json)
     }
 }
 
@@ -398,6 +397,27 @@ mod tests {
         assert_eq!(mode, 0o700, "a looser pre-existing directory is tightened");
 
         let _ = fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_this_user_can_read_the_secrets_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode_of = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let path = temp_secrets_path();
+        let store = FileStore { path: path.clone() };
+
+        store.set("/vault", "hunter2").unwrap();
+        assert_eq!(mode_of(&path), 0o600, "a new secrets file is owner-only");
+        store.set("/vault", "changed").unwrap();
+        assert_eq!(mode_of(&path), 0o600, "an overwrite stays owner-only");
+
+        // A file an older build left world-readable is replaced by a private one.
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        store.set("/other", "pw").unwrap();
+        assert_eq!(mode_of(&path), 0o600, "a looser existing file is tightened");
+
+        let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
     // The probe against a real session bus. `#[ignore]` because the answer
