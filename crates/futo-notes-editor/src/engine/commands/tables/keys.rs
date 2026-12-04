@@ -81,6 +81,14 @@ impl Engine {
         Some((command, table.read))
     }
 
+    /// `OpenLineAfterTable`: the empty line after the table the line display
+    /// `range` starts on is in (any of its lines, the delimiter row
+    /// included), as Mod+Enter leaves one. `None` off a table.
+    pub(in crate::engine) fn open_line_after_table(&self, range: DisplayRange) -> Option<Command> {
+        let index = self.line_of(self.source_selection(range).start);
+        self.table_at(index).map(|table| self.leave_table(&table))
+    }
+
     /// The empty line after the table, written when the line after it is
     /// not already empty.
     fn leave_table(&self, table: &Table) -> Command {

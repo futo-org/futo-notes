@@ -332,5 +332,47 @@
   "before": "a‸",
   "command": "block {\"Table\":{\"rows\":3,\"columns\":0}}",
   "after": null
+ },
+ {
+  "name": "OpenLineAfterTable at the end of a table that ends the note opens a line after it",
+  "before": "| a |\n| --- |\n| b |‸",
+  "command": "block \"OpenLineAfterTable\"",
+  "after": "| a |\n| --- |\n| b |\n‸"
+ },
+ {
+  "name": "OpenLineAfterTable after a last row with no closing pipe ends the table, adding no row",
+  "before": "| a |\n| --- |\n| b‸",
+  "command": "block \"OpenLineAfterTable\"",
+  "after": "| a |\n| --- |\n| b\n‸"
+ },
+ {
+  "name": "OpenLineAfterTable after a header-only table opens a line under its delimiter row",
+  "before": "| a |\n| --- |‸",
+  "command": "block \"OpenLineAfterTable\"",
+  "after": "| a |\n| --- |\n‸"
+ },
+ {
+  "name": "OpenLineAfterTable keeps the table's CRLF line ending",
+  "before": "| a |\r\n| --- |\r\n| b |‸",
+  "command": "block \"OpenLineAfterTable\"",
+  "after": "| a |\r\n| --- |\r\n| b |\r\n‸"
+ },
+ {
+  "name": "OpenLineAfterTable writes an empty line between the table and the text after it",
+  "before": "| a‸ |\n| --- |\ntext",
+  "command": "block \"OpenLineAfterTable\"",
+  "after": "| a |\n| --- |\n‸\ntext"
+ },
+ {
+  "name": "OpenLineAfterTable off a table changes nothing",
+  "before": "| a |\n| --- |\n\ntext‸",
+  "command": "block \"OpenLineAfterTable\"",
+  "after": null
+ },
+ {
+  "name": "OpenLineAfterTable writes nothing where an empty line already follows the table",
+  "before": "| a‸ |\n| --- |\n\nnext",
+  "command": "block \"OpenLineAfterTable\"",
+  "after": null
  }
 ]

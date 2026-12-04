@@ -243,11 +243,12 @@ fn block_command(
         BlockCommand::OpenLineAfterCodeBlock,
         BlockCommand::OpenCodeLineBelow,
         BlockCommand::OpenCodeLineAbove,
+        BlockCommand::OpenLineAfterTable,
         BlockCommand::Table {
             rows: 1 + random.below(3) as u16,
             columns: 1 + random.below(3) as u16,
         },
-    ][random.below(17)];
+    ][random.below(18)];
     (
         engine.block(revision, range, command, &mut ok).unwrap(),
         format!("command {command:?} at {range:?}"),

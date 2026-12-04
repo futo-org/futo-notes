@@ -54,6 +54,8 @@ pub enum EditorBlockCommand {
     OpenLineAfterCodeBlock,
     OpenCodeLineBelow,
     OpenCodeLineAbove,
+    /// An empty line after the table the range starts in, the caret on it.
+    OpenLineAfterTable,
     /// An empty table at the caret: `rows` rows, the header row included,
     /// of `columns` cells.
     Table {
@@ -80,6 +82,7 @@ impl From<EditorBlockCommand> for editor::BlockCommand {
             EditorBlockCommand::OpenLineAfterCodeBlock => Self::OpenLineAfterCodeBlock,
             EditorBlockCommand::OpenCodeLineBelow => Self::OpenCodeLineBelow,
             EditorBlockCommand::OpenCodeLineAbove => Self::OpenCodeLineAbove,
+            EditorBlockCommand::OpenLineAfterTable => Self::OpenLineAfterTable,
             EditorBlockCommand::Table { rows, columns } => Self::Table { rows, columns },
         }
     }

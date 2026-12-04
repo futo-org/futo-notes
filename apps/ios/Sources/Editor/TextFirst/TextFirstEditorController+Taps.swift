@@ -94,7 +94,9 @@ extension TextFirstEditorController: UIGestureRecognizerDelegate {
     func touchDown(at p: CGPoint) {
         selectionBeforeTouch = textView.selectedRange
         touchDownTime = CACurrentMediaTime()
-        touchOpensNoCaretMenu = markerUnitFragment(at: p) != nil || codeBlockEdge(at: p) != nil
+        touchOpensNoCaretMenu =
+            markerUnitFragment(at: p) != nil || codeBlockEdge(at: p) != nil
+            || tableEndsNote(below: p)
         touchHitCheckbox = checkboxFragment(at: p) != nil
         // A touch on a checkbox or a link is that control's alone: the text view does not take
         // focus (no caret, no keyboard), as Android's touch handler consumes it.
@@ -276,6 +278,10 @@ extension TextFirstEditorController: UIGestureRecognizerDelegate {
         // Only a tap opens a line there: a press held as long as a hold changes nothing.
         if g.state == .ended, let edge = codeBlockEdge(at: g.location(in: textView)) {
             if CACurrentMediaTime() - touchDownTime < Self.holdDuration { openLine(beside: edge) }
+            return
+        }
+        if g.state == .ended, tableEndsNote(below: g.location(in: textView)) {
+            if CACurrentMediaTime() - touchDownTime < Self.holdDuration { openLineAfterTable() }
             return
         }
         if g.state == .ended, let hit = tableCellHit(at: g.location(in: textView)) {

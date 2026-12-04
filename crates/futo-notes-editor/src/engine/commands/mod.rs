@@ -142,6 +142,7 @@ impl Engine {
             BlockCommand::OpenLineAfterCodeBlock => Ok(self.open_line_beside_block(range, true)),
             BlockCommand::OpenCodeLineBelow => Ok(self.open_code_line(range, true)),
             BlockCommand::OpenCodeLineAbove => Ok(self.open_code_line(range, false)),
+            BlockCommand::OpenLineAfterTable => Ok(self.open_line_after_table(range)),
         }
     }
 }

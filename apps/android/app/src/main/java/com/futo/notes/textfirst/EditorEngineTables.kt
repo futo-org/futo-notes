@@ -8,6 +8,7 @@ import uniffi.futo_notes_ffi.EditorTableCommand
 import uniffi.futo_notes_ffi.EditorTableControls
 import uniffi.futo_notes_ffi.EditorSessionException
 import uniffi.futo_notes_ffi.EditorTableDescription
+import uniffi.futo_notes_ffi.EditorBlockCommand
 import uniffi.futo_notes_ffi.EditorTableKey
 import uniffi.futo_notes_ffi.EditorTableOutcome
 import uniffi.futo_notes_ffi.EditorUtf16Range
@@ -127,6 +128,22 @@ internal fun EditorEngine.leaveTableBelow() = command {
     if (next >= text.length || text[next] == '\n') return@command
     key(EditorParagraphKey.ENTER)
     select(next, next, fromView = false)
+}
+
+/**
+ * A tap under a table that ends the note: the engine opens a line after the table that ends the note now
+ * (`OpenLineAfterTable` at its end), the caret on it, and an open cell closes. Nothing when the note no longer ends in
+ * a table (an edit arrived after the tap).
+ */
+internal fun EditorEngine.openLineAfterFinalTable() = command {
+    if (mirror.overlay != null) commitComposition(null)
+    val s = session ?: return@command
+    val end = mirror.text.length.toULong()
+    val change = s.blockCommandUtf16(rev, EditorUtf16Range(end, end), EditorBlockCommand.OpenLineAfterTable) ?: return@command
+    editingCell = false; cellWindow.clear()
+    cellRange = null
+    ui.post { sink.onCell(null) }
+    accept(change)
 }
 
 /** Tab navigation and row insertion are one canonical table-key outcome. */

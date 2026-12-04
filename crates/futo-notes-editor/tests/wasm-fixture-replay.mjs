@@ -26,6 +26,7 @@ const BLOCK = new Set([
   'OpenLineAfterCodeBlock',
   'OpenCodeLineBelow',
   'OpenCodeLineAbove',
+  'OpenLineAfterTable',
 ]);
 const KEYS = new Set([
   'Enter',

@@ -15,6 +15,7 @@ internal fun TextFirstEditText.releasePayload() {
     onOpenUrl = null
     onTableCell = null
     tableTouch.hooks.missing = null
+    tableTouch.hooks.below = null
     tableTouch.hooks.tableOpen = { false }
     setOnFocusChangeListener(null)
     clearFocus()

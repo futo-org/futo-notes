@@ -171,6 +171,50 @@ class TextFirstTableEditingTest {
         assertEquals(listOf(2, 2, 2), widths())
     }
 
+    /** The report: a table that ends the note, a cell open, a tap under the table, typing. The caret stopped on the row. */
+    @Test fun aTapUnderATableThatEndsTheNoteOpensALineAfterIt() = textFirstSession(
+        "Some text\n| Name |  |\n| --- | --- |\n| Alice |  |",
+    ) { c ->
+        val view = c.view
+        val source = c.sourceText()!!
+        val at = view.text.toString().indexOf("Alice")
+        assertTrue(c.selectDisplayRange(at, at))
+        assertNotNull("The tapped cell is open", c.cellView)
+        val below = view.totalPaddingTop + view.layout.height - view.scrollY + view.style.dp(40f)
+        tapNoteAt(view, view.width / 2f, below)
+        kotlinx.coroutines.withTimeoutOrNull(2_000) { while (c.sourceText() == source) kotlinx.coroutines.delay(20) }
+        assertEquals("The tap opened a line after the table (caret at ${view.selectionStart})", "$source\n", c.sourceText())
+        assertNull("The cell closed", c.cellView)
+        textFirstIme(c) { commitText("after", 1) }
+        assertEquals("$source\nafter", c.sourceText())
+        c.undo()
+        assertEquals("Undo takes the typing back", "$source\n", c.sourceText())
+        c.undo()
+        assertEquals("The opened line is one Undo step", source, c.sourceText())
+    }
+
+    /** A header-only table ends on its hidden delimiter row; a last row without its closing pipe gains no row. */
+    @Test fun aTapUnderAHeaderOnlyOrUnclosedTableOpensALineAfterIt() {
+        for (source in listOf("Top\n| A |\n| --- |", "| a |\n| --- |\n| b")) textFirstSession(source) { c ->
+            val view = c.view
+            tapNoteAt(view, view.width / 2f, view.totalPaddingTop + view.layout.height - view.scrollY + view.style.dp(40f))
+            kotlinx.coroutines.withTimeoutOrNull(2_000) { while (c.sourceText() == source) kotlinx.coroutines.delay(20) }
+            assertEquals("$source\n", c.sourceText())
+            textFirstIme(c) { commitText("x", 1) }
+            assertEquals("$source\nx", c.sourceText())
+        }
+    }
+
+    @Test fun aHoldUnderATableThatEndsTheNoteOpensNothing() = textFirstSession(
+        "Some text\n| Name |  |\n| --- | --- |\n| Alice |  |",
+    ) { c ->
+        val view = c.view
+        val source = c.sourceText()!!
+        holdNoteAt(view, view.width / 2f, view.totalPaddingTop + view.layout.height - view.scrollY + view.style.dp(40f))
+        kotlinx.coroutines.delay(500)
+        assertEquals(source, c.sourceText())
+    }
+
     @Test fun anEmptyBoxOfAShortRowIsEnteredThroughItsOwnTableNotTheOneAbove() = textFirstSession(
         "| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n\ntext\n\n| P | Q | R |\n| --- | --- | --- |\n| p |\n",
     ) { c ->

@@ -73,6 +73,10 @@ pub enum BlockCommand {
     /// A new code line above the code line the range starts on, the caret
     /// on it, at that line's indent.
     OpenCodeLineAbove,
+    /// An empty line after the table the range starts in, the caret on it,
+    /// as Mod+Enter in a cell leaves one: where no line follows a table
+    /// (it ends the note) a tap under it opens one.
+    OpenLineAfterTable,
     /// An empty table at the caret: `rows` rows, the header row included,
     /// of `columns` cells.
     Table {
