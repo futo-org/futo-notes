@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=FUTO Notes
-Exec=futo-notes-tauri %F
+Exec=futo-notes-tauri
 Icon=futo-notes-tauri
 StartupWMClass=futo-notes-tauri
 NoDisplay=true
