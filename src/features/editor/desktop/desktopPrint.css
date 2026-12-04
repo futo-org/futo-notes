@@ -1,6 +1,21 @@
-/* The desktop editor on paper (Export to PDF, docs/spec/list/note-actions.md): the note as the
+/* The desktop editor on paper (Export to PDF, docs/spec/list/export-pdf.md): the note as the
  * editor draws it, without the editor's tools, at the page's width. The shell's half (what is
  * left of the window, the light palette) is src/styles/print.css. Screen is untouched. */
+
+/* While an export measures what each page must keep together (printKeeps.ts), inside one task
+ * the window never draws: the editor laid out as on paper, at the paper's column width (set on
+ * it), with the print's table columns and ligatures (below and print.css). */
+.desktop-editor.print-measure {
+  flex: none;
+  padding-right: 0;
+  padding-left: 0;
+  font-variant-ligatures: none;
+}
+
+.desktop-editor.print-measure .line.table-row {
+  --table-column-min: 0px;
+}
+
 @media print {
   /* No caret, selection, drop mark, table grips, format toolbar or menu: only the text. */
   .desktop-editor-wrap > :not(.desktop-editor) {

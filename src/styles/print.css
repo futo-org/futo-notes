@@ -1,4 +1,4 @@
-/* Export to PDF (docs/spec/list/note-actions.md): the window prints itself, and on paper it is
+/* Export to PDF (docs/spec/list/export-pdf.md): the window prints itself, and on paper it is
  * only the open note, its title and then its body, as the editor draws them, in the light
  * theme. Screen is untouched: every rule here is print-only. The editor's own print rules
  * (caret, tables, code blocks, page breaks) are desktopPrint.css.

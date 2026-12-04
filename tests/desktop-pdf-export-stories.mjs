@@ -1,4 +1,4 @@
-// Export to PDF on desktop (docs/spec/list/note-actions.md): the open note as the editor draws
+// Export to PDF on desktop (docs/spec/list/export-pdf.md): the open note as the editor draws
 // it, printed by the window's own engine to a paginated PDF. Driven through `ExportNoteToPdf`,
 // the note menu's item with `path` standing in for the save dialog, and read back with
 // poppler's `pdfinfo`, `pdftotext` and `pdfimages`. Run against this worktree's `just tauri-dev`.
@@ -178,6 +178,48 @@ await story('a heading over a picture and a table header row never end a page', 
     outOfVault(KEEPS_IMAGE);
   }
 });
+
+await story(
+  'a wide table whose first row wraps more on paper never ends a page on its header',
+  () =>
+    inTitledNote('Export wide table keeps story', async () => {
+      // Twenty columns: on screen each is its 5em minimum, the table scrolled sideways; on paper
+      // they share the page's width, far narrower, and the first row's words wrap onto several
+      // times the rows. Measured as the screen's row scaled by the widths, the room kept under
+      // the header fell far short, and pages 2 to 15 ended on it (before printKeeps measured at
+      // paper width).
+      const letters = 'abcdefghijklmnopqrs'.split('');
+      const table = (n) =>
+        [
+          `| T${n} | ${letters.join(' | ')} |`,
+          `|${' --- |'.repeat(20)}`,
+          `| ${Array.from({ length: 20 }, () => 'lorem ipsum dolor sit amet').join(' | ')} |`,
+          `| ${Array.from({ length: 20 }, () => 'z').join(' | ')} |`,
+        ].join('\n');
+      const sections = Array.from({ length: 16 }, (_, index) =>
+        [
+          Array.from({ length: index + 1 }, (_, line) => `Filler ${index + 1}.${line + 1}.`).join(
+            '\n',
+          ),
+          table(index + 1),
+        ].join('\n\n'),
+      );
+      pasted(sections.join('\n\n'));
+      await untilIdle();
+      const pdf = exported('wide-table-keeps');
+      const pages = Number(info(pdf).Pages);
+      assert.ok(pages > 3, `${pages} page(s)`);
+      for (let page = 1; page < pages; page++) {
+        // The header's first cell wraps on paper ("T" over "3"): either of its rows may end it.
+        const [before, last] = shownLines(pdf, page).slice(-2);
+        assert.ok(last, `page ${page} shows nothing`);
+        // A row's words come in the PDF's order, not left to right.
+        const header = (row) => ['a', 'b', 's'].every((cell) => row?.split(' ').includes(cell));
+        const onHeader = header(last) || (/^\d+$/.test(last) && header(before));
+        assert.ok(!onHeader, `page ${page} ends on its header: "${before}" / "${last}"`);
+      }
+    }),
+);
 
 await story('a heading over more than four blank lines never ends a page', () =>
   inTitledNote('Export blank keeps story', async () => {

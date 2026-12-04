@@ -59,7 +59,10 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   no headers, footers or page numbers. A page never breaks through a line, a table row or a
   picture, and a heading never ends a page: it moves on with the lines after it, a picture
   under it included, however many blank lines lie between it and the first that prints. A
-  table's header row never ends a page either: it moves on with its first row. _(desktop)_ → `src/features/editor/desktop/printKeeps.ts`, `desktopPrint.css`
+  table's header row never ends a page either: it moves on with its first row, however much
+  more that row wraps on paper than on screen. _(desktop)_
+  → `src/features/editor/desktop/printKeeps.ts`, `desktopPrint.css`,
+  `tests/desktop-pdf-export-stories.mjs`
 - The PDF's text is selectable and searchable, and its document title is the note's title.
   An empty note prints one page holding its title. _(desktop)_
   → `tests/desktop-pdf-export-stories.mjs`

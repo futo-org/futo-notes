@@ -3,7 +3,7 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { Engine } from './engine';
 import { drawLine } from './lineElements';
 import { LineModel } from './lineModel';
-import { keepForPrint, PRINT_KEEP } from './printKeeps';
+import { keepForPrint, PAPER_COLUMN, PRINT_KEEP, PRINT_MEASURE } from './printKeeps';
 import { loadEngineBuild } from './__test__/loadEngineBuild';
 
 beforeAll(loadEngineBuild);
@@ -34,14 +34,14 @@ function laidOut(elements: HTMLElement[], heights: number[], width = 760) {
   });
 }
 
-it('keeps a heading with the picture under it, the picture shrunk to the paper', async () => {
+it('keeps a heading with the picture under it, whole', async () => {
   const { lines, elements } = await drawn('# Picture\n\n![p](a.png)\n\ntext');
   expect(lines.map((line) => line.text === '')).toEqual([false, true, false, true, false]);
-  // Heading 40, blank 24, picture line 300 at 760 wide: on paper 300 × 680 / 760.
+  // Heading 40, blank 24, picture line 300 (as laid out at the paper's width).
   laidOut(elements, [40, 24, 300, 24, 24]);
   const restore = keepForPrint(lines, elements);
   expect(elements.map((element) => element.style.getPropertyValue(PRINT_KEEP))).toEqual([
-    `${Math.ceil(24 + (300 * 680) / 760)}px`,
+    '324px',
     '',
     '',
     '',
@@ -61,7 +61,7 @@ it('keeps a table header with its first body row', async () => {
   const restore = keepForPrint(lines, elements);
   const kept = elements.map((element) => element.style.getPropertyValue(PRINT_KEEP));
   expect(kept.filter((value) => value !== '')).toHaveLength(1);
-  // Its row's 24px (no narrower on paper: jsdom has no scroll width) and a line for a wrap.
+  // Its row's 24px and a line for a wrap.
   expect(kept[header]).toBe('48px');
   restore();
   expect(elements[header].style.getPropertyValue(PRINT_KEEP)).toBe('');
@@ -90,5 +90,30 @@ it('keeps a heading through blank lines to a whole code line, which never breaks
   laidOut(elements, heights);
   const restore = keepForPrint(lines, elements);
   expect(elements[0].style.getPropertyValue(PRINT_KEEP)).toBe(`${(code - 1) * 24 + 51}px`);
+  restore();
+});
+
+it("measures a table's first row as the paper's column lays it out, not the screen's", async () => {
+  const { lines, elements } = await drawn('| a | b |\n| - | - |\n| long words | c |');
+  const editor = document.createElement('div');
+  editor.className = 'desktop-editor';
+  editor.append(...elements);
+  // Its first row is one line on screen and wraps onto four at the paper's width.
+  let widthMeasured = '';
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const paper = editor.classList.contains(PRINT_MEASURE);
+    if (paper) widthMeasured = editor.style.width;
+    const index = elements.indexOf(this);
+    const heights = [24, 0, paper ? 96 : 24];
+    const top = heights.slice(0, index).reduce((a, b) => a + b, 0);
+    return DOMRect.fromRect({ x: 0, y: top, width: 700, height: heights[index] ?? 0 });
+  });
+  const restore = keepForPrint(lines, elements);
+  expect(widthMeasured).toBe(`${PAPER_COLUMN}px`);
+  expect(editor.classList.contains(PRINT_MEASURE)).toBe(false);
+  expect(editor.style.width).toBe('');
+  expect(elements[0].style.getPropertyValue(PRINT_KEEP)).toBe(`${96 + 24}px`);
   restore();
 });
