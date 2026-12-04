@@ -70,7 +70,7 @@
   .desktop-editor :is(.h1, .h2, .h3, .h4, .h5, .h6) {
     --keep: max(4 * var(--line), var(--print-keep, 0px));
     break-after: avoid;
-    padding-bottom: calc(10px + var(--keep));
+    padding-bottom: var(--keep);
     margin-bottom: calc(-1 * var(--keep));
   }
 
