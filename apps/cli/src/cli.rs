@@ -7,8 +7,14 @@ use clap::{value_parser, Arg, ArgAction, ArgGroup, Command};
 
 use crate::i18n::t;
 
+/// A release build stamps the app's release version through
+/// `FUTO_NOTES_CLI_VERSION` (scripts/ci-build-cli.sh); a local build reports
+/// the crate version.
 pub fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+    match option_env!("FUTO_NOTES_CLI_VERSION") {
+        Some(version) => version,
+        None => env!("CARGO_PKG_VERSION"),
+    }
 }
 
 fn template() -> String {
