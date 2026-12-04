@@ -25,6 +25,8 @@ test('desktop language selection applies immediately', async ({ page }) => {
   await expect(languageOptions.getByRole('option')).toHaveText([
     'System',
     'English',
+    'Français',
+    '한국어',
     '简体中文',
     'Español',
   ]);
@@ -48,7 +50,8 @@ test('desktop language selection applies immediately', async ({ page }) => {
   await expect(languagePickerTrigger).toHaveAccessibleName('Language English');
 
   await languagePickerTrigger.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
 
   await expect(page).toHaveTitle(/FUTO 笔记/);
@@ -65,6 +68,8 @@ test('desktop language selection applies immediately', async ({ page }) => {
   await expect(localizedLanguageOptions.getByRole('option')).toHaveText([
     '跟随系统',
     'English',
+    'Français',
+    '한국어',
     '简体中文',
     'Español',
   ]);
