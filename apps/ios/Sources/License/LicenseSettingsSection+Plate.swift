@@ -94,7 +94,7 @@ extension LicenseSettingsSection {
                     .textCase(.uppercase)
                     .tracking(1.4)
                     .foregroundStyle(Theme.Plate.accent)
-                Text(localization.localizedText("license.card.productName"))
+                Text(localization.localizedText("app.name"))
                     .scaledFont(size: 26, weight: .bold, relativeTo: .title)
                     .textCase(.uppercase)
                     .tracking(0.6)
