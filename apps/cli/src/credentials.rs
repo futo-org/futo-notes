@@ -132,6 +132,7 @@ fn load_from(dir: &Path) -> CliResult<Option<Stored>> {
             user_id: file.user_id,
             collection_id: file.collection_id,
             vault_key,
+            regional_storage: None,
         },
     }))
 }

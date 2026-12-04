@@ -35,6 +35,7 @@ async fn connected_to(base: String) -> SyncSession {
                 user_id: "user".into(),
                 collection_id: "collection".into(),
                 vault_key: VAULT_KEY,
+                regional_storage: None,
             },
         )
         .await

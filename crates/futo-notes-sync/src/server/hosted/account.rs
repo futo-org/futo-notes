@@ -204,7 +204,7 @@ impl Http {
     }
 
     /// `GET /api/sessions` — every live session of this account.
-    pub(crate) async fn sessions(&self) -> Result<Vec<DeviceSession>, HostedError> {
+    pub(crate) async fn hosted_sessions(&self) -> Result<Vec<DeviceSession>, HostedError> {
         #[derive(Deserialize)]
         struct Body {
             sessions: Vec<SessionBody>,

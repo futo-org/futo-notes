@@ -173,7 +173,7 @@ impl HostedSetup {
 
     /// Every device signed in to this account, this one included.
     pub async fn sessions(&self) -> Result<Vec<DeviceSession>, HostedError> {
-        self.authorized().await?.sessions().await
+        self.authorized().await?.hosted_sessions().await
     }
 
     /// Signs a device out. When `session_id` is this device's own session,
@@ -189,7 +189,7 @@ impl HostedSetup {
         // Which session is this device's is the server's to say: the list is
         // read rather than a cached answer trusted.
         let own = http
-            .sessions()
+            .hosted_sessions()
             .await?
             .into_iter()
             .any(|session| session.current && session.id == session_id);

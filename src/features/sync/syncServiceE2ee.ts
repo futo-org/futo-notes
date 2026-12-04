@@ -29,6 +29,7 @@ import { isRecoverableSessionError } from './syncErrorClassification';
 import { deleteStoredCredentials, withCredentialLock } from './syncCredentialStore';
 import { sessionState } from './syncSessionState';
 import { clearLastSyncedAt, scrubLegacySyncStateIfConsumed } from './syncStateCleanup';
+import { errorText } from '$shared/errorText';
 
 export {
   forgetStoredSyncPassword,

@@ -180,6 +180,7 @@ impl From<PairedCredentials> for HostedCredentials {
             user_id: paired.user_id,
             collection_id: paired.collection_id,
             vault_key: paired.vault_key,
+            regional_storage: None,
         }
     }
 }
