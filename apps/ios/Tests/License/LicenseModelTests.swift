@@ -81,8 +81,9 @@ struct LicenseModelTests {
     }
 
     /// An activation that includes the app icon asks the shell to land on the
-    /// picker, once. Reading a stored license at launch is not an activation.
-    @Test("only an activation asks to land on the picker, and only once")
+    /// picker, once, and only when the purchase started from the picker's Buy.
+    /// Reading a stored license at launch is not an activation.
+    @Test("only an activation bought from the picker asks to land on it, and only once")
     func activationRequestsTheLanding() async {
         let defaults = InMemoryLicenseDefaults()
         LicenseStorage(defaults: defaults).write(
@@ -93,6 +94,26 @@ struct LicenseModelTests {
         await license.load()
         #expect(!license.pendingLanding)
 
+        // No Buy before the link, or the card's Buy last: the toast alone.
+        license.handle(URL(string: LicenseFixture.deepLink)!)
+        #expect(!license.pendingLanding)
+        license.buyStarted(from: .appIconPicker)
+        license.buyStarted(from: .licenseCard)
+        license.handle(URL(string: LicenseFixture.deepLink)!)
+        #expect(!license.pendingLanding)
+
+        // The picker's Buy is stored, so it survives the app being ended while
+        // the buyer is in the browser.
+        license.buyStarted(from: .appIconPicker)
+        let relaunched = LicenseModel(
+            storage: LicenseStorage(defaults: defaults), bundleId: LicenseFixture.devBundleId)
+        relaunched.handle(URL(string: LicenseFixture.deepLink)!)
+        #expect(relaunched.pendingLanding)
+        relaunched.consumeLanding()
+        relaunched.handle(URL(string: LicenseFixture.deepLink)!)
+        #expect(!relaunched.pendingLanding)
+
+        license.buyStarted(from: .appIconPicker)
         license.handle(URL(string: LicenseFixture.deepLink)!)
         #expect(license.pendingLanding)
 
@@ -241,6 +262,35 @@ struct LicenseModelTests {
         #expect(license.view?.status == .unlicensed)
         #expect(LicenseStorage(defaults: defaults).read() == nil)
         #expect(messages.isEmpty)
+    }
+
+    /// The picker's Buy is recorded in the license preferences, so Remove ends
+    /// it with the license: a link that arrives afterwards has no Buy before
+    /// it and gets the toast alone (license.md § Deep link).
+    @Test("remove forgets a Buy started from the picker")
+    func removeClearsTheBuyOrigin() {
+        let (license, defaults) = model()
+        license.buyStarted(from: .appIconPicker)
+        #expect(LicenseStorage(defaults: defaults).buyStartedInIconPicker)
+
+        license.remove()
+
+        #expect(!LicenseStorage(defaults: defaults).buyStartedInIconPicker)
+        license.handle(URL(string: LicenseFixture.deepLink)!)
+        #expect(!license.pendingLanding)
+    }
+
+    @Test("full reset forgets a Buy started from the picker")
+    func fullResetClearsTheBuyOrigin() async throws {
+        let (license, defaults) = model()
+        license.buyStarted(from: .appIconPicker)
+
+        try await performFullReset(
+            disconnectSync: {}, resetStore: {}, clearLicense: { license.clearForFullReset() })
+
+        #expect(!LicenseStorage(defaults: defaults).buyStartedInIconPicker)
+        license.handle(URL(string: LicenseFixture.deepLink)!)
+        #expect(!license.pendingLanding)
     }
 
     @Test("full reset invalidates an activation already in flight")

@@ -28,6 +28,7 @@ import com.futo.notes.ui.SettingsRow
 import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
 import kotlinx.coroutines.launch
+import uniffi.futo_notes_ffi.BuySource
 import uniffi.futo_notes_ffi.LicenseInclusion
 
 /**
@@ -134,6 +135,7 @@ private fun AppIconPicker(
         showsLanding = showsLanding,
         onSelect = { icon -> scope.launch { controller.select(icon) } },
         onBuy = {
+            license.buyStarted(BuySource.APP_ICON_PICKER)
             runCatching { openInCustomTab(context, license.appIconLinks.buy) }
                 .onFailure { Log.w(LICENSE_LOG_TAG, "nothing on this device opens checkout", it) }
         },

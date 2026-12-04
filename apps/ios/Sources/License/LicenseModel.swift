@@ -32,9 +32,11 @@ final class LicenseModel: ObservableObject {
     /// Which card to show, Rust's answer. `nil` until the license has been
     /// evaluated.
     @Published private(set) var plate: LicensePlate?
-    /// Set when an activation succeeds and the new license includes the app
-    /// icon: the shell should land on the picker (settings.md § Native app
-    /// icons). One-shot and never persisted — whoever presents it calls
+    /// Set when an activation succeeds, the new license includes the app icon,
+    /// and the purchase was started from the picker (its Buy, `buyStarted`, or
+    /// its Buy in App Store): the shell should land on the picker (settings.md
+    /// § Native app icons). The License card's Buy, a restore, or a link with
+    /// no Buy before it gets the toast alone. One-shot and never persisted — whoever presents it calls
     /// `consumeLanding()`.
     @Published private(set) var pendingLanding = false
     /// The Buy / Renew and "Lost your key?" destinations, from Rust, so no
@@ -110,15 +112,30 @@ final class LicenseModel: ObservableObject {
             surface: linkOut ? .linkOut : .keyOnly, appStoreOffered: appStoreOffered)
     }
 
-    /// Buy in the App Store. A completed purchase lands on the picker exactly
-    /// like a key activation (M5); Ask to Buy and a cancel say nothing.
-    func buyInAppStore() async {
+    /// Every Buy calls this as it starts: the web Buys as they leave for
+    /// checkout, Buy in the App Store as its sheet opens. Only the App icon
+    /// picker's makes the activation that follows land on the picker; a later
+    /// Buy from anywhere replaces it.
+    func buyStarted(from source: BuySource) {
+        storage.buyStartedInIconPicker = source == .appIconPicker
+    }
+
+    /// Buy in the App Store. A completed purchase started from the picker
+    /// lands on it exactly like a key activation; Ask to Buy and a cancel say
+    /// nothing. A buyer who already had a Licensed key has nothing new to pick.
+    /// The purchase never leaves the app, so a completed one spends the mark
+    /// it recorded, like an activation does; a pending or cancelled one leaves
+    /// it, as an abandoned web checkout does.
+    func buyInAppStore(from source: BuySource) async {
         guard !appStoreBusy else { return }
         appStoreBusy = true
         defer { appStoreBusy = false }
+        buyStarted(from: source)
         let included = includes.contains(.appIcon)
-        if await appStore.buy() {
-            land(wasIncluded: included)
+        guard await appStore.buy() else { return }
+        storage.buyStartedInIconPicker = false
+        if source == .appIconPicker, !included, includes.contains(.appIcon) {
+            pendingLanding = true
         }
     }
 
@@ -127,10 +144,7 @@ final class LicenseModel: ObservableObject {
         guard !appStoreBusy else { return }
         appStoreBusy = true
         defer { appStoreBusy = false }
-        let included = includes.contains(.appIcon)
-        if await appStore.restore() {
-            land(wasIncluded: included)
-        } else {
+        if !(await appStore.restore()) {
             announce(LocalizedMessage("license.appStore.nothingToRestore"))
         }
     }
@@ -148,14 +162,6 @@ final class LicenseModel: ObservableObject {
         let evidence = LicenseEvidence(key: view.status, appStore: appStoreOwned)
         includes = Set(licenseEvidenceIncludes(evidence: evidence))
         plate = licensePlate(evidence: evidence)
-    }
-
-    /// Only when the purchase newly includes the icon: a buyer who already had
-    /// a Licensed key has nothing new to pick.
-    private func land(wasIncluded: Bool) {
-        if !wasIncluded && includes.contains(.appIcon) {
-            pendingLanding = true
-        }
     }
 
     /// Reads preferences and performs RSA verification away from the actor that
@@ -262,7 +268,8 @@ final class LicenseModel: ObservableObject {
         storage.write(acceptance.pair)
         stateRevision += 1
         view = acceptance.view
-        pendingLanding = includes.contains(.appIcon)
+        pendingLanding = storage.buyStartedInIconPicker && includes.contains(.appIcon)
+        storage.buyStartedInIconPicker = false
         announce(LocalizedMessage("license.activated"))
     }
 }

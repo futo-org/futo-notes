@@ -65,11 +65,22 @@
   `license.svelte.test.ts` "does not let the startup snapshot overwrite a license"
 
 - **Landing after activation** _(ios, android)_. When an activation succeeds (deep link,
-  cold or warm; or a key or pair entered on the card) and the license now
-  includes the app icon, the `license.activated` toast still shows, Settings is
+  cold or warm; or a key or pair entered on the card), the license now
+  includes the app icon, **and the purchase was started from the App icon
+  picker's Buy**, the `license.activated` toast still shows, Settings is
   presented if it is not already, and the App icon picker opens over it with a
   one-time header above the grid: the coin, `license.explanationLicensed` in
   bold, and `settings.appIcon.license.landing` under it.
+- **Only the picker's Buy lands** (decision 2026-11-06). The License card's Buy
+  or Renew, a link with no Buy before it, a key typed after "I already paid",
+  and _(ios)_ Restore Purchases all activate with the toast alone; the card
+  itself shows the new license. Each Buy records where it was tapped as it
+  leaves for checkout, in the same preferences as the license, because the
+  buyer is in the browser and the OS may end the app before the link returns;
+  a later Buy replaces it, and the next activation (or Remove, or Full reset)
+  clears it. _(ios)_ Buy in App Store follows the same rule: from the picker's
+  ask it lands, from the card it does not. → `LicenseModel.buyStarted`,
+  `LicenseStorage.buyStartedInIconPicker`
 - The `license.activated` toast is shown inside the picker presentation, over the
   grid, so the user sees it during the landing (a banner on the screen beneath
   the picker would be hidden by it). It is shown once.
@@ -79,9 +90,8 @@
   shows; a pending landing is never kept for a later Settings visit.
 - The header exists only for that presentation: dismissing the picker and
   reopening shows the plain grid. Nothing is persisted; there is no "seen" flag.
-- If the picker is already open (the user bought from its sheet, or typed a key
-  after "I already paid"), the sheet dismisses itself and the grid re-renders
-  licensed with the same header.
+- If the picker is already open when a picker-started purchase activates, the
+  sheet dismisses itself and the grid re-renders licensed with the same header.
 - A cold-start link applies after the shell has painted; the picker is
   presented after, never gating the shell.
 - If the OS cannot change icons (`supportsAlternateIcons == false`) the landing

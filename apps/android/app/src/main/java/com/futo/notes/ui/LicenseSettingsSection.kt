@@ -36,6 +36,7 @@ import com.futo.notes.localization.Localization
 import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
 import kotlinx.coroutines.launch
+import uniffi.futo_notes_ffi.BuySource
 import uniffi.futo_notes_ffi.LicenseAction
 import uniffi.futo_notes_ffi.LicensePurchaseSurface
 import uniffi.futo_notes_ffi.LicenseStatus
@@ -133,6 +134,7 @@ fun LicenseSettingsSection(
     }
 
     fun openBuy() {
+        license.buyStarted(BuySource.LICENSE_CARD)
         runCatching { openInCustomTab(context, license.links.buy) }
             .onFailure { Log.w(LICENSE_LOG_TAG, "nothing on this device opens checkout", it) }
     }

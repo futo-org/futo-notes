@@ -34,7 +34,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The landing after activation (docs/spec/license.md § Deep link), through the
+ * The landing after activation (docs/spec/license.md § Deep link) — only after a
+ * Buy from the picker — through the
  * real app: a `futonotes://license/…` link delivered the way the browser
  * delivers it lands on the App icon picker over Settings, with the one-time
  * header, and reopening the picker shows the plain grid.
@@ -83,7 +84,13 @@ class AppIconLandingTest {
         compose.onNodeWithTag("app-icon-footnote").assertDoesNotExist()
     }
 
+    /** The Buy that started this purchase was the picker's ask (the only Buy that lands). */
+    private fun boughtFromThePicker() {
+        LicenseStorage(prefs).buyStartedInIconPicker = true
+    }
+
     @Test fun aColdStartLinkLandsOnThePickerOnce() {
+        boughtFromThePicker()
         val link = Intent(Intent.ACTION_VIEW, Uri.parse(LicenseFixture.deepLink))
             .setClass(context, MainActivity::class.java)
         ActivityScenario.launch<MainActivity>(link).use {
@@ -120,7 +127,23 @@ class AppIconLandingTest {
         }
     }
 
+    /** A purchase started from the License card's Buy (or a link with no Buy
+     *  before it) activates with the toast alone: the note list stays put. */
+    @Test fun aLinkWithoutAPickerBuyDoesNotLand() {
+        val link = Intent(Intent.ACTION_VIEW, Uri.parse(LicenseFixture.deepLink))
+            .setClass(context, MainActivity::class.java)
+        ActivityScenario.launch<MainActivity>(link).use {
+            compose.waitUntil(15_000) {
+                LicenseStorage(prefs).read() != null && hasNode(hasContentDescription("Settings"))
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag("app-icon-landing").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        }
+    }
+
     @Test fun aLinkFromTheBrowserLandsOnTheRunningApp() {
+        boughtFromThePicker()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val launches = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
