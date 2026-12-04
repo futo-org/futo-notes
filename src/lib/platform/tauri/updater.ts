@@ -28,11 +28,15 @@ export function readAppUpdateInstalling(): Promise<boolean> {
 
 /**
  * Downloads, verifies and installs the checked update, then restarts the app.
- * Rust saves the open note before the process ends, so resolving means the app
+ * Rust refuses unless the update it holds is `version`, the one the page showed.
+ * It saves the open note before the process ends, so resolving means the app
  * is on its way out.
  */
-export function installAppUpdate(onProgress: (event: InstallProgress) => void): Promise<void> {
+export function installAppUpdate(
+  version: string,
+  onProgress: (event: InstallProgress) => void,
+): Promise<void> {
   const channel = new Channel<InstallProgress>();
   channel.onmessage = onProgress;
-  return invoke<void>('app_update_install', { onProgress: channel });
+  return invoke<void>('app_update_install', { version, onProgress: channel });
 }

@@ -178,11 +178,14 @@ describe('install', () => {
     const upd = await fresh();
     checkMock.mockResolvedValue(makeUpdate('2.0.0'));
     await upd.check();
-    installMock.mockImplementation(async (onProgress: (r: number, t: number | null) => void) => {
-      onProgress(40, 100);
-    });
+    installMock.mockImplementation(
+      async (_version: string, onProgress: (r: number, t: number | null) => void) => {
+        onProgress(40, 100);
+      },
+    );
     await upd.install();
     expect(installMock).toHaveBeenCalledOnce();
+    expect(installMock.mock.calls[0][0]).toBe('2.0.0');
     expect(upd.percent).toBe(40);
     expect(upd.phase).toBe('restart');
   });
@@ -209,7 +212,11 @@ describe('install', () => {
     checkMock.mockResolvedValue(makeUpdate('2.0.0'));
     await upd.check();
     installMock.mockImplementation(
-      async (onProgress: (r: number, t: number | null) => void, onDownloadComplete: () => void) => {
+      async (
+        _version: string,
+        onProgress: (r: number, t: number | null) => void,
+        onDownloadComplete: () => void,
+      ) => {
         onProgress(1024, null);
         expect(upd.phase).toBe('downloading'); // can't compute completion → still downloading
         onDownloadComplete();

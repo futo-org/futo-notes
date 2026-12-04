@@ -122,21 +122,43 @@ pub(crate) fn app_update_installing(state: State<'_, AppState>) -> bool {
     state.update.installing.load(Ordering::SeqCst)
 }
 
+/// The stored update must be the one the page showed: a background check that
+/// finished after the click may have replaced it.
+fn checked_version_matches(checked: Option<&str>, requested: &str) -> Result<(), String> {
+    match checked {
+        None => Err("no update to install; check for updates first".to_owned()),
+        Some(found) if found != requested => Err(format!(
+            "the update found is now {found}, not {requested}; check for updates again"
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+/// Installs the update the last check found, which must be `version`, the one
+/// the page showed.
 #[tauri::command]
 pub(crate) async fn app_update_install(
     app: AppHandle,
     state: State<'_, AppState>,
+    version: String,
     on_progress: Channel<InstallProgress>,
 ) -> Result<(), String> {
     let checked = &state.update;
     checked
         .install_once(async {
-            let update = checked
-                .update
-                .lock()
-                .map_err(|_| "update state poisoned".to_owned())?
-                .clone()
-                .ok_or_else(|| "no update to install; check for updates first".to_owned())?;
+            let update = {
+                let stored = checked
+                    .update
+                    .lock()
+                    .map_err(|_| "update state poisoned".to_owned())?;
+                checked_version_matches(
+                    stored.as_ref().map(|update| update.version.as_str()),
+                    &version,
+                )?;
+                stored
+                    .clone()
+                    .ok_or_else(|| "no update to install".to_owned())?
+            };
             let mut received = 0;
             // Verifies the signature once, after the download. On Windows a
             // successful install never returns: the installer takes over and the
@@ -208,6 +230,22 @@ mod tests {
             assert_eq!(checked.install_once(async { Ok(()) }).await, Ok(()));
             assert_eq!(checked.install_once(async { Ok(()) }).await, refused);
         });
+    }
+
+    /// A silent hourly check can replace the stored update between the page's
+    /// Update click and the install; the page must not get a different version
+    /// than the one it showed.
+    #[test]
+    fn install_refuses_a_version_the_page_did_not_show() {
+        assert_eq!(checked_version_matches(Some("1.6.0"), "1.6.0"), Ok(()));
+        assert_eq!(
+            checked_version_matches(Some("1.6.1"), "1.6.0"),
+            Err("the update found is now 1.6.1, not 1.6.0; check for updates again".to_owned())
+        );
+        assert_eq!(
+            checked_version_matches(None, "1.6.0"),
+            Err("no update to install; check for updates first".to_owned())
+        );
     }
 
     #[test]

@@ -44,9 +44,11 @@ export { readAppUpdateInstalling };
  * Saves the pending title rename, then downloads, installs and restarts, all in
  * Rust, which saves the open note's body before the process ends. The caller
  * makes the title read-only first, so nothing arrives after the drain. Resolving
- * means the restart is under way.
+ * means the restart is under way. `version` is the update the page showed: Rust
+ * refuses a different one that a background check found meanwhile.
  */
 export async function installUpdate(
+  version: string,
   onProgress?: (received: number, total: number | null) => void,
   onDownloadComplete?: () => void,
 ): Promise<void> {
@@ -57,7 +59,7 @@ export async function installUpdate(
     if (fakeVersion()) return simulateInstall(onProgress, onDownloadComplete);
   }
 
-  await installAppUpdate((event) =>
+  await installAppUpdate(version, (event) =>
     event.event === 'downloading'
       ? onProgress?.(event.received, event.total)
       : onDownloadComplete?.(),

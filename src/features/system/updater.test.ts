@@ -53,7 +53,7 @@ describe('fake update mode (dev VITE_FAKE_UPDATE)', () => {
     vi.useFakeTimers();
     const progress: Array<[number, number | null]> = [];
     const done = vi.fn();
-    const p = installUpdate((received, total) => progress.push([received, total]), done);
+    const p = installUpdate('2.0.0', (received, total) => progress.push([received, total]), done);
     await vi.advanceTimersByTimeAsync(200 * 6 + 50);
     await p;
     expect(progress.at(-1)).toEqual([100, 100]);
@@ -107,7 +107,11 @@ describe('installUpdate', () => {
     ]);
     const progress: Array<[number, number | null]> = [];
     const onDownloadComplete = vi.fn();
-    await installUpdate((received, total) => progress.push([received, total]), onDownloadComplete);
+    await installUpdate(
+      '1.6.0',
+      (received, total) => progress.push([received, total]),
+      onDownloadComplete,
+    );
     expect(progress).toEqual([
       [40, 100],
       [100, 100],
@@ -117,15 +121,24 @@ describe('installUpdate', () => {
 
   it('leaves the restart to Rust, which saves the open note on the way out', async () => {
     installSends([]);
-    await installUpdate();
+    await installUpdate('1.6.0');
     expect(invokeMock).toHaveBeenCalledOnce();
+  });
+
+  it('names the version the page showed, so Rust refuses another one', async () => {
+    installSends([]);
+    await installUpdate('1.6.0');
+    expect(invokeMock).toHaveBeenCalledWith(
+      'app_update_install',
+      expect.objectContaining({ version: '1.6.0' }),
+    );
   });
 
   it('saves the pending title rename before Rust takes over the exit', async () => {
     installSends([]);
     let drained!: () => void;
     drainMock.mockImplementationOnce(() => new Promise<void>((resolve) => (drained = resolve)));
-    const install = installUpdate();
+    const install = installUpdate('1.6.0');
     // Long enough for the install's imports to settle and reach Rust if nothing held it.
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(drainMock).toHaveBeenCalledOnce();
@@ -137,6 +150,6 @@ describe('installUpdate', () => {
 
   it('propagates a failed download or install', async () => {
     invokeMock.mockRejectedValue('signature mismatch');
-    await expect(installUpdate()).rejects.toBe('signature mismatch');
+    await expect(installUpdate('1.6.0')).rejects.toBe('signature mismatch');
   });
 });

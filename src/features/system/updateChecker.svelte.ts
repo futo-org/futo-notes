@@ -164,6 +164,7 @@ class UpdateChecker {
 
   async install(): Promise<void> {
     if (!this.pending || this.busy) return;
+    const version = this.pending.version;
     this.#engaged = true;
     this.phase = 'downloading';
     this.received = 0;
@@ -171,6 +172,7 @@ class UpdateChecker {
     this.error = '';
     try {
       await installUpdate(
+        version,
         (received, total) => {
           this.received = received;
           this.total = total;
