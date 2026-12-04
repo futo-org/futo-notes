@@ -27,8 +27,10 @@ pub(crate) use access::removable;
 pub use redeem::{redeem_invite, PairedCredentials};
 
 /// Where an agent (or a person) learns to install the CLI; the invite prompt
-/// links it.
-pub const CLI_INFO_URL: &str = "https://gitlab.futo.org/futo-notes/futo-notes/-/tree/main/apps/cli";
+/// links it. The raw file, not GitLab's rendered page, so an agent fetching it
+/// gets the plain steps without a JavaScript-rendered page around them.
+pub const CLI_INFO_URL: &str =
+    "https://gitlab.futo.org/futo-notes/futo-notes/-/raw/main/apps/cli/README.md";
 /// How to update a self-hosted server.
 pub const SERVER_UPDATE_URL: &str = "https://gitlab.futo.org/futo-notes/futo-notes-server#updating";
 /// How long an unused invite lives. The server decides; this is what the

@@ -56,7 +56,7 @@ import ServerAccessGroups from './ServerAccessGroups.svelte';
 
 const LINK = 'http://127.0.0.1:3121/pair/TOKEN#SECRET';
 const LINKS = {
-  cliInfoUrl: 'https://gitlab.futo.org/futo-notes/futo-notes/-/tree/main/apps/cli',
+  cliInfoUrl: 'https://gitlab.futo.org/futo-notes/futo-notes/-/raw/main/apps/cli/README.md',
   serverUpdateUrl: 'https://gitlab.futo.org/futo-notes/futo-notes-server#updating',
   inviteMinutes: 30,
 };
