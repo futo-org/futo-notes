@@ -20,6 +20,7 @@ mod link_annotations;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod readable;
 #[cfg(target_os = "windows")]
 mod windows;
 
@@ -245,8 +246,9 @@ fn dispatch(window: &tauri::WebviewWindow, job: PrintJob, done: Done) {
     let _ = window.with_webview(move |webview| platform::print(webview, job, done));
 }
 
-/// Linux: a blank print is reported so the page can print again; a drawn one gets the link
-/// annotations WebKitGTK leaves out. Other engines' PDFs need nothing more.
+/// Every OS: output that is not a readable PDF with a page fails the export
+/// (`readable.rs`). Linux: a blank print is reported so the page can print again; a drawn
+/// one gets the link annotations WebKitGTK leaves out.
 #[cfg(target_os = "linux")]
 fn inspect(file: &Path, links: &[PrintedLink]) -> Result<jobs::Inspected, PdfExportError> {
     use blank_print::Drawing;
@@ -266,7 +268,11 @@ fn inspect(file: &Path, links: &[PrintedLink]) -> Result<jobs::Inspected, PdfExp
 }
 
 #[cfg(not(target_os = "linux"))]
-fn inspect(_file: &Path, _links: &Links) -> Result<jobs::Inspected, PdfExportError> {
+fn inspect(file: &Path, _links: &Links) -> Result<jobs::Inspected, PdfExportError> {
+    let bytes = std::fs::read(file)
+        .map_err(|error| PdfExportError::system(Reason::InvalidOutput, error))?;
+    readable::document(&bytes)
+        .map_err(|detail| PdfExportError::noted(Reason::InvalidOutput, detail))?;
     Ok(jobs::Inspected::Drawn)
 }
 

@@ -7,7 +7,9 @@
 //! instead of saved. Output this cannot read fails the export: it is never called drawn.
 
 use lopdf::content::{Content, Operation};
-use lopdf::{Document, Object};
+#[cfg(test)]
+use lopdf::Document;
+use lopdf::Object;
 
 /// What a printed PDF holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,14 +29,11 @@ const PAINTING: &[&str] = &[
 ];
 
 pub(super) fn classify(pdf: &[u8]) -> Drawing {
-    let document = match Document::load_mem(pdf) {
+    let document = match super::readable::document(pdf) {
         Ok(document) => document,
-        Err(error) => return Drawing::Invalid(error.to_string()),
+        Err(error) => return Drawing::Invalid(error),
     };
     let pages = document.get_pages();
-    if pages.is_empty() {
-        return Drawing::Invalid("the PDF has no page".into());
-    }
     let mut drawn = false;
     for &page in pages.values() {
         match Content::decode(&document.get_page_content(page)) {

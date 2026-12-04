@@ -54,9 +54,12 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
 - On Linux, an export whose pages print blank (nothing drawn on any page) is printed once more
   after the note makes itself ready again; blank again, it fails with "Couldn't export to PDF:
   the printed pages came out blank; try again" and leaves no PDF. A blank PDF is never saved
-  silently. Output that is not a readable PDF with pages fails the export ("the printed file
-  couldn't be read") and is never retried or saved. _(desktop)_ → `apps/tauri/src-tauri/src/pdf_export/blank_print.rs`,
+  silently. _(desktop)_ → `apps/tauri/src-tauri/src/pdf_export/blank_print.rs`,
   `src/lib/platform/tauri/exportPdf.ts`
+- On every OS, a print is parsed before it may be saved: output that is not a whole, readable
+  PDF with at least one page (a print cut short included, even one that starts like a PDF)
+  fails the export ("the printed file couldn't be read") and is never retried or saved.
+  _(desktop)_ → `apps/tauri/src-tauri/src/pdf_export/readable.rs`
 - The PDF is the open note as the editor shows it, its unsaved draft included: the title at
   the top of page 1, then the body, in the same fonts, sizes and spacing, always on the light
   palette whatever the theme. The window does not change while it prints. _(desktop)_

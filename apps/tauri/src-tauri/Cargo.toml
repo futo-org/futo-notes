@@ -81,6 +81,12 @@ tauri-plugin-updater = "2"
 # unplugging a display cannot strand the window off-screen. Its state file is
 # keyed by the bundle identifier, so dev/release/worktree builds never share one.
 tauri-plugin-window-state = "2"
+# "Export to PDF" (pdf_export/readable.rs): every OS's print is parsed, and must have a page,
+# before it may replace anything. On Linux it also finds blank prints (blank_print.rs) and,
+# since WebKitGTK writes no link annotations, where each link's text is drawn, appending the
+# links as an incremental update (link_annotations.rs). MIT. No default features: no rayon
+# pool, no clock.
+lopdf = { version = "0.47", default-features = false }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 tauri-plugin-single-instance = "2"
@@ -131,10 +137,6 @@ zbus = "5"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 x11rb = "0.13"
-# "Export to PDF" (pdf_export/link_annotations.rs): WebKitGTK writes no link annotations, so
-# the written PDF is read for where each link's text is drawn and the links are appended as
-# an incremental update. MIT. No default features: no rayon pool, no clock.
-lopdf = { version = "0.47", default-features = false }
 
 [lints]
 workspace = true

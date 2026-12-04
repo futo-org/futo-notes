@@ -456,7 +456,8 @@ fn owner_only(file: &Path) -> std::io::Result<()> {
     }
 }
 
-/// The engine wrote a PDF: something, starting with the PDF header.
+/// The engine wrote something starting with the PDF header (the platform look then parses it:
+/// `readable.rs`).
 fn check_pdf(file: &Path) -> Result<(), PdfExportError> {
     let invalid = |note: &str| PdfExportError::noted(Reason::InvalidOutput, note);
     let mut head = [0u8; 5];
