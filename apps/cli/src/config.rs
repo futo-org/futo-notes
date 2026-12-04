@@ -86,8 +86,11 @@ pub fn cache_dir() -> CliResult<PathBuf> {
     per_user(dirs::cache_dir(), "cache")
 }
 
+/// The lock directory. macOS has no XDG state directory (`dirs::state_dir` is
+/// `None` there), so it falls back to the local data directory,
+/// `~/Library/Application Support`; Linux always has a state directory.
 pub fn state_dir() -> CliResult<PathBuf> {
-    per_user(dirs::state_dir(), "state")
+    per_user(dirs::state_dir().or_else(dirs::data_local_dir), "state")
 }
 
 pub fn load() -> CliResult<Config> {
