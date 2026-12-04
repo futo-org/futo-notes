@@ -3,7 +3,7 @@ import UIKit
 // The open cell carries the note's own
 // keyboard toolbar: its own accessory on the note's toolbar state and handler. The cell is on
 // the same engine session, so Undo, Redo, bold, italic, strikethrough and link run on the
-// cell's selection; the field follows the engine afterwards. Block items and pictures cannot
+// cell's selection; the field follows the engine afterwards. Block items, Table and pictures cannot
 // go in a cell: the engine does not dim them there, so the host does (`cellDisabledItems`).
 // The hide-keyboard item leaves the cell.
 
@@ -11,7 +11,7 @@ extension TextFirstEditorController {
     /// Toolbar ids dimmed while a cell is open, on top of what the engine dims.
     static let cellDisabledItems: Set<String> = [
         "heading-1", "heading-2", "heading-3", "quote", "code-block", "bullet-list",
-        "ordered-list", "task-list", "indent", "outdent", "camera", "image",
+        "ordered-list", "task-list", "indent", "outdent", "table", "camera", "image",
     ]
 
     /// Whether a cell is open (the toolbar dims block items).

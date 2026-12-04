@@ -171,6 +171,14 @@ enum ToolbarSpec {
         ],
         [
             ToolbarItemSpec(
+                id: "table",
+                localizationPath: "editor.toolbar.table",
+                text: nil,
+                sfSymbol: "tablecells",
+                onlyInContainer: false,
+                action: .exec
+            ),
+            ToolbarItemSpec(
                 id: "camera",
                 localizationPath: "editor.toolbar.takePhoto",
                 text: nil,

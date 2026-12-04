@@ -500,7 +500,8 @@
         "headingOne": "Überschrift 1",
         "headingTwo": "Überschrift 2",
         "headingThree": "Überschrift 3",
-        "codeBlock": "Codeblock"
+        "codeBlock": "Codeblock",
+        "table": "Tabelle"
       },
       "selectionToolbar": {
         "accessibilityLabel": "Textformatierung",

@@ -3,7 +3,7 @@
 - When the editor body is focused, a formatting toolbar docks above the soft
   keyboard: Undo/Redo, Bold, Italic, Strikethrough, Link, Text/H1/H2/H3, Quote,
   Code block, Bullet/Ordered/Task list, Indent/Outdent (visible everywhere,
-  greyed out where nothing sensible can happen), Camera, Image — horizontally scrollable, with a collapse chevron
+  greyed out where nothing sensible can happen), Table, Camera, Image — horizontally scrollable, with a collapse chevron
   that blurs the editor (dropping both the keyboard and the toolbar). Verified
   emulator + simulator 2026-07-08 for the original controls (Link sat after
   Strikethrough). → packages/editor/src/toolbar.ts

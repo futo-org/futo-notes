@@ -500,7 +500,8 @@
         "headingOne": "Heading 1",
         "headingTwo": "Heading 2",
         "headingThree": "Heading 3",
-        "codeBlock": "Code block"
+        "codeBlock": "Code block",
+        "table": "Table"
       },
       "selectionToolbar": {
         "accessibilityLabel": "Text formatting",

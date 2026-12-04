@@ -500,7 +500,8 @@
         "headingOne": "Titre 1",
         "headingTwo": "Titre 2",
         "headingThree": "Titre 3",
-        "codeBlock": "Bloc de code"
+        "codeBlock": "Bloc de code",
+        "table": "Tableau"
       },
       "selectionToolbar": {
         "accessibilityLabel": "Mise en forme du texte",

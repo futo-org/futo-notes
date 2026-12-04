@@ -124,10 +124,10 @@ private val measuredWithoutSpace = Modifier.clearAndSetSemantics {}.layout { mea
     layout(0, 0) {}
 }
 
-/** Toolbar ids that are dimmed and inert in a table cell: headings, quote, code block, lists, indent and pictures. */
+/** Toolbar ids that are dimmed and inert in a table cell: headings, quote, code block, lists, indent, table and pictures. */
 private val cellDisabledItems: Set<String> = setOf(
     "paragraph", "heading-1", "heading-2", "heading-3", "quote", "code-block", "bullet-list", "ordered-list",
-    "task-list", "indent", "outdent", "camera", "image",
+    "task-list", "indent", "outdent", "table", "camera", "image",
 )
 
 /** Every toolbar item that changes the note: all but Dismiss. */
@@ -153,5 +153,6 @@ internal fun runToolbar(controller: TextFirstController, id: String) {
         "task-list" -> controller.block(EditorBlockCommand.TaskList)
         "indent" -> controller.block(EditorBlockCommand.Indent)
         "outdent" -> controller.block(EditorBlockCommand.Outdent)
+        "table" -> controller.block(EditorBlockCommand.Table(3u, 3u))
     }
 }

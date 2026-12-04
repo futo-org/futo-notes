@@ -61,6 +61,7 @@ pub fn toolbar_highlights(state: &ToolbarState) -> ToolbarHighlights {
         (ToolbarCommand::OrderedList, &["ordered-list"]),
         (ToolbarCommand::TaskList, &["task-list"]),
         (ToolbarCommand::CodeBlock, &["code-block"]),
+        (ToolbarCommand::Table, &["table"]),
         (ToolbarCommand::Image, &["camera", "image"]),
     ] {
         if !state.allowed.contains(&command) {

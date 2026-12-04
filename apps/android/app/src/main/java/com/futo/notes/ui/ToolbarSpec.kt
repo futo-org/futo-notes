@@ -176,6 +176,14 @@ object ToolbarSpec {
         ),
         listOf(
             ToolbarItemSpec(
+                id = "table",
+                localizationPath = "editor.toolbar.table",
+                text = null,
+                material = "table",
+                onlyInContainer = false,
+                action = ToolbarItemAction.Exec,
+            ),
+            ToolbarItemSpec(
                 id = "camera",
                 localizationPath = "editor.toolbar.takePhoto",
                 text = null,

@@ -69,6 +69,7 @@ fn a_command_the_engine_leaves_out_of_allowed_is_dimmed() {
         "bullet-list",
         "ordered-list",
         "task-list",
+        "table",
         "camera",
         "image",
     ] {
@@ -77,7 +78,14 @@ fn a_command_the_engine_leaves_out_of_allowed_is_dimmed() {
     assert!(!h.disabled.contains(&"code-block"));
     // In a paragraph every one of them acts.
     let plain = toolbar_highlights(&state("plain\n", 0, 0));
-    for id in ["heading-1", "quote", "bullet-list", "code-block", "image"] {
+    for id in [
+        "heading-1",
+        "quote",
+        "bullet-list",
+        "code-block",
+        "table",
+        "image",
+    ] {
         assert!(!plain.disabled.contains(&id), "{id} should be enabled");
     }
 }

@@ -495,7 +495,8 @@
         "headingOne": "제목 1",
         "headingTwo": "제목 2",
         "headingThree": "제목 3",
-        "codeBlock": "코드 블록"
+        "codeBlock": "코드 블록",
+        "table": "표"
       },
       "selectionToolbar": {
         "accessibilityLabel": "텍스트 서식",

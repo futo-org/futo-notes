@@ -106,6 +106,7 @@ extension TextFirstEditorController {
         case "task-list": block(.taskList)
         case "indent": block(.indent)
         case "outdent": block(.outdent)
+        case "table": block(.table(rows: 3, columns: 3))
         case "link": presentLinkPrompt(localization: linkLocalization ?? Localization.system())
         default: break  // camera and image (M5)
         }

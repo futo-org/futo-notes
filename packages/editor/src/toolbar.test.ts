@@ -26,7 +26,7 @@ describe('toolbar manifest', () => {
       ['bold', 'italic', 'strikethrough', 'link'],
       ['paragraph', 'heading-1', 'heading-2', 'heading-3', 'quote', 'code-block'],
       ['bullet-list', 'ordered-list', 'task-list', 'outdent?', 'indent?'],
-      ['camera', 'image'],
+      ['table', 'camera', 'image'],
     ]);
     expect(TOOLBAR_DISMISS.id).toBe('dismiss');
     expect(TOOLBAR_DISMISS.action).toEqual({ kind: 'dismiss' });
@@ -54,6 +54,7 @@ describe('toolbar manifest', () => {
       'task-list',
       'outdent',
       'indent',
+      'table',
     ]);
   });
 
