@@ -46,7 +46,9 @@ pub enum SetupStep {
     /// The account is scheduled for deletion. Nothing syncs until it is
     /// restored; `purge_at` (RFC 3339) is when that stops being possible.
     PendingDeletion { purge_at: String },
-    /// Signed in, with no storage region yet. The choice is permanent.
+    /// Signed in, with no storage region yet. No longer returned:
+    /// [`HostedSetup::current_step`] chooses the region itself. Kept until
+    /// the shells drop their region screens.
     ChooseRegion,
     /// Signed in, no vault yet, and the deployment sells subscriptions that
     /// this account does not have. Creating a vault is an entitlement-gated
@@ -75,10 +77,11 @@ impl HostedSetup {
 
     /// Which screen to show, read from the server and this device and from
     /// nothing remembered: the account (is there a session, is a deletion
-    /// pending, is there a region), whether the vault has key material,
+    /// pending), whether the vault has key material,
     /// whether this device holds the vault key, and — only when there is no
     /// vault — whether this deployment sells subscriptions and the account
-    /// has one.
+    /// has one. An account with no region gets one here, the closest
+    /// (`choose_closest_region`), so no step asks for it.
     pub async fn current_step(&self) -> Result<SetupStep, HostedError> {
         // This device's own fact first: a setup with nowhere to keep a vault
         // key says so before spending a round trip finding out.
@@ -91,8 +94,10 @@ impl HostedSetup {
                 purge_at: deletion.purge_at,
             });
         }
+        // Nobody is asked where to store their notes: the region this
+        // device reaches fastest is chosen here, once, and setup moves on.
         if account.region.is_none() {
-            return Ok(SetupStep::ChooseRegion);
+            self.choose_closest_region().await?;
         }
         let collection = self.collection().await?;
         if self.key_material(&collection).await?.is_some() {

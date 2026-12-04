@@ -20,15 +20,18 @@ import { REPO_ROOT } from './run-state.mjs';
 import { assert, assertEqual } from './waits-and-assertions.mjs';
 
 /**
- * A brand-new account signs in, chooses its region, subscribes, chooses a
- * vault password, is shown a recovery key once, and reaches a first sync.
+ * A brand-new account signs in, gets a region without being asked, subscribes,
+ * chooses a vault password, is shown a recovery key once, and reaches a first
+ * sync.
  */
 export async function hostedNoVaultShapeReachesAFirstSync(a, _b, server) {
-  const account = await hostedConnect(a, server, { regionId: 'eu-central' });
+  const account = await hostedConnect(a, server);
 
   assertEqual(account.step, 'ready', 'the wizard should finish on the account card');
   assertEqual(account.email, hostedEmail(server), 'the account card names who is signed in');
-  assertEqual(account.region, 'eu-central', 'the account lives in the region it chose');
+  // Every stack region runs on this machine, so which one is fastest is not
+  // predictable; that one was chosen at all is.
+  assert(account.region, 'the account was given a region without being asked');
   assert(account.billing?.entitled === true, 'the account may write after checkout');
   assertEqual(account.banner, 'none', 'a paid-up account shows no banner');
 

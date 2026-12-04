@@ -12,19 +12,17 @@
   SyncView.swift _(iOS)_, HostedSyncSections.kt + SyncScreen.kt _(Android)_
 - **Which step the wizard is on is computed from server facts, never
   remembered.** Rust's `current_step` reads the account (`GET /api/account`):
-  whether there is a session, whether a deletion is pending, whether a region is
-  chosen; then whether the vault has key material and whether this device holds
+  whether there is a session and whether a deletion is pending, choosing a region
+  first if the account has none; then whether the vault has key material and whether this device holds
   the vault key; and — only when there is no vault — whether the account may
   write. Quitting halfway and reopening therefore lands on the right screen by
   construction; no shell keeps a wizard position, and none may start. → `hosted/vault.rs`
   `current_step`, `createHostedSyncSettings.svelte.ts`; guarded by "the step is
   read from the state machine, never remembered here" in `HostedSetupModelTest.kt`
   (Android), the surviving reference shell suite for the hosted wizard
-  > **Gap:** iOS and Android have no screen for `chooseRegion` or
-  > `pendingDeletion` yet and show the loading screen and the account card for
-  > them (plan M4, M6).
-- **Two shapes, plus a lapse.** No vault yet: sign in → choose a region →
-  subscribe → choose a vault password → save the recovery key → sync. Vault
+  > **Gap:** iOS and Android have no screen for `pendingDeletion` yet and show
+  > the account card for it (plan M6).
+- **Two shapes, plus a lapse.** No vault yet: sign in → subscribe → choose a vault password → save the recovery key → sync. Vault
   exists: sign in → unlock → sync, with no region or subscribe step. Subscribe
   cannot be skipped in the first shape because writing the vault key is
   entitlement-gated. A lapsed account that has a vault unlocks and reads like
@@ -41,12 +39,19 @@
   before. → `hosted/sign_in.rs` `complete_sign_in`,
   `HostedError::SignUpNotAllowed`; `tests/hosted_scenarios/sign_in.rs`
   (`a_refused_sign_in_ends_it`)
-- **The region is chosen once, and the screen says so.** It lists
-  the deployment's regions by their own names and descriptions with none
-  selected, states that the choice is permanent, and enables its button only
-  once one is picked. A region another device already chose is not an error:
-  the account is read again and the wizard moves on. → RegionStep.svelte,
-  `hosted/account.rs` `choose_region`
+- **Nobody is asked for a region; it is chosen once, for them.** The first
+  `current_step` after sign-in on an account with no region times a few
+  `GET /readyz` requests to each region's storage service (the first to each
+  is not counted, since it pays for the connection), and chooses the fastest.
+  A region that errors or takes over 3 seconds is left out; when none answers,
+  the deployment's first region is chosen, so setup never stops here. The
+  choice is permanent. A region another device already chose is not an
+  error: the account is read again and setup moves on. `SetupStep::ChooseRegion`
+  is no longer returned; the shells' region screens (RegionStep.svelte and the
+  native ones) are unreachable until they are removed. → `hosted/account.rs`
+  `choose_closest_region`, `choose_region`; guarded by
+  `hosted/tests/closest_region.rs` and `tests/hosted_scenarios/account_lifecycle.rs`
+  (`a_region_is_chosen_once`)
 - **Sign-in opens the system browser and comes back to the app on loopback**
   _(desktop)_. Each sign-in listens on `127.0.0.1` on a port the OS picks and
   asks the API to redirect there (`http://127.0.0.1:<port>/sign-in`). The one

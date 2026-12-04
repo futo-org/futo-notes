@@ -87,7 +87,7 @@
     - |
       if [ -n "$RELEASE_TAG" ] && ! echo "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
         export FUTO_HOSTED_SYNC=true
-        export FUTO_HOSTED_SERVER_BAKED=https://notes-staging.apps.futo.network
+        export FUTO_HOSTED_SERVER_BAKED=https://notes-staging.futo.cloud
         echo "Prerelease tag $RELEASE_TAG — internal build, hosted sync ON, baked hosted server: $FUTO_HOSTED_SERVER_BAKED"
       else
         echo "Hosted sync OFF (release build, or no release version)"
