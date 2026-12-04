@@ -50,7 +50,7 @@ build_ios_native_task:
     # rather than the production one (C3, ADR 0003 decision 2).
     - |
       if [ -z "${RELEASE_TAG:-}" ] && [ -n "${CI_DEFAULT_BRANCH:-}" ] && [ "${CI_COMMIT_BRANCH:-}" = "${CI_DEFAULT_BRANCH}" ]; then
-        export FUTO_HOSTED_SERVER_BAKED=https://notes-staging.apps.futo.network
+        export FUTO_HOSTED_SERVER_BAKED=https://notes-staging.futo.cloud
         echo "Default-branch build — internal dogfood, baked hosted server: $FUTO_HOSTED_SERVER_BAKED"
       fi
     # Two different mtime lies have to be undone before cargo looks at the

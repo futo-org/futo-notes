@@ -17,7 +17,7 @@ variable for; a stable `vX.Y.Z` tag — the one that reaches Play — does not. 
 
 Everywhere the flag turns on for an internal build (debug, the iOS
 default-branch dogfood archive, the Android prerelease-tag build), CI also
-sets `FUTO_HOSTED_SERVER_BAKED=https://notes-staging.apps.futo.network` before the
+sets `FUTO_HOSTED_SERVER_BAKED=https://notes-staging.futo.cloud` before the
 Rust FFI build, so the hosted address compiled into that build is staging, not
 production; a store build sets neither and keeps `notes.futo.cloud`. →
 `crates/futo-notes-sync/src/hosted/address.rs`, ADR 0003 decision 2

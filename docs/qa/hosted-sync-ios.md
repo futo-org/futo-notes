@@ -206,7 +206,7 @@ build) or a device dev build signed for a `.dev` app that also exists in App Sto
 Connect; `com.futo.notes.sync.monthly` created in App Store Connect as an
 auto-renewable subscription in its own group, $5.75/month, Family Sharing **off**, with
 the Paid Apps agreement in force; two sandbox Apple Accounts (one with a US storefront,
-one not); and the staging server (`notes-staging.apps.futo.network`) configured with
+one not); and the staging server (`notes-staging.futo.cloud`) configured with
 the App Store provider (bundle id, issuer, key id, `.p8`, the product id, sandbox
 accepted) and App Store Server Notifications v2 pointed at it. Sandbox renews monthly
 every 5 minutes.
