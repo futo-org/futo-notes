@@ -397,3 +397,49 @@ fn a_standard_file_url_with_literal_parentheses_is_scrubbed() {
         "fetch file://<vault>/<folder>/<note>.md failed"
     );
 }
+
+#[test]
+fn a_known_folder_name_that_starts_a_longer_file_name_does_not_cut_it_short() {
+    let context = CrashReportScrubContext {
+        vault_root: "/vault".into(),
+        folder_paths: vec!["Work".into()],
+        ..CrashReportScrubContext::default()
+    };
+    assert_eq!(
+        scrub_error(r#"open "/vault/Work Confidential.png" failed"#, &context),
+        r#"open "<vault>/<file>.png" failed"#
+    );
+    assert_eq!(
+        scrub_error("open /vault/Work Confidential.png failed", &context),
+        "open <vault>/<file>.png failed"
+    );
+    assert_eq!(
+        scrub_error(r#"open "/vault/Work(2) Confidential" failed"#, &context),
+        r#"open "<vault>/<file>" failed"#
+    );
+    // The folder itself, then punctuation, is still just the folder.
+    assert_eq!(
+        scrub_error("cannot list /vault/Work: busy", &context),
+        "cannot list <vault>/<folder>: busy"
+    );
+    assert_eq!(
+        scrub_error(r#"cannot list "/vault/Work""#, &context),
+        r#"cannot list "<vault>/<folder>""#
+    );
+}
+
+#[test]
+fn a_known_folder_does_not_cut_a_percent_encoded_longer_name_short() {
+    let context = CrashReportScrubContext {
+        vault_root: "/vault".into(),
+        folder_paths: vec!["Work".into()],
+        ..CrashReportScrubContext::default()
+    };
+    assert_eq!(
+        scrub_error(
+            "fetch file:///vault/Work%20Confidential.png failed",
+            &context
+        ),
+        "fetch file://<vault>/<file>.png failed"
+    );
+}

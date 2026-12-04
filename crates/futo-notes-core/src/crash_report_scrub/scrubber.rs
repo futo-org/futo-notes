@@ -20,6 +20,8 @@ use std::collections::HashSet;
 struct PathSpan {
     line_end: usize,
     heuristic_end: usize,
+    /// The quote the path opened with, which closes it.
+    quote: Option<char>,
 }
 
 /// A vault-relative path the vault holds, in the form it takes after a root.
@@ -211,6 +213,7 @@ impl Scrubber {
         PathSpan {
             line_end,
             heuristic_end,
+            quote: opening_quote,
         }
     }
 
@@ -246,6 +249,11 @@ impl Scrubber {
             // list does not hold; a shorter known path would stop short too.
             if !known.is_note && text[end..span.heuristic_end.max(end)].contains(is_separator) {
                 break;
+            }
+            // A folder name that only starts a longer file name (`Work` of
+            // `Work Confidential.png`) is not the whole path.
+            if !known.is_note && !folder_ends_path(text, end, span) {
+                continue;
             }
             return (
                 end,
@@ -322,6 +330,23 @@ impl Scrubber {
         }
         output.push_str(&text[cursor..]);
         output
+    }
+}
+
+/// Whether a known folder matched up to `end` is all of the path: the span
+/// ends there, a quoted path's closing quote follows, or an unquoted path is
+/// followed by sentence punctuation. Anything else (a space, a bracket, an
+/// escape) may be more of the name, and the heuristic then takes it too.
+fn folder_ends_path(text: &str, end: usize, span: PathSpan) -> bool {
+    let Some(next) = text[end..].chars().next() else {
+        return true;
+    };
+    if end >= span.line_end {
+        return true;
+    }
+    match span.quote {
+        Some(quote) => next == quote,
+        None => matches!(next, ':' | ',' | ';' | '.' | ')' | ']' | '}' | '!' | '?'),
     }
 }
 
