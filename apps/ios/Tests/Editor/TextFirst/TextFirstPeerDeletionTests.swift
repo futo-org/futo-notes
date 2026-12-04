@@ -42,8 +42,8 @@
                 #expect(!controller.dirty)
             }
 
-            func title(in view: UIView) -> UITextField? {
-                if let field = view as? UITextField { return field }
+            func title(in view: UIView) -> UITextView? {
+                if let field = view as? TitleTextView { return field }
                 return view.subviews.lazy.compactMap { self.title(in: $0) }.first
             }
 
@@ -283,8 +283,16 @@
             try await screen.open()
             defer { screen.tearDown() }
             let title = try #require(screen.title(in: screen.host.view))
-            title.text = "unfinished title"
-            title.sendActions(for: .editingChanged)
+            #expect(title.becomeFirstResponder())
+            // Replace the whole title the way a keystroke does: ask the delegate, then insert.
+            title.selectedTextRange = title.textRange(
+                from: title.beginningOfDocument, to: title.endOfDocument)
+            let replaced = NSRange(location: 0, length: (title.text ?? "").utf16.count)
+            if title.delegate?.textView?(
+                title, shouldChangeTextIn: replaced, replacementText: "unfinished title") ?? true
+            {
+                title.insertText("unfinished title")
+            }
             #expect(!screen.controller.dirty)
             try await screen.peerDelete()
             #expect(screen.path == [.note("note")])
