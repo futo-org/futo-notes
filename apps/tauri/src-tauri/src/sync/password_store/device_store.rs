@@ -88,6 +88,13 @@ fn deleted_while_away(account: &str) -> String {
     format!("~deleted|{account}")
 }
 
+/// The file key that records "an OS keyring has held this device's secrets".
+/// Not a secret. With it present, a lookup the file cannot answer while the
+/// keyring cannot be reached is an error, not "nothing there": the answer may
+/// be in the keyring, and a caller that read "absent" would treat a vault it
+/// holds as unclaimed.
+const KEYRING_USED: &str = "~keyring-in-use";
+
 /// This device's secret store: the OS keyring, or the [`FileStore`] when the
 /// machine has no OS secret store at all.
 ///
@@ -107,6 +114,29 @@ pub(super) struct DeviceStore<K, F> {
 }
 
 impl<K: SecretStore, F: SecretStore> DeviceStore<K, F> {
+    /// Notes, once, that the keyring answered: from then on its absence is an
+    /// unknown, not an empty store. Best effort.
+    fn note_keyring_reached(&self) {
+        if matches!(self.file.get(KEYRING_USED), Ok(None)) {
+            let _ = self.file.set(KEYRING_USED, "1");
+        }
+    }
+
+    /// What this device knows of `account` with no keyring to ask.
+    fn get_without_keyring(&self, account: &str) -> Result<Option<String>, String> {
+        if let Some(secret) = self.file.get(account)? {
+            return Ok(Some(secret));
+        }
+        if self.file.get(&deleted_while_away(account))?.is_none()
+            && self.file.get(KEYRING_USED)?.is_some()
+        {
+            return Err(
+                "the OS secret store that holds this secret cannot be reached right now".to_owned(),
+            );
+        }
+        Ok(None)
+    }
+
     /// Applies a tombstone left while the keyring was away: the keyring's copy
     /// of `account`, if it has one, is older than that delete, so it goes.
     /// Whether a tombstone was there.
@@ -127,6 +157,7 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
     fn get(&self, account: &str) -> Result<Option<String>, String> {
         match self.keyring.get(account) {
             Ok(found) => {
+                self.note_keyring_reached();
                 let deleted_since = self.settle_tombstone(account, found.is_some())?;
                 if found.is_some() && !deleted_since {
                     return Ok(found);
@@ -140,7 +171,7 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
                 }
                 Ok(Some(secret))
             }
-            Err(_) if !(self.os_store_present)() => self.file.get(account),
+            Err(_) if !(self.os_store_present)() => self.get_without_keyring(account),
             Err(e) => Err(e),
         }
     }
@@ -148,6 +179,7 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
     fn set(&self, account: &str, secret: &str) -> Result<(), String> {
         match self.keyring.set(account, secret) {
             Ok(()) => {
+                self.note_keyring_reached();
                 // The keyring copy wins every read; this only stops an older
                 // value lingering on disk, and a tombstone from before this
                 // write must not drop it.
@@ -162,7 +194,10 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
 
     fn delete(&self, account: &str) -> Result<(), String> {
         let keyring = match self.keyring.delete(account) {
-            Ok(()) => self.file.delete(&deleted_while_away(account)),
+            Ok(()) => {
+                self.note_keyring_reached();
+                self.file.delete(&deleted_while_away(account))
+            }
             Err(_) if !(self.os_store_present)() => {
                 self.file.set(&deleted_while_away(account), "1")
             }

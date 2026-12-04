@@ -128,6 +128,50 @@ fn a_forget_made_while_the_keyring_is_away_still_wins_when_it_returns() {
 }
 
 #[test]
+fn a_hosted_vault_in_a_keyring_that_is_away_does_not_read_as_unclaimed() {
+    // The vault key and its account live in the keyring. Launched with the
+    // Secret Service not running, a lookup that reads "nothing here" would let
+    // a sign-in to ANOTHER account pass the account check and upload this
+    // vault's notes to it. It must be an error until the keyring is back.
+    let keyring = Switchable::new();
+    let secrets = KeyringVaultSecrets {
+        root: "/vault".into(),
+        server: "https://hosted.example".to_owned(),
+        store: Box::new(device(keyring.clone(), absent)),
+    };
+    secrets.set_vault_key(&[7u8; 32]).unwrap();
+    secrets.set_vault_account("account-1").unwrap();
+
+    keyring.set_up(false);
+    assert!(secrets.vault_key().is_err());
+    assert!(secrets.vault_account().is_err());
+
+    keyring.set_up(true);
+    assert_eq!(
+        secrets.vault_account().unwrap(),
+        Some("account-1".to_owned())
+    );
+}
+
+#[test]
+fn a_secret_saved_while_the_keyring_is_away_reads_back_and_a_forgotten_one_reads_as_absent() {
+    let keyring = Switchable::new();
+    let store = device(keyring.clone(), absent);
+    let root = Path::new("/vault");
+    set_impl(&store, root, "first").unwrap();
+    session_token_set_impl(&store, root, "token").unwrap();
+
+    keyring.set_up(false);
+    set_impl(&store, root, "typed-again").unwrap();
+    assert_eq!(
+        get_impl(&store, root).unwrap(),
+        Some("typed-again".to_owned())
+    );
+    session_token_delete_impl(&store, root).unwrap();
+    assert_eq!(session_token_get_impl(&store, root).unwrap(), None);
+}
+
+#[test]
 fn with_no_os_secret_store_every_secret_survives_in_the_file() {
     // The reported bug: a Hyprland desktop with no Secret Service asked
     // for the sync password on every launch because nothing was kept.
