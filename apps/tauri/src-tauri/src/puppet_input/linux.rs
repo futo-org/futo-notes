@@ -1,6 +1,6 @@
 //! Linux: each step as a `GdkEvent`, straight to the WebKitGTK widget.
 
-use super::{gtk_scroll_units, Phase, Sent, Step};
+use super::{gtk_scroll_units, widget_coordinate, Phase, Sent, Step};
 
 /// GDK's event clock: milliseconds, as a real event's `time`. WebKitGTK counts a double
 /// click by these, as GDK does.
@@ -9,15 +9,40 @@ pub(crate) fn gdk_time() -> u32 {
     (glib::monotonic_time() / 1000) as u32
 }
 
-/// The web view's size in CSS px: its GTK allocation.
+/// How many GTK widget pixels one CSS pixel takes: the page's `devicePixelRatio` over the
+/// widget's own (whole-number) GDK scale. They differ when WebKitGTK scales the page by the
+/// font DPI, as under XWayland at a fractional scale: at 1.6, CSS 430,200 is widget 688,320,
+/// and sent unscaled a click landed at CSS 269,125. The page's own ratio, not one worked out
+/// here from the DPI, because how WebKitGTK turns DPI into a ratio varies by version.
 #[cfg(target_os = "linux")]
-pub(super) fn view_size(webview: &tauri::webview::PlatformWebview) -> Result<(f64, f64), String> {
+fn css_scale(view: &gtk::Widget, pixel_ratio: Option<f64>) -> f64 {
     use gtk::prelude::*;
 
-    let allocation = webview.inner().allocation();
+    let Some(pixel_ratio) = pixel_ratio else {
+        return 1.0;
+    };
+    let scale = pixel_ratio / f64::from(view.scale_factor().max(1));
+    if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    }
+}
+
+/// The web view's size in CSS px: its GTK allocation over [`css_scale`].
+#[cfg(target_os = "linux")]
+pub(super) fn view_size(
+    webview: &tauri::webview::PlatformWebview,
+    pixel_ratio: Option<f64>,
+) -> Result<(f64, f64), String> {
+    use gtk::prelude::*;
+
+    let view = webview.inner();
+    let allocation = view.allocation();
+    let scale = css_scale(view.upcast_ref(), pixel_ratio);
     Ok((
-        f64::from(allocation.width()),
-        f64::from(allocation.height()),
+        f64::from(allocation.width()) / scale,
+        f64::from(allocation.height()) / scale,
     ))
 }
 
@@ -29,6 +54,7 @@ pub(super) fn view_size(webview: &tauri::webview::PlatformWebview) -> Result<(f6
 pub(super) fn send_event(
     webview: &tauri::webview::PlatformWebview,
     step: Step,
+    pixel_ratio: Option<f64>,
 ) -> Result<Sent, String> {
     use glib::translate::{ToGlibPtr, ToGlibPtrMut};
     use gtk::gdk;
@@ -37,14 +63,17 @@ pub(super) fn send_event(
     let view = webview.inner();
     let allocation = view.allocation();
     let window = view.window().ok_or("the web view has no GDK window yet")?;
+    // The step is in CSS px; GDK wants widget px.
+    let scale = css_scale(view.upcast_ref(), pixel_ratio);
+    let (x, y) = (
+        widget_coordinate(step.x, scale, f64::from(allocation.width())),
+        widget_coordinate(step.y, scale, f64::from(allocation.height())),
+    );
     // A widget without a window of its own draws in its parent's, whose origin is not its own.
     let (x, y) = if view.has_window() {
-        (step.x, step.y)
+        (x, y)
     } else {
-        (
-            step.x + f64::from(allocation.x()),
-            step.y + f64::from(allocation.y()),
-        )
+        (x + f64::from(allocation.x()), y + f64::from(allocation.y()))
     };
     let (origin_x, origin_y) = window.root_coords(0, 0);
     let (root_x, root_y) = (x + f64::from(origin_x), y + f64::from(origin_y));
@@ -112,8 +141,11 @@ pub(super) fn send_event(
                 scroll.time = gdk_time();
                 (scroll.x, scroll.y, scroll.x_root, scroll.y_root) = (x, y, root_x, root_y);
                 scroll.direction = gdk::ffi::GDK_SCROLL_SMOOTH;
-                scroll.delta_x = gtk_scroll_units(step.dx, f64::from(allocation.width()));
-                scroll.delta_y = gtk_scroll_units(step.dy, f64::from(allocation.height()));
+                // `dx`/`dy` is how far the page moves. WebKitGTK scrolls widget px, so it goes
+                // in those: at a fractional scale the page's wheel delta then reads `dy` times
+                // the scale, as a real wheel's does that scrolls as far.
+                scroll.delta_x = gtk_scroll_units(step.dx * scale, f64::from(allocation.width()));
+                scroll.delta_y = gtk_scroll_units(step.dy * scale, f64::from(allocation.height()));
                 scroll.device = device;
             }
         }

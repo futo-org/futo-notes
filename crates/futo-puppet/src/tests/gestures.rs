@@ -68,7 +68,7 @@ fn a_desktop_pointer_carries_the_gesture_as_kind_and_checks_the_coordinates_firs
         .contains("\"x\""));
     assert_eq!(
         desktop_input_script("puppet_pointer", &json!({"kind": "click", "x": 1, "y": 2})),
-        r#"await window.__TAURI__.core.invoke("puppet_pointer", {"pointer":{"kind":"click","x":1,"y":2}})"#
+        r#"await window.__TAURI__.core.invoke("puppet_pointer", {...{"pointer":{"kind":"click","x":1,"y":2}}, pixelRatio: window.devicePixelRatio})"#
     );
 }
 

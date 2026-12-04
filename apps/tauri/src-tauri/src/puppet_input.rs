@@ -69,7 +69,9 @@ pub(crate) struct Pointer {
     /// Points a drag passes through, in order, between `x`,`y` and `x2`,`y2`: a drag out
     /// and back.
     path: Option<Vec<[f64; 2]>>,
-    /// Scroll distance in CSS pixels, as a wheel's `deltaX`/`deltaY`: positive scrolls right/down.
+    /// Scroll distance in CSS pixels: positive scrolls right/down. The page's wheel
+    /// `deltaX`/`deltaY` reads the same, except on Linux at a fractional scale (XWayland),
+    /// where it reads this times the scale, as a real wheel's does that scrolls as far.
     dx: Option<f64>,
     dy: Option<f64>,
 }
@@ -136,12 +138,16 @@ const MAX_WHEEL_NOTCHES: u32 = 25;
 pub(crate) async fn puppet_pointer(
     window: tauri::WebviewWindow,
     pointer: Pointer,
+    pixel_ratio: Option<f64>,
 ) -> Result<(), String> {
     if cfg!(not(debug_assertions)) {
         return Err("puppet_pointer exists in debug builds only".into());
     }
     let steps = steps(&pointer)?;
-    crate::background_tasks::blocking(move || deliver(&window, &steps)).await
+    // The page's `devicePixelRatio`, which the CLI's script reads in the page: Linux needs it
+    // to turn CSS px into widget px when WebKitGTK scales the page by the font DPI. Without
+    // one, CSS px go as widget px, as before it was sent.
+    crate::background_tasks::blocking(move || deliver(&window, &steps, pixel_ratio)).await
 }
 
 /// The event sequence for one gesture. Pure, so the sequence is testable
@@ -292,7 +298,11 @@ fn trips(steps: &[Step]) -> impl Iterator<Item = &[Step]> {
     steps.chunk_by(|_, next| next.delay < ONE_TRIP)
 }
 
-fn deliver(window: &tauri::WebviewWindow, steps: &[Step]) -> Result<(), String> {
+fn deliver(
+    window: &tauri::WebviewWindow,
+    steps: &[Step],
+    pixel_ratio: Option<f64>,
+) -> Result<(), String> {
     for (trip, batch) in trips(steps).enumerate() {
         std::thread::sleep(batch[0].delay);
         let batch = batch.to_vec();
@@ -302,13 +312,13 @@ fn deliver(window: &tauri::WebviewWindow, steps: &[Step]) -> Result<(), String> 
             .with_webview(move |webview| {
                 let sent = gesture
                     .map_or(Ok(()), |gesture| {
-                        let (width, height) = view_size(&webview)?;
+                        let (width, height) = view_size(&webview, pixel_ratio)?;
                         check_bounds(&gesture, width, height)
                     })
                     .and_then(|()| {
                         batch
                             .iter()
-                            .map(|step| send_event(&webview, *step))
+                            .map(|step| send_event(&webview, *step, pixel_ratio))
                             .collect::<Result<Vec<_>, _>>()
                     });
                 sender.send(sent).ok();
@@ -360,6 +370,32 @@ fn check_bounds(gesture: &[Step], width: f64, height: f64) -> Result<(), String>
         )),
         None => Ok(()),
     }
+}
+
+/// A CSS coordinate as a widget one, `scale` widget px to the CSS px. WebKit truncates a
+/// fractional widget point, so at 1.6 CSS y 213 (widget 340.8) would reach the page at 212.5,
+/// the row above. A real mouse is only ever at a whole widget pixel, so this picks the whole
+/// widget pixel nearest the point among those the page reads inside the same CSS pixel (341
+/// is 213.125). A point inside the view stays inside it (`size`, in widget px); one a drag
+/// takes outside stays outside.
+#[cfg(any(target_os = "linux", test))]
+fn widget_coordinate(css: f64, scale: f64, size: f64) -> f64 {
+    if scale == 1.0 {
+        return css;
+    }
+    let exact = css * scale;
+    let pixel = css.floor();
+    let first = (pixel * scale).ceil();
+    let last = ((pixel + 1.0) * scale).ceil() - 1.0;
+    let mut whole = if first <= last {
+        exact.round().clamp(first, last)
+    } else {
+        exact.round()
+    };
+    if (0.0..size).contains(&exact) {
+        whole = whole.clamp(0.0, size - 1.0);
+    }
+    whole
 }
 
 /// How many of a mouse's smooth-scroll units move `pixels` in a web view `view_size` CSS px
