@@ -172,6 +172,7 @@ pub(crate) fn run() {
             crate::local_notes::local_notes_recent_ids,
             crate::local_notes::local_notes_snapshot,
             crate::local_notes::local_notes_inventory,
+            crate::local_notes::local_notes_scrub_crash_report,
             crate::local_notes::local_notes_read,
             crate::local_notes::local_notes_exists,
             crate::local_notes::local_notes_import_external,

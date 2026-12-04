@@ -2,6 +2,7 @@
 
 mod bootstrap;
 mod commit;
+mod crash_report;
 mod editor_draft;
 mod editor_session;
 mod flush;
@@ -432,11 +433,17 @@ impl LocalNoteStore {
     }
 
     /// Stages a verified whole-vault copy while keeping the source intact.
+    /// Pending crash reports are scrubbed in place first (see
+    /// `scrub_pending_crash_reports`), so the copy carries no old root or title.
     pub fn stage_vault_migration(
         &self,
         destination: &Path,
     ) -> Result<VaultMigrationOutcome, String> {
         let _gate = self.lock_gate()?;
+        // A pending crash report names this vault's root and notes; the copy
+        // cannot be scrubbed against them once it lives elsewhere.
+        self.scrub_pending_crash_reports()
+            .map_err(|error| format!("{error}; the original notes folder remains unchanged"))?;
         vault_migration::stage(&self.root, destination)
     }
 

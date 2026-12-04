@@ -76,9 +76,10 @@ class MainActivity : ComponentActivity() {
     // their ActivityResult contracts during onCreate.
     internal lateinit var imagePicker: ImagePicker
 
-    // Crash logs found by the startup scan, surfaced as the crash dialog.
-    // Compose state so setContent reacts when the off-main scan lands.
-    internal val pendingCrashJson = mutableStateOf<String?>(null)
+    // Scrubbed crash reports found by the startup scan; non-empty shows the
+    // crash dialog, and Send posts exactly these. Compose state so setContent
+    // reacts when the off-main scan lands.
+    internal val pendingCrashReports = mutableStateOf<List<CrashReporter.PendingCrashReport>>(emptyList())
 
     // Vault wiring is DEFERRED until the storage location is known [app.md].
     // `store` is null while the first-run picker / lost-permission screen is up;

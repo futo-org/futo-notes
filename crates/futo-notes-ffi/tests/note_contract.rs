@@ -422,3 +422,26 @@ fn vault_image_path_answers_the_shared_goldens() {
         );
     }
 }
+
+#[test]
+fn scrub_crash_report_projects_the_store_workflow() {
+    let temp = TempTree::new();
+    let notes_root = temp.path("vault");
+    fs::create_dir_all(notes_root.join("Work")).unwrap();
+    fs::write(notes_root.join("Work/grocery list.md"), "").unwrap();
+    let store = NoteStore::new(path_string(&notes_root));
+    let report = serde_json::json!({
+        "error": format!("cannot read {}/Work/grocery list.md", path_string(&notes_root)),
+    })
+    .to_string();
+
+    assert_eq!(
+        store.scrub_crash_report(report.clone()),
+        futo_notes_store::LocalNoteStore::new(notes_root).scrub_crash_report(&report)
+    );
+    assert_eq!(
+        store.scrub_crash_report(report).as_deref(),
+        Some(r#"{"error":"cannot read <vault>/<folder>/<note>.md"}"#)
+    );
+    assert_eq!(store.scrub_crash_report("not json".to_owned()), None);
+}

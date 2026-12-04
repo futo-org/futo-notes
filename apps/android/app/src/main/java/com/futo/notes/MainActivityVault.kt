@@ -62,20 +62,22 @@ internal fun MainActivity.initVault(root: File) {
     // never gates render. No-op when no password is stored.
     sync.restoreSession(s.rootPath)
 
-    // Crash-log scan [settings.md:43] — backgrounded, never gates render.
+    // Crash-log scan [settings.md:43] — backgrounded, never gates render. Each
+    // report is scrubbed through the store `s` already owns (no bootstrap
+    // needed), taking its vault gate one report at a time.
     lifecycleScope.launch(Dispatchers.IO) {
-        val pending = CrashReporter.pending(root)
+        if (!prefs.getBoolean(Prefs.CRASH_ENABLED, true)) return@launch
+        val pending = CrashReporter.loadPendingReports(root) { reportJson ->
+            s.withCore { s.core.scrubCrashReport(reportJson) }
+        }
         if (pending.isEmpty()) return@launch
+        // Scrubbing took a while and Settings is usable meanwhile: decide on
+        // what the user chose last, not on what they had at launch.
         if (!prefs.getBoolean(Prefs.CRASH_ENABLED, true)) return@launch
         if (prefs.getBoolean(Prefs.CRASH_ALWAYS_SEND, false)) {
-            CrashReporter.sendAll(root, null)
+            CrashReporter.sendPendingReports(pending, null)
         } else {
-            val json = pending.joinToString("\n\n") { f ->
-                runCatching { f.readText() }.getOrDefault("")
-            }.trim()
-            if (json.isNotEmpty()) {
-                withContext(Dispatchers.Main) { pendingCrashJson.value = json }
-            }
+            withContext(Dispatchers.Main) { pendingCrashReports.value = pending }
         }
     }
 

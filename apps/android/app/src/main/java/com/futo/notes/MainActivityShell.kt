@@ -45,7 +45,7 @@ internal fun MainActivity.AppShell(
                     } else imagePicker.finishCamera(capture.id)
                 }
             }
-            LicenseLandingEffect(license, navigator, modalUp = pendingCrashJson.value != null)
+            LicenseLandingEffect(license, navigator, modalUp = pendingCrashReports.value.isNotEmpty())
             // A hosted sign-in redirect lands on the Sync screen, whose wizard
             // finishes it — including one that started this process because
             // the phone killed the app while the browser was in front.
@@ -131,23 +131,24 @@ internal fun MainActivity.AppShell(
     }
 
     // Crash Report dialog [app.md:61]: shown when the startup scan found
-    // reports and always-send is off. "Don't Send" is the desktop-parity
-    // permanent opt-out.
-    pendingCrashJson.value?.let { json ->
+    // reports and always-send is off. It shows the scrubbed reports and Send
+    // posts exactly those. "Don't Send" is the desktop-parity permanent opt-out
+    // and, like iOS, discards only the reports it showed.
+    pendingCrashReports.value.takeIf { it.isNotEmpty() }?.let { reports ->
         CrashReportDialog(
-            reportJson = json,
+            reportJson = reports.joinToString("\n\n") { it.report.toString() },
             onSend = { userNote, alwaysSend ->
-                pendingCrashJson.value = null
+                pendingCrashReports.value = emptyList()
                 if (alwaysSend) prefs.edit().putBoolean(Prefs.CRASH_ALWAYS_SEND, true).apply()
                 lifecycleScope.launch(Dispatchers.IO) {
-                    CrashReporter.sendAll(notesRoot, userNote)
+                    CrashReporter.sendPendingReports(reports, userNote)
                 }
             },
             onDontSend = {
-                pendingCrashJson.value = null
+                pendingCrashReports.value = emptyList()
                 prefs.edit().putBoolean(Prefs.CRASH_ENABLED, false).apply()
                 lifecycleScope.launch(Dispatchers.IO) {
-                    CrashReporter.discardAll(notesRoot)
+                    CrashReporter.discard(reports)
                 }
             },
         )

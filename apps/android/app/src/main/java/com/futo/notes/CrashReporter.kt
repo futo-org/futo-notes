@@ -11,6 +11,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 /**
  * Native crash pipeline [app.md:61, settings.md:43] — the Android counterpart
@@ -18,7 +19,8 @@ import java.util.UUID
  * uncaught-exception handler writes a JSON report into `<vault>/.crashlogs/`
  * on the way down (then chains to the platform handler, which kills the
  * process); the NEXT launch scans the folder — backgrounded, never gating
- * render — and either auto-sends or shows the crash dialog (see MainActivity).
+ * render — scrubs each report of user data ([loadPendingReports]), and either
+ * auto-sends or shows the crash dialog (see MainActivityVault.initVault).
  */
 object CrashReporter {
     private const val TAG = "CrashReporter"
@@ -67,49 +69,72 @@ object CrashReporter {
         File(dir, "crash-$ts.json").writeText(report.toString())
     }
 
-    /** Pending crash logs, oldest first. Disk I/O — call off-main. */
-    fun pending(vaultRoot: File): List<File> =
+    /** A pending report scrubbed of user data, and the file it came from. */
+    class PendingCrashReport(val file: File, val report: JSONObject)
+
+    /**
+     * THE read point for pending crash reports, oldest first: each one scrubbed
+     * of user data by [scrubCrashReport] (the Rust rule, `NoteStore.scrubCrashReport`)
+     * before anything can show or send it. A report that cannot be read, or
+     * that the scrubber returns null for or fails on (the store is unavailable),
+     * is skipped, and its file stays for a later launch. Disk I/O and a vault
+     * walk per report — call off-main.
+     */
+    suspend fun loadPendingReports(
+        vaultRoot: File,
+        scrubCrashReport: suspend (String) -> String?,
+    ): List<PendingCrashReport> =
         File(vaultRoot, CRASHLOGS_DIR)
             .listFiles { f -> f.name.endsWith(".json") }
-            ?.sortedBy { it.name }
-            ?: emptyList()
+            .orEmpty()
+            .sortedBy { it.name }
+            .mapNotNull { file ->
+                try {
+                    scrubCrashReport(file.readText())?.let { PendingCrashReport(file, JSONObject(it)) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+            }
 
-    /** Delete every pending report (user chose "Don't Send"). Off-main. */
-    fun discardAll(vaultRoot: File) {
-        pending(vaultRoot).forEach { it.delete() }
+    /** Delete the reports the dialog showed (user chose "Don't Send"). Off-main. */
+    fun discard(pending: List<PendingCrashReport>) {
+        pending.forEach { it.file.delete() }
     }
 
     /**
-     * Send everything pending: batch endpoint first, falling back to
-     * per-report sends — the exact strategy of desktop `sendAllPendingReports`.
-     * Sent reports are deleted; failures stay on disk for the next launch.
-     * Returns (sent, failed). Network — call off-main.
+     * Send exactly [pending] — what [loadPendingReports] returned and the dialog
+     * showed — with the user's note added as typed: batch endpoint first,
+     * falling back to per-report sends, the strategy of desktop
+     * `sendPendingReports`. Sent reports' files are deleted; failures stay on
+     * disk for the next launch. Returns (sent, failed). Network — call off-main.
      */
-    fun sendAll(vaultRoot: File, userNote: String?): Pair<Int, Int> {
-        val parsed = pending(vaultRoot).mapNotNull { file ->
-            runCatching { JSONObject(file.readText()) }.getOrNull()?.let { report ->
-                if (!userNote.isNullOrBlank()) {
-                    report.put("user_note", userNote)
-                    report.put("user_description", userNote) // desktop payload name
-                }
-                file to report
+    fun sendPendingReports(
+        pending: List<PendingCrashReport>,
+        userNote: String?,
+        post: (url: String, body: String) -> Boolean = ::post,
+    ): Pair<Int, Int> {
+        if (pending.isEmpty()) return 0 to 0
+        val bodies = pending.map { JSONObject(it.report.toString()) }
+        if (!userNote.isNullOrBlank()) {
+            bodies.forEach {
+                it.put("user_note", userNote)
+                it.put("user_description", userNote) // desktop payload name
             }
         }
-        if (parsed.isEmpty()) return 0 to 0
 
-        // Try batch send first.
-        val batch = JSONObject().put("crashes", JSONArray(parsed.map { it.second }))
+        val batch = JSONObject().put("crashes", JSONArray(bodies))
         if (post("${CrashlogEndpoint.baseUrl}/api/crashes", batch.toString())) {
-            parsed.forEach { it.first.delete() }
-            return parsed.size to 0
+            pending.forEach { it.file.delete() }
+            return pending.size to 0
         }
 
-        // Fallback: send individually.
         var sent = 0
         var failed = 0
-        for ((file, report) in parsed) {
-            if (post("${CrashlogEndpoint.baseUrl}/api/crash", report.toString())) {
-                file.delete()
+        pending.zip(bodies).forEach { (report, body) ->
+            if (post("${CrashlogEndpoint.baseUrl}/api/crash", body.toString())) {
+                report.file.delete()
                 sent++
             } else {
                 failed++

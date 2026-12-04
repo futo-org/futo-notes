@@ -1,4 +1,5 @@
 pub mod conflict_names;
+pub mod crash_report_scrub;
 pub mod e2ee;
 pub mod files;
 pub mod hash;
