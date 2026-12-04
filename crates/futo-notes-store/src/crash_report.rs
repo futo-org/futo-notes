@@ -1,4 +1,5 @@
 use futo_notes_core::crash_report_scrub::{scrub_crash_report, CrashReportScrubContext};
+use futo_notes_core::files::write_atomic_bytes;
 
 use crate::{vault, LocalNoteStore, NoteSortOrder};
 
@@ -31,7 +32,42 @@ impl LocalNoteStore {
         };
         scrub_crash_report(report_json, &context)
     }
+
+    /// Rewrites every pending `.crashlogs/*.json` report in this vault in its
+    /// scrubbed form. A vault migration calls it before copying: a report only
+    /// knows the root and note names it was written under, and the migrated
+    /// vault's store cannot recognise the old ones. A report that does not
+    /// parse is left alone (readers skip it and never send it). Idempotent.
+    pub(crate) fn scrub_pending_crash_reports(&self) -> Result<(), String> {
+        let directory = self.root().join(CRASH_LOG_DIRECTORY);
+        let entries = match std::fs::read_dir(&directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(format!("unable to read the pending crash reports: {error}")),
+        };
+        for entry in entries {
+            let path = entry
+                .map_err(|error| format!("unable to read the pending crash reports: {error}"))?
+                .path();
+            if path.extension().and_then(|extension| extension.to_str()) != Some("json")
+                || !path.is_file()
+            {
+                continue;
+            }
+            let original = std::fs::read_to_string(&path)
+                .map_err(|error| format!("unable to read a pending crash report: {error}"))?;
+            match self.scrub_crash_report(&original) {
+                Some(scrubbed) if scrubbed != original => {
+                    write_atomic_bytes(&path, scrubbed.as_bytes())?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
 }
+
+const CRASH_LOG_DIRECTORY: &str = ".crashlogs";
 
 /// `path`'s canonical spelling when it exists and differs from `path`.
 fn canonical_alias(path: &str) -> Option<String> {

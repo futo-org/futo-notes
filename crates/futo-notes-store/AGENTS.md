@@ -17,7 +17,9 @@ primitives (path safety, atomic writes, conflict names, the vault mutation guard
   external-change projection), `flush.rs` (`save`, `flush_draft`), `folders.rs` (the folder
   workflows), `relink.rs` (journaled file moves and backlink rewrites), `commit.rs`
   (no-replace installs and the post-commit `MutationResult`), and `crash_report.rs`
-  (`scrub_crash_report`: gathers the vault's names, home and username for the core rule).
+  (`scrub_crash_report`: gathers the vault's names, home and username for the core rule;
+  `scrub_pending_crash_reports`: rewrites `.crashlogs` reports in place, which a vault migration
+  runs before it copies, since the new root cannot recognise the old root or titles).
 - **`rename_journal/`**: every note/folder move goes `from` -> `.local-renames/<tx>/` -> `to`
   under the durable rename journal (`.local-renames.json`, #214). `moves.rs` runs and rolls back
   a move, `recovery.rs` finishes or undoes one at bootstrap. The record and the view sync reads
