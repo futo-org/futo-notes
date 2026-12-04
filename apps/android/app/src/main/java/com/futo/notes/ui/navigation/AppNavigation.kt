@@ -224,6 +224,15 @@ internal class AppNavigator internal constructor(
         navigate { pop() }
     }
 
+    /** Leave Pair / Devices & access / a row's detail for the Sync screen, as
+     *  when this device's own hosted session was removed there and Sync now
+     *  shows the signed-out hosted state. */
+    fun popToSync() {
+        while (canGoBack && currentScreen.let { it === Screen.SyncPair || it === Screen.SyncAccess || it is Screen.SyncAgent }) {
+            navigate { pop() }
+        }
+    }
+
     private fun pop() {
         stack.removeAt(stack.lastIndex)
         val folder = currentFolder

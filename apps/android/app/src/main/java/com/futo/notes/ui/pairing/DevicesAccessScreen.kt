@@ -163,7 +163,7 @@ fun DevicesAccessScreen(pairing: SyncPairing, onOpenAgent: (String) -> Unit, onB
  * connected, when it last synced, and Remove access.
  */
 @Composable
-fun AgentAccessScreen(pairing: SyncPairing, sessionId: String, onBack: () -> Unit) {
+fun AgentAccessScreen(pairing: SyncPairing, sessionId: String, onSignedOut: () -> Unit, onBack: () -> Unit) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
     val session: AccessSession? = pairing.session(sessionId)
@@ -220,6 +220,7 @@ fun AgentAccessScreen(pairing: SyncPairing, sessionId: String, onBack: () -> Uni
             pairing = pairing,
             session = session,
             onRemoved = onBack,
+            onSignedOut = onSignedOut,
             onDismiss = { confirmingRemove = false },
         )
     }

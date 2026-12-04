@@ -144,6 +144,7 @@ internal fun MainActivity.AppShell(
             is Screen.SyncAgent -> AgentAccessScreen(
                 pairing = sync.pairing,
                 sessionId = screen.sessionId,
+                onSignedOut = navigator::popToSync,
                 onBack = navigator::goBack,
             )
             is Screen.Feedback -> FeedbackScreen(

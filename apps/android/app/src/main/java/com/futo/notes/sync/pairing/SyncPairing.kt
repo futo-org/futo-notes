@@ -53,6 +53,10 @@ class SyncPairing(
 ) {
     enum class Step { CHOOSE, READY, CONNECTED, EXPIRED }
 
+    /** How a Remove ended. [SIGNED_OUT]: it was this device's own hosted row,
+     *  so the session is gone and the caller leaves for the Sync screen. */
+    enum class Removal { FAILED, REMOVED, SIGNED_OUT }
+
     // ── Your server ────────────────────────────────────────────────────────
     /** What `GET /` said, or null before it answers (or when it could not). */
     var serverInfo by mutableStateOf<ServerInfo?>(null)
@@ -193,29 +197,29 @@ class SyncPairing(
         loadAccess()
     }
 
-    /** Remove a row whose [AccessSession.removable] is true. True when it is
-     *  gone. On hosted, removing this device's own row signs it out. */
-    suspend fun removeAccess(sessionId: String): Boolean {
-        if (client() == null) return false
+    /** Remove a row whose [AccessSession.removable] is true. On hosted,
+     *  removing this device's own row signs it out. */
+    suspend fun removeAccess(sessionId: String): Removal {
+        if (client() == null) return Removal.FAILED
         return try {
             if (hosted()) {
-                if (revokeHosted(sessionId) == RevokeOutcome.SIGNED_OUT) return true
+                if (revokeHosted(sessionId) == RevokeOutcome.SIGNED_OUT) return Removal.SIGNED_OUT
             } else {
                 call { it.removeAccess(sessionId) }
             }
             removeFailed = false
             loadAccess()
-            true
+            Removal.REMOVED
         } catch (e: HostedException.SignInAgain) {
             signInAgain()
             removeFailed = true
-            false
+            Removal.FAILED
         } catch (e: PairingException) {
             removeFailed = true
-            false
+            Removal.FAILED
         } catch (e: HostedException) {
             removeFailed = true
-            false
+            Removal.FAILED
         }
     }
 

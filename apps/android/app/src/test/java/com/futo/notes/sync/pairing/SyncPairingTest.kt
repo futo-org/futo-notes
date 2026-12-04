@@ -157,11 +157,11 @@ class SyncPairingTest {
         assertEquals(agent, model.session("s-agent"))
 
         client.removeFails = true
-        assertFalse(model.removeAccess("s-agent"))
+        assertEquals(SyncPairing.Removal.FAILED, model.removeAccess("s-agent"))
         assertTrue(model.removeFailed)
 
         client.removeFails = false
-        assertTrue(model.removeAccess("s-agent"))
+        assertEquals(SyncPairing.Removal.REMOVED, model.removeAccess("s-agent"))
         assertFalse(model.removeFailed)
         assertEquals(emptyList<AccessSession>(), SyncPairing.agents(model.accessList!!))
     }
@@ -214,13 +214,13 @@ class SyncPairingTest {
         val model = hostedPairing(client, revoke = { revoked += it; outcome })
         model.loadAccess()
 
-        assertTrue(model.removeAccess("s-agent"))
+        assertEquals(SyncPairing.Removal.REMOVED, model.removeAccess("s-agent"))
         assertEquals(listOf("s-agent"), revoked)
         assertEquals("the list is reloaded after a plain revoke", 2, client.listReads)
 
         val reads = client.listReads
         outcome = RevokeOutcome.SIGNED_OUT
-        assertTrue(model.removeAccess("s-phone"))
+        assertEquals(SyncPairing.Removal.SIGNED_OUT, model.removeAccess("s-phone"))
         assertEquals("a signed-out device has no session to reload through", reads, client.listReads)
     }
 
