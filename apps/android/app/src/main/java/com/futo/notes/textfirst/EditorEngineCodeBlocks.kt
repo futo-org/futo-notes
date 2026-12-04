@@ -29,7 +29,9 @@ internal fun EditorEngine.copyCodeBlock(codeStart: Int, deliver: (String) -> Boo
     val s = session ?: return@command
     val length = mirror.text.length
     val at = codeStart.coerceIn(0, length)
-    val block = s.stylePlan(rev, mirror.byteRange(at, minOf(at + 1, length)))
+    // The span at the block's first code character: through that whole character, never one UTF-16 unit (half an emoji).
+    val after = if (at < length) at + Character.charCount(Character.codePointAt(mirror.text, at)) else at
+    val block = s.stylePlan(rev, mirror.byteRange(at, after))
         .filterIsInstance<EditorStyleSpan.CodeBlock>().firstOrNull { it.start.toInt() <= at && at <= it.end.toInt() } ?: return@command
     // An empty block's code is empty: copying its empty range would export the whole selected block, fences and all.
     // So would the range of a selected block's code, which is its selection: the engine copies that as the object, so the
