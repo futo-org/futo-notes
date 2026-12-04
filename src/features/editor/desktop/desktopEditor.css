@@ -135,8 +135,8 @@
 .desktop-editor .code {
   font-family: 'Martian Mono', ui-monospace, monospace;
   font-size: 0.75em;
-  /* `--color-code-bg` (#e2e2e2 on #fcfcfc, #2a2a2a on #0a0a0a) as a tint of the text colour:
-   * the selection is drawn behind the text (highlight.ts), and an opaque fill hid it. */
+  /* A tint of the text colour, not an opaque fill: the selection is drawn behind the text
+   * (highlight.ts), and an opaque fill hid it. */
   background: color-mix(in srgb, var(--color-text, #0f0f0f) 12%, transparent);
   border-radius: 4px;
   padding: 0.1em 0.3em;

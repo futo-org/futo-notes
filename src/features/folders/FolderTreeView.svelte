@@ -20,8 +20,6 @@
     onselect?: (id: string, event?: MouseEvent) => void;
     onfoldercontextmenu?: (path: string, x: number, y: number) => void;
     onnotecontextmenu?: (id: string, x: number, y: number) => void;
-    onnotedragstart?: (id: string, e: DragEvent) => void;
-    onfolderdragstart?: (path: string, e: DragEvent) => void;
     onrenamefolder?: (
       path: string,
       newName: string,
@@ -45,8 +43,6 @@
     onselect,
     onfoldercontextmenu,
     onnotecontextmenu,
-    onnotedragstart,
-    onfolderdragstart,
     onrenamefolder,
     onrenamenote,
     renameRequest = null,
@@ -58,8 +54,6 @@
   }: Props = $props();
 
   const drag = createFolderTreeDrag({
-    onNoteDragStart: (id, event) => onnotedragstart?.(id, event),
-    onFolderDragStart: (path, event) => onfolderdragstart?.(path, event),
     onDropNoteOnFolder: (noteId, folderPath) => ondropnoteonfolder?.(noteId, folderPath),
     onDropFolderOnFolder: (folderPath, targetPath) =>
       ondropfolderonfolder?.(folderPath, targetPath),

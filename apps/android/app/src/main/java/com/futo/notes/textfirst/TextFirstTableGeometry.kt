@@ -23,17 +23,6 @@ internal fun TextFirstEditText.tableRowAt(y: Float): TfTableRow? {
     }
 }
 
-internal fun TextFirstEditText.tableCellAt(row: TfTableRow, x: Float): GridCell? {
-    val l = layout ?: return null
-    val e = editableText ?: return null
-    val start = e.getSpanStart(row)
-    if (start < 0) return null
-    val line = l.getLineForOffset(start)
-    val cell = row.cellAt(x - totalPaddingLeft + scrollX - l.getLineLeft(line)) ?: return null
-    val shift = start - row.displayStart
-    return cell.copy(start = cell.start + shift, end = cell.end + shift)
-}
-
 /** Match canonical row/column identity, including adjacent empty cells with equal boundaries. */
 internal fun TextFirstEditText.tableCellGeometry(target: CellUpdate, revealRow: Boolean, revealColumn: Boolean): TableCellGeometry? {
     val e = editableText ?: return null

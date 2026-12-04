@@ -165,23 +165,10 @@ impl LocalNoteStore {
     }
 
     /// Open on the bytes `read` holds when its first screens were shown (a
-    /// host may have taken input on them); otherwise as `open_editor`. When the
-    /// note changed since those screens, the session's saved base is still
-    /// their bytes and its first save is due at once: it merges or parks the
-    /// outside write as for any write after the open (recovery.md).
-    pub fn open_editor_read(
-        &self,
-        read: &EditorNoteRead,
-    ) -> Result<StoreEditorSession<'_>, EditorStoreError> {
-        StoreEditorSession::open(
-            StoreHandle::Borrowed(self),
-            &read.id,
-            read.shown(),
-            Arc::new(clock::MonotonicClock::default()),
-        )
-    }
-
-    /// [`Self::open_editor_read`] retaining this store, for a foreign worker.
+    /// host may have taken input on them); otherwise as `open_owned_editor`.
+    /// When the note changed since those screens, the session's saved base is
+    /// still their bytes and its first save is due at once: it merges or parks
+    /// the outside write as for any write after the open (recovery.md).
     pub fn open_owned_editor_read(
         self: &Arc<Self>,
         read: &EditorNoteRead,

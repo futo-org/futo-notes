@@ -163,16 +163,19 @@ fn front_matter_appears_and_disappears_only_through_its_own_fences() {
     let mut session = EditorSession::open("---\ntitle: [x]\n\nbody *b*\n");
     assert_eq!(session.display_text(), "\u{fffc}\ntitle: [x]\n\nbody b\n");
     session
-        .replay(&SourceEdit {
-            previous_revision: Revision(0),
-            revision: Revision(1),
-            range: SourceRange {
-                start: SourceOffset(15),
-                end: SourceOffset(15),
+        .replay_with_accept(
+            &SourceEdit {
+                previous_revision: Revision(0),
+                revision: Revision(1),
+                range: SourceRange {
+                    start: SourceOffset(15),
+                    end: SourceOffset(15),
+                },
+                removed: String::new(),
+                inserted: "---".into(),
             },
-            removed: String::new(),
-            inserted: "---".into(),
-        })
+            &mut accept,
+        )
         .unwrap();
     assert_eq!(session.source_text(), "---\ntitle: [x]\n---\nbody *b*\n");
     assert_eq!(session.display_text(), "title: [x]\nbody b\n");
@@ -187,16 +190,19 @@ fn front_matter_appears_and_disappears_only_through_its_own_fences() {
     assert_fresh(&session);
     // A recorded closer deletion turns it back into Markdown.
     session
-        .replay(&SourceEdit {
-            previous_revision: Revision(2),
-            revision: Revision(3),
-            range: SourceRange {
-                start: SourceOffset(15),
-                end: SourceOffset(19),
+        .replay_with_accept(
+            &SourceEdit {
+                previous_revision: Revision(2),
+                revision: Revision(3),
+                range: SourceRange {
+                    start: SourceOffset(15),
+                    end: SourceOffset(19),
+                },
+                removed: "---\n".into(),
+                inserted: String::new(),
             },
-            removed: "---\n".into(),
-            inserted: String::new(),
-        })
+            &mut accept,
+        )
         .unwrap();
     assert_eq!(session.display_text(), "\u{fffc}\ntitle: [x]\n");
     assert_fresh(&session);

@@ -1,14 +1,6 @@
 import Foundation
 
 extension NotesStore {
-    func read(_ id: String) async throws -> String {
-        do {
-            return try await vault.read(id)
-        } catch {
-            print("read note failed for \(id): \(error)")
-            throw error
-        }
-    }
     func readIfExists(_ id: String) async throws -> String? {
         do {
             return try await vault.readIfExists(id)
@@ -72,17 +64,12 @@ extension NotesStore {
 
     @discardableResult
     func rename(
-        oldId: String, newId: String, draft: PendingDraft? = nil, ownerToken: UInt64? = nil
+        oldId: String, newId: String, ownerToken: UInt64? = nil
     ) async -> NoteMutationOutcome<CommittedNote> {
         let epoch = resetEpoch
         guard ownsDraft(ownerToken) else { return .failed }
         do {
-            let mutation: NoteMutation
-            if let draft {
-                mutation = try await vault.saveDraftAs(draft, wantedId: newId, epoch: epoch)
-            } else {
-                mutation = try await vault.rename(oldId: oldId, newId: newId, epoch: epoch)
-            }
+            let mutation = try await vault.rename(oldId: oldId, newId: newId, epoch: epoch)
             let finalId = mutation.finalId ?? oldId
             applyMutation(mutation, expectedEpoch: epoch)
             onLocalChange?()
@@ -131,17 +118,12 @@ extension NotesStore {
     }
 
     func moveNote(
-        _ id: String, toFolder folder: String, draft: PendingDraft? = nil, ownerToken: UInt64? = nil
+        _ id: String, toFolder folder: String, ownerToken: UInt64? = nil
     ) async -> NoteMutationOutcome<CommittedNote> {
         let epoch = resetEpoch
         guard ownsDraft(ownerToken) else { return .failed }
         do {
-            let mutation: NoteMutation
-            if let draft {
-                mutation = try await vault.moveDraft(draft, folder: folder, epoch: epoch)
-            } else {
-                mutation = try await vault.moveNote(id, folder: folder, epoch: epoch)
-            }
+            let mutation = try await vault.moveNote(id, folder: folder, epoch: epoch)
             let finalId = mutation.finalId ?? id
             applyMutation(mutation, expectedEpoch: epoch)
             onLocalChange?()

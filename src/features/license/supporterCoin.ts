@@ -104,9 +104,6 @@ export interface CoinHandle {
   setSpinning(spinning: boolean): void;
   /// Spins it up once; decays back to the resting speed on its own.
   celebrate(): void;
-  /// True while a pointer is turning the coin. Exposed for tests and for a
-  /// caller that must not fight the user's hand.
-  isPointerDown(): boolean;
   /// Full turns the coin still owes. Exposed for tests: that a tap on the
   /// canvas ADDS a turn rather than restarting one is the whole promise of the
   /// queue, and it cannot be read off the screen — a disc spinning at the
@@ -312,9 +309,6 @@ export async function buildCoin(mount: HTMLElement): Promise<CoinHandle | null> 
     setSpinning(next: boolean): void {
       spinning = next;
       sync();
-    },
-    isPointerDown(): boolean {
-      return dragging;
     },
     turnsOwed(): number {
       return tapDebt / TAP_TURN;

@@ -202,8 +202,7 @@ class TextFirstCommandBenchmarkTest {
                 .put("setupFullyShown", name != "select-all" && options.fullyShown)
                 .put("appendChunks", appendChunks).put("appendTextNs", appendTextNs).put("appendSpansNs", appendSpansNs)
                 .put("editorTotalNs", t?.let { it.posted - it.input })
-                // Native work and the generated codec share this boundary. Pair with
-                // TextFirstFfiCallBenchmarkTest to estimate the crossing's overhead.
+                // Native work and the generated codec share this boundary.
                 .put("nativeAndFfiNs", t?.let { if (it.engine > 0L) it.engine - it.input else null })
                 .put("spanPlanningNs", t?.let { if (it.engine > 0L) it.posted - it.engine else null })
                 .put("uiTextNs", t?.let { it.editsEnd - it.applyStart })

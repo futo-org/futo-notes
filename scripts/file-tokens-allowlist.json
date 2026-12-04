@@ -14,10 +14,6 @@
       "reason": "Append-only log written by the papercuts CLI and union-merged across branches (.gitattributes); one file is the format."
     },
     {
-      "path": "assets/images/logo.svg",
-      "reason": "Exported vector artwork; path data, not authored text."
-    },
-    {
       "path": "assets/images/app-icons/android/dark-reversed.svg",
       "reason": "Exported vector artwork; path data, not authored text."
     },

@@ -90,8 +90,9 @@ pub struct RecoveredBackup {
 }
 
 /// Returns divergent backups intact so callers can rename them visibly before removing the sidecar.
+#[cfg(test)]
 #[must_use]
-pub fn recover_parked_backups(root: &Path) -> Vec<RecoveredBackup> {
+pub(crate) fn recover_parked_backups(root: &Path) -> Vec<RecoveredBackup> {
     let Ok(_guard) = super::vault_mutation_guard() else {
         return Vec::new();
     };

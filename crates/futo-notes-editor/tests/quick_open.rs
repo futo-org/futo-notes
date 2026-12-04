@@ -3,8 +3,7 @@
 //! both ways, at every read length, and the first screens compared byte for
 //! byte and style for style.
 use futo_notes_editor::{
-    quick_open, quick_open_cut, shown_projection, DisplayOffset, DisplayRange, EditorSession,
-    QuickOpen,
+    quick_open, shown_projection, DisplayOffset, DisplayRange, EditorSession, QuickOpen,
 };
 
 const IDS: [&str; 3] = ["Alpha", "Projects/Beta", "Archive/Beta"];
@@ -263,7 +262,7 @@ fn long_notes_show_a_first_screen_that_matches() {
         let full = whole(doc);
         let at = futo_notes_editor::QUICK_OPEN_BYTES;
         assert!(agrees(name, doc, &full, at), "{name} shows a first screen");
-        let cut = quick_open_cut(&doc[..at]).unwrap();
+        let cut = quick(doc, at).unwrap().source_len;
         assert!(cut > at - 600, "{name} cuts near the read: {cut}");
         for limit in (0..at * 2).step_by(97) {
             agrees(name, doc, &full, limit);

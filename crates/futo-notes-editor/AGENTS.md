@@ -16,8 +16,9 @@ keep source revisions and history unchanged.
 
 `lines/` reads a note one line at a time, as
 `docs/spec/editor/portable-core/linedown.md` defines it: each line's block, indent
-and inline marks, plus an incremental re-read that stops where the carry from
-the lines above settles. Its cases are `tests/fixtures/linedown/`.
+and inline marks. Its whole-note reader is the test oracle; the incremental
+re-read that stops where the carry from the lines above settles is
+`src/engine/read.rs`. Its cases are `tests/fixtures/linedown/`.
 
 `engine/` is the editor core on `lines/`. The note's text, kept as lines with
 their readings, is the only stored text: each line's display is its text minus

@@ -14,7 +14,7 @@ use crate::{paths, LocalNoteStore};
 
 /// A note's exact bytes, read once for its editor: its first screens
 /// ([`LocalNoteStore::quick_open_read`]) come from them, and so does its
-/// session ([`LocalNoteStore::open_editor_read`]) once they were shown.
+/// session ([`LocalNoteStore::open_owned_editor_read`]) once they were shown.
 #[derive(Debug)]
 pub struct EditorNoteRead {
     pub(super) id: String,

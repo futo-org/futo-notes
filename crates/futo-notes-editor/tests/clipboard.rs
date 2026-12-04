@@ -45,7 +45,9 @@ fn paste(
     assert_eq!(view.text, s.display_text(), "{source:?} + {text:?}");
     assert_eq!(records.len(), 1);
     let mut reopened = EditorSession::open(source);
-    reopened.replay(&records[0]).unwrap();
+    reopened
+        .replay_with_accept(&records[0], &mut |_| Ok(()))
+        .unwrap();
     assert_eq!(reopened.source_text(), s.source_text());
     assert_eq!(
         EditorSession::open(&s.source_text()).display_text(),

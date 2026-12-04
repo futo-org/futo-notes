@@ -1,6 +1,5 @@
 [workspace]
 resolver = "2"
-exclude = ["vendor"]
 members = [
   "crates/futo-notes-editor",
   "crates/futo-notes-merge",

@@ -79,8 +79,8 @@ tile both spaces: `{source, display, kind}`. `Literal` runs have equal lengths a
 for byte (offset arithmetic; adjacent literal stretches are one run); `Hidden` runs have an
 empty display range (markers, hidden syntax); `Replaced` runs are one indivisible piece shown
 as other text (such as a divider glyph) whose interior maps only to its whole source range,
-even when lengths match. `Correspondence::source_bounds`/`display_at` do the mapping; where
-pieces meet at one display offset, `source_at` chooses the caret.
+even when lengths match. Hosts map offsets by walking these runs; where pieces meet at one
+display offset, the session's `source_at` chooses the caret.
 
 **Request and reply semantics.** The portable page applies every edit to its own engine
 and shows it at once; the returned `HostRequest` carries a session token and the next

@@ -12,10 +12,6 @@
       "count": 1,
       "why": "a tag suggestion under the tag field, labelled by the tag: AddTag"
     },
-    "src/features/folders/CreateFolderModal.svelte": {
-      "count": 1,
-      "why": "the confirm button, labelled by the caller (Create, Create and move): SubmitNewFolder"
-    },
     "src/features/folders/FolderPickerModal.svelte": {
       "count": 1,
       "why": "a destination row, labelled by its folder path: PickFolder"
@@ -101,7 +97,6 @@
     "desktop:ReopenTab": "a keyboard shortcut (registerNotesShellShortcuts.ts)",
     "desktop:ActivateTabByNumber": "Cmd+1..9, a keyboard shortcut (registerNotesShellShortcuts.ts); a tab click is ActivateTab",
     "desktop:CancelAddingTag": "Escape in the tag field, AddTag's control",
-    "desktop:SubmitNewFolder": "the dialog's confirm button, labelled by its caller (Create, Create and move)",
     "desktop:ToggleFolder": "a folder row, labelled by its path; futo-puppet pairs it by the row's folder=",
     "desktop:OpenFolderContextMenu": "a right-click on a folder row, labelled by its path",
     "desktop:OpenNoteContextMenu": "a right-click on a note row, labelled by its title",

@@ -218,8 +218,4 @@ impl EditorSession {
     pub fn find_apply_scan(&mut self, result: &FindScanResult) -> Option<FindReport> {
         self.run(|e| e.find_apply_scan(result))
     }
-
-    pub fn find_work(&self) -> FindWork {
-        self.engine.find_work()
-    }
 }

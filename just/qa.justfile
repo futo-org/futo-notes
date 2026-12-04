@@ -38,7 +38,7 @@ qa-server *flags:
 qa-server-stop *flags:
   @node scripts/qa.mjs server-stop "$@"
 
-# ── Agent developer experience (worktrees, orientation, waiting; docs/plan/agent-dx.md) ──
+# ── Agent developer experience (worktrees, orientation, waiting) ──
 
 # Create with `just wt <name>` (or `new <name>`), list worktrees, or reap stale ones.
 wt *args:

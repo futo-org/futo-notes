@@ -94,7 +94,7 @@ fn an_outside_write_between_the_read_and_the_open_reaches_the_session() {
     };
     for round in 0..60 {
         let root = TestRoot::new();
-        let store = store(&root);
+        let store = Arc::new(store(&root));
         let sections = [3, 700][next(2)];
         let mut body: String = (0..sections)
             .map(|i| format!("## Section {i}\n\nBody {i} with words.\n\n"))
@@ -113,7 +113,7 @@ fn an_outside_write_between_the_read_and_the_open_reaches_the_session() {
             _ => body.replacen("Body 1 ", "Body PEER ", 1),
         };
         plant_note(&root, "n", &outside);
-        let mut session = store.open_editor_read(&read).unwrap();
+        let mut session = store.open_owned_editor_read(&read).unwrap();
         let moved = outside != body;
         let at = format!("round {round}, shown {shown}, moved {moved}");
         if shown {

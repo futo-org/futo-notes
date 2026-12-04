@@ -2,7 +2,6 @@ package com.futo.notes
 
 import android.Manifest
 import android.content.ActivityNotFoundException
-import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
@@ -191,12 +190,6 @@ class ImagePicker(
             }
         }
 
-    fun captureCamera(callback: (List<Uri>) -> Unit) {
-        if (cameraInFlight || pendingCamera != null) { callback(emptyList()); return }
-        onPicked = callback
-        startCamera()
-    }
-
     private fun startCamera() {
         val granted = ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
@@ -257,23 +250,6 @@ class ImagePicker(
             .setNegativeButton(text.localizedText("common.actions.cancel"), null)
             .show()
     }
-}
-
-/**
- * The URI the OS clipboard's current clip carries, if any (QA #006's
- * `pasteClipboardImage` fallback). A clip holding a copied image — from
- * Photos/Files/Gallery/Drive — carries it as [ClipData.Item.uri], the same
- * shape [saveImageIntoVault] already accepts from the picker; a clip holding
- * plain text has none. The first item that has one wins; a paste only ever
- * carries the one thing the user copied.
- */
-fun clipboardImageUri(context: Context): Uri? {
-    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    val clip = manager?.primaryClip ?: return null
-    for (i in 0 until clip.itemCount) {
-        clip.getItemAt(i).uri?.let { return it }
-    }
-    return null
 }
 
 /**

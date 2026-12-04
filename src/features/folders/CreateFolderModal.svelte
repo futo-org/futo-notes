@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount } from 'svelte';
 
   import Modal from '$shared/dialogs/Modal.svelte';
   import {
@@ -11,20 +11,17 @@
   import { puppetVerb } from '$app/puppet/puppetRegistry';
 
   interface Props {
-    initialValue?: string;
     title?: string;
-    confirmLabel?: string;
     onsubmit: (value: string) => Promise<LocalizedMessage | null> | LocalizedMessage | null;
     validate?: (value: string) => LocalizedMessage | null;
     oncancel: () => void;
   }
 
-  let { initialValue = '', title, confirmLabel, onsubmit, validate, oncancel }: Props = $props();
+  let { title, onsubmit, validate, oncancel }: Props = $props();
 
   const resolvedTitle = $derived(title ?? localizedText('folders.createHeading'));
-  const resolvedConfirmLabel = $derived(confirmLabel ?? localizedText('common.actions.create'));
 
-  let value = $state(untrack(() => initialValue));
+  let value = $state('');
   let error = $state<LocalizedMessage | null>(null);
   let submitting = $state(false);
   let inputEl: HTMLInputElement | undefined = $state();
@@ -64,7 +61,7 @@
       },
       { controls: ['folders.nameField'] },
     ),
-    puppetVerb('SubmitNewFolder', {}, handleSubmit),
+    puppetVerb('SubmitNewFolder', {}, handleSubmit, { controls: ['common.actions.create'] }),
   ];
 
   function handleKey(e: KeyboardEvent): void {
@@ -109,7 +106,7 @@
       disabled={submitting || liveError !== null}
       data-testid="create-folder-confirm"
     >
-      {resolvedConfirmLabel}
+      {localizedText('common.actions.create')}
     </button>
   </div>
 </Modal>

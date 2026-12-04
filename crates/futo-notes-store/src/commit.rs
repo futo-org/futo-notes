@@ -121,7 +121,7 @@ impl LocalNoteStore {
     }
 
     /// Park a divergent recovered backup (see
-    /// `futo_notes_core::files::recover_parked_backups`) as a visible
+    /// `futo_notes_core::files::recover_parked_backups_locked`) as a visible
     /// "<title> (recovered)" note through the no-replace create path, then
     /// consume the backup file. This is a NEW note — it never overwrites the
     /// live note holding the original name, and the terminal backup can never

@@ -134,6 +134,7 @@ impl Line {
 
 /// Every line of `source`, and the carry before each one. A note always has
 /// at least one line; a final line ending opens one more, empty line.
+#[cfg(test)]
 pub(crate) fn read(source: &str) -> (Vec<Line>, Vec<Carry>) {
     let mut lines = Vec::new();
     let mut carries = Vec::new();

@@ -87,21 +87,6 @@ actor NoteVault {
         return try core.flushDraft(id: id, base: base, content: content)
     }
 
-    func saveDraftAs(_ draft: PendingDraft, wantedId: String, epoch: UInt64) throws -> NoteMutation
-    {
-        try requireGeneration(epoch)
-        return try core.saveDraftAs(
-            id: draft.id, wantedId: wantedId, base: draft.base, content: draft.content
-        )
-    }
-
-    func moveDraft(_ draft: PendingDraft, folder: String, epoch: UInt64) throws -> NoteMutation {
-        try requireGeneration(epoch)
-        return try core.moveDraft(
-            id: draft.id, folder: folder, base: draft.base, content: draft.content
-        )
-    }
-
     func createNote(title: String, folder: String, epoch: UInt64) throws -> NoteMutation {
         try requireGeneration(epoch)
         return try core.createNote(title: title, folder: folder, content: "")

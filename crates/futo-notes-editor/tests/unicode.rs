@@ -1,6 +1,6 @@
 use futo_notes_editor::{
     DisplayOffset, DisplayRange, DisplayUtf16Offset, DisplayUtf16Range, EditorError, EditorSession,
-    ParagraphKey, Revision, SourceOffset, SourceRange, SourceUtf16Offset, SourceUtf16Range,
+    ParagraphKey, Revision,
 };
 mod common;
 use common::ReferenceView;
@@ -32,36 +32,6 @@ fn native_unicode_replacement_uses_checked_source_and_display_coordinates() {
     assert_eq!(
         session.display_to_utf16(Revision(0), bytes(1, 11)).unwrap(),
         utf16(1, 6)
-    );
-    assert_eq!(
-        session
-            .source_from_utf16(
-                Revision(0),
-                SourceUtf16Range {
-                    start: SourceUtf16Offset(1),
-                    end: SourceUtf16Offset(6),
-                }
-            )
-            .unwrap(),
-        SourceRange {
-            start: SourceOffset(1),
-            end: SourceOffset(11)
-        }
-    );
-    assert_eq!(
-        session
-            .source_to_utf16(
-                Revision(0),
-                SourceRange {
-                    start: SourceOffset(1),
-                    end: SourceOffset(11),
-                }
-            )
-            .unwrap(),
-        SourceUtf16Range {
-            start: SourceUtf16Offset(1),
-            end: SourceUtf16Offset(6)
-        }
     );
     // Worked UTF-8 byte/UTF-16 unit boundaries include both sides of every
     // mixed-script scalar and each source line-ending code point.

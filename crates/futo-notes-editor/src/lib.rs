@@ -29,15 +29,15 @@ pub use types::{
     DisplayUtf16Range, EditWork, EditorError, ImageClaim, ImageDescription, InlineFormat,
     LiftedBlock, LinkDescription, ListDescription, NoteIdChange, NoteIdWork, ProjectionSlice,
     Revision, SelectionChange, SemanticRun, SourceEdit, SourceOffset, SourceRange,
-    SourceUtf16Offset, SourceUtf16Range, TableBlockDescription, TableLineDescription,
-    TableLineRole, ViewChange, WikilinkCandidate, WikilinkCompletion, WikilinkDescription,
+    TableBlockDescription, TableLineDescription, TableLineRole, ViewChange, WikilinkCandidate,
+    WikilinkCompletion, WikilinkDescription,
 };
 
 pub use engine::is_paired_typing_key;
 pub use lines::fence_info::{typed_code_block_language, typed_code_block_name};
 pub use link_target::external_link_url;
 
-pub use quick_open::{quick_open, quick_open_cut, shown_projection, QuickOpen, QUICK_OPEN_BYTES};
+pub use quick_open::{quick_open, shown_projection, QuickOpen, QUICK_OPEN_BYTES};
 
 pub use portable::{
     Applied, HostAck, HostError, HostErrorKind, HostOperation, HostRequest, HostSnapshot,

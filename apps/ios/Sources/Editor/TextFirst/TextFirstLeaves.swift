@@ -83,11 +83,6 @@ enum TextFirstLeaves {
     /// Leaves still saving or still failing.
     static var unsettled: Int { entries.count }
 
-    /// Whether a leave of `id` is still saving or still failing.
-    static func isLeaving(_ id: String) -> Bool {
-        entries.contains { $0.controller.noteId == id }
-    }
-
     /// The notes whose leaves are still saving or still failing, by their current ids.
     static var leavingIds: [String] { entries.map(\.controller.noteId) }
 

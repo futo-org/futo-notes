@@ -191,12 +191,6 @@ export function setNotesUniverse(previews: NotePreview[]): void {
   projectionRevision += 1;
 }
 
-export function _injectTestNote(id: string, title: string): void {
-  // Tests run under the default order, where a Date.now() note is the newest.
-  notesCache = [{ id, title, preview: '', modificationTime: Date.now(), tags: [] }, ...notesCache];
-  projectionRevision += 1;
-}
-
 /** The note list in the engine's active sort order. The order is maintained
  * purely by applying snapshots and mutation splices — the projection holds no
  * comparator (ADR-0001). */

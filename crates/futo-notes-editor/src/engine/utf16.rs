@@ -1,9 +1,8 @@
 //! UTF-16 conversions for native views: never split a surrogate pair and
 //! never clamp.
-use super::{read, store, Engine};
+use super::{store, Engine};
 use crate::{
     DisplayOffset, DisplayRange, DisplayUtf16Offset, DisplayUtf16Range, EditorError, Revision,
-    SourceOffset, SourceRange, SourceUtf16Offset, SourceUtf16Range,
 };
 
 impl Engine {
@@ -25,28 +24,6 @@ impl Engine {
         let (index, before) = self.line_at_display(store::display16, at);
         let shown = self.store.get(index).display();
         utf16_to_byte(&shown, at - before.display16).map(|local| before.display + local)
-    }
-
-    pub(super) fn source16(&self, at: usize) -> Result<usize, EditorError> {
-        self.check_source(at)?;
-        let (index, before) = read::line_at(&self.store, at);
-        let text = &self.store.get(index).text;
-        Ok(before.source16 + text[..at - before.source].encode_utf16().count())
-    }
-
-    pub(super) fn source_from16(&self, at: usize) -> Result<usize, EditorError> {
-        if at > self.store.total().source16 {
-            return Err(EditorError::InvalidRange);
-        }
-        let (index, before) = self
-            .store
-            .line_past(store::source16, at)
-            .unwrap_or_else(|| {
-                let last = self.store.len() - 1;
-                (last, self.store.before(last))
-            });
-        let text = &self.store.get(index).text;
-        utf16_to_byte(text, at - before.source16).map(|local| before.source + local)
     }
 
     pub fn display_to_utf16(
@@ -76,36 +53,6 @@ impl Engine {
         Ok(DisplayRange {
             start: DisplayOffset(self.display_from16(range.start.0)?),
             end: DisplayOffset(self.display_from16(range.end.0)?),
-        })
-    }
-
-    pub fn source_to_utf16(
-        &self,
-        expected: Revision,
-        range: SourceRange,
-    ) -> Result<SourceUtf16Range, EditorError> {
-        self.check_revision(expected)?;
-        if range.start.0 > range.end.0 {
-            return Err(EditorError::InvalidRange);
-        }
-        Ok(SourceUtf16Range {
-            start: SourceUtf16Offset(self.source16(range.start.0)?),
-            end: SourceUtf16Offset(self.source16(range.end.0)?),
-        })
-    }
-
-    pub fn source_from_utf16(
-        &self,
-        expected: Revision,
-        range: SourceUtf16Range,
-    ) -> Result<SourceRange, EditorError> {
-        self.check_revision(expected)?;
-        if range.start.0 > range.end.0 {
-            return Err(EditorError::InvalidRange);
-        }
-        Ok(SourceRange {
-            start: SourceOffset(self.source_from16(range.start.0)?),
-            end: SourceOffset(self.source_from16(range.end.0)?),
         })
     }
 }
