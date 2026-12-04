@@ -106,6 +106,7 @@ pub(crate) fn run() {
             crate::vault_location::vault_display_path,
             crate::desktop_settings::linux_desktop_settings,
             crate::window_controls::window_controls_layout,
+            crate::window_reveal::window_reveal,
             crate::external_file_open::external_file_open_requests,
             crate::updater_commands::app_self_update_supported,
             crate::license::license_status,
