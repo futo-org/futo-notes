@@ -114,15 +114,13 @@ export const imageSizes = (pdf) =>
     ([, width, height]) => `${width}×${height}`,
   );
 
-/** The open note exported through its menu, as a person picks the item. Every page of it has
- *  text: a page with none is a blank print (WebKitGTK printed every page blank, title too,
- *  for a note exported straight after a large paste). */
-export function exported(name) {
+/** The open note exported through its menu, as a person picks the item, in one batch after
+ *  the steps `before`. Every page of it has text: a page with none is a blank print
+ *  (WebKitGTK printed every page blank, title too, for a note exported straight after a large
+ *  paste). */
+export function exported(name, before = []) {
   const path = join(OUT, `${name}.pdf`);
-  act('do', [
-    ['ToggleNoteActionsMenu', {}],
-    ['ExportNoteToPdf', { path }],
-  ]);
+  act('do', [...before, ['ToggleNoteActionsMenu', {}], ['ExportNoteToPdf', { path }]]);
   const pages = Number(info(path).Pages);
   const blank = Array.from({ length: pages }, (_, index) => index + 1).filter(
     (page) => pageLines(path, page).length === 0,

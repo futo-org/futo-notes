@@ -250,13 +250,14 @@ await story('a link alone on its line links that line, not the same word in a se
   }),
 );
 
-await story('exports straight after a paste, before the note is saved', () =>
+await story('exports straight after a paste, in the same batch', () =>
   inTitledNote('Export straight after paste story', async () => {
     const lines = Array.from({ length: 40 }, (_, index) => `Pasted line ${index + 1}.`);
-    pasted(lines.join('\n\n'));
-    // No wait for the save: the PDF prints what the editor shows.
-    assert.ok(read('state').pending.unsaved.length > 0, 'the paste was already saved');
-    const pdf = exported('straight-after-paste');
+    // The paste and the export in one batch, nothing read between them. Puppet's receipt waits
+    // for the page to settle, which outlasts the host's 500 ms save, so whether the export
+    // found the paste saved yet is not asserted: the PDF prints what the editor shows.
+    act('clipboard', { text: lines.join('\n\n') });
+    const pdf = exported('straight-after-paste', [['Paste', {}]]);
     const text = allText(pdf);
     assert.match(text, /Pasted line 1\./);
     assert.match(text, /Pasted line 40\./);
