@@ -82,7 +82,7 @@ final class TextFirstEditorController: NSObject {
     /// on the engine's queue; while any runs, nothing else may call the engine (it would wait
     /// on the engine's lock, on the main thread).
     var engineJobs = 0
-    /// Photos `insertImage` is saving: not dirty yet, so a peer deletion must not close.
+    /// Photos from arrival until their insert answers: a peer deletion waits for them.
     var pendingImageInserts = 0
     var onImageInsertsSettled: (() -> Void)?
     /// Changes the engine queued for this view that a running job kept the drain from taking.

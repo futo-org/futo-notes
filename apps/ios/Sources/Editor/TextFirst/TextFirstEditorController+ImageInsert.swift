@@ -41,10 +41,7 @@ extension TextFirstEditorController {
     @discardableResult
     func insertImage(data: Data, ext: String, claim: UInt64) async -> Bool {
         pendingImageInserts += 1
-        defer {
-            pendingImageInserts -= 1
-            if pendingImageInserts == 0 { onImageInsertsSettled?() }
-        }
+        defer { imageInsertSettled() }
         guard
             let filename = await VaultImages.save(
                 data: data, preferredExtension: ext, root: imageRoot)
@@ -56,6 +53,22 @@ extension TextFirstEditorController {
         return false
     }
 
+    /// Insert bytes that just arrived. The photo counts as saving from now, not from when the
+    /// Task first runs: a peer deletion decided in between would close the note under it.
+    private func insertImageSoon(data: Data, ext: String, claim: UInt64) {
+        pendingImageInserts += 1
+        Task { @MainActor in
+            await self.insertImage(data: data, ext: ext, claim: claim)
+            self.imageInsertSettled()
+        }
+    }
+
+    /// One counted photo settled, inserted or not; the last one lets a waiting peer deletion decide.
+    func imageInsertSettled() {
+        pendingImageInserts -= 1
+        if pendingImageInserts == 0 { onImageInsertsSettled?() }
+    }
+
     /// The toolbar's Camera and Image items. `source` is the manifest's ("camera", "library").
     func pickImage(source: String) {
         guard let claim = beginImageInsertion() else { return }
@@ -63,9 +76,7 @@ extension TextFirstEditorController {
         if source == "camera" { checkpoint() }
         ImagePicker.present(source: source) { [weak self] picked in
             guard let self, let first = picked.first else { return }
-            Task { @MainActor in
-                await self.insertImage(data: first.data, ext: first.ext, claim: claim)
-            }
+            self.insertImageSoon(data: first.data, ext: first.ext, claim: claim)
         }
     }
 
@@ -79,7 +90,7 @@ extension TextFirstEditorController {
         // A closed session or the caret in code refuses it without writing a file; the claim
         // is taken now, so the image lands in the note it was pasted into.
         guard let claim = beginImageInsertion() else { return true }
-        Task { @MainActor in await self.insertImage(data: data, ext: ext, claim: claim) }
+        insertImageSoon(data: data, ext: ext, claim: claim)
         return true
     }
 }

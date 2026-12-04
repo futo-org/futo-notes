@@ -18,8 +18,9 @@ extension TextFirstNoteScreen {
             return
         }
         // A photo still saving is an unsaved contribution: keep the editor and the deletion. When
-        // the save settles the controller asks again: inserted, the note is dirty and the edit
-        // wins; failed, the clean note closes here as it would have.
+        // the last one settles the controller asks again, on the main actor with nothing between:
+        // a landed photo or an edit made meanwhile is dirty, or its save recreated the note (it
+        // exists again), and the edit wins above; with neither, the clean note closes here.
         if controller.pendingImageInserts > 0 {
             controller.onImageInsertsSettled = { closePeerDeletedNote() }
             return

@@ -3,6 +3,7 @@
     import SwiftUI
     import Testing
     import UIKit
+    import UniformTypeIdentifiers
 
     @testable import FutoNotesNative
 
@@ -113,54 +114,113 @@
         }
 
         // A photo still saving leaves the editor clean; closing then would refuse the insertion
-        // and delete the saved file. The Task's first run (after the yield) takes the counter
-        // and suspends on the save; the deletion is published before the main actor is free for
-        // the save to finish, so the screen decides while the photo is in flight.
-        private func startPhoto(_ screen: Screen, claim: UInt64) async -> Task<Bool, Never> {
-            let controller = screen.controller!
-            let insert = Task { @MainActor in
-                await controller.insertImage(
-                    data: TextFirstHarness.png(8, 8), ext: "png", claim: claim)
-            }
-            await Task.yield()
-            #expect(controller.pendingImageInserts == 1)
-            return insert
+        // and delete the saved file. VaultImages.save cannot be held open, so a photo whose bytes
+        // are still on their way stands counted in `pendingImageInserts` until the test settles
+        // it: each step below is established before the next, with no race against the save.
+        private func photoStillSaving(_ screen: Screen) async throws {
+            screen.controller.pendingImageInserts += 1
+            try await screen.peerDelete()
+            // The deletion reached the screen and waits for the photo.
+            #expect(screen.path == [.note("note")])
+            #expect(!screen.controller.isClosed)
         }
 
-        @Test func aPeerDeletionKeepsTheEditorWhileAPhotoSavesAndThePhotoLands() async throws {
+        private func savedImageName(_ screen: Screen) throws -> String {
+            let source = try screen.controller.session.sourceText()
+            return try #require(
+                source.range(of: #"image-[^)]*\.png"#, options: .regularExpression)
+                    .map { String(source[$0]) })
+        }
+
+        @Test func aPeerDeletionWaitsForASavingPhotoAndKeepsTheNoteWhenItLands() async throws {
             let screen = Screen()
             try await screen.open()
             defer { screen.tearDown() }
+            try await photoStillSaving(screen)
             let claim = try #require(screen.controller.beginImageInsertion())
-            let insert = await startPhoto(screen, claim: claim)
-            try await screen.peerDelete()
-            #expect(await insert.value)
-            let source = try screen.controller.session.sourceText()
-            let name = try #require(
-                source.range(of: #"image-[^)]*\.png"#, options: .regularExpression)
-                    .map { String(source[$0]) })
-            defer {
-                try? FileManager.default.removeItem(
-                    at: screen.controller.imageRoot.appendingPathComponent(name))
-            }
+            #expect(
+                await screen.controller.insertImage(
+                    data: TextFirstHarness.png(8, 8), ext: "png", claim: claim))
+            screen.controller.imageInsertSettled()
+            let name = try savedImageName(screen)
+            let file = screen.controller.imageRoot.appendingPathComponent(name)
+            defer { try? FileManager.default.removeItem(at: file) }
+            // Past the decision and the save that recreates the note: still open.
+            #expect(await screen.fixture.until { !screen.controller.dirty })
+            #expect(screen.path == [.note("note")])
+            #expect(!screen.controller.isClosed)
+            #expect(screen.store.transientMessage == nil)
+            #expect(FileManager.default.fileExists(atPath: file.path))
+            #expect(
+                try String(
+                    contentsOf: screen.fixture.root.appendingPathComponent("note.md"),
+                    encoding: .utf8
+                ).contains(name))
+        }
+
+        @Test func aPeerDeletionClosesTheNoteOnlyAfterTheWaitingPhotoFailed() async throws {
+            let screen = Screen()
+            try await screen.open()
+            defer { screen.tearDown() }
+            try await photoStillSaving(screen)
+            // A claim from another session is stale: the save succeeds, the insert is refused.
+            let other = TextFirstHarness("other\n", id: "other")
+            let foreign = try #require(other.controller.beginImageInsertion())
+            #expect(
+                !(await screen.controller.insertImage(
+                    data: TextFirstHarness.png(8, 8), ext: "png", claim: foreign)))
+            // Failed, but the waiting photo has not settled: the note stays.
+            #expect(screen.path == [.note("note")])
+            #expect(!screen.controller.isClosed)
+            screen.controller.imageInsertSettled()
+            #expect(await screen.fixture.until { screen.path.isEmpty })
+            #expect(screen.controller.isClosed)
+            #expect(screen.store.transientMessage?.path == "notes.deletedElsewhere")
+        }
+
+        @Test func aPhotoPastedWhileTheDeletionWaitsIsCountedBeforeItsSaveStarts() async throws {
+            let screen = Screen()
+            try await screen.open()
+            defer { screen.tearDown() }
+            try await photoStillSaving(screen)
+            UIPasteboard.general.setData(
+                TextFirstHarness.png(8, 8), forPasteboardType: UTType.png.identifier)
+            defer { UIPasteboard.general.items = [] }
+            // No await between: the pasted photo's Task has not run when the first one fails.
+            #expect(screen.controller.pasteImageFromPasteboard())
+            screen.controller.imageInsertSettled()
+            #expect(!screen.controller.isClosed)
+            #expect(await screen.fixture.until { screen.controller.pendingImageInserts == 0 })
+            let name = try savedImageName(screen)
+            let file = screen.controller.imageRoot.appendingPathComponent(name)
+            defer { try? FileManager.default.removeItem(at: file) }
+            #expect(FileManager.default.fileExists(atPath: file.path))
             #expect(screen.path == [.note("note")])
             #expect(!screen.controller.isClosed)
             #expect(screen.store.transientMessage == nil)
         }
 
-        @Test func aPeerDeletionClosesTheNoteWhenTheDeferredPhotoNeverLands() async throws {
+        @Test func anEditSavedWhileTheDeletionWaitsKeepsTheNoteThoughThePhotoFails() async throws {
             let screen = Screen()
             try await screen.open()
             defer { screen.tearDown() }
-            // A claim from another session is stale: the save succeeds, the insert is refused.
-            let other = TextFirstHarness("other\n", id: "other")
-            let foreign = try #require(other.controller.beginImageInsertion())
-            let insert = await startPhoto(screen, claim: foreign)
-            try await screen.peerDelete()
-            #expect(!(await insert.value))
-            #expect(await screen.fixture.until { screen.path.isEmpty })
-            #expect(screen.controller.isClosed)
-            #expect(screen.store.transientMessage?.path == "notes.deletedElsewhere")
+            try await photoStillSaving(screen)
+            let text = screen.controller.textView
+            text.selectedRange = NSRange(location: text.text.utf16.count, length: 0)
+            text.insertText(" LOCAL")
+            // The save recreates the note (edit wins) and leaves the editor clean.
+            await withCheckedContinuation { done in
+                screen.controller.checkpoint { done.resume() }
+            }
+            #expect(!screen.controller.dirty)
+            screen.controller.imageInsertSettled()
+            #expect(screen.path == [.note("note")])
+            #expect(!screen.controller.isClosed)
+            #expect(screen.store.transientMessage == nil)
+            #expect(
+                try String(
+                    contentsOf: screen.fixture.root.appendingPathComponent("note.md"),
+                    encoding: .utf8) == "DELETE_PRISTINE LOCAL")
         }
 
         @Test func aCoveredEditorDoesNotPopTheScreenAboveIt() async throws {
