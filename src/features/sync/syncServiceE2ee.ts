@@ -127,7 +127,7 @@ async function ensureConnected(passwordOverride?: string): Promise<void> {
 }
 
 /**
- * Runs `call` over the self-hosted sync session, recovering it the way a sync
+ * Runs `call` over the self-hosted (password) sync session, recovering it the way a sync
  * cycle does: resume it first if this process has not yet, and when `call`
  * fails because the server no longer takes the app's own token (`sessionLost`:
  * the fixed-lifetime password session expired), sign in again with the stored
@@ -148,7 +148,10 @@ export async function withSelfHostedSession<T>(
     return await call();
   } catch (error) {
     const password = sessionState.cachedPassword;
-    if (!sessionLost(error) || !getAppState().e2eeServerUrl || !password) throw error;
+    // A hosted session has no password to sign in again with: its refusal is the person's
+    // to answer ("sign in again"), never retried here.
+    const hosted = sessionState.hostedConnected || sessionState.hostedSavedVault;
+    if (hosted || !sessionLost(error) || !getAppState().e2eeServerUrl || !password) throw error;
     await reauthenticateE2ee(password);
     void ensureLiveSync();
     return await call();

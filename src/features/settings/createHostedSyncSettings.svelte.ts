@@ -19,7 +19,6 @@ import {
   hostedHoldsVault,
   hostedRegions,
   hostedServerUrl,
-  hostedSessions,
   hostedSignOut,
   minVaultPasswordLength,
   newRecoveryKey,
@@ -31,7 +30,6 @@ import {
   unlockWithVaultPassword,
   type AccountOutput,
   type BillingStatusOutput,
-  type DeviceSessionOutput,
   type RegionOutput,
 } from '$lib/platform/tauri';
 import { recordPuppetCopy } from '$app/puppet/puppetRegistry';
@@ -45,12 +43,7 @@ import { connectHostedE2ee, forgetHostedE2ee } from '$features/sync/syncServiceE
 import { showGlobalToast } from '$shared/notifications/toastBus.svelte';
 import { resolveLocalizedMessage, type LocalizedMessage } from '$shared/localization';
 
-import {
-  confirmDeleteAccount,
-  confirmForgetVault,
-  confirmRevokeDevice,
-  confirmSignOut,
-} from './hostedConfirmations';
+import { confirmDeleteAccount, confirmForgetVault, confirmSignOut } from './hostedConfirmations';
 import { HostedPairing } from './hostedPairing.svelte';
 import { saveRecoveryKeyFile } from './hostedRecoveryKeyFile';
 import { returnPage } from './hostedReturnPage';
@@ -72,7 +65,6 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   serverUrl = $state('');
   billing = $state<BillingStatusOutput | null>(null);
   account = $state<AccountOutput | null>(null);
-  devices = $state<DeviceSessionOutput[] | null>(null);
   regions = $state<RegionOutput[]>([]);
   purgeAt = $state<string | null>(null);
   holdsVault = $state(false);
@@ -374,18 +366,14 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     });
   }
 
-  async revokeDevice(sessionId: string): Promise<void> {
-    const device = this.devices?.find((session) => session.id === sessionId);
-    if (!device) return;
-    if (!(await confirmRevokeDevice(device))) return;
-    await this.#step(async () => {
-      const outcome = await revokeHostedSession(sessionId);
-      if (outcome.kind === 'signedOut') {
-        await this.#signedOut();
-        return;
-      }
-      this.devices = await hostedSessions();
-    });
+  /**
+   * Removes a row of Devices & access (already confirmed there). This
+   * computer's own row is this device signing out, which resets it as a
+   * sign-out does. Rejects, so the dialog can say why.
+   */
+  async revokeSession(sessionId: string): Promise<void> {
+    const outcome = await revokeHostedSession(sessionId);
+    if (outcome.kind === 'signedOut') await this.#signedOut();
   }
 
   async signOut(): Promise<void> {
@@ -510,7 +498,6 @@ class HostedSyncSettingsState implements HostedSyncSettings {
       this.#startedSyncing = false;
       this.account = null;
       this.billing = null;
-      this.devices = null;
       this.holdsVault = await hostedHoldsVault();
       this.screen = 'signIn';
       return;
@@ -522,13 +509,9 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     if (current.kind === 'pendingDeletion') {
       // Sync stopped on the deletion's refusal; restoring is a new arrival.
       this.#startedSyncing = false;
-      this.devices = null;
       return;
     }
-    if (current.kind === 'ready') {
-      this.devices = await hostedSessions();
-      await this.#startSyncing();
-    }
+    if (current.kind === 'ready') await this.#startSyncing();
   }
 
   /**

@@ -2,21 +2,23 @@
   import { puppetRefusal, puppetVerb, registerPuppetVerbs } from '$app/puppet/puppetRegistry';
   import { localizedText } from '$shared/localization';
 
-  import { AgentPairing } from './agentPairing.svelte';
+  import { AgentPairing, type HostedPairing } from './agentPairing.svelte';
   import DevicesAccessDialog from './DevicesAccessDialog.svelte';
   import PairAgentDialog from './PairAgentDialog.svelte';
   import './agentPairing.css';
 
   interface Props {
-    /** The self-hosted server this vault is connected to. */
+    /** The server this vault is connected to. */
     serverUrl: string;
+    /** Set on the hosted account screen, where a row is removed by the hosted revoke. */
+    hosted?: HostedPairing;
   }
 
-  let { serverUrl }: Props = $props();
+  let { serverUrl, hosted }: Props = $props();
 
   // One per mount: the groups only exist while connected, so a new connection is a new screen.
   // svelte-ignore state_referenced_locally
-  const pairing = new AgentPairing(serverUrl);
+  const pairing = new AgentPairing(serverUrl, hosted ?? null);
   void pairing.load();
   $effect(() => () => pairing.dispose());
 
@@ -24,16 +26,20 @@
 
   $effect(() =>
     registerPuppetVerbs(() => [
-      puppetVerb(
-        'OpenServerUpdateInstructions',
-        {},
-        () => {
-          if (!pairing.links) return puppetRefusal(503, 'the update link has not loaded yet');
-          pairing.openUpdateInstructions();
-          return undefined;
-        },
-        { controls: ['sync.serverInfo.updateLink'] },
-      ),
+      ...(hosted
+        ? []
+        : [
+            puppetVerb(
+              'OpenServerUpdateInstructions',
+              {},
+              () => {
+                if (!pairing.links) return puppetRefusal(503, 'the update link has not loaded yet');
+                pairing.openUpdateInstructions();
+                return undefined;
+              },
+              { controls: ['sync.serverInfo.updateLink'] },
+            ),
+          ]),
       puppetVerb(
         'OpenPairing',
         {},
@@ -59,22 +65,24 @@
   );
 </script>
 
-<section class="settings-section" data-testid="server-info-group">
-  <h3 class="settings-section-title">{localizedText('sync.serverInfo.heading')}</h3>
-  <div class="settings-card pairing-card-rows">
-    <div class="pairing-row">
-      <span class="pairing-row-label">{localizedText('sync.serverInfo.version')}</span>
-      <span class="pairing-row-value" data-testid="server-version">{pairing.versionText}</span>
+{#if !hosted}
+  <section class="settings-section" data-testid="server-info-group">
+    <h3 class="settings-section-title">{localizedText('sync.serverInfo.heading')}</h3>
+    <div class="settings-card pairing-card-rows">
+      <div class="pairing-row">
+        <span class="pairing-row-label">{localizedText('sync.serverInfo.version')}</span>
+        <span class="pairing-row-value" data-testid="server-version">{pairing.versionText}</span>
+      </div>
+      <button
+        class="pairing-row pairing-row-button pairing-row-accent"
+        onclick={() => pairing.openUpdateInstructions()}
+        disabled={!pairing.links}
+      >
+        <span class="pairing-external">{localizedText('sync.serverInfo.updateLink')}</span>
+      </button>
     </div>
-    <button
-      class="pairing-row pairing-row-button pairing-row-accent"
-      onclick={() => pairing.openUpdateInstructions()}
-      disabled={!pairing.links}
-    >
-      <span class="pairing-external">{localizedText('sync.serverInfo.updateLink')}</span>
-    </button>
-  </div>
-</section>
+  </section>
+{/if}
 
 <section class="settings-section" data-testid="access-group">
   <h3 class="settings-section-title">{localizedText('sync.pairing.sectionHeading')}</h3>

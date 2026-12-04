@@ -39,7 +39,6 @@ const hostedMocks = vi.hoisted(() => ({
   awaitHostedSignIn: vi.fn(),
   hostedAccount: vi.fn(),
   hostedBillingStatus: vi.fn(),
-  hostedSessions: vi.fn(),
   deleteHostedAccount: vi.fn(),
   restoreHostedAccount: vi.fn(),
   revokeHostedSession: vi.fn(),

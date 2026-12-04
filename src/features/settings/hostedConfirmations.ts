@@ -1,4 +1,4 @@
-import type { DeviceSessionOutput } from '$lib/platform/tauri';
+import type { AccessSessionOutput } from '$lib/platform/tauri';
 import { confirmDialog } from '$shared/dialogs/confirmDialog';
 import { localizedText } from '$shared/localization';
 
@@ -16,7 +16,9 @@ export function confirmDeleteAccount(): Promise<boolean> {
 }
 
 /** Revoking this device is signing it out, and says so. */
-export function confirmRevokeDevice(device: DeviceSessionOutput): Promise<boolean> {
+export function confirmRevokeDevice(
+  device: Pick<AccessSessionOutput, 'deviceName' | 'userAgent' | 'current'>,
+): Promise<boolean> {
   const name = device.deviceName ?? device.userAgent;
   return confirmDialog(
     device.current

@@ -45,18 +45,17 @@ import {
   hostedBillingStatus,
   hostedCurrentStep,
   hostedRegions,
-  hostedSessions,
   hostedSignOut,
   restoreHostedAccount,
   revokeHostedSession,
   unlockWithRecoveryKey,
   unlockWithVaultPassword,
   type BillingStatusOutput,
-  type DeviceSessionOutput,
   type ReturnPageInput,
   type RevokeOutcomeOutput,
   type SetupStepOutput,
 } from '$lib/platform/tauri/hostedSync';
+import { accessList, type AccessSessionOutput } from '$lib/platform/tauri/agentPairing';
 
 import { requestSync } from './autoSync';
 import { hostedBanner, type HostedBanner } from './hostedBanner';
@@ -138,7 +137,7 @@ export interface TestHostedSyncApi {
   hostedAccount(): Promise<HostedAccount>;
   hostedRefusalBanner(): HostedRefusalBanner;
   hostedSubscribe(): Promise<HostedAccount>;
-  hostedDevices(): Promise<DeviceSessionOutput[]>;
+  hostedDevices(): Promise<AccessSessionOutput[]>;
   revokeHostedDevice(sessionId: string): Promise<RevokeOutcomeOutput>;
   deleteHostedAccount(): Promise<HostedAccount>;
   restoreHostedAccount(): Promise<HostedAccount>;
@@ -322,8 +321,9 @@ export async function testHostedSubscribe(): Promise<HostedAccount> {
   return getHostedAccount();
 }
 
-export function testHostedDevices(): Promise<DeviceSessionOutput[]> {
-  return hostedSessions();
+/** This account's signed-in devices: the device rows of Devices & access. */
+export async function testHostedDevices(): Promise<AccessSessionOutput[]> {
+  return (await accessList()).sessions.filter((session) => session.kind === 'device');
 }
 
 export async function testRevokeHostedDevice(sessionId: string): Promise<RevokeOutcomeOutput> {

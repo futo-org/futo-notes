@@ -69,8 +69,11 @@ function session(overrides: Partial<AccessSessionOutput> = {}): AccessSessionOut
     deviceName: 'dots agent on jfedora',
     createdAt: new Date(Date.now() - 60_000).toISOString(),
     lastUsedAt: new Date(Date.now() - 60_000).toISOString(),
+    expiresAt: '',
     ip: '203.0.113.24',
+    userAgent: '',
     current: false,
+    removable: true,
     ...overrides,
   };
 }
@@ -78,8 +81,15 @@ function session(overrides: Partial<AccessSessionOutput> = {}): AccessSessionOut
 function list(): AccessListOutput {
   return {
     sessions: [
-      session({ id: 's-me', kind: 'device', access: 'full', deviceName: 'jfedora', current: true }),
-      session({ id: 's-old', kind: 'device', access: 'full', deviceName: null }),
+      session({
+        id: 's-me',
+        kind: 'device',
+        access: 'full',
+        deviceName: 'jfedora',
+        current: true,
+        removable: false,
+      }),
+      session({ id: 's-old', kind: 'device', access: 'full', deviceName: null, removable: false }),
       session(),
     ],
     invites: [
@@ -133,6 +143,8 @@ beforeEach(() => {
   clipboard.writeClipboardText.mockClear();
   opened.openExternalUrl.mockClear();
   confirm.confirmDialog.mockClear();
+  hosted.revokeSession.mockReset();
+  hosted.revokeSession.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -143,8 +155,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function render(): Promise<void> {
-  app = mount(ServerAccessGroups, { target, props: { serverUrl: 'http://127.0.0.1:3121' } });
+const hosted = { revokeSession: vi.fn(async (_sessionId: string) => {}) };
+
+async function render(onHosted = false): Promise<void> {
+  app = mount(ServerAccessGroups, {
+    target,
+    props: { serverUrl: 'http://127.0.0.1:3121', ...(onHosted ? { hosted } : {}) },
+  });
   await settle();
 }
 
@@ -372,5 +389,61 @@ describe('ServerAccessGroups: Devices & access', () => {
     await verb('RetryAccessList').run({});
     await settle();
     expect(document.querySelector('[data-testid="agents-list"]')).not.toBeNull();
+  });
+});
+
+describe('ServerAccessGroups: on a hosted account', () => {
+  /** What the hosted server serves: this device and another are removable. */
+  function hostedList(): AccessListOutput {
+    return {
+      sessions: [
+        session({ id: 's-me', kind: 'device', deviceName: 'jfedora', current: true }),
+        session({ id: 's-phone', kind: 'device', deviceName: null, userAgent: 'okhttp' }),
+        session(),
+      ],
+      invites: [],
+    };
+  }
+
+  it('has no Your server group, and removes a device through the hosted revoke', async () => {
+    commands.accessList.mockResolvedValue(hostedList());
+    await render(true);
+    expect(target.querySelector('[data-testid="server-info-group"]')).toBeNull();
+    expect(verbNames()).not.toContain('OpenServerUpdateInstructions');
+    await verb('OpenDevicesAndAccess').run({});
+    await settle();
+    const devices = document.querySelector('[data-testid="devices-list"]')?.textContent ?? '';
+    expect(devices).toContain('okhttp');
+    expect(document.querySelectorAll('[data-device-session-id]')).toHaveLength(2);
+
+    expect(await verb('RemoveDevice').run({ sessionId: 'nobody' })).toMatchObject({ status: 404 });
+    await verb('RemoveDevice').run({ sessionId: 's-phone' });
+    await settle();
+    expect(hosted.revokeSession).toHaveBeenCalledWith('s-phone');
+    expect(commands.removeAccess).not.toHaveBeenCalled();
+  });
+
+  it('removes an agent through the hosted revoke too', async () => {
+    commands.accessList.mockResolvedValue(hostedList());
+    await render(true);
+    await verb('OpenDevicesAndAccess').run({});
+    await settle();
+    await verb('OpenAgent').run({ name: 'dots agent on jfedora' });
+    await verb('RemoveAgentAccess').run({});
+    await settle();
+    expect(hosted.revokeSession).toHaveBeenCalledWith('s-agent');
+    expect(commands.removeAccess).not.toHaveBeenCalled();
+  });
+
+  it('a refused hosted session says sign in again and is never retried', async () => {
+    commands.createInvite.mockRejectedValue({ kind: 'signInAgain' });
+    const before = session_.reauthenticated;
+    await render(true);
+    await verb('OpenPairing').run({});
+    await verb('CreateInvite').run({});
+    await settle();
+    expect(commands.createInvite).toHaveBeenCalledTimes(1);
+    expect(session_.reauthenticated).toBe(before);
+    expect(text()).toContain('Log in with FUTO again');
   });
 });
