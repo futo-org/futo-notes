@@ -61,7 +61,13 @@ inherits = "release"
 panic = "unwind"
 strip = "none"
 
-# Dev profile: keep the default opt-level for our crates (faster compile),
+# Dev profile: `line-tables-only` keeps file:line in panic backtraces but drops
+# variable debuginfo, which cuts test binaries from 88MB to 36MB and edit->test
+# relinks by ~25-50%. Use `CARGO_PROFILE_DEV_DEBUG=2` when a debugger needs locals.
+[profile.dev]
+debug = "line-tables-only"
+
+# Keep the default opt-level for our crates (faster compile),
 # but bump optimization for dependencies so e.g. sha2, rayon, regex, and
 # Tantivy are still fast in `just tauri-dev`. Saves seconds per keystroke when
 # the search index or sync touches a hot dep.
