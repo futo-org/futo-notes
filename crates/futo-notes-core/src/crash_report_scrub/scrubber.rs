@@ -195,7 +195,8 @@ impl Scrubber {
 
     /// Where a path after the vault root can end at the latest. A known path
     /// may run to the end of the line (or the next vault root, or for an
-    /// unquoted path a character no title holds); the heuristic stops sooner
+    /// unquoted path a character no title holds: a backtick is a legal title
+    /// character, so it does not end one); the heuristic stops sooner
     /// for a quoted path, at the line's last copy of the opening quote, so a
     /// title's apostrophe does not cut it short.
     fn path_span(&self, text: &str, from: usize, opening_quote: Option<char>) -> PathSpan {
@@ -206,7 +207,7 @@ impl Scrubber {
             .char_indices()
             .find(|(_, c)| match opening_quote {
                 Some(_) => matches!(c, '\n' | '\r'),
-                None => matches!(c, '\n' | '\r' | '\t' | '"' | '`' | '<' | '>' | '|' | '\0'),
+                None => matches!(c, '\n' | '\r' | '\t' | '"' | '<' | '>' | '|' | '\0'),
             })
             .map_or(next_root, |(offset, _)| from + offset);
         let heuristic_end = opening_quote

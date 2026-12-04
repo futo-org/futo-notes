@@ -349,3 +349,21 @@ fn a_tauri_asset_url_of_a_vault_file_is_scrubbed() {
         "load asset://localhost/<vault>/<folder>/<file>.png failed"
     );
 }
+
+#[test]
+fn an_unquoted_note_path_with_a_backtick_in_its_title_is_hidden_whole() {
+    let context = CrashReportScrubContext {
+        vault_root: "/v".into(),
+        note_ids: vec!["plan `secret` budget".into()],
+        ..CrashReportScrubContext::default()
+    };
+    assert_eq!(
+        scrub_error("cannot read /v/plan `secret` budget.md: denied", &context),
+        "cannot read <vault>/<note>.md: denied"
+    );
+    // The same path an unknown note would have.
+    assert_eq!(
+        scrub_error("cannot read /v/other `hidden` plan.md: denied", &context),
+        "cannot read <vault>/<note>.md: denied"
+    );
+}
