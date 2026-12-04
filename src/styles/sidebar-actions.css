@@ -43,10 +43,11 @@
 /* The New-note button and the new-folder button sit side by side in one row
    at the bottom of the sidebar (spec list/new-note.md). Each .fab is in flow
    inside the row, so a label of any length gets its own width and is never
-   covered by its sibling. */
+   covered by its sibling. The row floats above the license footer
+   (--sidebar-footer-height, sidebar-drawer.css), not over it. */
 .notes-drawer .fab-row {
   position: absolute;
-  bottom: max(16px, calc(16px + env(safe-area-inset-bottom)));
+  bottom: calc(var(--sidebar-footer-height) + 8px);
   right: max(16px, calc(16px + env(safe-area-inset-right)));
   display: flex;
   align-items: center;

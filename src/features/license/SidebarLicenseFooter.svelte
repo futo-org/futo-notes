@@ -65,6 +65,8 @@
     display: flex;
     align-items: center;
     flex: 0 0 auto;
+    box-sizing: border-box;
+    min-height: var(--sidebar-footer-height, 0);
     padding: 6px 12px 8px;
     font-size: 11px;
     color: var(--color-muted);
