@@ -1,5 +1,6 @@
-// Pure classification for qa-target.mjs: given a candidate's executable path, data dir and
-// vault, decide whether it is safe to drive. No process inspection happens here.
+// Classification for qa-target.mjs: given a candidate's executable path, data dir and vault,
+// decide whether it is safe to drive. No process inspection happens here; the only disk reads
+// are the vault's, which compare folders by what they name (release-vault.mjs `pathRelation`).
 import path from 'node:path';
 
 import { DEV_APP_FILE_NAME_PREFIX } from '../lib/slot.mjs';
@@ -24,6 +25,7 @@ export const PROD_VAULT_RELATIVE = 'Documents/futo-notes';
 
 // Read as the release app reads it; owned by release-vault.mjs.
 export { documentsDirFromUserDirs } from '../lib/release-vault.mjs';
+import { pathRelation } from '../lib/release-vault.mjs';
 
 // A Windows path (a drive letter) is compared by Windows rules — case-insensitive,
 // either slash — wherever this runs, so the Windows branch is tested on every OS.
@@ -222,7 +224,13 @@ export function classifyVault(notesDir, { worktreeRoots, home, releaseVault }) {
     pathFor(home).join(home, PROD_VAULT_RELATIVE),
     ...[releaseVault].flat(),
   ]) {
-    if (isInside(prodVault, notesDir) || isInside(notesDir, prodVault)) {
+    // By spelling (the only reading of a Windows path on another OS) and by what both name on
+    // disk: a release override reached through a symlink is the folder it names.
+    if (
+      isInside(prodVault, notesDir) ||
+      isInside(notesDir, prodVault) ||
+      pathRelation(notesDir, prodVault) !== null
+    ) {
       return {
         ok: false,
         code: 'production-vault',
