@@ -20,6 +20,7 @@ describe('native language resources', () => {
   it('discovers every valid authored catalog without a registry', () => {
     expect(discoverNativeLanguageCatalogs().map((catalog) => catalog.languageTag)).toEqual([
       'en',
+      'es',
       'zh-Hans',
     ]);
   });
@@ -29,6 +30,7 @@ describe('native language resources', () => {
       '<?xml version="1.0" encoding="utf-8"?>\n' +
         '<locale-config xmlns:android="http://schemas.android.com/apk/res/android">\n' +
         '    <locale android:name="en" />\n' +
+        '    <locale android:name="es" />\n' +
         '    <locale android:name="zh-Hans" />\n' +
         '</locale-config>\n',
     );

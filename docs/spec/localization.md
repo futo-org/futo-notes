@@ -51,9 +51,8 @@ editor resolve from the catalogs on desktop, Android, and iOS.
   is incomplete. Missing messages use the fallback rules below.
 - English is the source catalog and final message fallback. It declares the
   placeholder names that translations may use.
-- The initial catalog set is English (`en`) and Simplified Chinese (`zh-Hans`).
-  With those files present, desktop and Android show System, English, and
-  简体中文.
+- The catalog set is English (`en`), Spanish (`es`), and Simplified Chinese
+  (`zh-Hans`). Desktop and Android show System, English, 简体中文, and Español.
 
 ## Message paths
 
