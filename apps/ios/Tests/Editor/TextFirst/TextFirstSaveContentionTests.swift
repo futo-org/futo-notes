@@ -22,7 +22,6 @@
     ///
     /// Opt-in: `TEST_RUNNER_TEXT_FIRST_CONTENTION_OUT=/tmp/contention.txt
     /// FUTO_IOS_FFI_PROFILE=release-ffi just test-ios-native TextFirstSaveContentionTests`.
-    /// Numbers: docs/plan/ios-text-first.md (architecture review follow-up).
     @Suite(.serialized) @MainActor
     struct TextFirstSaveContentionTests {
         private static let out = ProcessInfo.processInfo.environment["TEXT_FIRST_CONTENTION_OUT"]

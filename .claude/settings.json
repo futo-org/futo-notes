@@ -3,6 +3,9 @@
     "allow": [
       "Bash(gh api *)",
       "Bash(cargo clippy *)"
+    ],
+    "deny": [
+      "AskUserQuestion"
     ]
   },
   "hooks": {
@@ -35,6 +38,16 @@
           {
             "type": "command",
             "command": "input=$(cat); case \"$input\" in *puppet*) printf '%s' \"$input\" | node \"$CLAUDE_PROJECT_DIR/scripts/puppet-receipt-hook.mjs\";; esac"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/command-guard.mjs\"",
+            "timeout": 10
           }
         ]
       }

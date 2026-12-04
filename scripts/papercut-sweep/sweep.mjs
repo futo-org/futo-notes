@@ -7,7 +7,7 @@
  *
  * Why it exists: the papercuts log had 135 open entries (8 major), the last
  * `resolve` was 2026-08-20, and filing fell from 258 entries in August to 5 in
- * September — a log that is only written to is a diary (docs/plan/agent-dx.md).
+ * September — a log that is only written to is a diary.
  *
  * This launcher is the deterministic half, in the same shape as
  * scripts/issue-triage/runTriage.mjs: it owns the worktree, the timebox, the

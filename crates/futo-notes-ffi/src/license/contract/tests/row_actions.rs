@@ -82,7 +82,7 @@ fn naming_the_website_keeps_help_and_drops_checkout() {
     }
 }
 
-/// The App Store table (docs/plan/license-ios-app-store.md § 4). Display
+/// The App Store table. Display
 /// order matters: link-out gives the website and the App Store equal weight
 /// side by side; key-only keeps the key field first.
 #[test]

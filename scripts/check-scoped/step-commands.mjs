@@ -18,7 +18,10 @@ export function commandsFor(step, fsTests) {
     case 'rust-fmt':
       return [['cargo', ['fmt', '--all', '--check']]];
     case 'clippy':
-      return [['cargo', ['clippy', '--workspace']]];
+      return [
+        ['cargo', ['clippy', '--workspace']],
+        ['node', ['scripts/check-rust-dependency-boundaries.mjs']],
+      ];
     case 'eslint':
       return [pnpm('lint')];
     case 'svelte-check':

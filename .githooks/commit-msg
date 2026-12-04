@@ -1,0 +1,4 @@
+#!/bin/sh
+# Commit subject format: type(scope): imperative summary. Installed via
+# `git config core.hooksPath .githooks`. Escape hatch: git commit --no-verify.
+exec node "$(git rev-parse --show-toplevel)/scripts/check-commit-msg.mjs" "$1"

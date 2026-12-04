@@ -6,7 +6,14 @@ import { dependencyBoundaryViolations } from './check-rust-dependency-boundaries
 // (cargo metadata encodes normal as `kind: null`); pass 'dev' or 'build' to
 // model test-/build-only edges.
 function metadata(edges) {
-  edges = [['futo-notes-editor', 'serde'], ...edges];
+  edges = [
+    ['futo-notes-editor', 'serde'],
+    ['futo-notes-merge', 'diffy'],
+    ['futo-notes-wikilinks', 'serde'],
+    ['futo-notes-tags', 'memchr'],
+    ['futo-notes-image', 'serde'],
+    ...edges,
+  ];
   const names = new Set(edges.flatMap(([from, to]) => [from, to]));
   return {
     packages: [...names].map((name) => ({ id: `${name}@1`, name })),
@@ -49,6 +56,20 @@ describe('Rust dependency boundaries', () => {
       dependency: 'ort',
       reason: 'portable core crates must stay free of search/ML dependencies',
     });
+  });
+
+  it('keeps the pure rule crates free of storage and async runtimes', () => {
+    const graph = metadata([
+      ['futo-notes-core', 'serde'],
+      ['futo-notes-model', 'serde'],
+      ['futo-notes-sync', 'serde'],
+      ['futo-notes-license', 'serde'],
+      ['futo-notes-ffi', 'serde'],
+      ['futo-notes-merge', 'tokio'],
+    ]);
+    expect(dependencyBoundaryViolations(graph)).toContainEqual(
+      expect.objectContaining({ root: 'futo-notes-merge', dependency: 'tokio' }),
+    );
   });
 
   it('ignores dev- and build-only dependencies, which never ship', () => {

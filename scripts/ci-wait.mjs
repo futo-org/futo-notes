@@ -3,7 +3,7 @@
 // structured answer, instead of a hand-rolled `for i in $(seq 1 28); do curl …;
 // sleep 20; done` that runs into the Bash tool's 10-minute cap and is then
 // re-issued. 15 of the 40 slowest tool calls in a month of transcripts were
-// exactly that loop (docs/plan/agent-dx.md §2.6).
+// exactly that loop.
 //
 //   just ci-wait <pipeline-id>    # exact pipeline in this project
 //   just ci-wait <sha>            # newest pipeline for that sha
