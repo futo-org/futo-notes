@@ -1,0 +1,1244 @@
+{
+  "$schema": "./catalog.schema.json",
+  "language": {
+    "englishName": "Spanish",
+    "nativeName": "Español",
+    "direction": "ltr",
+    "aliases": []
+  },
+  "messages": {
+    "app": {
+      "name": "FUTO Notas",
+      "android": {
+        "displayName": "FUTO Notas",
+        "debugDisplayName": "FUTO Notas Dev"
+      },
+      "ios": {
+        "displayName": "FUTO Notas",
+        "debugDisplayName": "FUTO Notas Dev"
+      },
+      "desktop": {
+        "debugDisplayName": "FUTO Notas (Dev)",
+        "debugDisplayNameWithBranch": "FUTO Notas (Dev) · {branch}",
+        "developmentBadge": "DEV",
+        "minimizeWindowAccessibilityLabel": "Minimizar ventana",
+        "maximizeWindowAccessibilityLabel": "Maximizar ventana",
+        "closeWindowAccessibilityLabel": "Cerrar ventana",
+        "windowControlsAccessibilityLabel": "Controles de la ventana",
+        "menu": {
+          "file": "Archivo",
+          "edit": "Editar",
+          "view": "Ver",
+          "window": "Ventana",
+          "settings": "Configuración…",
+          "newNote": "Nueva nota",
+          "newTab": "Nueva pestaña",
+          "reopenClosedTab": "Reabrir pestaña cerrada",
+          "searchNotes": "Buscar notas…",
+          "closeTab": "Cerrar pestaña",
+          "closeWindow": "Cerrar ventana",
+          "quit": "Salir de {appName}",
+          "toggleSidebar": "Mostrar u ocultar barra lateral",
+          "pasteAndMatchStyle": "Pegar y adaptar el estilo"
+        }
+      }
+    },
+    "common": {
+      "actions": {
+        "back": "Atrás",
+        "cancel": "Cancelar",
+        "close": "Cerrar",
+        "confirm": "Confirmar",
+        "continue": "Continuar",
+        "create": "Crear",
+        "delete": "Eliminar",
+        "done": "Listo",
+        "move": "Mover",
+        "rename": "Cambiar nombre",
+        "send": "Enviar"
+      },
+      "errors": {
+        "renameFailed": "No se pudo cambiar el nombre de este elemento."
+      }
+    },
+    "settings": {
+      "heading": "Configuración",
+      "openAccessibilityLabel": "Abrir configuración",
+      "closeAccessibilityLabel": "Cerrar configuración",
+      "saveFailed": "La configuración cambió, pero no se pudo guardar.",
+      "sections": {
+        "sync": "Sincronización",
+        "appearance": "Apariencia",
+        "issueReporting": "Informes de problemas",
+        "storage": "Almacenamiento",
+        "about": "Acerca de",
+        "dangerZone": "Zona de peligro"
+      },
+      "sync": {
+        "label": "Sincronización",
+        "localDescription": "Las notas se quedan en este dispositivo hasta que conectes la sincronización.",
+        "syncedBadge": "SINCRONIZADO",
+        "localBadge": "SOLO LOCAL"
+      },
+      "appearance": {
+        "theme": "Tema",
+        "light": "Claro",
+        "dark": "Oscuro",
+        "auto": "Automático",
+        "autoHint": "El modo automático sigue el tema del sistema."
+      },
+      "issueReporting": {
+        "shareCrashReports": "Compartir informes de fallos",
+        "reportsSavedLocallyFirst": "Los informes se guardan primero en el dispositivo",
+        "shareHelp": "Ayuda a mejorar FUTO Notas compartiendo registros anónimos de fallos cuando ocurran",
+        "sendAutomatically": "Enviar informes de fallos automáticamente",
+        "skipCrashDialog": "Omitir el diálogo de fallo",
+        "sendWithoutAsking": "Enviar informes sin preguntar cada vez",
+        "sendFeedback": "Enviar comentarios",
+        "sendFeedbackDescription": "Informa de un error, pide una función o deja un comentario"
+      },
+      "storage": {
+        "notesFolder": "Carpeta de notas",
+        "storageLocation": "Ubicación de almacenamiento",
+        "folder": "Carpeta",
+        "sharedFolderDescription": "Carpeta compartida · visible en Archivos",
+        "appFolderDescription": "Carpeta de la app · privada",
+        "legacyInternalDescription": "Interna · privada (antigua)",
+        "unreachableCurrentWarning": "Ya no se puede acceder a esta carpeta. Vuelve a elegirla o restablece la ubicación predeterminada.",
+        "accessRefusedWarning": "FUTO Notas no tiene permiso para modificar esta carpeta, así que no se puede guardar nada. Elige otra carpeta. En Windows, la causa suele ser el acceso controlado a carpetas: también puedes permitir FUTO Notas en Seguridad de Windows y luego reiniciar FUTO Notas.",
+        "uncreatableDefaultWarning": "FUTO Notas no tiene permiso para crear esta carpeta, así que no se puede guardar nada. Elige otra carpeta. En Windows, la causa suele ser el acceso controlado a carpetas: también puedes permitir FUTO Notas en Seguridad de Windows y luego reiniciar FUTO Notas.",
+        "loading": "Cargando…",
+        "memoryVault": "Bóveda de prueba en memoria",
+        "unableToRead": "No se puede leer la carpeta de notas",
+        "useFolderFailed": "No se pudo usar esa carpeta.",
+        "changeDirectory": "Cambiar carpeta",
+        "resetToDefault": "Restablecer ubicación predeterminada"
+      },
+      "about": {
+        "openSource": "Código abierto",
+        "version": "Versión",
+        "versionLine": "FUTO Notas v{version}",
+        "versionCopied": "Número de versión copiado"
+      },
+      "danger": {
+        "fullReset": "Restablecimiento completo",
+        "permanentlyRemoveAll": "Eliminar de forma permanente todas las notas y los datos de la aplicación",
+        "confirmation": "¿Eliminar de forma permanente todas las notas y los datos de la aplicación? Esta acción no se puede deshacer.",
+        "deleteEverything": "Eliminar todo",
+        "deleting": "Eliminando todas las notas…",
+        "failed": "El restablecimiento completo falló. Es posible que tus notas y tu configuración no se hayan eliminado por completo."
+      },
+      "debug": {
+        "heading": "Depuración",
+        "testCrash": {
+          "title": "Fallo de prueba",
+          "desktop": {
+            "description": "Lanza un error para probar los informes de fallos"
+          },
+          "android": {
+            "description": "Lanza una RuntimeException para probar el flujo de informes de fallos"
+          }
+        },
+        "syncErrorTest": {
+          "heading": "Prueba de errores de sincronización (dev)",
+          "description": "Envía un resultado de sincronización ficticio a través del controlador real: el indicador ⚠, el aviso y la línea “La sincronización falló” se comportan exactamente igual que con un error del servidor. “Sincronización correcta” lo borra (o haz clic en el ⚠).",
+          "scenarios": {
+            "uploadHttp500": "Subida 500",
+            "uploadHttp403": "Subida 403",
+            "deleteHttp500": "Eliminación 500",
+            "networkWithoutStatus": "Red (sin estado)",
+            "threeFailures": "3 fallos",
+            "subscriptionRequired": "Rechazado 402 (sincronización en pausa)"
+          },
+          "successfulSync": "Sincronización correcta"
+        },
+        "testLicense": {
+          "activate": "Activar licencia de prueba",
+          "description": "Cambia esta compilación de desarrollo entre Con licencia y Sin licencia con la clave de prueba de staging. Funciona sin conexión."
+        }
+      },
+      "dialogs": {
+        "changeDirectoryTitle": "Cambiar la carpeta de notas",
+        "changeDirectoryConfirmation": "Cambiar tu carpeta de notas a:\n{directory}\n\nLas notas que ya están en la carpeta actual NO se moverán. La aplicación se reiniciará.",
+        "resetDirectoryTitle": "Restablecer la carpeta de notas",
+        "resetDirectoryConfirmation": "¿Restablecer la carpeta de notas a la ubicación predeterminada?\n\nLa aplicación se reiniciará."
+      },
+      "language": {
+        "heading": "Idioma",
+        "systemOption": "Sistema",
+        "saveFailed": "El idioma cambió, pero no se pudo guardar la preferencia.",
+        "android": {
+          "draftSaveFailed": "El idioma no cambió: no se pudo guardar la nota abierta."
+        },
+        "ios": {
+          "openSystemSettings": "Abrir la configuración de iOS"
+        }
+      },
+      "updates": {
+        "heading": "Actualizaciones",
+        "description": "Busca nuevas versiones periódicamente y te avisa cuando haya una disponible",
+        "automaticChecks": "Buscar actualizaciones automáticamente",
+        "checking": "Buscando actualizaciones…",
+        "downloading": "Descargando actualización…",
+        "installing": "Instalando actualización…",
+        "installVersion": "Instalar v{version}",
+        "downloadingProgress": "Descargando… {percent} %",
+        "restarting": "Reiniciando…",
+        "updateAndRestart": "Actualizar y reiniciar",
+        "restartNow": "Reiniciar ahora para terminar",
+        "retryVersion": "Reintentar actualización — v{currentVersion} → v{newVersion}",
+        "checkForUpdates": "Buscar actualizaciones",
+        "latestVersion": "Tienes la versión más reciente (v{version}).",
+        "versionTransition": "De v{currentVersion} a v{newVersion}",
+        "pleaseWait": "Espera un momento: la aplicación se reiniciará automáticamente.",
+        "installedRestart": "Actualización instalada. Reinicia para terminar.",
+        "currentVersion": "Versión actual: v{version}.",
+        "failed": "La actualización falló"
+      },
+      "appIcon": {
+        "heading": "Ícono de la aplicación",
+        "choices": {
+          "lightStandard": "Estándar",
+          "lightReversed": "Invertido",
+          "darkStandard": "Oscuro",
+          "darkReversed": "Oscuro, invertido",
+          "futo": "Logo de FUTO",
+          "website": "Líneas de escaneo"
+        },
+        "confirm": {
+          "title": "¿Cambiar el ícono de la aplicación a “{iconName}”?",
+          "body": "Es posible que FUTO Notas se cierre para aplicar el nuevo ícono. Puedes volver a abrirla desde la pantalla de inicio.",
+          "action": "Cambiar"
+        },
+        "failed": "No se pudo cambiar el ícono de la aplicación. Inténtalo de nuevo.",
+        "resetFailed": "Tus notas se restablecieron, pero no se pudo restaurar el ícono de la aplicación. Elige Estándar en Configuración.",
+        "unavailable": "No se puede cambiar el ícono de la aplicación en este dispositivo.",
+        "changing": "Cambiando el ícono de la aplicación…",
+        "license": {
+          "rowHint": "Más con una licencia",
+          "footnote": "Comprar una licencia de FUTO Notas desbloquea más íconos para la aplicación.",
+          "footnoteKeyOnly": "La licencia de FUTO Notas incluye más íconos para la aplicación.",
+          "footnoteWebsite": "La licencia de FUTO Notas, que se vende en el sitio web de FUTO, incluye más íconos para la aplicación.",
+          "sheetTitle": "Incluido con una licencia",
+          "sheetBody": "Comprar una licencia de FUTO Notas desbloquea este ícono y los demás marcados con una moneda.",
+          "sheetBodyWebsite": "Este ícono se incluye con una licencia de FUTO Notas, junto con los demás marcados con una moneda. Las licencias se venden en el sitio web de FUTO: {url}. ¿Ya compraste una? Ingresa tu clave en Configuración.",
+          "notNow": "Ahora no",
+          "landing": "Tu licencia incluye todos los íconos de la aplicación.",
+          "landingAppStore": "Tu compra incluye todos los íconos de la aplicación.",
+          "a11yIncluded": "{iconName}, incluido con una licencia"
+        }
+      }
+    },
+    "notes": {
+      "heading": "Notas",
+      "sort": {
+        "heading": "Ordenar por",
+        "orderHeading": "Orden",
+        "name": "Nombre",
+        "lastModified": "Última modificación",
+        "aToZ": "De la A a la Z",
+        "zToA": "De la Z a la A",
+        "newest": "Más recientes primero",
+        "oldest": "Más antiguas primero"
+      },
+      "forYou": {
+        "heading": "Para ti",
+        "empty": "Crea tu primera nota desde la barra lateral para empezar."
+      },
+      "newNote": "Nueva nota",
+      "newNoteShort": "Nueva",
+      "untitledPlaceholder": "Sin título",
+      "list": {
+        "rootEmptyHeading": "Aún no hay notas",
+        "folderEmptyHeading": "Carpeta vacía",
+        "android": {
+          "emptyActionHint": "Toca + para agregar una nota."
+        },
+        "ios": {
+          "emptyActionHint": "Toca el botón de redactar para agregar una nota.",
+          "noNoteSelected": "Ninguna nota seleccionada",
+          "noNoteSelectedHint": "Elige una nota de la lista o crea una nueva."
+        },
+        "desktopEmptyHint": "Aún no hay notas. Haz clic en + para crear una."
+      },
+      "actions": {
+        "optionsAccessibilityLabel": "Opciones de la nota",
+        "copyFilePath": "Copiar ruta del archivo",
+        "moveToFolder": "Mover a una carpeta",
+        "moveToFolderEllipsis": "Mover a una carpeta…",
+        "deleteNote": "Eliminar nota",
+        "share": "Compartir",
+        "moreAccessibilityLabel": "Más"
+      },
+      "shareChooserTitle": "Compartir nota",
+      "shareFailed": "No se pudo compartir esta nota.",
+      "pathCopied": "Ruta copiada",
+      "unavailable": "Esa nota ya no está disponible.",
+      "movedTo": "Se movió a {destination}",
+      "movedToNotes": "Se movió a Notas",
+      "movedToRoot": "Se movió a la raíz",
+      "moveNamedHeading": "Mover “{noteTitle}”",
+      "deleted": "Nota eliminada",
+      "deletedElsewhere": "La nota se eliminó en otro lugar",
+      "title": {
+        "fieldLabel": "Título",
+        "fieldAccessibilityLabel": "Título de la nota",
+        "empty": "El título no puede estar vacío",
+        "forbiddenCharacter": "Ese carácter no se puede usar en el título de una nota",
+        "leadingDot": "El título no puede empezar con un punto",
+        "trailingDot": "El título no puede terminar con un punto",
+        "tooLong": "El título no puede tener más de {maxLength} caracteres",
+        "duplicate": "Ya existe una nota con este nombre",
+        "renameHeading": "Cambiar el nombre de la nota",
+        "renamePrompt": "Escribe un nuevo nombre para esta nota.",
+        "renameFailed": "No se pudo cambiar el nombre de la nota. Tu título sigue pendiente."
+      },
+      "save": {
+        "failedPending": "No se pudo guardar la nota. Tus cambios siguen pendientes.",
+        "conflictCopy": "Las ediciones en conflicto se guardaron en una copia",
+        "openNoteDeletedKeepingDraft": "La nota abierta se eliminó; se conserva el borrador local",
+        "retry": "Reintentar guardado",
+        "discard": "Descartar cambios",
+        "discardQuestion": "¿Descartar los cambios sin guardar?",
+        "discardWarning": "Se perderán tus cambios sin guardar."
+      },
+      "navigation": {
+        "unflushed": "El editor aún no ha entregado tus últimos cambios. Vuelve a intentar salir de la nota."
+      },
+      "errors": {
+        "createFailed": "No se pudo crear la nota. Inténtalo de nuevo.",
+        "moveFailed": "No se pudo mover la nota. Sigue en su carpeta actual.",
+        "deleteFailed": "No se pudo eliminar la nota. Sigue en tus notas.",
+        "renameFailed": "No se pudo cambiar el nombre de la nota.",
+        "confirmationUnavailable": "No se puede mostrar el diálogo de confirmación.",
+        "externalOpenFailed": "No se pudo abrir el archivo Markdown: {detail}"
+      },
+      "externalOpen": {
+        "title": "Abrir archivo Markdown",
+        "confirmation": "¿Copiar “{name}” en FUTO Notas? El archivo original no se modificará.",
+        "confirmLabel": "Copiar en notas"
+      },
+      "delete": {
+        "heading": "Eliminar nota",
+        "thisNoteQuestion": "¿Eliminar esta nota?",
+        "thisNoteRecoverableConfirmation": "¿Eliminar esta nota? Esta acción no se puede deshacer.",
+        "thisNotePermanentConfirmation": "¿Eliminar esta nota? El archivo se eliminará definitivamente; no irá a la papelera.",
+        "namedNoteRecoverableConfirmation": "¿Eliminar la nota “{noteTitle}”? Esta acción no se puede deshacer.",
+        "namedNotePermanentConfirmation": "¿Eliminar la nota “{noteTitle}”? El archivo se eliminará definitivamente; no irá a la papelera.",
+        "recoverableWarning": "Esta acción no se puede deshacer.",
+        "savePending": "No se pudo guardar la nota. No se eliminará mientras tus cambios sigan pendientes."
+      }
+    },
+    "folders": {
+      "heading": "Carpetas",
+      "newFolder": "Nueva carpeta",
+      "newFolderTitleCase": "Nueva carpeta",
+      "newFolderIn": "Nueva carpeta en “{folderName}”",
+      "createHeading": "Nueva carpeta",
+      "renameHeading": "Cambiar el nombre de la carpeta",
+      "nameField": "Nombre de la carpeta",
+      "nameFieldShort": "Nombre",
+      "duplicateName": "Ya existe una carpeta con este nombre",
+      "invalidName": "Escribe un nombre de carpeta válido",
+      "createInNotesPrompt": "Crea una carpeta en Notas.",
+      "createInFolderPrompt": "Crea una carpeta en {folderName}.",
+      "renamePrompt": "Escribe un nuevo nombre para la carpeta.",
+      "validation": {
+        "empty": "El nombre de la carpeta no puede estar vacío",
+        "forbiddenCharacter": "Ese carácter no se puede usar en el nombre de una carpeta",
+        "leadingDot": "El nombre de la carpeta no puede empezar con un punto",
+        "trailingDot": "El nombre de la carpeta no puede terminar con un punto",
+        "tooLong": "El nombre de la carpeta no puede tener más de {maxLength} caracteres",
+        "reservedName": "“{folderName}” es un nombre reservado en Windows y no se puede usar para una carpeta",
+        "tooDeep": "Las carpetas no pueden anidarse a más de {maxDepth} niveles",
+        "duplicateAtLevel": "Ya existe una carpeta llamada “{folderName}” en este nivel"
+      },
+      "root": "Raíz",
+      "notesDestination": "Notas",
+      "empty": "Aún no hay nada aquí",
+      "rowAccessibilityLabel": "Carpeta {folderName}",
+      "actions": {
+        "moveToFolder": "Mover a una carpeta",
+        "moveToFolderEllipsis": "Mover a una carpeta…",
+        "deleteFolder": "Eliminar carpeta",
+        "deleteFolderEllipsis": "Eliminar carpeta…"
+      },
+      "movePickerHeading": "Mover a una carpeta",
+      "moveNamedHeading": "Mover “{folderName}”",
+      "created": "Carpeta creada",
+      "renamed": "Se cambió el nombre de la carpeta",
+      "deleted": "Carpeta eliminada",
+      "movedTo": "Se movió a {destination}",
+      "movedToNotes": "Se movió a Notas",
+      "movedToRoot": "Se movió a la raíz",
+      "errors": {
+        "createFailed": "No se pudo crear la carpeta. Inténtalo de nuevo.",
+        "renameFailed": "No se pudo cambiar el nombre de la carpeta.",
+        "moveFailed": "No se pudo mover la carpeta; no se cambió nada.",
+        "deleteFailed": "No se pudo eliminar la carpeta; no se cambió nada.",
+        "confirmationUnavailable": "No se puede mostrar el diálogo de confirmación."
+      },
+      "delete": {
+        "heading": "Eliminar carpeta",
+        "thisFolderQuestion": "¿Eliminar esta carpeta?",
+        "moveContentsWarning": "Las notas y otros archivos que contiene se moverán a la carpeta superior. Si ya hay un archivo con el mismo nombre, se crea una copia numerada.",
+        "recoverableConfirmation": "¿Eliminar esta carpeta? Las notas que contiene se moverán a la carpeta superior.",
+        "preservingContentsConfirmation": "¿Eliminar esta carpeta? Las notas y otros archivos que contiene se moverán a la carpeta superior. Si ya hay un archivo con el mismo nombre, se crea una copia numerada.",
+        "permanentConfirmation": "¿Eliminar esta carpeta? Las notas que contiene se moverán a la carpeta superior. Todo lo demás que contenga se eliminará definitivamente.",
+        "namedTitle": "¿Eliminar “{folderName}”?",
+        "emptyMessage": "Esta carpeta está vacía.",
+        "keptNotesMessage": {
+          "plural": "count",
+          "variants": {
+            "one": "Su {count} nota se conservará, a menos que también la elimines.",
+            "other": "Sus {count} notas se conservarán, a menos que también las elimines."
+          }
+        },
+        "folderOnly": "Eliminar solo la carpeta",
+        "folderAndNotes": "Eliminar carpeta y notas…",
+        "notesTitle": {
+          "plural": "count",
+          "variants": {
+            "one": "¿Eliminar {count} nota?",
+            "other": "¿Eliminar {count} notas?"
+          }
+        },
+        "notesWarning": "“{folderName}” y todas sus notas se eliminarán de todos tus dispositivos. Esta acción no se puede deshacer.",
+        "andMore": "y {count} más",
+        "deleteAll": "Eliminar todo",
+        "keptToast": {
+          "plural": "count",
+          "variants": {
+            "one": "Se conservó {count} nota de “{folderName}”",
+            "other": "Se conservaron {count} notas de “{folderName}”"
+          }
+        },
+        "movedNotes": {
+          "plural": "count",
+          "variants": {
+            "one": "Carpeta eliminada; se movió {count} nota",
+            "other": "Carpeta eliminada; se movieron {count} notas"
+          }
+        }
+      }
+    },
+    "search": {
+      "heading": "Buscar",
+      "placeholder": "Buscar notas…",
+      "android": {
+        "placeholder": "Busca en tus notas"
+      },
+      "ios": {
+        "placeholder": "Buscar notas"
+      },
+      "clearAccessibilityLabel": "Borrar búsqueda",
+      "noNotesFound": "No se encontraron notas",
+      "noMatches": "Sin coincidencias",
+      "recent": "Recientes",
+      "resultCount": {
+        "plural": "count",
+        "variants": {
+          "one": "{count} resultado",
+          "other": "{count} resultados"
+        }
+      }
+    },
+    "sidebar": {
+      "expandAccessibilityLabel": "Expandir barra lateral",
+      "collapseAccessibilityLabel": "Contraer barra lateral",
+      "resizeAccessibilityLabel": "Cambiar el tamaño de la barra lateral",
+      "views": {
+        "notesAccessibilityLabel": "Vista de notas",
+        "tagsAccessibilityLabel": "Vista de etiquetas",
+        "imagesAccessibilityLabel": "Vista de imágenes"
+      },
+      "tags": {
+        "empty": "Aún no hay etiquetas"
+      },
+      "images": {
+        "empty": "No hay imágenes",
+        "loading": "Cargando imágenes…",
+        "failed": "No se pudieron cargar las imágenes.",
+        "backAccessibilityLabel": "Atrás",
+        "optionsAccessibilityLabel": "Opciones de la imagen",
+        "closeMenuAccessibilityLabel": "Cerrar el menú de la imagen",
+        "delete": "Eliminar imagen"
+      }
+    },
+    "tabs": {
+      "accessibilityLabel": "Pestañas",
+      "home": "Inicio",
+      "newNote": "Nueva nota",
+      "closeAccessibilityLabel": "Cerrar pestaña",
+      "newAccessibilityLabel": "Nueva pestaña"
+    },
+    "editor": {
+      "tags": {
+        "removeAccessibilityLabel": "Quitar la etiqueta {tagName}",
+        "inputPlaceholder": "nombre de la etiqueta",
+        "createTag": "Crear #{tagName}",
+        "addTag": "Agregar etiqueta",
+        "addTagShort": "+ Etiqueta"
+      },
+      "toolbar": {
+        "undo": "Deshacer",
+        "redo": "Rehacer",
+        "bold": "Negrita",
+        "italic": "Cursiva",
+        "strikethrough": "Tachado",
+        "bulletList": "Lista con viñetas",
+        "orderedList": "Lista numerada",
+        "taskList": "Lista de tareas",
+        "blockQuote": "Cita",
+        "link": "Enlace",
+        "outdent": "Reducir sangría",
+        "indent": "Aumentar sangría",
+        "takePhoto": "Tomar foto",
+        "chooseFromLibrary": "Elegir de la galería",
+        "dismissKeyboard": "Ocultar teclado",
+        "paragraph": "Texto",
+        "headingOne": "Título 1",
+        "headingTwo": "Título 2",
+        "headingThree": "Título 3",
+        "codeBlock": "Bloque de código"
+      },
+      "selectionToolbar": {
+        "accessibilityLabel": "Formato de texto",
+        "bold": "Negrita",
+        "italic": "Cursiva",
+        "strikethrough": "Tachado",
+        "code": "Código",
+        "link": "Enlace",
+        "editLink": "Editar enlace"
+      },
+      "linkPrompt": {
+        "label": "Texto del enlace",
+        "remove": "Quitar enlace",
+        "placeholder": "Pega o escribe un enlace",
+        "urlAccessibilityLabel": "URL del enlace",
+        "add": "Agregar",
+        "update": "Actualizar",
+        "addAccessibilityLabel": "Agregar enlace",
+        "updateAccessibilityLabel": "Actualizar enlace",
+        "failed": "No se pudo actualizar el enlace. Es posible que el texto haya cambiado. Cancela y vuelve a intentarlo."
+      },
+      "find": {
+        "open": "Buscar en la nota",
+        "queryLabel": "Buscar en la nota",
+        "queryHint": "Buscar",
+        "clearQuery": "Borrar la búsqueda",
+        "previousMatch": "Coincidencia anterior",
+        "nextMatch": "Coincidencia siguiente",
+        "close": "Cerrar la búsqueda",
+        "matchCount": {
+          "plural": "total",
+          "variants": {
+            "=0": "0",
+            "other": "{current} de {total}"
+          }
+        }
+      },
+      "slashMenu": {
+        "heading": "Insertar bloque",
+        "commands": {
+          "paragraph": "Texto",
+          "paragraphHint": "Párrafo simple",
+          "headingOne": "Título 1",
+          "headingOneHint": "Título de sección grande",
+          "headingTwo": "Título 2",
+          "headingTwoHint": "Título de sección mediano",
+          "headingThree": "Título 3",
+          "headingThreeHint": "Título de sección pequeño",
+          "bulletList": "Lista con viñetas",
+          "bulletListHint": "Lista sin orden",
+          "numberedList": "Lista numerada",
+          "numberedListHint": "Lista ordenada",
+          "taskList": "Lista de tareas",
+          "taskListHint": "Lista de casillas",
+          "blockQuote": "Cita",
+          "blockQuoteHint": "Bloque de cita",
+          "codeBlock": "Bloque de código",
+          "codeBlockHint": "Código delimitado",
+          "divider": "Separador",
+          "dividerHint": "Línea horizontal",
+          "table": "Tabla",
+          "tableHint": "Tabla de Markdown",
+          "link": "Enlace",
+          "linkHint": "Insertar un enlace",
+          "image": "Imagen",
+          "imageHint": "Insertar una imagen desde un archivo"
+        }
+      },
+      "images": {
+        "unsupportedType": "Tipo de imagen no compatible",
+        "cameraUnavailable": "No hay ninguna aplicación de cámara disponible",
+        "cameraPermission": {
+          "refused": "FUTO Notas necesita acceso a la cámara para tomar una foto",
+          "off": {
+            "title": "FUTO Notas no puede usar la cámara",
+            "body": "El acceso a la cámara está desactivado para FUTO Notas, así que no puede tomar fotos. Puedes activarlo en Configuración."
+          },
+          "openSettings": "Abrir Configuración"
+        },
+        "filePickerFilter": "Imágenes"
+      },
+      "tableGrips": {
+        "insertBefore": "Insertar antes",
+        "insertAfter": "Insertar después",
+        "delete": "Eliminar",
+        "columnOptionsAccessibilityLabel": "Opciones de columna",
+        "rowOptionsAccessibilityLabel": "Opciones de fila"
+      },
+      "progressiveLoad": {
+        "opening": "Abriendo esta nota…"
+      },
+      "android": {
+        "clipboardTooLarge": "Hay demasiado texto para copiar. Selecciona menos e inténtalo de nuevo."
+      },
+      "codeBlock": {
+        "addLineAbove": "agregar una línea arriba",
+        "addLineBelow": "agregar una línea abajo",
+        "copied": "Copiado al portapapeles",
+        "copyFailed": "No se pudo copiar el código",
+        "copyTitle": "Copiar código",
+        "namePlaceholder": "nombre",
+        "languagePlaceholder": "lenguaje"
+      },
+      "table": {
+        "editCell": "Editar celda",
+        "addRowAbove": "Agregar arriba",
+        "addRowBelow": "Agregar abajo",
+        "deleteRow": "Eliminar fila",
+        "addColumnLeft": "Agregar a la izquierda",
+        "addColumnRight": "Agregar a la derecha",
+        "deleteColumn": "Eliminar columna",
+        "deleteTable": "Eliminar tabla"
+      }
+    },
+    "sync": {
+      "heading": "Sincronización",
+      "serverSection": "Servidor",
+      "serverUrl": "URL del servidor",
+      "password": "Contraseña",
+      "serverSetupLink": "Para configurar la sincronización, usa el servidor de FUTO Notas.",
+      "passwordHelp": "Usa la contraseña que configuraste al instalar tu servidor de FUTO Notas.",
+      "statusSection": "Estado",
+      "notesFolderSection": "Carpeta de notas",
+      "connectAndSync": "Conectar y sincronizar",
+      "syncNow": "Sincronizar ahora",
+      "disconnect": "Desconectar",
+      "forgetPassword": "Olvidar contraseña",
+      "resetConnection": "Restablecer conexión",
+      "vaultPassword": "Contraseña de la bóveda",
+      "serverPasswordPlaceholder": "Contraseña del servidor",
+      "restartPasswordPlaceholder": "Obligatoria después de reiniciar",
+      "passwordSaved": "Contraseña guardada",
+      "passwordSavedOnDevice": "Contraseña guardada en este dispositivo.",
+      "working": "Procesando…",
+      "connect": "Conectar",
+      "lastSyncValue": "Última sincronización: {time}",
+      "never": "Nunca",
+      "status": {
+        "notConnected": "Sin conectar",
+        "connecting": "Conectando…",
+        "reconnecting": "Reconectando…",
+        "reconnectingAccessibilityLabel": "Reconectando con el servidor de sincronización",
+        "connectedAndSyncing": "Conectado ({authMode}) · sincronizando…",
+        "hostedConnectedAndSyncing": "Conectado a FUTO · sincronizando…",
+        "syncing": "Sincronizando…",
+        "complete": "Sincronización completa",
+        "error": "Error de sincronización",
+        "upToDateAccessibilityLabel": "Sincronización al día",
+        "pausedAccessibilityLabel": "Sincronización en pausa. Suscríbete para volver a sincronizar."
+      },
+      "confirmations": {
+        "forgetPasswordTitle": "Olvidar contraseña",
+        "forgetPasswordBody": "¿Olvidar la contraseña de sincronización guardada? Tendrás que volver a ingresarla para sincronizar después del próximo reinicio.",
+        "resetConnectionTitle": "Restablecer conexión",
+        "resetConnectionBody": "¿Seguro que quieres restablecer la conexión?"
+      },
+      "progress": {
+        "connectingToServer": "Conectando con el servidor…",
+        "syncingNotes": "Sincronizando notas…",
+        "reconciling": "Conciliando {current}/{total}…",
+        "uploading": "Subiendo {current}/{total}…",
+        "downloading": "Descargando {current}/{total}…"
+      },
+      "errors": {
+        "enterServerUrl": "Ingresa la URL de un servidor.",
+        "addServerScheme": "Agrega http:// o https:// al principio de la URL del servidor.",
+        "connectFailed": "No se pudo conectar ni sincronizar. Revisa la URL del servidor y la contraseña.",
+        "certificateNotTrusted": "Este dispositivo no confía en el certificado de este servidor. Si el servidor usa una autoridad de certificación privada, instálala en la configuración del dispositivo y vuelve a intentarlo.",
+        "secureConnectionUnavailable": "Este dispositivo no pudo iniciar una conexión segura. Reinicia FUTO Notas y vuelve a intentarlo.",
+        "syncFailed": "La sincronización falló. Inténtalo de nuevo.",
+        "previousFailure": "La última sincronización falló. Inténtalo de nuevo.",
+        "completedWithErrors": "La sincronización terminó con errores. Algunos cambios no llegaron al servidor.",
+        "uploadsTooLarge": "Estos archivos no se pudieron sincronizar porque el servidor o el proxy los rechazó por ser demasiado grandes: {filenames}",
+        "uploadsTooLargeAndUnsupported": "Algunos archivos eran demasiado grandes para el servidor o el proxy: {oversized}. Otros archivos tienen rutas o nombres no compatibles: {unsupported}.",
+        "unsupportedPaths": "Estos archivos no se pudieron sincronizar porque sus rutas o nombres no son compatibles: {filenames}",
+        "writePausedSubscription": "Sincronización en pausa. Tu suscripción venció, así que los cambios que hagas aquí no se suben. Las notas de tus otros dispositivos siguen llegando.",
+        "liveUnavailable": "La sincronización en tiempo real no está disponible por ahora. FUTO Notas seguirá intentándolo.",
+        "hostedOffline": "No se puede conectar con FUTO en este momento. FUTO Notas seguirá intentándolo.",
+        "forgetPasswordFailed": "No se pudo quitar la contraseña de sincronización guardada.",
+        "dismissWithMessageAccessibilityLabel": "Error de sincronización: {message}. Haz clic para descartarlo.",
+        "dismissTitle": "{message} — haz clic para descartar",
+        "accountPendingDeletion": "Esta cuenta de FUTO está programada para eliminarse, así que la sincronización se detuvo. Restáurala en la pantalla de Sincronización."
+      },
+      "hosted": {
+        "loading": "Comprobando tu cuenta…",
+        "unavailable": "Esta dirección no ofrece cuentas de FUTO. Usa tu propio servidor a continuación.",
+        "useMyOwnServer": "Usar mi propio servidor",
+        "cancel": "Cancelar",
+        "signIn": {
+          "title": "Sincronizar con FUTO",
+          "body": "Inicia sesión con tu cuenta de FUTO para sincronizar tus notas entre dispositivos. Tus notas se cifran en este dispositivo antes de subirse.",
+          "button": "Iniciar sesión con FUTO",
+          "serverLine": "Iniciarás sesión en {server}.",
+          "waiting": "Termina de iniciar sesión en tu navegador.",
+          "returnPage": {
+            "title": "Vuelve a FUTO Notas",
+            "body": "Puedes cerrar esta pestaña. FUTO Notas termina de iniciar tu sesión."
+          },
+          "forgetVault": {
+            "body": "Este dispositivo aún tiene la clave de una bóveda de un inicio de sesión anterior. Para iniciar sesión con otra cuenta de FUTO, primero olvídala.",
+            "button": "Olvidar esta bóveda…",
+            "confirmationTitle": "¿Olvidar esta bóveda?",
+            "confirmationBody": "Este dispositivo olvida la clave de la bóveda y su inicio de sesión. Las notas de este dispositivo se quedan, pero dejan de sincronizarse con esa cuenta. Para volver a sincronizarlas con ella, inicia sesión y desbloquea con la contraseña de la bóveda, la clave de recuperación u otro dispositivo.",
+            "confirmAction": "Olvidar bóveda"
+          }
+        },
+        "subscribe": {
+          "title": "Suscríbete a la sincronización de FUTO",
+          "body": "La sincronización requiere una suscripción. El pago se abre en tu navegador y la aplicación detecta el resultado por sí sola.",
+          "button": "Suscribirse",
+          "waiting": "Termina el pago en tu navegador.",
+          "checkAgain": "Ya me suscribí",
+          "unavailable": "Este servidor no vende suscripciones en la web, así que no puedes suscribirte desde esta computadora.",
+          "store": {
+            "body": "La sincronización requiere una suscripción para guardar tus notas cifradas con FUTO.",
+            "appStoreButton": "Suscribirse en la App Store",
+            "playButton": "Suscribirse en Google Play",
+            "price": "{price} al mes",
+            "termsAppStore": "Se renueva automáticamente cada mes a este precio hasta que lo canceles. El pago se carga a tu cuenta de Apple. Cancela al menos 24 horas antes de la renovación para evitar el siguiente cargo, en los ajustes de tu cuenta de la App Store.",
+            "termsPlay": "Se renueva automáticamente cada mes a este precio hasta que lo canceles. El pago se carga a tu cuenta de Google Play. Cancela cuando quieras en las suscripciones de Google Play.",
+            "privacyPolicy": "Política de privacidad",
+            "termsOfUse": "Términos de uso",
+            "restore": "Restaurar compras",
+            "pending": "Tu compra está esperando aprobación. La sincronización comienza cuando la tienda la confirme.",
+            "restoreNothing": "No se encontró ninguna suscripción para restaurar."
+          }
+        },
+        "vaultPassword": {
+          "label": "Contraseña de la bóveda",
+          "placeholder": "Al menos {minimum} caracteres",
+          "repeatLabel": "Repite la contraseña de la bóveda",
+          "repeatPlaceholder": "Escríbela de nuevo",
+          "mismatch": "Las dos contraseñas no coinciden.",
+          "strengthAccessibilityLabel": "Seguridad de la contraseña de la bóveda: {strength}",
+          "strength": {
+            "tooShort": "Al menos {minimum} caracteres",
+            "weak": "Débil",
+            "fair": "Aceptable",
+            "strong": "Segura"
+          },
+          "create": {
+            "title": "Elige una contraseña para la bóveda",
+            "body": "Esta contraseña cifra tus notas. Es distinta de tu contraseña de FUTO y nunca se envía a ningún lado, así que FUTO puede guardar tus notas sin poder leerlas.",
+            "button": "Crear bóveda"
+          },
+          "change": {
+            "title": "Elige una nueva contraseña para la bóveda",
+            "body": "No se te pide la anterior: este dispositivo ya tiene la clave de tu bóveda. Tus otros dispositivos siguen funcionando y nada cambia en tus notas.",
+            "button": "Establecer nueva contraseña",
+            "changed": "Se cambió la contraseña de la bóveda."
+          }
+        },
+        "recoveryKey": {
+          "title": "Guarda tu clave de recuperación",
+          "body": "Esta clave es la forma de volver a acceder a tus notas si pierdes todos tus dispositivos y olvidas la contraseña de la bóveda.",
+          "warning": "FUTO no puede recuperar tu bóveda sin ella. Nadie en FUTO tiene una copia.",
+          "shownOnce": "No volverás a ver esta clave.",
+          "accessibilityLabel": "Tu clave de recuperación",
+          "copy": "Copiar",
+          "saveFile": "Guardar archivo",
+          "share": "Compartir",
+          "copied": "Clave de recuperación copiada.",
+          "saved": "Clave de recuperación guardada.",
+          "fileFilterName": "Archivo de texto",
+          "confirmSaved": "Ya guardé mi clave de recuperación",
+          "continue": "Continuar",
+          "replaced": "Tu clave de recuperación anterior dejó de funcionar en cuanto apareció esta."
+        },
+        "unlock": {
+          "title": "Desbloquea tu bóveda",
+          "body": "Tus notas ya están cifradas. Desbloquéalas en este dispositivo.",
+          "doorsAccessibilityLabel": "Cómo desbloquear esta bóveda",
+          "doors": {
+            "vaultPassword": "Contraseña de la bóveda",
+            "scan": "Escanear desde otro dispositivo",
+            "recoveryKey": "Clave de recuperación"
+          },
+          "vaultPasswordLabel": "Contraseña de la bóveda",
+          "vaultPasswordPlaceholder": "Tu contraseña de la bóveda",
+          "recoveryKeyLabel": "Clave de recuperación",
+          "recoveryKeyPlaceholder": "p. ej., ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345",
+          "recoveryKeyHint": "No importan los guiones ni las mayúsculas.",
+          "button": "Desbloquear"
+        },
+        "pairing": {
+          "title": "Escanea este código con un dispositivo desbloqueado",
+          "body": "En un dispositivo que ya tenga tus notas, abre FUTO Notas, elige “Escanear otro dispositivo” y apunta la cámara a este código.",
+          "codeAccessibilityLabel": "Código de emparejamiento para esta computadora",
+          "expiresIn": "Este código vence en {remaining}.",
+          "expiresInAccessibilityLabel": "Tiempo restante de este código: {remaining}",
+          "showCode": "Mostrar un código de emparejamiento",
+          "showNewCode": "Mostrar un código nuevo",
+          "received": {
+            "title": "Tu bóveda está desbloqueada",
+            "body": "La clave llegó desde tu otro dispositivo. Sincronizando tus notas…"
+          },
+          "expired": {
+            "title": "Ese código venció",
+            "body": "Un código dura cinco minutos. Si alguien lo rechazó en el otro dispositivo, aquí se ve igual: en cualquier caso, no se envió nada ni se compartió ninguna clave."
+          },
+          "refused": {
+            "title": "Ese código no se puede usar",
+            "body": "El servidor no entregó este emparejamiento: ya se respondió o pertenece a otra cuenta. No se compartió ninguna clave."
+          },
+          "ios": {
+            "codeAccessibilityLabel": "Código de emparejamiento para este dispositivo",
+            "received": {
+              "body": "La clave llegó desde tu otro dispositivo. Tu bóveda está desbloqueada aquí."
+            }
+          },
+          "android": {
+            "codeAccessibilityLabel": "Código de emparejamiento para este dispositivo",
+            "received": {
+              "body": "La clave llegó desde tu otro dispositivo. Tu bóveda está desbloqueada aquí."
+            }
+          },
+          "scan": {
+            "action": "Escanear otro dispositivo",
+            "title": "Escanea un código de emparejamiento",
+            "body": "Apunta la cámara al código que aparece en el dispositivo que estás configurando.",
+            "confirm": {
+              "title": "¿Dar acceso a tus notas a este dispositivo?",
+              "body": "Esto envía la clave de tu bóveda a {device}. Continúa solo si es un dispositivo que estás configurando en este momento.",
+              "device": "{name} ({platform})",
+              "platform": {
+                "ios": "iPhone o iPad",
+                "android": "Dispositivo Android",
+                "desktop": "Computadora"
+              }
+            },
+            "sending": "Enviando la clave…",
+            "sent": {
+              "title": "Clave enviada",
+              "body": "{device} debería desbloquearse en un momento."
+            },
+            "permissionDenied": {
+              "title": "FUTO Notas no puede usar la cámara",
+              "body": "El acceso a la cámara está desactivado para FUTO Notas, así que no hay forma de leer un código aquí. Puedes activarlo en Configuración."
+            },
+            "noCamera": {
+              "title": "Este dispositivo no tiene cámara",
+              "body": "No hay forma de leer un código de emparejamiento aquí."
+            },
+            "fallback": "Puedes configurar el otro dispositivo sin cámara: en ese dispositivo, elige “Contraseña de la bóveda” y escríbela.",
+            "openSettings": "Abrir Configuración",
+            "android": {
+              "rationale": {
+                "title": "FUTO Notas necesita la cámara para leer un código",
+                "body": "La cámara se usa aquí para leer el código de emparejamiento de tu otro dispositivo y para nada más. No se graba ni se envía nada."
+              },
+              "allowCamera": "Permitir la cámara"
+            }
+          }
+        },
+        "account": {
+          "heading": "Cuenta de FUTO",
+          "manageSubscription": "Administrar suscripción",
+          "manageAccount": "Administrar cuenta de FUTO",
+          "changeVaultPassword": "Cambiar la contraseña de la bóveda",
+          "newRecoveryKey": "Nueva clave de recuperación",
+          "signOut": "Cerrar sesión",
+          "state": {
+            "active": "Activa",
+            "trialing": "Prueba",
+            "pastDue": "El pago falló. {when}, la sincronización se pausará.",
+            "pastDueNoDate": "El pago falló. La sincronización se pausará.",
+            "expired": "Vencida",
+            "none": "Sin suscripción",
+            "paused": "En pausa",
+            "incomplete": "Pago sin completar"
+          },
+          "region": "Región: {region}",
+          "manageOnWebsite": "Administra tu suscripción en {site} desde tu navegador web.",
+          "devices": "Dispositivos",
+          "usage": "{size} almacenados",
+          "source": {
+            "web": "Comprada en la web",
+            "appStore": "Comprada en la App Store",
+            "play": "Comprada en Google Play"
+          },
+          "managedInAppStore": "Administra esta suscripción en la App Store, desde el dispositivo con el que la compraste.",
+          "managedInPlay": "Administra esta suscripción en Google Play, desde el dispositivo con el que la compraste.",
+          "delete": {
+            "heading": "Eliminar cuenta",
+            "body": "Tu cuenta de FUTO y las notas guardadas con FUTO se eliminan después de 30 días. Hasta entonces puedes restaurarla.",
+            "button": "Eliminar cuenta…",
+            "confirmationTitle": "¿Eliminar tu cuenta de FUTO?",
+            "confirmationBody": "Tu cuenta y las notas cifradas guardadas con FUTO se eliminarán en 30 días, y se cerrará la sesión de tus otros dispositivos ahora. Las notas de este dispositivo se quedan. Es posible que se te pida iniciar sesión de nuevo para confirmar. Una suscripción comprada en la App Store debe cancelarse allí.",
+            "confirmAction": "Eliminar cuenta",
+            "reauthenticating": "Vuelve a iniciar sesión en tu navegador para confirmar la eliminación."
+          }
+        },
+        "banner": {
+          "syncPaused": {
+            "title": "Sincronización en pausa",
+            "body": "Tu suscripción venció, así que los cambios que hagas aquí no se suben. Las notas de tus otros dispositivos siguen llegando.",
+            "action": "Suscribirse"
+          }
+        },
+        "signOut": {
+          "confirmationTitle": "Cerrar sesión",
+          "confirmationBody": "¿Cerrar sesión en FUTO Notas en esta computadora y en tu cuenta de FUTO en el navegador? Tus notas se quedan en ella y la sincronización se detiene hasta que vuelvas a iniciar sesión.",
+          "ios": {
+            "confirmationBody": "¿Cerrar sesión en FUTO Notas en este dispositivo y en tu cuenta de FUTO en el navegador? Tus notas se quedan en este dispositivo y la sincronización se detiene hasta que vuelvas a iniciar sesión."
+          },
+          "android": {
+            "confirmationBody": "¿Cerrar sesión en FUTO Notas en este dispositivo y en tu cuenta de FUTO en el navegador? Tus notas se quedan en este dispositivo y la sincronización se detiene hasta que vuelvas a iniciar sesión."
+          }
+        },
+        "errors": {
+          "signInAgain": "Tu sesión venció. Vuelve a iniciar sesión con FUTO; tus notas y el estado de la sincronización no se modificaron.",
+          "signInExpired": "El inicio de sesión tardó demasiado. Inténtalo de nuevo.",
+          "notSignedIn": "No has iniciado sesión.",
+          "notHosted": "Esta dirección no ofrece cuentas de FUTO.",
+          "rateLimited": "Demasiados intentos de inicio de sesión. Vuelve a intentarlo en {seconds} segundos.",
+          "server": "El servidor no pudo responder. Inténtalo de nuevo.",
+          "network": "No se pudo conectar con el servidor. Revisa tu conexión.",
+          "notEntitled": "Se necesita una suscripción para crear una bóveda.",
+          "vaultAlreadyExists": "Esta cuenta ya tiene una bóveda. Desbloquéala en su lugar.",
+          "noVault": "Esta cuenta aún no tiene una bóveda.",
+          "vaultPasswordTooShort": "La contraseña de la bóveda debe tener al menos {minimum} caracteres.",
+          "wrongVaultPassword": "Esa no es la contraseña de esta bóveda.",
+          "recoveryKeyFormat": "Eso no parece una clave de recuperación.",
+          "recoveryKeyTypo": "Esa clave de recuperación tiene un error de escritura. Revísala carácter por carácter.",
+          "wrongRecoveryKey": "Esa no es la clave de recuperación de esta bóveda.",
+          "noRecoveryKey": "Esta bóveda no tiene clave de recuperación.",
+          "secretStore": "El almacén de secretos de este dispositivo rechazó la operación. No se guardó nada.",
+          "crypto": "No se pudo leer el material de claves de la bóveda.",
+          "pairingCodeInvalid": "Ese no es un código de emparejamiento de FUTO Notas. Si viene de FUTO Notas, actualiza la aplicación en ambos dispositivos.",
+          "pairingRefused": "Ese código de emparejamiento ya no es válido. Muestra uno nuevo en el otro dispositivo.",
+          "pairingAlreadyKeyed": "Otro dispositivo ya respondió a este código de emparejamiento. Muestra uno nuevo.",
+          "pairingExpired": "Ese código de emparejamiento venció. Muestra uno nuevo.",
+          "pairingNotStarted": "No hay ningún emparejamiento en curso en este dispositivo.",
+          "vaultLocked": "Este dispositivo aún no tiene la clave de la bóveda, así que no puede dársela a otro dispositivo.",
+          "checkoutGaveUp": "El pago aún no se ha confirmado. Vuelve a intentarlo en un momento.",
+          "noBrowser": "Este dispositivo no tiene un navegador para iniciar sesión.",
+          "unexpected": "Algo salió mal. Inténtalo de nuevo.",
+          "vaultKeyChangedElsewhere": "La clave de tu bóveda se cambió en otro dispositivo. Inténtalo de nuevo.",
+          "signInMismatch": "Ese inicio de sesión no comenzó en este dispositivo. Vuelve a iniciar sesión con FUTO.",
+          "signInTimedOut": "El navegador no volvió a tiempo. Vuelve a iniciar sesión con FUTO.",
+          "signInRefused": "El inicio de sesión se canceló o se rechazó. Inténtalo de nuevo.",
+          "signUpNotAllowed": "Las cuentas nuevas de FUTO están limitadas a direcciones de correo aprobadas. Inicia sesión con una dirección aprobada o con una cuenta que ya exista.",
+          "signInAccountChanged": "La bóveda de este dispositivo pertenece a otra cuenta de FUTO. Inicia sesión con esa cuenta o primero olvida esta bóveda.",
+          "reauthenticationRequired": "Vuelve a iniciar sesión para confirmar que eres tú.",
+          "noRegion": "Primero elige dónde se guardan tus notas.",
+          "purgeStarted": "Esta cuenta ya no se puede restaurar.",
+          "accountPendingDeletion": "Esta cuenta está programada para eliminarse. Restáurala para volver a sincronizar.",
+          "billingUnavailable": "Las suscripciones no están disponibles por ahora. Inténtalo más tarde.",
+          "storeSubscriptionOwnedElsewhere": "Esta suscripción de la tienda pertenece a otra cuenta de FUTO. Inicia sesión con esa cuenta para usarla.",
+          "invalidPurchase": "La tienda no confirmó esa compra.",
+          "sessionNotFound": "Ya se cerró la sesión de ese dispositivo.",
+          "alreadySubscribed": "Esta cuenta ya tiene una suscripción.",
+          "managedByStore": "Esta suscripción se administra en la tienda donde la compraste."
+        },
+        "region": {
+          "title": "Elige dónde se guardan tus notas",
+          "body": "FUTO guarda tus notas cifradas en la región que elijas.",
+          "permanent": "Esta elección es permanente. No se podrá cambiar después.",
+          "listAccessibilityLabel": "Regiones de almacenamiento",
+          "button": "Usar esta región"
+        },
+        "pendingDeletion": {
+          "title": "Tu cuenta está programada para eliminarse",
+          "body": "La sincronización está detenida. Tu cuenta y las notas guardadas con FUTO se eliminarán el {date} a menos que la restaures. Las notas de este dispositivo se quedan.",
+          "bodyNoDate": "La sincronización está detenida. Tu cuenta y las notas guardadas con FUTO se eliminarán a menos que la restaures. Las notas de este dispositivo se quedan.",
+          "restore": "Restaurar cuenta"
+        },
+        "devices": {
+          "thisDevice": "Este dispositivo",
+          "lastUsed": "Último uso: {when}",
+          "revoke": {
+            "action": "Revocar",
+            "confirmationTitle": "Cerrar la sesión de un dispositivo",
+            "confirmationBody": "¿Cerrar la sesión de {device} en la sincronización de FUTO? Dejará de sincronizarse hasta que alguien vuelva a iniciar sesión en él. Sus notas se quedan en él."
+          },
+          "done": "Listo",
+          "revokeThis": {
+            "confirmationBody": "¿Cerrar la sesión de este dispositivo en la sincronización de FUTO? Tus notas se quedan en él y la sincronización se detiene hasta que vuelvas a iniciar sesión."
+          },
+          "title": "Dispositivos con sesión iniciada",
+          "body": "Al cerrar la sesión de un dispositivo, este deja de sincronizarse hasta que vuelva a iniciar sesión. Sus notas se quedan en él."
+        }
+      }
+    },
+    "storage": {
+      "unavailableBanner": {
+        "title": "FUTO Notas no puede guardar nada.",
+        "uncreatableDefault": "No tiene permiso para crear su carpeta de notas en {folderPath}.",
+        "missingCustom": "No encuentra tu carpeta de notas en {folderPath}.",
+        "accessRefused": "No tiene permiso para modificar tu carpeta de notas en {folderPath}.",
+        "chooseFolder": "Elegir otra carpeta"
+      },
+      "onboarding": {
+        "heading": "¿Dónde quieres guardar tus notas?",
+        "description": "Tus notas son archivos Markdown normales. Elige dónde guardarlas.",
+        "deviceStorage": "Almacenamiento del dispositivo",
+        "deviceStorageAccess": "Abre, respalda y sincroniza tus notas desde la aplicación Archivos y otras aplicaciones.",
+        "deviceStoragePermission": "Requiere el permiso “Acceso a todos los archivos”.",
+        "appStorage": "Almacenamiento de la aplicación",
+        "appStoragePrivacy": "Solo FUTO Notas puede acceder a tus notas.",
+        "appStorageUninstallWarning": "Android elimina tus notas si desinstalas la aplicación.",
+        "recommended": "RECOMENDADO"
+      },
+      "android": {
+        "permission": {
+          "heading": "Permite el acceso a tus archivos",
+          "explanation": "Para guardar tus notas en una carpeta que puedas abrir desde la aplicación Archivos, respaldar y sincronizar con otras aplicaciones, FUTO Notas necesita el permiso “Acceso a todos los archivos” de Android.\n\nEn la siguiente pantalla, activa “Permitir el acceso para administrar todos los archivos”.",
+          "privacy": "FUTO Notas solo accede a su propia carpeta de notas. Tus notas nunca salen de tu dispositivo, a menos que configures la sincronización.",
+          "grantAccess": "Conceder acceso",
+          "usePrivateStorage": "Usar el almacenamiento privado de la aplicación",
+          "denied": "FUTO Notas necesita “Acceso a todos los archivos” para usar una carpeta compartida.",
+          "unsupported": "El almacenamiento del dispositivo requiere Android 11 o una versión posterior."
+        },
+        "movingNotes": "Moviendo notas…",
+        "openExistingHeading": "¿Abrir las notas que ya hay ahí?",
+        "openExistingAction": "Abrir esa carpeta",
+        "adoption": {
+          "plural": "destinationNotes",
+          "variants": {
+            "=0": "Esa carpeta ya contiene archivos, pero ninguna nota.\n\nFUTO Notas la abrirá. Notas en tu carpeta actual: {currentNotes}. Esas notas no se mueven ni se eliminan; permanecen en {currentPath}.",
+            "one": "Esa carpeta ya contiene {destinationNotes} nota.\n\nFUTO Notas la abrirá. Notas en tu carpeta actual: {currentNotes}. Esas notas no se mueven ni se eliminan; permanecen en {currentPath}.",
+            "other": "Esa carpeta ya contiene {destinationNotes} notas.\n\nFUTO Notas la abrirá. Notas en tu carpeta actual: {currentNotes}. Esas notas no se mueven ni se eliminan; permanecen en {currentPath}."
+          }
+        },
+        "adoptionWithLastChanged": {
+          "plural": "destinationNotes",
+          "variants": {
+            "one": "Esa carpeta ya contiene {destinationNotes} nota. Último cambio: {lastChanged}.\n\nFUTO Notas la abrirá. Notas en tu carpeta actual: {currentNotes}. Esas notas no se mueven ni se eliminan; permanecen en {currentPath}.",
+            "other": "Esa carpeta ya contiene {destinationNotes} notas. Último cambio: {lastChanged}.\n\nFUTO Notas la abrirá. Notas en tu carpeta actual: {currentNotes}. Esas notas no se mueven ni se eliminan; permanecen en {currentPath}."
+          }
+        },
+        "saveInProgress": "Todavía se está guardando una nota o una imagen. Vuelve a intentar cambiar el almacenamiento.",
+        "disconnectSyncFirst": "Desconecta la sincronización antes de cambiar a una carpeta que ya tiene notas.",
+        "folderUnavailable": "No se puede usar esa carpeta de notas. Comprueba que nada más esté usando esa ruta.",
+        "migrationFailed": "No se pudo mover la carpeta de notas. Las notas originales no se modificaron.",
+        "activationFailed": "No se pudo activar el traslado del almacenamiento. Las notas originales siguen activas.",
+        "recoveryFailed": "No se pudo recuperar el traslado anterior del almacenamiento. Se conservaron ambas carpetas de notas.",
+        "recoverySourceUnavailable": "No se puede revisar la carpeta de notas anterior. Vuelve a conectar su almacenamiento y reinicia.",
+        "recoverySaveFailed": "No se pudo guardar la carpeta de notas recuperada. Se conservaron ambas carpetas de notas.",
+        "recoveryRecordFailed": "No se pudo registrar el estado del almacenamiento recuperado. Se conservaron ambas carpetas de notas.",
+        "adoptionSaveFailed": "No se pudieron guardar primero tus notas, así que la carpeta de notas no cambió.",
+        "adoptionRecordFailed": "No se pudo cerrar el traslado anterior, así que la carpeta de notas no cambió.",
+        "adoptionPreferenceFailed": "No se pudo guardar esa carpeta como ubicación de las notas, así que no cambió."
+      }
+    },
+    "crashReporting": {
+      "heading": "Informe de fallo",
+      "prompt": "FUTO Notas se cerró inesperadamente la última vez que se usó. ¿Quieres enviar el informe de fallo para que podamos corregirlo?",
+      "viewReport": "Ver informe",
+      "hideReport": "Ocultar informe",
+      "activityPrompt": "¿Qué estabas haciendo?",
+      "activityPromptOptional": "¿Qué estabas haciendo? (opcional)",
+      "optionalDetails": "Detalles opcionales",
+      "optionalDescriptionPlaceholder": "Opcional: describe lo que estabas haciendo cuando ocurrió el fallo",
+      "sendAutomatically": "Enviar informes de fallos automáticamente",
+      "dontSend": "No enviar",
+      "sendReport": "Enviar informe",
+      "copyReport": "Copiar informe",
+      "copied": "¡Copiado!",
+      "details": {
+        "error": "Mensaje de error",
+        "stack": "Pila de llamadas",
+        "type": "Tipo",
+        "platform": "Plataforma"
+      },
+      "desktopPrompt": {
+        "plural": "count",
+        "variants": {
+          "one": "La aplicación se cerró inesperadamente. ¿Quieres enviar un informe para ayudarnos a corregirlo?",
+          "other": "La aplicación se cerró inesperadamente ({count} informes). ¿Quieres enviar un informe para ayudarnos a corregirlo?"
+        }
+      },
+      "sentCount": {
+        "plural": "count",
+        "variants": {
+          "one": "Se envió {count} informe de fallo",
+          "other": "Se enviaron {count} informes de fallos"
+        }
+      },
+      "sendFailed": "No se pudieron enviar los informes de fallos. Siguen guardados en este dispositivo.",
+      "disabled": "Informes de fallos desactivados. Puedes volver a activarlos en Configuración."
+    },
+    "system": {
+      "watcherUnavailable": "Los cambios externos en los archivos no se detectarán hasta que reinicies."
+    },
+    "permissions": {
+      "ios": {
+        "cameraUsageDescription": "Toma una foto para adjuntarla a una nota y escanea un código de emparejamiento al configurar la sincronización en otro dispositivo.",
+        "photoLibraryUsageDescription": "Adjunta fotos de tu fototeca a tus notas."
+      }
+    },
+    "units": {
+      "fileSize": {
+        "byte": "{value} B",
+        "kilobyte": "{value} KB",
+        "megabyte": "{value} MB",
+        "gigabyte": "{value} GB",
+        "terabyte": "{value} TB"
+      }
+    },
+    "time": {
+      "relative": {
+        "now": "Ahora mismo",
+        "past": {
+          "minute": {
+            "plural": "count",
+            "variants": {
+              "one": "Hace {count} minuto",
+              "other": "Hace {count} minutos"
+            }
+          },
+          "hour": {
+            "plural": "count",
+            "variants": {
+              "one": "Hace {count} hora",
+              "other": "Hace {count} horas"
+            }
+          },
+          "day": {
+            "plural": "count",
+            "variants": {
+              "=1": "Ayer",
+              "other": "Hace {count} días"
+            }
+          },
+          "month": {
+            "plural": "count",
+            "variants": {
+              "one": "Hace {count} mes",
+              "other": "Hace {count} meses"
+            }
+          },
+          "year": {
+            "plural": "count",
+            "variants": {
+              "one": "Hace {count} año",
+              "other": "Hace {count} años"
+            }
+          }
+        },
+        "future": {
+          "minute": {
+            "plural": "count",
+            "variants": {
+              "one": "Dentro de {count} minuto",
+              "other": "Dentro de {count} minutos"
+            }
+          },
+          "hour": {
+            "plural": "count",
+            "variants": {
+              "one": "Dentro de {count} hora",
+              "other": "Dentro de {count} horas"
+            }
+          },
+          "day": {
+            "plural": "count",
+            "variants": {
+              "=1": "Mañana",
+              "other": "Dentro de {count} días"
+            }
+          },
+          "month": {
+            "plural": "count",
+            "variants": {
+              "one": "Dentro de {count} mes",
+              "other": "Dentro de {count} meses"
+            }
+          },
+          "year": {
+            "plural": "count",
+            "variants": {
+              "one": "Dentro de {count} año",
+              "other": "Dentro de {count} años"
+            }
+          }
+        }
+      }
+    },
+    "license": {
+      "sectionTitle": "Licencia",
+      "explanation": "FUTO Notas lo pagas tú, no los anuncios ni la venta de tus datos.",
+      "keyOnlyExplanation": "¿Tienes una licencia de FUTO Notas? Ingresa tu clave para activarla en este dispositivo.",
+      "websiteExplanation": "Las licencias se venden en el sitio web de FUTO: {url}. ¿Ya compraste una? Ingresa tu clave para activarla en este dispositivo.",
+      "unlicensedHeadline": "Paga por FUTO Notas",
+      "explanationLicensed": "Gracias por comprar FUTO Notas.",
+      "unlicensed": "Sin licencia",
+      "statusLicensed": "Con licencia",
+      "statusExpired": "Vencida",
+      "buy": "Comprar una licencia",
+      "buyCaption": "Todas las plataformas,\ncon clave de licencia",
+      "renew": "Renovar",
+      "enterKey": "Ya pagué",
+      "enterKeyHint": "Ingresa tu clave de licencia",
+      "lostKey": "¿Perdiste tu clave?",
+      "remove": "Quitar licencia",
+      "keyLabel": "Clave de licencia",
+      "keyPlaceholder": "Clave, clave/activación o enlace futonotes://",
+      "activate": "Activar",
+      "activating": "Activando…",
+      "cancelEntry": "Cancelar",
+      "openLicenseSettings": "Abrir la configuración de la licencia",
+      "coinAccessibilityLabel": "Moneda de colaborador de FUTO",
+      "activated": "Licencia activada",
+      "keyInvalid": "Esta clave de licencia no es válida",
+      "linkInvalid": "Este enlace de licencia no es válido",
+      "offline": "Conéctate a internet para activar esta clave",
+      "appStore": {
+        "buy": "Comprar en la App Store",
+        "caption": "iPhone y iPad,\nsin clave de licencia",
+        "scope": "Funciona en FUTO Notas en iPhone y iPad con tu cuenta de Apple. No incluye una clave de licencia, así que no se puede usar en otras plataformas.",
+        "restore": "Restaurar compras",
+        "nothingToRestore": "No hay ninguna compra de la App Store para restaurar en esta cuenta de Apple.",
+        "purchasedTitle": "Comprado en la App Store",
+        "purchasedBody": "Funciona en iPhone y iPad con esta cuenta de Apple. Esta compra no incluye clave de licencia."
+      },
+      "card": {
+        "eyebrow": "Licencia de cliente",
+        "productName": "FUTO Notas",
+        "keyLabel": "Clave",
+        "termPerpetual": "Perpetua",
+        "termValidUntil": "Válida hasta el {date}",
+        "termExpired": "Venció el {date}",
+        "revealKey": "Mostrar clave"
+      }
+    },
+    "feedback": {
+      "placeholder": "¿Qué te gustaría contarnos?",
+      "addScreenshot": "Agregar captura de pantalla",
+      "attachedScreenshot": "Captura de pantalla adjunta {index}",
+      "removeScreenshot": "Quitar la captura de pantalla {index}",
+      "sending": "Enviando…",
+      "sentThanks": "Gracias. Lo leeremos.",
+      "screenshotsTooLarge": "Algunas capturas de pantalla eran demasiado grandes para enviarlas.",
+      "attachFailed": "No se pudo adjuntar esa imagen: {reason}",
+      "sendFailed": "No se pudo enviar: {reason}",
+      "sendFailedRetry": "No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.",
+      "stagingServer": "Enviar al servidor de pruebas"
+    }
+  }
+}

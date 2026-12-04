@@ -50,7 +50,8 @@ missing" or a list of message paths to translate or review. With no list, run
 5. **Leave user data and product names alone** the way the catalog already
    does: the app is "FUTO 笔记" in zh-Hans, "FUTO" stays "FUTO", URLs, `futonotes://`
    links and format examples stay literal. A translation identical to English
-   fails the audit outside `app.*` and `units.*`, so wrap a must-stay-literal
+   fails the audit outside `app.*`, `units.*` and messages with no words outside
+   their placeholders, so wrap a must-stay-literal
    value in target-language text (e.g. "例如 ABCD-…") rather than copying it.
 
 ## Editing the catalog

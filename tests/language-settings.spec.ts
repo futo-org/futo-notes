@@ -22,7 +22,12 @@ test('desktop language selection applies immediately', async ({ page }) => {
   await languagePickerTrigger.click();
   const languageOptions = page.getByRole('listbox', { name: 'Language' });
   await expect(languageOptions).toBeVisible();
-  await expect(languageOptions.getByRole('option')).toHaveText(['System', 'English', '简体中文']);
+  await expect(languageOptions.getByRole('option')).toHaveText([
+    'System',
+    'English',
+    '简体中文',
+    'Español',
+  ]);
   await expect(languageOptions.getByRole('option').first()).toHaveAttribute(
     'aria-selected',
     'true',
@@ -61,6 +66,7 @@ test('desktop language selection applies immediately', async ({ page }) => {
     '跟随系统',
     'English',
     '简体中文',
+    'Español',
   ]);
   await page.getByRole('option', { name: '跟随系统' }).click();
 
