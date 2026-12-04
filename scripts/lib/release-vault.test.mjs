@@ -1,5 +1,5 @@
 // Every case runs in a temp HOME with its own `Documents/futo-notes`: never the real vault.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -56,4 +56,19 @@ describe('releaseVaultRelation', () => {
       `${alias} (${canonicalPath(vault)}) is the release vault ${vault}`,
     );
   });
+});
+
+it.skipIf(process.platform !== 'linux')('knows a vault in a Documents folder XDG moved', () => {
+  const moved = join(home, 'Work');
+  mkdirSync(join(moved, 'futo-notes'), { recursive: true });
+  mkdirSync(join(home, '.config'), { recursive: true });
+  writeFileSync(join(home, '.config', 'user-dirs.dirs'), 'XDG_DOCUMENTS_DIR="$HOME/Work"\n');
+  const alias = join(home, 'Documents', 'fake-notes-link');
+  symlinkSync(join(moved, 'futo-notes'), alias);
+  expect(releaseVaultRelation(alias, home)).toBe('is');
+  expect(releaseVaultRefusal(alias, home)).toContain(
+    `the release vault ${join(moved, 'futo-notes')}`,
+  );
+  // The fixed ~/Documents/futo-notes is still refused too.
+  expect(releaseVaultRelation(vault, home)).toBe('is');
 });
