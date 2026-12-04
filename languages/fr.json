@@ -1231,6 +1231,10 @@
     },
     "feedback": {
       "placeholder": "Que souhaitez-vous nous dire ?",
+      "messageLabel": "Commentaires",
+      "emailLabel": "Adresse e-mail (facultatif)",
+      "emailPlaceholder": "Pour que nous puissions vous répondre",
+      "emailInvalid": "Cette adresse e-mail ne semble pas valide.",
       "addScreenshot": "Ajouter une capture d’écran",
       "attachedScreenshot": "Capture d’écran jointe {index}",
       "removeScreenshot": "Retirer la capture d’écran {index}",

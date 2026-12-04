@@ -1229,6 +1229,10 @@
     },
     "feedback": {
       "placeholder": "¿Qué te gustaría contarnos?",
+      "messageLabel": "Comentarios",
+      "emailLabel": "Correo electrónico (opcional)",
+      "emailPlaceholder": "Para poder responderte",
+      "emailInvalid": "Esa dirección de correo no parece válida.",
       "addScreenshot": "Agregar captura de pantalla",
       "attachedScreenshot": "Captura de pantalla adjunta {index}",
       "removeScreenshot": "Quitar la captura de pantalla {index}",

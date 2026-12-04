@@ -1212,6 +1212,10 @@
     },
     "feedback": {
       "placeholder": "어떤 의견을 전하고 싶으신가요?",
+      "messageLabel": "의견",
+      "emailLabel": "이메일 (선택 사항)",
+      "emailPlaceholder": "답변을 드릴 수 있도록",
+      "emailInvalid": "이메일 주소가 올바르지 않은 것 같습니다.",
       "addScreenshot": "스크린샷 추가",
       "attachedScreenshot": "첨부된 스크린샷 {index}",
       "removeScreenshot": "스크린샷 {index} 제거",
