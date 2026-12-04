@@ -17,6 +17,7 @@ import {
   lines,
   pasted,
   read,
+  rightOfTheRows,
   rowMiddleOf,
   selection,
   SHIFTED_FORMAT_KEY,
@@ -139,7 +140,7 @@ await story('Up and Down keep the column, and a row end stays at a wrap on a for
     ).rect;
     act('click', before('w0'));
     const row = read('state').editor.caret.top;
-    act('click', { x: box.x + box.w - 4, y: rowMiddleOf('w0') });
+    act('click', rightOfTheRows(box, rowMiddleOf('w0')));
     assertNear(read('state').editor.caret.top, row, 'right of the first row');
     const rowEnd = selection()[0];
     act('click', before('w0'));

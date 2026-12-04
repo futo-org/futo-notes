@@ -9,6 +9,7 @@ import {
   inScratchNote,
   pasted,
   read,
+  rightOfTheRows,
   scrollAtRest,
   selection,
   story,
@@ -65,7 +66,7 @@ await story('a press off the text lands on the row beside it, or below on the la
     const last = rowOf('last');
     act('click', { x: box.x + 4, y: last });
     assert.deepEqual(selection(), [16, 16], 'left of a row is its start');
-    act('click', { x: box.x + box.w - 4, y: rowOf('two') });
+    act('click', rightOfTheRows(box, rowOf('two')));
     assert.deepEqual(selection(), [14, 14], 'right of a row is its end');
     const line = before('line');
     act('click', { x: line.x, y: last + 30 });
@@ -73,7 +74,7 @@ await story('a press off the text lands on the row beside it, or below on the la
     act('click', { x: line.x, y: last + 100 });
     assert.deepEqual(selection(), [30, 30], 'further down is the end of the note');
     // A double click off the text is the one on it: past a line's end, its last word.
-    act('click', { x: box.x + box.w - 4, y: rowOf('two'), count: 2 });
+    act('click', { ...rightOfTheRows(box, rowOf('two')), count: 2 });
     assert.deepEqual(selection(), [9, 14]);
   }),
 );
@@ -190,7 +191,7 @@ await story('a press in a scrolled note without focus leaves the scroll where it
     act('type', { text: many });
     await untilIdle();
     act('do', 'PlaceCaret', { at: 0 });
-    await scrollAtRest({ x: editorBox().x + 20, y: 300, dy: -3000 });
+    await scrollPaneToTop();
     const box = editorBox();
     // A press on the chrome just above the body takes focus away, the caret kept at 0.
     act('click', { x: box.x + box.w / 2, y: box.y - 4 });
@@ -248,12 +249,12 @@ await story('a caret at a soft wrap stays on the row it was put on', () =>
     // A row end is measured from its text, a row start as a collapsed caret: a fraction apart.
     const sameRow = (top, row, message) =>
       assert.ok(Math.abs(top - row) < 1, `${message}: ${top} ≠ ${row}`);
-    const right = editorBox().x + editorBox().w - 4;
+    const rightOf = (text) => rightOfTheRows(editorBox(), rowOf(text));
     for (const text of ['quick', 'abcdefghij', '这是']) {
       // A click right of a wrapped row's end puts the caret on that row.
       act('click', before(text));
       const row = caret().top;
-      act('click', { x: right, y: rowOf(text) });
+      act('click', rightOf(text));
       sameRow(caret().top, row, `right of the "${text}" row`);
       // Cmd+Right stays on the row; Cmd+Left after it goes to that row's start.
       act('click', before(text));
@@ -270,7 +271,7 @@ await story('a caret at a soft wrap stays on the row it was put on', () =>
     }
     // From the end of the first (wrapped) row, the kept x at the right margin: every Down
     // goes a row lower until the note's end, every Up a row higher until its start.
-    act('click', { x: right, y: rowOf('quick') });
+    act('click', rightOf('quick'));
     for (const [key, goal, lower] of [
       ['ArrowDown', end, true],
       ['ArrowUp', 0, false],

@@ -28,6 +28,18 @@ export const read = (command, args = {}) =>
 /** `act('do', 'Verb', {args})`, `act('type', {text})`: strings pass as they are. */
 export const act = (command, ...args) =>
   puppet(command, ...args.map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg))));
+/** The rightmost point on row `y` of the editor `box` that the editor takes: right of every row,
+ *  but clear of the window's edge, whose last 5 px times its scale are an undecorated Linux
+ *  window's resize handle (10 CSS px at 2x), and of the pane's scrollbar once the note
+ *  overflows it. */
+export function rightOfTheRows(box, y) {
+  for (let x = box.x + box.w - 16; x > box.x; x -= 2) {
+    const hit = read('at', { x, y });
+    // The editor under the point is not enough: the topmost element there takes the press.
+    if (hit.editor && hit.stack[0]?.component === 'DesktopEditor.svelte') return { x, y };
+  }
+  throw new Error(`nothing right of the rows at y ${y} takes the editor`);
+}
 export const lines = () => read('doc').lines.map((line) => [line.kind, line.text]);
 /** A verb on a note's sidebar row, reached first as a person would: with a small window or
  *  a long vault the row is below the sidebar's fold, and Puppet refuses a row it cannot see. */
