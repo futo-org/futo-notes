@@ -225,7 +225,7 @@ fn a_link_whose_text_is_not_printed_is_skipped_and_the_rest_still_link() {
         },
     );
     let (outcome, written) = annotated(PDF.to_vec(), &links).unwrap();
-    assert_eq!(outcome.unmatched, ["never printed"]);
+    assert_eq!(outcome.unmatched, [1], "its number, never its text");
     assert_eq!(outcome.linked, 14);
     assert_eq!(annotations_of(&written.unwrap()).len(), EXPECTED.len());
 }

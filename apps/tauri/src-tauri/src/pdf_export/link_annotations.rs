@@ -8,8 +8,8 @@
 //! The annotations are an incremental update appended to the file as WebKitGTK wrote it, so
 //! nothing already drawn changes, and the file is replaced atomically. A PDF that already has
 //! a link annotation is left alone: a WebKitGTK that writes them makes this a no-op. A link
-//! whose text cannot be found where it belongs is skipped and logged; it never fails the
-//! export and never links another place.
+//! whose text cannot be found where it belongs is skipped and its number logged (never its
+//! text, the note's content); it never fails the export and never links another place.
 
 mod glyphs;
 mod matching;
@@ -28,8 +28,10 @@ pub(super) struct Outcome {
     pub annotations: usize,
     /// Links whose text was found.
     pub linked: usize,
-    /// The texts of links that were not.
-    pub unmatched: Vec<String>,
+    /// The positions (in document order, from 0) of links that were not. Never their text:
+    /// that is the note's content, and a bare link's text is its address, which can carry a
+    /// private token, so it stays out of the log.
+    pub unmatched: Vec<usize>,
     /// The engine wrote link annotations itself, so nothing was added.
     pub already_linked: bool,
 }
@@ -56,9 +58,13 @@ pub(super) fn add_to_file(path: &Path, links: &[PrintedLink]) {
                     "[pdf-export] the engine wrote link annotations itself; none added"
                 );
             }
-            for text in &outcome.unmatched {
+            if !outcome.unmatched.is_empty() {
                 futo_notes_core::log_to_stderr!(
-                    "[pdf-export] link text not found where it belongs, left unlinked: {text:?}"
+                    "[pdf-export] {} of {} links not found where they belong, left unlinked \
+                     (link numbers {:?}, counted from 0 in document order)",
+                    outcome.unmatched.len(),
+                    links.len(),
+                    outcome.unmatched
                 );
             }
             if outcome.linked > 0 {
@@ -100,7 +106,7 @@ pub(super) fn annotated(
     let matched = matching::find(&glyphs, links);
     let mut outcome = Outcome::default();
     let mut by_page: Vec<Vec<(Rect, &str)>> = vec![Vec::new(); pages.len()];
-    for (link, found) in links.iter().zip(&matched) {
+    for (index, (link, found)) in links.iter().zip(&matched).enumerate() {
         match found {
             Some(rects) => {
                 outcome.linked += 1;
@@ -108,7 +114,7 @@ pub(super) fn annotated(
                     by_page[*page].push((*rect, link.url.as_str()));
                 }
             }
-            None => outcome.unmatched.push(link.text.clone()),
+            None => outcome.unmatched.push(index),
         }
     }
     if outcome.linked == 0 {
