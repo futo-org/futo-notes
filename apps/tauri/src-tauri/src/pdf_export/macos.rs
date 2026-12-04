@@ -88,9 +88,9 @@ fn finish(job: u64, success: bool) {
     (running.done)(if success {
         Ok(())
     } else {
-        Err(PdfExportError::new(
+        Err(PdfExportError::noted(
             Reason::PrintFailed,
-            Some("macOS could not print the note".into()),
+            "NSPrintOperation reported the print did not run",
         ))
     });
 }
@@ -109,12 +109,14 @@ pub(super) fn abandon(job: u64) {
 /// Runs on the main thread (inside `with_webview`). Calls `done` exactly once, from the
 /// did-run callback, or right away if the job cannot start.
 pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, done: Done) {
-    let failed = |detail: &str| PdfExportError::new(Reason::PrintFailed, Some(detail.into()));
     if MainThreadMarker::new().is_none() {
-        return done(Err(failed("PDF export must start on the main thread")));
+        return done(Err(PdfExportError::noted(
+            Reason::PrintFailed,
+            "PDF export must start on the main thread",
+        )));
     }
     if RUNNING.with(|running| !running.borrow().is_empty()) {
-        return done(Err(PdfExportError::new(Reason::Busy, None)));
+        return done(Err(PdfExportError::new(Reason::Busy)));
     }
     // SAFETY: `with_webview` hands over the live WKWebView and its NSWindow, on the main
     // thread, for the duration of this call.
@@ -125,7 +127,7 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
         )
     };
     if !web_view.respondsToSelector(sel!(printOperationWithPrintInfo:)) {
-        return done(Err(PdfExportError::new(Reason::WebviewTooOld, None)));
+        return done(Err(PdfExportError::new(Reason::WebviewTooOld)));
     }
 
     let info = print_info(&job);
@@ -136,7 +138,10 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
     let operation: Option<Retained<NSPrintOperation>> =
         unsafe { msg_send![web_view, printOperationWithPrintInfo: &*info] };
     let Some(operation) = operation else {
-        return done(Err(failed("WebKit could not print the page")));
+        return done(Err(PdfExportError::noted(
+            Reason::PrintFailed,
+            "WebKit has no print operation for the page",
+        )));
     };
     operation.setShowsPrintPanel(false);
     operation.setShowsProgressPanel(false);

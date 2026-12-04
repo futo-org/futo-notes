@@ -81,7 +81,8 @@ export type PdfExportReason =
   | 'timeout'
   | 'invalidOutput';
 
-/** A native export failure: its reason, and the OS's or engine's own words when it gave any. */
+/** A native export failure: its reason, and the OS's or engine's own words when it gave any
+ *  (never the app's own English, which the native side logs instead). */
 export class PdfExportError extends Error {
   constructor(
     readonly reason: PdfExportReason,

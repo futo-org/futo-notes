@@ -15,7 +15,9 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   → `apps/tauri/src-tauri/src/pdf_export.rs` `folder_outside`
 - Cancelling the dialog does nothing. A written PDF toasts "Exported to PDF" and is not
   opened; a failure toasts "Couldn't export to PDF: <reason>", the reason in the app's
-  language, followed by the system's own words in parentheses when it gave any. _(desktop)_
+  language, followed by the system's own words in parentheses when it gave any; the app's own
+  account of a failure goes to the log, never into the toast. _(desktop)_
+  → `apps/tauri/src-tauri/src/pdf_export.rs` `PdfExportError`
 - An export never destroys or partly overwrites a file already at its destination: the note
   prints into a file of its own in a hidden folder of its own beside it, and only a finished,
   checked print of the note still open replaces the file there, in one step. A failed, blank,

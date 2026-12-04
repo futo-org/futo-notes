@@ -15,12 +15,7 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
     // The path is the export's own file, checked free of NUL before it got here (jobs.rs).
     let uri = match glib::filename_to_uri(&job.path, None) {
         Ok(uri) => uri,
-        Err(error) => {
-            return done(Err(PdfExportError::new(
-                Reason::WriteFailed,
-                Some(error.to_string()),
-            )))
-        }
+        Err(error) => return done(Err(PdfExportError::system(Reason::WriteFailed, error))),
     };
 
     let settings = gtk::PrintSettings::new();
@@ -53,7 +48,7 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
     operation.connect_finished(move |_| {
         if let Some(done) = done.take() {
             done(match failure.take() {
-                Some(detail) => Err(PdfExportError::new(Reason::PrintFailed, Some(detail))),
+                Some(detail) => Err(PdfExportError::system(Reason::PrintFailed, detail)),
                 None => Ok(()),
             });
         }

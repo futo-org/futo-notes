@@ -99,13 +99,14 @@ fn a_blank_or_unreadable_print_leaves_the_file_there_alone() {
 
     let blank = print(&jobs, request(&destination, true), writes(BLANK));
     assert_eq!(blank, Ok(Printed::Blank));
+    // The app's own account of unreadable output is logged, never shown as the system's words.
     let unreadable = print(&jobs, request(&destination, true), writes(b"not a pdf"));
-    assert_eq!(unreadable.unwrap_err().reason, Reason::InvalidOutput);
+    assert_eq!(unreadable, Err(PdfExportError::new(Reason::InvalidOutput)));
     let empty = print(&jobs, request(&destination, true), writes(b""));
-    assert_eq!(empty.unwrap_err().reason, Reason::InvalidOutput);
+    assert_eq!(empty, Err(PdfExportError::new(Reason::InvalidOutput)));
     let failed = print(&jobs, request(&destination, true), |file, _, done| {
         std::fs::write(file, b"%PDF- half").unwrap();
-        done(Err(PdfExportError::new(Reason::PrintFailed, None)));
+        done(Err(PdfExportError::new(Reason::PrintFailed)));
     });
     assert_eq!(failed.unwrap_err().reason, Reason::PrintFailed);
 

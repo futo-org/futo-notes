@@ -103,7 +103,7 @@ pub(crate) enum Printed {
 /// The absolute path a PDF may be written at: checked before anything reaches the engine,
 /// whose own path conversions abort on an embedded NUL.
 pub(super) fn destination(path: &str) -> Result<PathBuf, PdfExportError> {
-    let invalid = || PdfExportError::new(Reason::InvalidPath, Some(path.replace('\0', "\\0")));
+    let invalid = || PdfExportError::noted(Reason::InvalidPath, path.replace('\0', "\\0"));
     if path.contains('\0') {
         return Err(invalid());
     }
@@ -135,7 +135,7 @@ impl PdfJobs {
     ) -> Result<Printed, PdfExportError> {
         let (job, page, reservation) = self.reserve(&request.window)?;
         if !request.replace && request.destination.symlink_metadata().is_ok() {
-            return Err(PdfExportError::new(Reason::Exists, None));
+            return Err(PdfExportError::new(Reason::Exists));
         }
         let file = create_private_file(&request.destination, job)?;
         self.lock().unfinished.insert(job, file.clone());
@@ -167,7 +167,7 @@ impl PdfJobs {
                     drop(waiting);
                     remove(&file);
                     abandon(job);
-                    return Err(PdfExportError::new(Reason::Timeout, None));
+                    return Err(PdfExportError::new(Reason::Timeout));
                 }
                 drop(waiting);
                 receiver.try_recv().unwrap_or_else(|_| Err(no_answer()))
@@ -182,9 +182,9 @@ impl PdfJobs {
         let printed = match result {
             Ok(Inspected::Drawn) if jobs.closed || jobs.page(&request.window) != page => {
                 remove(&file);
-                Err(PdfExportError::new(
+                Err(PdfExportError::noted(
                     Reason::PrintFailed,
-                    Some("the page that asked for the print is gone".into()),
+                    "the page that asked for the print is gone",
                 ))
             }
             Ok(Inspected::Drawn) => {
@@ -237,24 +237,23 @@ impl PdfJobs {
     /// person confirmed it, otherwise only where none is. Answers the destination.
     pub(super) fn publish(&self, window: &str, job: u64) -> Result<PathBuf, PdfExportError> {
         let staged = self.take(window, job).ok_or_else(|| {
-            PdfExportError::new(
+            PdfExportError::noted(
                 Reason::WriteFailed,
-                Some(format!("export {job} is not waiting to be saved")),
+                format!("export {job} is not waiting to be saved"),
             )
         })?;
         if let Err(error) = owner_only(&staged.file) {
             remove(&staged.file);
-            return Err(PdfExportError::new(
-                Reason::WriteFailed,
-                Some(error.to_string()),
-            ));
+            return Err(PdfExportError::system(Reason::WriteFailed, error));
         }
         let installed = if staged.replace {
             std::fs::rename(&staged.file, &staged.destination)
                 .map(|()| true)
-                .map_err(|error| error.to_string())
+                .map_err(|error| PdfExportError::system(Reason::WriteFailed, error))
         } else {
+            // Its error is the app's account with the OS's words inside: logged.
             futo_notes_core::files::move_no_replace(&staged.file, &staged.destination)
+                .map_err(|detail| PdfExportError::noted(Reason::WriteFailed, detail))
         };
         match installed {
             Ok(true) => {
@@ -271,11 +270,11 @@ impl PdfJobs {
             }
             Ok(false) => {
                 remove(&staged.file);
-                Err(PdfExportError::new(Reason::Exists, None))
+                Err(PdfExportError::new(Reason::Exists))
             }
-            Err(detail) => {
+            Err(error) => {
                 remove(&staged.file);
-                Err(PdfExportError::new(Reason::WriteFailed, Some(detail)))
+                Err(error)
             }
         }
     }
@@ -300,7 +299,7 @@ impl PdfJobs {
     fn reserve(&self, window: &str) -> Result<(u64, u64, Reservation), PdfExportError> {
         let mut jobs = self.lock();
         if jobs.printing.contains(window) {
-            return Err(PdfExportError::new(Reason::Busy, None));
+            return Err(PdfExportError::new(Reason::Busy));
         }
         jobs.discard_staged_of(window);
         jobs.printing.insert(window.to_owned());
@@ -388,10 +387,7 @@ impl Drop for Completer {
 }
 
 fn no_answer() -> PdfExportError {
-    PdfExportError::new(
-        Reason::PrintFailed,
-        Some("the print job ended without an answer".into()),
-    )
+    PdfExportError::noted(Reason::PrintFailed, "the print job ended without an answer")
 }
 
 /// A new file for the engine to print into, in a new hidden owner-only folder beside
@@ -399,10 +395,8 @@ fn no_answer() -> PdfExportError {
 fn create_private_file(destination: &Path, job: u64) -> Result<PathBuf, PdfExportError> {
     let parent = destination.parent().unwrap_or(Path::new("."));
     let failed = |error: std::io::Error| {
-        PdfExportError::new(
-            Reason::WriteFailed,
-            Some(format!("{error} ({})", parent.display())),
-        )
+        futo_notes_core::log_to_stderr!("[pdf-export] staging in {}: {error}", parent.display());
+        PdfExportError::system(Reason::WriteFailed, error)
     };
     for attempt in 0..16 {
         let folder = parent.join(format!(
@@ -423,9 +417,9 @@ fn create_private_file(destination: &Path, job: u64) -> Result<PathBuf, PdfExpor
             }
         };
     }
-    Err(PdfExportError::new(
+    Err(PdfExportError::noted(
         Reason::WriteFailed,
-        Some(format!("no free name in {}", parent.display())),
+        format!("no free name in {}", parent.display()),
     ))
 }
 
@@ -463,13 +457,14 @@ fn owner_only(file: &Path) -> std::io::Result<()> {
 
 /// The engine wrote a PDF: something, starting with the PDF header.
 fn check_pdf(file: &Path) -> Result<(), PdfExportError> {
-    let invalid = |detail: String| PdfExportError::new(Reason::InvalidOutput, Some(detail));
+    let invalid = |note: &str| PdfExportError::noted(Reason::InvalidOutput, note);
     let mut head = [0u8; 5];
-    let mut opened = std::fs::File::open(file).map_err(|error| invalid(error.to_string()))?;
+    let mut opened = std::fs::File::open(file)
+        .map_err(|error| PdfExportError::system(Reason::InvalidOutput, error))?;
     match opened.read_exact(&mut head) {
         Ok(()) if &head == b"%PDF-" => Ok(()),
-        Ok(()) => Err(invalid("not a PDF".into())),
-        Err(_) => Err(invalid("the print wrote nothing".into())),
+        Ok(()) => Err(invalid("not a PDF")),
+        Err(_) => Err(invalid("the print wrote nothing")),
     }
 }
 

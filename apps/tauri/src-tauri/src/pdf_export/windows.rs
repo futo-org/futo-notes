@@ -40,11 +40,8 @@ pub(super) fn print(webview: tauri::webview::PlatformWebview, job: PrintJob, don
     let on_complete = finish.clone();
     let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, written| {
         on_complete(match result {
-            Err(error) => Err(PdfExportError::new(
-                Reason::PrintFailed,
-                Some(format!("WebView2: {error}")),
-            )),
-            Ok(()) if !written => Err(PdfExportError::new(Reason::WriteFailed, None)),
+            Err(error) => Err(PdfExportError::system(Reason::PrintFailed, error)),
+            Ok(()) if !written => Err(PdfExportError::new(Reason::WriteFailed)),
             Ok(()) => Ok(()),
         });
         Ok(())
@@ -63,19 +60,22 @@ fn start(
     path: &Path,
     handler: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2PrintToPdfCompletedHandler,
 ) -> Result<(), PdfExportError> {
-    let failed = |detail: String| PdfExportError::new(Reason::PrintFailed, Some(detail));
+    // WebView2's error carries Windows' own words; which step failed goes to the log.
+    let failed = |step: &str, error: windows_core::Error| {
+        futo_notes_core::log_to_stderr!("[pdf-export] WebView2 {step}: {error}");
+        PdfExportError::system(Reason::PrintFailed, error)
+    };
     // SAFETY: see above.
     let core = unsafe { webview.controller().CoreWebView2() }
-        .map_err(|error| failed(format!("the web view is gone: {error}")))?;
+        .map_err(|error| failed("web view is gone", error))?;
     let printer = core
         .cast::<ICoreWebView2_7>()
-        .map_err(|_| PdfExportError::new(Reason::WebviewTooOld, None))?;
-    let settings = settings(&core)
-        .map_err(|error| failed(format!("WebView2 refused the print settings: {error}")))?;
+        .map_err(|_| PdfExportError::new(Reason::WebviewTooOld))?;
+    let settings = settings(&core).map_err(|error| failed("refused the print settings", error))?;
     // SAFETY: see above; WebView2 takes its own references to `settings` and `handler`
     // and holds them until the print completes.
     unsafe { printer.PrintToPdf(&HSTRING::from(path), &settings, handler) }
-        .map_err(|error| failed(format!("WebView2 could not start the PDF print: {error}")))
+        .map_err(|error| failed("could not start the PDF print", error))
 }
 
 /// A print the export stopped waiting for: WebView2 still calls its handler, which the export

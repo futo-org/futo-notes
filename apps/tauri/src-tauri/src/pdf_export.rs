@@ -41,8 +41,7 @@ pub(crate) const PAGE_MARGIN_MM: f64 = 18.0;
 /// How long a print job may take before the export gives up and says so.
 const PRINT_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Why an export failed, for the page to say in the person's language (`detail` is the OS's
-/// or engine's own words, shown after it).
+/// Why an export failed, for the page to say in the person's language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Reason {
@@ -66,6 +65,9 @@ pub(crate) enum Reason {
     InvalidOutput,
 }
 
+/// A failed export: its reason, and the OS's or engine's own words when it gave any, which the
+/// page shows after the reason as they are. Never the app's own English: what the app has to
+/// say about a failure is its reason, and anything more goes to the log (`noted`).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct PdfExportError {
     pub reason: Reason,
@@ -74,8 +76,25 @@ pub(crate) struct PdfExportError {
 }
 
 impl PdfExportError {
-    pub(crate) fn new(reason: Reason, detail: Option<String>) -> Self {
-        Self { reason, detail }
+    pub(crate) fn new(reason: Reason) -> Self {
+        Self {
+            reason,
+            detail: None,
+        }
+    }
+
+    /// `reason`, with the words an OS or engine call failed with.
+    pub(crate) fn system(reason: Reason, words: impl std::fmt::Display) -> Self {
+        Self {
+            reason,
+            detail: Some(words.to_string()),
+        }
+    }
+
+    /// `reason`; `note`, the app's own account of it, goes to the log only.
+    pub(crate) fn noted(reason: Reason, note: impl std::fmt::Display) -> Self {
+        futo_notes_core::log_to_stderr!("[pdf-export] {reason:?}: {note}");
+        Self::new(reason)
     }
 }
 
@@ -164,7 +183,7 @@ pub(crate) async fn export_note_pdf(
         ))
     })
     .await
-    .map_err(|detail| PdfExportError::new(Reason::PrintFailed, Some(detail)))?
+    .map_err(|detail| PdfExportError::noted(Reason::PrintFailed, detail))?
 }
 
 /// Whether something is at `path` now: asked as the save dialog closes, so only a file the
@@ -174,7 +193,7 @@ pub(crate) async fn note_pdf_destination_exists(path: String) -> Result<bool, Pd
     let destination = jobs::destination(&path)?;
     crate::background_tasks::blocking(move || Ok(destination.symlink_metadata().is_ok()))
         .await
-        .map_err(|detail| PdfExportError::new(Reason::InvalidPath, Some(detail)))
+        .map_err(|detail| PdfExportError::noted(Reason::InvalidPath, detail))
 }
 
 /// Where a published PDF went.
@@ -202,7 +221,7 @@ pub(crate) async fn publish_note_pdf(
         }))
     })
     .await
-    .map_err(|detail| PdfExportError::new(Reason::WriteFailed, Some(detail)))?
+    .map_err(|detail| PdfExportError::noted(Reason::WriteFailed, detail))?
 }
 
 /// Removes the staged `job`'s file; its destination is left as it was.
@@ -232,9 +251,9 @@ fn dispatch(window: &tauri::WebviewWindow, job: PrintJob, done: Done) {
 fn inspect(file: &Path, links: &[PrintedLink]) -> Result<jobs::Inspected, PdfExportError> {
     use blank_print::Drawing;
     let bytes = std::fs::read(file)
-        .map_err(|error| PdfExportError::new(Reason::InvalidOutput, Some(error.to_string())))?;
+        .map_err(|error| PdfExportError::system(Reason::InvalidOutput, error))?;
     match blank_print::classify(&bytes) {
-        Drawing::Invalid(detail) => Err(PdfExportError::new(Reason::InvalidOutput, Some(detail))),
+        Drawing::Invalid(detail) => Err(PdfExportError::noted(Reason::InvalidOutput, detail)),
         Drawing::Blank => {
             futo_notes_core::log_to_stderr!("[pdf-export] WebKitGTK printed every page blank");
             Ok(jobs::Inspected::Blank)
