@@ -7,8 +7,9 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
 - "Export to PDF…" opens only the OS save dialog (no print dialog), suggesting the note's
   title plus `.pdf`, untransformed (`grocery list` → `grocery list.pdf`). _(desktop)_
   → `src/lib/platform/tauri/exportPdf.ts`
-- The dialog opens in Documents on the first export, then in the folder the last PDF saved
-  from the dialog went to, until the app quits. A failed or canceled export, or one given a
+- The dialog opens in Documents on the first export (where the system names no Documents
+  folder, on the suggested name alone, in the dialog's own default folder), then in the folder
+  the last PDF saved from the dialog went to, until the app quits. A failed or canceled export, or one given a
   path without the dialog, leaves it where it was, and it never remembers the vault or a
   folder inside it (a symlinked spelling of the vault included). _(desktop)_
   → `apps/tauri/src-tauri/src/pdf_export.rs` `folder_outside`

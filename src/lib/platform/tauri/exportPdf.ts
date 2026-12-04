@@ -10,8 +10,9 @@
  * destroyed or partly written, and only one the save dialog asked about is ever replaced. One
  * export runs at a time.
  *
- * The dialog opens in Documents the first time, then in the folder the last PDF it saved went
- * to, for as long as the app runs. It never starts in the vault: a PDF saved there would join
+ * The dialog opens in Documents the first time (on the suggested name alone where there is no
+ * Documents folder), then in the folder the last PDF it saved went to, for as long as the app
+ * runs. It never starts in the vault: a PDF saved there would join
  * the notes and sync.
  */
 import { invoke } from './invoke';
@@ -198,9 +199,12 @@ async function pickPath(
     import('@tauri-apps/plugin-dialog'),
     import('@tauri-apps/api/path'),
   ]);
-  const folder = lastFolder ?? (await documentDir());
+  // Documents is only where the dialog prefers to start: with none (Linux with no XDG
+  // Documents folder) it opens on the suggested name alone, and the person picks a folder.
+  const folder = lastFolder ?? (await documentDir().catch(() => null));
   const path = await save({
-    defaultPath: await join(folder, request.suggestedName),
+    defaultPath:
+      folder === null ? request.suggestedName : await join(folder, request.suggestedName),
     filters: [{ name: request.filterName, extensions: ['pdf'] }],
   });
   if (typeof path !== 'string') return null;

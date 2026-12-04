@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   duringPrint: vi.fn(),
   /** The save dialog: the path picked, or null when canceled. */
   save: vi.fn(),
+  /** Tauri's Documents folder: it rejects where none is named (Linux with no XDG one). */
+  documentDir: vi.fn(async () => '/home/me/Documents'),
   invoke: vi.fn(),
 }));
 
@@ -22,7 +24,7 @@ vi.mock('$lib/platform/tauri', async () => ({
 vi.mock('$lib/platform/tauri/invoke', () => ({ invoke: mocks.invoke }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: mocks.save }));
 vi.mock('@tauri-apps/api/path', () => ({
-  documentDir: async () => '/home/me/Documents',
+  documentDir: mocks.documentDir,
   join: async (...parts: string[]) => parts.join('/'),
 }));
 vi.mock('$shared/dialogs/confirmDialog', () => ({ confirmDialog: vi.fn() }));
@@ -295,6 +297,28 @@ it('runs one export at a time and gives the window its title back', async () => 
   expect(mocks.duringPrint).toHaveBeenCalledOnce();
   expect([...mocks.disk.keys()]).toEqual([PDF]);
   expect(document.title).toBe('FUTO Notes');
+});
+
+it('opens the dialog on the suggested name alone when there is no Documents folder', async () => {
+  // A fresh module: no folder remembered from an earlier export.
+  vi.resetModules();
+  const { exportPdf } = await import('$lib/platform/tauri/exportPdf');
+  mocks.documentDir.mockRejectedValueOnce(new Error('unknown path'));
+  mocks.save.mockResolvedValueOnce('/home/me/Roadmap.pdf');
+
+  await expect(
+    exportPdf({
+      suggestedName: 'Roadmap.pdf',
+      filterName: 'PDF',
+      title: 'Roadmap',
+      prepare: async () => ({ links: [], restore: () => {} }),
+      stillOpen: () => true,
+    }),
+  ).resolves.toBe('written');
+  expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ defaultPath: 'Roadmap.pdf' }),
+  );
+  expect(mocks.disk.has('/home/me/Roadmap.pdf')).toBe(true);
 });
 
 it('opens the next dialog where the last saved PDF went, never after a failure or a given path', async () => {
