@@ -73,10 +73,12 @@ final class TableSizeGridView: UIView {
             height: Self.inset * 2 + CGFloat(shown.rows) * pitch.height - Self.gap)
     }
 
+    /// The dot sits inside the last selected cell, `dotInset` in from its bottom-right corner.
     var cornerCenter: CGPoint {
-        CGPoint(
-            x: Self.inset + CGFloat(selected.columns) * pitch.width - Self.gap / 2,
-            y: Self.inset + CGFloat(selected.rows) * pitch.height - Self.gap / 2)
+        let inward = Self.knob.cg("dotInset")
+        return CGPoint(
+            x: Self.inset + CGFloat(selected.columns) * pitch.width - Self.gap - inward,
+            y: Self.inset + CGFloat(selected.rows) * pitch.height - Self.gap - inward)
     }
 
     private func origin(of key: Key) -> CGPoint {
