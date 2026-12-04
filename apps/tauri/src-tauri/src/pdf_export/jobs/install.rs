@@ -3,16 +3,20 @@
 //! only the very file the person confirmed replacing, told apart from another file at the
 //! same name by its identity; anywhere else it goes only where nothing is. A filesystem
 //! that offers no atomic no-replace install fails the export instead of writing the
-//! destination in place, so a partial or default-mode PDF is never visible there.
+//! destination in place, so a partial or default-mode PDF is never visible there. The app's
+//! own exports to one destination install one at a time, so a second export that confirmed
+//! the same file finds the first's new PDF there and leaves it.
 
 use std::fs::Metadata;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 use super::super::{PdfExportError, Reason};
 
 /// Which file is at a path, as observed: another file put there since (a new file renamed over
-/// it, or the same file rewritten) has another identity. The page holds it between the save
+/// it, or the same file rewritten, unless to the same size with its old modification time put
+/// back) has another identity. The page holds it between the save
 /// dialog and the export and hands it back unread.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
@@ -79,8 +83,9 @@ pub(super) fn install(
     replacing: Option<&FileIdentity>,
 ) -> Result<(), PdfExportError> {
     let failed = |error: io::Error| PdfExportError::system(Reason::WriteFailed, error);
-    // Only a swap landing between this look and the rename's own lookup, microseconds apart,
-    // goes unseen; no OS offers a rename that replaces only a given file.
+    let _installing = Installing::lock(destination);
+    // Only another app's swap landing between this look and the rename's own lookup,
+    // microseconds apart, goes unseen; no OS offers a rename that replaces only a given file.
     if confirmed(destination, replacing)? {
         return std::fs::rename(source, destination).map_err(failed);
     }
@@ -89,6 +94,45 @@ pub(super) fn install(
         Ok(false) => Err(PdfExportError::new(Reason::Exists)),
         Err(error) => Err(failed(error)),
     }
+}
+
+/// The destinations this app is installing at now, each held from the identity check through
+/// the rename: another export to one of them waits.
+static INSTALLING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static INSTALLED: Condvar = Condvar::new();
+
+/// Holds one destination (its folder's canonical path and its name, so two spellings of it are
+/// one) in `INSTALLING` until dropped.
+struct Installing(PathBuf);
+
+impl Installing {
+    fn lock(destination: &Path) -> Self {
+        let key = match (destination.parent(), destination.file_name()) {
+            (Some(folder), Some(name)) => folder
+                .canonicalize()
+                .map_or_else(|_| destination.to_owned(), |folder| folder.join(name)),
+            _ => destination.to_owned(),
+        };
+        let mut installing = installing();
+        while installing.contains(&key) {
+            installing = INSTALLED
+                .wait(installing)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        installing.push(key.clone());
+        Self(key)
+    }
+}
+
+impl Drop for Installing {
+    fn drop(&mut self) {
+        installing().retain(|held| *held != self.0);
+        INSTALLED.notify_all();
+    }
+}
+
+fn installing() -> MutexGuard<'static, Vec<PathBuf>> {
+    INSTALLING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Moves `source` to `destination` in one step only if nothing is there (`Ok(false)` then,

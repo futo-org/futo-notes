@@ -54,6 +54,44 @@ fn only_the_very_file_the_dialog_asked_about_is_replaced() {
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
+/// Two windows that confirmed replacing the same PDF both finish: the first replaces it, and
+/// the second then finds the first's new PDF there, not the file it confirmed, and leaves it.
+#[test]
+fn two_exports_confirming_one_pdf_replace_it_once() {
+    let (folder, destination) = folder();
+    let jobs = PdfJobs::default();
+    for round in 0..100 {
+        std::fs::write(&destination, OLD).unwrap();
+        let mut staged = Vec::new();
+        for window in ["main", "second"] {
+            let mut confirmed = request(&destination, true);
+            confirmed.window = window.into();
+            staged.push((window, staged_job(print(&jobs, confirmed, writes(NEW)))));
+        }
+        let start = Arc::new(std::sync::Barrier::new(staged.len()));
+        let outcomes: Vec<_> = staged
+            .into_iter()
+            .map(|(window, job)| {
+                let (jobs, start) = (jobs.clone(), start.clone());
+                std::thread::spawn(move || {
+                    start.wait();
+                    jobs.publish(window, job).map_err(|error| error.reason)
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|thread| thread.join().unwrap())
+            .collect();
+        let published = outcomes.iter().filter(|outcome| outcome.is_ok()).count();
+        assert_eq!(published, 1, "round {round}: {outcomes:?}");
+        assert!(
+            outcomes.contains(&Err(Reason::Exists)),
+            "round {round}: {outcomes:?}"
+        );
+        assert_eq!(names(&folder), ["Roadmap.pdf"]);
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+}
 /// The app's own folder for prints staged away from the destination (`Request::stage_in`).
 fn runtime_folder() -> PathBuf {
     own_folder(&std::env::temp_dir(), "futo-pdf-runtime")

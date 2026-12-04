@@ -43,14 +43,23 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   others could read alike. On
   Windows they take the destination folder's access rules, as any file saved there.
   _(desktop)_ → `apps/tauri/src-tauri/src/pdf_export/jobs.rs`
-- Only the very file that was at the chosen path when the save dialog closed (the one the
+- Only the file found at the chosen path just after the save dialog closed (the one the
   dialog asked before replacing) is ever replaced, told apart by its identity, not its name:
   if another app puts a different file there or rewrites that one while the note gets ready
-  or prints, it is not replaced. A name nothing had when it was chosen, or a path given
-  without the dialog (the agent's `ExportNoteToPdf`), never replaces a file, even one another
-  app made there meanwhile. Each of those fails with "Couldn't export to PDF: a file with
-  that name is already there" and leaves that file as it is. _(desktop)_
+  or prints, it is not replaced. Two exports (from two windows) that confirmed the same file
+  replace it once: the first to finish replaces it, and the second finds the first's PDF
+  there. A name nothing had when it was chosen, or a path given without the dialog (the
+  agent's `ExportNoteToPdf`), never replaces a file, even one another app made there
+  meanwhile. Each of those fails with "Couldn't export to PDF: a file with that name is
+  already there" and leaves that file as it is. _(desktop)_
   → `src/lib/platform/tauri/exportPdf.ts`, `apps/tauri/src-tauri/src/pdf_export/jobs/install.rs`
+  > **Gap:** the save dialog answers only a path, so the app reads the file's identity just
+  > after it closes: a file another app creates or swaps in at that path in those few
+  > milliseconds counts as the one the person confirmed. And the identity is read from the
+  > file's details, not its contents (device, inode, size and modification time on Linux and
+  > macOS; creation and modification times, size and attributes on Windows), so another app
+  > rewriting the file in place to the same length and putting its old modification time
+  > back goes unnoticed, and the export replaces it. _(desktop)_
 - One export runs per window, from the dialog until the print has answered (a timed-out
   print included): another asked for meanwhile fails with "Couldn't export to PDF: another
   export is still finishing", before any save dialog opens. _(desktop)_
