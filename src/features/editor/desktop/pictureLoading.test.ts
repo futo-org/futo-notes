@@ -67,6 +67,29 @@ it('marks a picture that will not load, and clears the mark when it does', async
   expect(picture.parentElement!.hasAttribute('data-missing')).toBe(false);
 });
 
+it('never marks a picture missing by the answer for the image it showed before', async () => {
+  // old.png's request answers "not found" once the picture shows new.png, whose is still out.
+  const answers = new Map<string, (found: boolean) => void>();
+  const urls: ImageUrls = {
+    resolve: () => '',
+    request: (destination) => new Promise((done) => answers.set(destination, done)),
+    onChange: () => () => {},
+  };
+  note = await mountImageNote('![](old.png)', urls);
+  await drawn();
+  note.bringNear();
+  const [picture] = pictures(note);
+  picture.setAttribute('data-source', 'new.png');
+  await drawn();
+  expect([...answers.keys()]).toEqual(['old.png', 'new.png']);
+  answers.get('old.png')!(false);
+  await drawn();
+  expect(picture.parentElement!.hasAttribute('data-missing')).toBe(false);
+  answers.get('new.png')!(false);
+  await drawn();
+  expect(picture.parentElement!.hasAttribute('data-missing')).toBe(true);
+});
+
 it('marks a picture whose file the shell cannot find', async () => {
   const urls = vaultUrls(false);
   note = await mountImageNote('![](not-synced-yet.png)', urls);

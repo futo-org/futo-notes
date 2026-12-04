@@ -189,7 +189,9 @@ export class EditorPictures {
     const url = this.urls?.resolve(destination) ?? '';
     if (!url) {
       void this.urls?.request(destination).then((resolved) => {
+        // Not if the picture shows another image by now: that one's own request settles it.
         if (resolved || !picture.isConnected || picture.hasAttribute('src')) return;
+        if ((picture.getAttribute(PICTURE_SOURCE) ?? '') !== destination) return;
         this.settledOn.set(picture, showing(picture));
         picture.parentElement!.setAttribute(MISSING_PICTURE, '');
         this.redraw();
