@@ -338,6 +338,44 @@ fn the_file_store_keeps_accounts_apart_and_removes_the_file_when_empty() {
     let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
 }
 
+#[test]
+fn a_second_process_changing_the_file_waits_for_the_first() {
+    // With no session bus the single-instance plugin cannot see an earlier
+    // launch, so two processes can update the same file. The in-process mutex
+    // does not reach the other one; an OS file lock does. Taking the lock from
+    // a second handle stands in for the other process.
+    let path = temp_secrets_path();
+    let dir = path.parent().unwrap().to_owned();
+    fs::create_dir_all(&dir).unwrap();
+    let other_process = fs::File::create(dir.join(LOCK_FILE)).unwrap();
+    other_process.lock().unwrap();
+
+    let (done, finished) = std::sync::mpsc::channel();
+    let writer_path = path.clone();
+    let writer = std::thread::spawn(move || {
+        FileStore { path: writer_path }
+            .set("/vault", "hunter2")
+            .unwrap();
+        done.send(()).unwrap();
+    });
+    assert!(
+        finished
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_err(),
+        "a write went through while another process held the lock"
+    );
+    other_process.unlock().unwrap();
+    finished
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the write proceeds once the lock is free");
+    writer.join().unwrap();
+    assert_eq!(
+        FileStore { path: path.clone() }.get("/vault").unwrap(),
+        Some("hunter2".to_owned())
+    );
+    let _ = fs::remove_dir_all(dir.parent().unwrap());
+}
+
 #[cfg(unix)]
 #[test]
 fn only_this_user_can_open_the_secrets_directory() {

@@ -15,6 +15,10 @@ use super::{KeyringStore, SecretStore, KEYRING_REFUSED};
 /// readable only by this user.
 const FALLBACK_DIR: &str = "sync-secrets";
 const FALLBACK_FILE: &str = "secrets.json";
+/// Held (an OS advisory lock) by whichever process is changing the secrets
+/// file, so two launches of the app cannot overwrite each other's update. A
+/// file of its own because every write replaces the secrets file itself.
+const LOCK_FILE: &str = "secrets.lock";
 
 /// The secrets file a machine with no OS secret store uses: one JSON object of
 /// account → secret.
@@ -23,10 +27,29 @@ pub(super) struct FileStore {
 }
 
 /// Every `FileStore` read-modify-write holds this, so two secrets saved at
-/// once cannot drop each other.
+/// once cannot drop each other. [`LOCK_FILE`] does the same across processes.
 static FILE_STORE_LOCK: Mutex<()> = Mutex::new(());
 
 impl FileStore {
+    /// Holds the cross-process lock until the returned handle drops. Taken for
+    /// every read-modify-write, after the in-process mutex.
+    fn lock_for_update(&self) -> Result<fs::File, String> {
+        let dir = self.path.parent().ok_or("invalid sync secrets path")?;
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let mut options = fs::OpenOptions::new();
+        options.create(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let lock = options
+            .open(dir.join(LOCK_FILE))
+            .map_err(|e| e.to_string())?;
+        lock.lock().map_err(|e| e.to_string())?;
+        Ok(lock)
+    }
+
     fn read(&self) -> Result<BTreeMap<String, String>, String> {
         match fs::read_to_string(&self.path) {
             Ok(text) => serde_json::from_str(&text)
@@ -66,6 +89,7 @@ impl SecretStore for FileStore {
 
     fn set(&self, account: &str, secret: &str) -> Result<(), String> {
         let _guard = FILE_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _process_lock = self.lock_for_update()?;
         let mut secrets = self.read()?;
         secrets.insert(account.to_owned(), secret.to_owned());
         self.write(&secrets)
@@ -73,6 +97,10 @@ impl SecretStore for FileStore {
 
     fn delete(&self, account: &str) -> Result<(), String> {
         let _guard = FILE_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.path.exists() {
+            return Ok(());
+        }
+        let _process_lock = self.lock_for_update()?;
         let mut secrets = self.read()?;
         if secrets.remove(account).is_none() {
             return Ok(());
