@@ -519,3 +519,5 @@ pub async fn e2ee_session_token_delete(app: AppHandle) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod webview_scope_tests;
