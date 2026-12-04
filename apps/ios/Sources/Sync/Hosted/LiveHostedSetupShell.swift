@@ -97,10 +97,6 @@ extension HostedSetupModel {
             connectEffect: { setup in
                 await sync.connectHosted(notesRoot: notesRoot, setup: setup)
             },
-            revokeEffect: { setup, sessionId in
-                try await sync.revokeHosted(
-                    notesRoot: notesRoot, setup: setup, sessionId: sessionId)
-            },
             suspendEffect: { await sync.suspendHosted() },
             sessionEndedEffect: { await sync.endHostedSession() },
             storePurchase: AppStoreHostedPurchase.live

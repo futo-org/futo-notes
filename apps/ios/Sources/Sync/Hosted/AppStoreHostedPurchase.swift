@@ -154,4 +154,7 @@ extension Notification.Name {
     /// A store transaction reached the server outside the wizard, so the
     /// account's billing may have changed under an open screen.
     static let hostedBillingChanged = Notification.Name("FutoHostedBillingChanged")
+    /// The hosted session ended from Devices & access (this device removed, or
+    /// its sign-in refused): the hosted screen reads where it stands again.
+    static let hostedSessionChanged = Notification.Name("FutoHostedSessionChanged")
 }

@@ -14,6 +14,9 @@ private final class StandInPairingService: PairingService {
     var list = AccessList(sessions: [], invites: [])
     /// The server answers 401 to this session (its 7 days ran out).
     var expired = false
+    /// What a refused session answers with: a self-hosted password session's
+    /// `AccessRemoved`, or a hosted one's `SignInAgain`.
+    var expiredError: PairingError = .AccessRemoved
 
     func createInvite(access: PairingAccess) async throws -> Invite {
         if let createError { throw createError }
@@ -28,7 +31,7 @@ private final class StandInPairingService: PairingService {
     func cancelInvite(id: String) async throws { cancelled.append(id) }
 
     func accessList() async throws -> AccessList {
-        if expired { throw PairingError.AccessRemoved }
+        if expired { throw expiredError }
         return list
     }
 
@@ -47,12 +50,13 @@ private func invite(access: PairingAccess = .write) -> Invite {
 
 private func session(
     _ id: String, kind: SessionKind, access: SessionAccess = .full, name: String? = nil,
-    current: Bool = false
+    current: Bool = false, removable: Bool? = nil
 ) -> AccessSession {
     AccessSession(
         id: id, kind: kind, access: access, deviceName: name,
         createdAt: "2026-11-19T20:14:00Z", lastUsedAt: "2026-11-19T20:15:00Z",
-        ip: "203.0.113.24", current: current)
+        expiresAt: "2026-11-26T20:14:00Z", ip: "203.0.113.24", userAgent: "",
+        current: current, removable: removable ?? (kind == .agent))
 }
 
 @MainActor
@@ -234,5 +238,52 @@ struct PairingModelTests {
             Issue.record("expected the load to fail, got \(refused.access)")
             return
         }
+    }
+
+    @Test("a hosted session's refused token ends it for sign-in and is never retried")
+    func hostedSignInAgain() async {
+        let stale = StandInPairingService()
+        stale.expired = true
+        stale.expiredError = .SignInAgain
+        var signIns = 0
+        var endedHosted = 0
+        let model = PairingModel(
+            session: PairingSession(
+                service: { stale },
+                reauthenticate: {
+                    signIns += 1
+                    return true
+                },
+                signInAgain: { endedHosted += 1 }))
+        await model.loadAccess()
+        #expect(signIns == 0)
+        #expect(endedHosted == 1)
+        guard case .failed = model.access else {
+            Issue.record("expected the load to fail, got \(model.access)")
+            return
+        }
+    }
+
+    @Test("on hosted a row is removed through the hosted account, not the sync client")
+    func hostedRemovalGoesThroughTheAccount() async {
+        let server = StandInPairingService()
+        server.list = AccessList(
+            sessions: [
+                session("s-mac", kind: .device, name: "Mac", removable: true),
+                session("s-agent", kind: .agent, name: "dots"),
+            ], invites: [])
+        var revoked: [String] = []
+        let model = PairingModel(
+            session: PairingSession(
+                service: { server },
+                removeHosted: { id in
+                    revoked.append(id)
+                    return true
+                }))
+        await model.loadAccess()
+        let removed = await model.remove(sessionId: "s-mac")
+        #expect(removed)
+        #expect(revoked == ["s-mac"])
+        #expect(server.removed.isEmpty)
     }
 }

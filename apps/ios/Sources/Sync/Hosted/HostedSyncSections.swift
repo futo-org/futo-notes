@@ -16,6 +16,7 @@ struct HostedSyncSections: View {
     /// own: whether the last completed cycle's writes were refused.
     @ObservedObject private var sync: SyncManager
     @Environment(\.localization) private var localization
+    @EnvironmentObject private var pairing: PairingModel
     @State private var confirmingForget = false
 
     init(notesRoot: String, store: NotesStore, sync: SyncManager) {
@@ -39,6 +40,14 @@ struct HostedSyncSections: View {
             bannerSection
 
             Section { stepContent }
+
+            // The same Access group the self-hosted screen has; on hosted
+            // Devices & access is also where this account's devices are
+            // listed and signed out.
+            if model.screen == .account && sync.connected && sync.sessionMode == .hosted {
+                PairingAccessSection()
+                    .task { await pairing.refresh(serverURL: model.serverURL) }
+            }
 
             // Self-hosting is unchanged and stays available. The disclosed
             // panel is literally the sections a flag-off build renders, not a
@@ -82,6 +91,9 @@ struct HostedSyncSections: View {
         // the launch listener: read the account again.
         .onReceive(NotificationCenter.default.publisher(for: .hostedBillingChanged)) { _ in
             Task { await model.checkSubscription() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .hostedSessionChanged)) { _ in
+            Task { await model.refreshStep() }
         }
     }
 
@@ -292,12 +304,9 @@ struct HostedSyncSections: View {
                 onChangeVaultPassword: { model.beginChangeVaultPassword() },
                 onNewRecoveryKey: { await model.newRecoveryKey() },
                 onScan: { model.openScanner() },
-                onDevices: { await model.openDevices() },
                 onDeleteAccount: { await model.deleteAccount() },
                 onSignOut: { await model.signOut() }
             )
-        case .devices:
-            DevicesView(model: model)
         }
     }
 

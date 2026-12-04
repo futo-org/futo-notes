@@ -446,8 +446,12 @@ private struct RemoveAccessConfirmation: ViewModifier {
                 {
                     Task { await onConfirm(target) }
                 }
-            } message: { _ in
-                Text(localization.localizedText("sync.access.removeBody"))
+            } message: { target in
+                Text(
+                    localization.localizedText(
+                        target.current
+                            ? "sync.hosted.devices.revokeThis.confirmationBody"
+                            : "sync.access.removeBody"))
             }
             .background {
                 if let target = session {

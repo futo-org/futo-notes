@@ -29,8 +29,6 @@ final class HostedSetupModel: ObservableObject {
     /// On the sign-in screen: this device still holds part of a hosted vault
     /// (a revoked one keeps its key), so "Forget this vault" is offered.
     @Published private(set) var holdsVault = false
-    /// The devices list, read when it opens.
-    @Published var devices: [DeviceSession] = []
     /// The subscription as the App Store sells it, once its product loaded:
     /// the store button stands only beside its price.
     @Published var storeOffer: HostedStoreOffer?
@@ -101,9 +99,6 @@ final class HostedSetupModel: ObservableObject {
     /// `connectStarted`), and idempotent beyond that anyway: Rust rebuilds the
     /// same session from the same facts.
     private let connectEffect: (HostedSetupClientProtocol) async -> Void
-    /// Revokes one device's session through the app's `SyncManager`, which
-    /// must forget its own session when the device revoked is this one.
-    let revokeEffect: (HostedSetupClientProtocol, String) async throws -> RevokeOutcome
     /// Stops the running sync without demoting anything: a pending deletion
     /// refuses every sync request until it is restored, so retrying is noise.
     private let suspendEffect: () async -> Void
@@ -141,8 +136,6 @@ final class HostedSetupModel: ObservableObject {
         signOutEffect: @escaping (HostedSetupClientProtocol) async throws -> Void,
         forgetEffect: @escaping (HostedSetupClientProtocol) async throws -> Void,
         connectEffect: @escaping (HostedSetupClientProtocol) async -> Void,
-        revokeEffect: @escaping (HostedSetupClientProtocol, String) async throws -> RevokeOutcome =
-            { _, _ in .revoked },
         suspendEffect: @escaping () async -> Void = {},
         sessionEndedEffect: @escaping () async -> Void = {},
         storePurchase: HostedStorePurchase? = nil,
@@ -159,7 +152,6 @@ final class HostedSetupModel: ObservableObject {
         self.signOutEffect = signOutEffect
         self.forgetEffect = forgetEffect
         self.connectEffect = connectEffect
-        self.revokeEffect = revokeEffect
         self.suspendEffect = suspendEffect
         self.sessionEndedEffect = sessionEndedEffect
         self.storePurchase = storePurchase
@@ -190,7 +182,7 @@ final class HostedSetupModel: ObservableObject {
     /// server" is offered. The account card and its detours are past that.
     var settingUp: Bool {
         switch screen {
-        case .account, .changeVaultPassword, .devices, .pendingDeletion: return false
+        case .account, .changeVaultPassword, .pendingDeletion: return false
         case .recoveryKey: return !recoveryKeyReplaced
         default: return true
         }

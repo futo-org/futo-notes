@@ -14,14 +14,21 @@ protocol PairingService: AnyObject {
 
 extension SyncClient: PairingService {}
 
-/// The session pairing calls go through. An app's own password session is a
-/// fixed 7 days, so `AccessRemoved` usually means it simply expired, not that
-/// anyone removed this device: the call then signs in again with the stored
-/// password, the way a 401 during sync heals, and is tried once more.
+/// The session pairing calls go through, self-hosted or hosted. A self-hosted
+/// password session is a fixed 7 days, so `AccessRemoved` (which Rust raises
+/// only for one) usually means it simply expired, not that anyone removed this
+/// device: the call then signs in again with the stored password, the way a
+/// 401 during sync heals, and is tried once more. A hosted session's refused
+/// token is `SignInAgain`: the hosted sign-in-again state, never a retry.
 struct PairingSession {
-    /// The connected self-hosted session, or nil: pairing exists only there.
+    /// The connected session, or nil.
     let service: () -> PairingService?
     var reauthenticate: () async -> Bool = { false }
+    /// Hosted only: ends the refused session so the hosted screen lands on sign-in.
+    var signInAgain: () async -> Void = {}
+    /// Hosted only: removes a row through the hosted account (this device's own
+    /// row signs it out). Answers false when this is not a hosted session.
+    var removeHosted: (String) async throws -> Bool = { _ in false }
 
     var isAvailable: Bool { service() != nil }
 
@@ -34,7 +41,17 @@ struct PairingSession {
                 throw PairingError.AccessRemoved
             }
             return try await body(fresh)
+        } catch PairingError.SignInAgain {
+            await signInAgain()
+            throw PairingError.SignInAgain
         }
+    }
+
+    /// Removes one row: through the hosted account on hosted, else the
+    /// connected client. Rust refuses a row that is not `removable`.
+    func remove(sessionId: String) async throws {
+        if try await removeHosted(sessionId) { return }
+        try await call { try await $0.removeAccess(sessionId: sessionId) }
     }
 
     /// The app's one sync session.
@@ -42,10 +59,26 @@ struct PairingSession {
     static func live(sync: SyncManager) -> PairingSession {
         PairingSession(
             service: { [weak sync] in
-                guard let sync, sync.connected, sync.sessionMode == .selfHosted else { return nil }
+                guard let sync, sync.connected, sync.sessionMode != nil else { return nil }
                 return sync.client
             },
-            reauthenticate: { [weak sync] in await sync?.reauthenticateSelfHosted() ?? false })
+            reauthenticate: { [weak sync] in await sync?.reauthenticateSelfHosted() ?? false },
+            signInAgain: { [weak sync] in
+                await sync?.endHostedSession()
+                NotificationCenter.default.post(name: .hostedSessionChanged, object: nil)
+            },
+            removeHosted: { [weak sync] id in
+                guard let sync, sync.sessionMode == .hosted, let root = sync.notesRoot else {
+                    return false
+                }
+                let setup = try HostedSetupClient.forVault(notesRoot: root)
+                let outcome = try await sync.revokeHosted(
+                    notesRoot: root, setup: setup, sessionId: id)
+                if case .signedOut = outcome {
+                    NotificationCenter.default.post(name: .hostedSessionChanged, object: nil)
+                }
+                return true
+            })
     }
 }
 
@@ -119,26 +152,29 @@ final class PairingModel: ObservableObject {
         }
     }
 
-    /// Removes one agent. Rust refuses a device session; the screens never offer it.
+    /// Removes one row. Rust refuses one that is not `removable`; the screens
+    /// never offer it.
     @discardableResult
     func remove(sessionId: String) async -> Bool {
-        await act("sync.access.removeFailed") { try await $0.removeAccess(sessionId: sessionId) }
+        await act("sync.access.removeFailed") { try await $0.remove(sessionId: sessionId) }
     }
 
     @discardableResult
     func cancel(inviteId: String) async -> Bool {
-        await act("sync.pairing.errorGeneric") { try await $0.cancelInvite(id: inviteId) }
+        await act("sync.pairing.errorGeneric") {
+            try await $0.call { try await $0.cancelInvite(id: inviteId) }
+        }
     }
 
     private func act(
-        _ failure: String, _ call: (PairingService) async throws -> Void
+        _ failure: String, _ call: (PairingSession) async throws -> Void
     ) async -> Bool {
         guard session.isAvailable, !busy else { return false }
         busy = true
         defer { busy = false }
         actionError = nil
         do {
-            try await session.call(call)
+            try await call(session)
         } catch {
             actionError = failure
             return false
