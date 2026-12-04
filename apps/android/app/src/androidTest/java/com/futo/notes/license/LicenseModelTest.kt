@@ -211,6 +211,29 @@ class LicenseModelTest {
         assertTrue(messages.isEmpty())
     }
 
+    /** The picker's Buy is recorded beside the license, so Remove and Full reset
+     *  end it with the license: a link arriving afterwards has no Buy before it
+     *  and gets the toast alone (license.md § Deep link). */
+    @Test
+    fun removeAndFullResetForgetABuyStartedFromThePicker() {
+        for (wipe in listOf<(LicenseModel) -> Unit>(
+            { it.remove() },
+            { it.clearForFullReset() },
+        )) {
+            val license = model()
+            messagesOf(license)
+            license.buyStarted(BuySource.APP_ICON_PICKER)
+            assertTrue(LicenseStorage(preferences).buyStartedInIconPicker)
+
+            wipe(license)
+
+            assertFalse(LicenseStorage(preferences).buyStartedInIconPicker)
+            license.handle(LicenseFixture.deepLink)
+            assertFalse(license.pendingLanding)
+            license.remove()
+        }
+    }
+
     @Test
     fun fullResetInvalidatesAnActivationAlreadyInFlight() = runBlocking {
         val started = CompletableDeferred<Unit>()

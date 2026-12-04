@@ -112,9 +112,10 @@ final class LicenseModel: ObservableObject {
             surface: linkOut ? .linkOut : .keyOnly, appStoreOffered: appStoreOffered)
     }
 
-    /// Every web Buy calls this as it leaves for checkout. Only the App icon
+    /// Every Buy calls this as it starts: the web Buys as they leave for
+    /// checkout, Buy in the App Store as its sheet opens. Only the App icon
     /// picker's makes the activation that follows land on the picker; a later
-    /// Buy from the card replaces it.
+    /// Buy from anywhere replaces it.
     func buyStarted(from source: BuySource) {
         storage.buyStartedInIconPicker = source == .appIconPicker
     }
@@ -122,14 +123,18 @@ final class LicenseModel: ObservableObject {
     /// Buy in the App Store. A completed purchase started from the picker
     /// lands on it exactly like a key activation; Ask to Buy and a cancel say
     /// nothing. A buyer who already had a Licensed key has nothing new to pick.
+    /// The purchase never leaves the app, so a completed one spends the mark
+    /// it recorded, like an activation does; a pending or cancelled one leaves
+    /// it, as an abandoned web checkout does.
     func buyInAppStore(from source: BuySource) async {
         guard !appStoreBusy else { return }
         appStoreBusy = true
         defer { appStoreBusy = false }
+        buyStarted(from: source)
         let included = includes.contains(.appIcon)
-        if await appStore.buy(), source == .appIconPicker, !included,
-            includes.contains(.appIcon)
-        {
+        guard await appStore.buy() else { return }
+        storage.buyStartedInIconPicker = false
+        if source == .appIconPicker, !included, includes.contains(.appIcon) {
             pendingLanding = true
         }
     }

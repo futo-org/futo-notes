@@ -164,6 +164,43 @@ struct LicenseAppStoreTests {
         #expect(license.includes == [.appIcon])
     }
 
+    /// A later Buy replaces where checkout started, whichever kind it is: an
+    /// abandoned picker checkout must not survive an App Store purchase made
+    /// from the card, or an unrelated link afterwards lands on the picker.
+    /// Pending (Ask to Buy) leaves the mark the Buy recorded, as an abandoned
+    /// web checkout does; a completed purchase spends it.
+    @Test("an App Store Buy replaces where an earlier checkout started")
+    func appStoreBuyReplacesTheBuyOrigin() async throws {
+        let session = try await session()
+        let defaults = InMemoryLicenseDefaults()
+        let appStore = await loaded()
+        let license = LicenseModel(
+            storage: LicenseStorage(defaults: defaults),
+            bundleId: LicenseFixture.devBundleId, appStore: appStore)
+        await license.load()
+        let storage = LicenseStorage(defaults: defaults)
+
+        // An abandoned picker checkout, then the card's App Store Buy (pending).
+        session.askToBuyEnabled = true
+        license.buyStarted(from: .appIconPicker)
+        await license.buyInAppStore(from: .licenseCard)
+        #expect(!storage.buyStartedInIconPicker)
+
+        // The picker's own App Store Buy records the picker, pending or not.
+        await license.buyInAppStore(from: .appIconPicker)
+        #expect(storage.buyStartedInIconPicker)
+        #expect(!license.pendingLanding)
+
+        // Completing a purchase from the card replaces it and lands nowhere.
+        session.askToBuyEnabled = false
+        license.buyStarted(from: .appIconPicker)
+        await license.buyInAppStore(from: .licenseCard)
+        #expect(!storage.buyStartedInIconPicker)
+        #expect(!license.pendingLanding)
+        license.handle(URL(string: LicenseFixture.deepLink)!)
+        #expect(!license.pendingLanding)
+    }
+
     @Test("restoring nothing says so and changes nothing")
     func modelRestoreWithNothing() async throws {
         _ = try await session()
