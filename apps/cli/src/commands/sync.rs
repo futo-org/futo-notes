@@ -192,8 +192,9 @@ fn connect_error(error: SyncErrorKind) -> CliError {
 fn cycle_error(error: SyncErrorKind, sign_in: SignIn) -> CliError {
     match (error, sign_in) {
         // A paired session has no password to sign in again with: the server
-        // refusing its token means the person removed it.
-        (SyncErrorKind::Auth(_), SignIn::Paired) => {
+        // refusing its token, or (on hosted) its storage token, means the
+        // person removed it. Never retried.
+        (SyncErrorKind::Auth(_) | SyncErrorKind::SessionRevoked, SignIn::Paired) => {
             CliError::new(Code::AccessRemoved, t("cli.errors.accessRemoved"))
         }
         (error, _) => password_cycle_error(error),

@@ -1,5 +1,6 @@
 //! `futo-notes`: a terminal client for one Markdown vault on a headless Linux
-//! machine, syncing with a self-hosted server in password mode.
+//! machine, syncing with a self-hosted server in password mode or as an agent
+//! paired with a self-hosted server or the hosted service.
 //!
 //! Orchestration only: parse, load configuration, take the vault lock, call
 //! the store or `SyncSession`, print the result. Note rules live in

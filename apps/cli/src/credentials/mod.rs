@@ -1,10 +1,12 @@
 //! The paired credential: what `auth pair` redeemed, kept for every later
 //! `sync`. It holds a session token and the vault key, so it lives in its own
 //! file beside the configuration — never in it — readable only by the user
-//! (0600) and written atomically.
+//! (0600) and written atomically. On the hosted service the storage refresh
+//! token sits beside it in `storage.rs`'s file.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -14,6 +16,10 @@ use serde::{Deserialize, Serialize};
 use crate::config;
 use crate::error::{CliError, CliResult};
 use crate::i18n::tf;
+
+mod storage;
+
+pub use storage::StorageSecrets;
 
 const CREDENTIALS_FILE: &str = "credentials.json";
 const SCHEMA_VERSION: u32 = 1;
@@ -29,6 +35,10 @@ struct File {
     /// Standard base64 of the 32-byte key.
     vault_key: String,
     access: PairingAccess,
+    /// The server keeps blobs in a region (hosted): connect with the storage
+    /// token file. Absent in a file from a self-hosted pairing.
+    #[serde(default)]
+    regional: bool,
 }
 
 /// A stored credential, ready to connect.
@@ -43,10 +53,6 @@ impl Stored {
     }
 }
 
-pub fn path() -> CliResult<PathBuf> {
-    Ok(config::config_dir()?.join(CREDENTIALS_FILE))
-}
-
 pub fn save(paired: &PairedCredentials) -> CliResult<()> {
     save_to(&config::config_dir()?, paired)
 }
@@ -56,15 +62,32 @@ pub fn load() -> CliResult<Option<Stored>> {
     load_from(&config::config_dir()?)
 }
 
-/// Removes the credential file; a missing one is already removed.
+/// Removes the credential file and the storage token beside it; a missing
+/// one is already removed.
 pub fn delete() -> CliResult<()> {
-    match std::fs::remove_file(path()?) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(CliError::io(error)),
-        _ => Ok(()),
+    let dir = config::config_dir()?;
+    for name in [storage::STORAGE_FILE, CREDENTIALS_FILE] {
+        match std::fs::remove_file(dir.join(name)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(CliError::io(error))
+            }
+            _ => {}
+        }
     }
+    Ok(())
 }
 
+/// Keeps the storage refresh token (when there is one) before the
+/// credential, so a credential that says `regional` always has its token.
 fn save_to(dir: &Path, paired: &PairedCredentials) -> CliResult<()> {
+    std::fs::create_dir_all(dir).map_err(CliError::io)?;
+    if let Some(token) = &paired.storage_refresh_token {
+        futo_notes_sync::VaultSecrets::set_storage_refresh_token(
+            &StorageSecrets::in_dir(dir),
+            token,
+        )
+        .map_err(CliError::io)?;
+    }
     let file = File {
         schema_version: SCHEMA_VERSION,
         server_url: paired.server_url.clone(),
@@ -73,9 +96,9 @@ fn save_to(dir: &Path, paired: &PairedCredentials) -> CliResult<()> {
         collection_id: paired.collection_id.clone(),
         vault_key: STANDARD.encode(paired.vault_key),
         access: paired.access,
+        regional: paired.regional(),
     };
     let json = serde_json::to_string_pretty(&file).map_err(CliError::io)?;
-    std::fs::create_dir_all(dir).map_err(CliError::io)?;
     write_private(&dir.join(CREDENTIALS_FILE), json.as_bytes()).map_err(CliError::io)
 }
 
@@ -84,7 +107,8 @@ fn save_to(dir: &Path, paired: &PairedCredentials) -> CliResult<()> {
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let dir = path.parent().unwrap_or(Path::new("."));
-    let temp = dir.join(format!(".{CREDENTIALS_FILE}.{}.tmp", std::process::id()));
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let temp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
     let result = (|| {
         let mut file = std::fs::OpenOptions::new()
             .write(true)
@@ -132,7 +156,9 @@ fn load_from(dir: &Path) -> CliResult<Option<Stored>> {
             user_id: file.user_id,
             collection_id: file.collection_id,
             vault_key,
-            regional_storage: None,
+            regional_storage: file.regional.then(|| {
+                Arc::new(StorageSecrets::in_dir(dir)) as Arc<dyn futo_notes_sync::VaultSecrets>
+            }),
         },
     }))
 }
@@ -188,6 +214,31 @@ mod tests {
         let hosted = stored.into_hosted();
         assert_eq!(hosted.token, "agent-token");
         assert_eq!(hosted.vault_key, [9; 32]);
+        assert!(hosted.regional_storage.is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_regional_credential_keeps_its_storage_token_beside_it() {
+        let dir = temp_dir("regional");
+        let paired = PairedCredentials {
+            storage_refresh_token: Some("refresh".into()),
+            ..paired()
+        };
+        save_to(&dir, &paired).unwrap();
+        let raw = std::fs::read_to_string(dir.join(CREDENTIALS_FILE)).unwrap();
+        assert!(!raw.contains("refresh\""), "{raw}");
+
+        let storage = load_from(&dir)
+            .unwrap()
+            .unwrap()
+            .into_hosted()
+            .regional_storage
+            .expect("a regional credential connects with its storage token");
+        assert_eq!(
+            storage.storage_refresh_token().unwrap().as_deref(),
+            Some("refresh")
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

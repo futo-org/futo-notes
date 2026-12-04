@@ -93,8 +93,12 @@ pub async fn pair(ctx: &Context, link: &str, name: Option<&str>) -> CliResult<()
     config.auth = Some(Auth::Paired);
     config::save(&config)?;
 
+    // Connected from what was just kept, exactly as every later `sync` is:
+    // on hosted that includes the storage token file.
+    let stored = credentials::load()?
+        .ok_or_else(|| CliError::new(Code::AuthFailed, t("cli.errors.credentialsMissing")))?;
     let session = SyncSession::new();
-    sync::connect_paired(&session, &vault.root, paired.into_hosted(None)).await?;
+    sync::connect_paired(&session, &vault.root, stored.into_hosted()).await?;
     let summary = sync::cycle(ctx, &session, &vault.root, SignIn::Paired)
         .await
         .map_err(first_sync_failed)?;
