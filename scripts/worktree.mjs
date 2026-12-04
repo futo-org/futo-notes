@@ -85,7 +85,7 @@ function siblingPath(primary, name) {
 /** Copy-on-write clone command, or null on unsupported platforms. `-p` keeps
  *  artifact mtimes: copy-time mtimes would look newer than the worktree's
  *  checked-out sources and cargo would reuse the primary checkout's stale crates. */
-function cloneTargetCommand(platform, src, dst) {
+export function cloneTargetCommand(platform, src, dst) {
   if (platform === 'darwin') return ['cp', ['-Rpc', src, dst]];
   if (platform === 'linux') return ['cp', ['-Rp', '--reflink=always', src, dst]];
   return null;
@@ -95,6 +95,9 @@ function cloneTargetCommand(platform, src, dst) {
 function cloneTarget(src, dst) {
   const staging = fs.mkdtempSync(path.join(path.dirname(dst), '.target-clone-'));
   try {
+    // macOS `cp -c` silently falls back to a full copy across volumes.
+    if (fs.statSync(src).dev !== fs.statSync(staging).dev)
+      throw new Error(`${src} is on another volume, so the copy would not be copy-on-write`);
     const partial = path.join(staging, 'target');
     const cmd = cloneTargetCommand(process.platform, src, partial);
     if (!cmd) throw new Error(`no copy-on-write clone on ${process.platform}`);
