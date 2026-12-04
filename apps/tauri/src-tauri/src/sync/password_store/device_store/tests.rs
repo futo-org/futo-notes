@@ -1,5 +1,6 @@
 use super::*;
 use crate::sync::password_store::qa_store::MemoryStore as MemStore;
+use crate::sync::password_store::KEYRING_REFUSED;
 use crate::sync::password_store::{
     account_for, delete_impl, get_impl, session_token_delete_impl, session_token_get_impl,
     session_token_set_impl, set_impl, KeyringVaultSecrets,
@@ -214,6 +215,32 @@ fn a_secret_store_that_refuses_is_an_error_and_writes_nothing_to_disk() {
     // A locked keyring or a cancelled unlock prompt means the user HAS a
     // store; the secret must not quietly land in a file instead.
     let store = device(FailingStore, present);
+    let root = Path::new("/vault");
+    assert!(set_impl(&store, root, "hunter2").is_err());
+    assert!(get_impl(&store, root).is_err());
+    assert!(delete_impl(&store, root).is_err());
+    assert_eq!(store.file.get(&account_for(root).unwrap()).unwrap(), None);
+}
+
+#[test]
+fn a_keyring_that_was_reached_and_refused_is_never_a_reason_to_write_the_file() {
+    // On an X11 session libdbus can autolaunch a bus and reach a Secret Service
+    // that the session-bus probe cannot see, so the probe says "absent" while
+    // the keyring answers with a refusal (a cancelled unlock prompt). That
+    // refusal came from a store the user HAS.
+    struct Refusing;
+    impl SecretStore for Refusing {
+        fn get(&self, _: &str) -> Result<Option<String>, String> {
+            Err(format!("{KEYRING_REFUSED}prompt dismissed"))
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), String> {
+            Err(format!("{KEYRING_REFUSED}prompt dismissed"))
+        }
+        fn delete(&self, _: &str) -> Result<(), String> {
+            Err(format!("{KEYRING_REFUSED}prompt dismissed"))
+        }
+    }
+    let store = device(Refusing, absent);
     let root = Path::new("/vault");
     assert!(set_impl(&store, root, "hunter2").is_err());
     assert!(get_impl(&store, root).is_err());

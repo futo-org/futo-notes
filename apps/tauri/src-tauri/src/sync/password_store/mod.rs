@@ -93,6 +93,19 @@ trait SecretStore {
     fn delete(&self, account: &str) -> Result<(), String>;
 }
 
+/// Starts the error of a keyring that was reached and said no — a locked
+/// collection, a dismissed unlock prompt. The device store never answers such
+/// an error by writing a file: the user HAS a secret store, whatever a probe of
+/// the session bus saw.
+const KEYRING_REFUSED: &str = "the secret store refused access: ";
+
+fn keyring_error(error: keyring::Error) -> String {
+    match error {
+        keyring::Error::NoStorageAccess(_) => format!("{KEYRING_REFUSED}{error}"),
+        other => other.to_string(),
+    }
+}
+
 /// The real OS-keyring adapter.
 struct KeyringStore;
 
@@ -102,7 +115,7 @@ impl SecretStore for KeyringStore {
         match entry.get_password() {
             Ok(secret) => Ok(Some(secret)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(keyring_error(e)),
         }
     }
 
@@ -110,14 +123,14 @@ impl SecretStore for KeyringStore {
         keyring::Entry::new(KEYRING_SERVICE, account)
             .map_err(|e| e.to_string())?
             .set_password(secret)
-            .map_err(|e| e.to_string())
+            .map_err(keyring_error)
     }
 
     fn delete(&self, account: &str) -> Result<(), String> {
         let entry = keyring::Entry::new(KEYRING_SERVICE, account).map_err(|e| e.to_string())?;
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(keyring_error(e)),
         }
     }
 }

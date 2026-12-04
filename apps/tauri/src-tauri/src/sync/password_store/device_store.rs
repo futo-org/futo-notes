@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager};
 
-use super::{KeyringStore, SecretStore};
+use super::{KeyringStore, SecretStore, KEYRING_REFUSED};
 
 /// The fallback secrets file, relative to the app data dir. Its directory is
 /// readable only by this user.
@@ -114,6 +114,12 @@ pub(super) struct DeviceStore<K, F> {
 }
 
 impl<K: SecretStore, F: SecretStore> DeviceStore<K, F> {
+    /// Whether a keyring error means there is no OS secret store to ask. One
+    /// that was reached and refused is not that, whatever the probe saw.
+    fn no_os_store(&self, error: &str) -> bool {
+        !error.starts_with(KEYRING_REFUSED) && !(self.os_store_present)()
+    }
+
     /// Notes, once, that the keyring answered: from then on its absence is an
     /// unknown, not an empty store. Best effort.
     fn note_keyring_reached(&self) {
@@ -171,7 +177,7 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
                 }
                 Ok(Some(secret))
             }
-            Err(_) if !(self.os_store_present)() => self.get_without_keyring(account),
+            Err(e) if self.no_os_store(&e) => self.get_without_keyring(account),
             Err(e) => Err(e),
         }
     }
@@ -187,7 +193,7 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
                 let _ = self.file.delete(account);
                 Ok(())
             }
-            Err(_) if !(self.os_store_present)() => self.file.set(account, secret),
+            Err(e) if self.no_os_store(&e) => self.file.set(account, secret),
             Err(e) => Err(e),
         }
     }
@@ -198,9 +204,7 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
                 self.note_keyring_reached();
                 self.file.delete(&deleted_while_away(account))
             }
-            Err(_) if !(self.os_store_present)() => {
-                self.file.set(&deleted_while_away(account), "1")
-            }
+            Err(e) if self.no_os_store(&e) => self.file.set(&deleted_while_away(account), "1"),
             Err(e) => Err(e),
         };
         let file = self.file.delete(account);
