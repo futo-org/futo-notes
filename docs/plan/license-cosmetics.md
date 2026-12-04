@@ -12,9 +12,7 @@ Sketches: `docs/plan/license-cosmetics/*.png` (exported from the reviewed design
 <https://claude.ai/code/artifact/e6bb4266-b1e4-42a8-b8ff-12e38cd1b417>; the doc stays the
 editable original, the PNGs are what this plan was written against).
 
-Written for an implementing agent. Read root `AGENTS.md`, `crates/futo-notes-license/AGENTS.md`,
-`crates/futo-notes-ffi/AGENTS.md`, `apps/ios/AGENTS.md`, `apps/android/AGENTS.md`,
-`crates/futo-notes-sync/AGENTS.md` (M6 only) and `docs/spec/AGENTS.md` before touching their
+Written for an implementing agent. Read root `AGENTS.md` before touching their
 layers. Every milestone ends with its verification and a commit in `type(scope): imperative
 summary` form with a `Verified:` line.
 

@@ -42,7 +42,6 @@ Anything user-facing gets seen running in the real app; skip only test-only or C
 - **Restart-only behaviour** (crash dialog on relaunch, preference recovery, scan on launch):
   trigger, `just puppet relaunch`, verify. These break most often.
 - Before calling an affordance missing, check context menus, long-press and swipe actions
-  (`docs/spec/AGENTS.md`).
 
 ## Report
 

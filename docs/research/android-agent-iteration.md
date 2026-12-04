@@ -20,7 +20,7 @@ Researched 2026-11-04. Source review only; no builds, benchmarks, installs, or t
 
 The cheapest immediate improvement appears to be choosing the existing build lane for the changed layer, before adding a hot reload system:
 
-- For Kotlin-only edits in a warm checkout, [the Android manual](../../apps/android/AGENTS.md) already permits `./gradlew :app:installDirectDebug` from `apps/android`, avoiding a Rust/bindings rebuild. Bootstrap through `just android-native` first. Rust/FFI changes still require rebuilding Rust and bindings.
+- For Kotlin-only edits in a warm checkout, the Android app already permits `./gradlew :app:installDirectDebug` from `apps/android`, avoiding a Rust/bindings rebuild. Bootstrap through `just android-native` first. Rust/FFI changes still require rebuilding Rust and bindings.
 - [The Rust Android build script](../../scripts/build-rust-android.sh) already accepts `FUTO_ANDROID_FFI_PROFILE=dev` and device-only ABI selection. Its default `release-ffi` inherits the optimized release profile, while preserving UniFFI unwind support. A development profile is worth timing for Rust iteration; actual savings and runtime behavior have not been measured here.
 - That script stages JNI outputs afresh, builds the host library, and regenerates Kotlin bindings each invocation. An input-aware warm path could avoid unnecessary work when inputs are unchanged, but must preserve the existing stale-binding and wrong-ABI guards. This is a possible follow-up, not a proposed weakening of M9.
 

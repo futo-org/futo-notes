@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Assignee: **`mason`** (Mason Abbruzzese) · Zulip user_id **`3633`**.
 
-Procedure: `docs/agents/issue-tracker.md` → "Assigning a work item to a person" (`--assignee mason`),
+Assign the work item to a person with `--assignee mason`,
 including the DM. Additionally:
 
 - Mason is not the one running the session, so the **Zulip DM always happens**. The URL alone,

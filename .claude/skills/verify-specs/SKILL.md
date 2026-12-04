@@ -87,6 +87,6 @@ Per leg a verdict table (story id, spec line, verdict, evidence) from its ledger
 (upheld by the high-effort pass) with spec quote vs actual vs repro. **Overturned** FAILs as
 false-alarm lines (recurrence means the sweep is trigger-happy on that surface). **BLOCKED**
 (environment cannot exercise it: no sync-server package route, Linux iOS) is not FAIL. A new
-divergence goes to `/spec-sync` as a `> **Gap:**`; a regression against verified behavior is a bug,
+divergence is recorded as a `> **Gap:**`; a regression against verified behavior is a bug,
 not a silent patch. Teardown per the session protocol; keep `run.json` until the user is done.
 Report actual tokens and wall clock (a failure costs more than a pass).

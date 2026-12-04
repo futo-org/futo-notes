@@ -25,7 +25,7 @@ Try again). No retry inside Rust; a retry is a tap.
 **Transport.** `ActivationTransport` is GET-only today; add `post_json` (same timeouts, no
 redirects, no retry) and implement it in `Pay2Transport`
 (`crates/futo-notes-ffi/src/license/transport.rs`). The "exactly one GET" rule in
-`crates/futo-notes-license/AGENTS.md` and in license.md § Principles becomes "at most one request
+license.md § Principles becomes "at most one request
 per explicit user action: a bare key's GET, or a redemption's POST". The "unavailable" transport
 that panics on any request stays for every offline path, so a new network call still fails loudly
 in tests.

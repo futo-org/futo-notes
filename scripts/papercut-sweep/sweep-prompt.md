@@ -35,7 +35,7 @@ itself (AGENTS.md, the justfile, the scripts, the docs).
 1. **Triage the list.** Pick at most five cuts that are tooling-, docs-, script-,
    or recipe-shaped and that you can fix and verify on this machine without a
    device. Prefer majors, then the oldest. A cut that describes product
-   behavior is not a papercut (see `docs/agents/papercuts.md`) — skip it with
+   behavior is not a papercut — skip it with
    reason "product behavior, belongs in the tracker". A cut that is already
    fixed on main gets resolved with a note saying where.
 2. **Fix each one minimally**, matching surrounding style. A logic change gets a

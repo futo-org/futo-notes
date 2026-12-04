@@ -63,7 +63,7 @@ edit to a cross-platform spec line. Each behavior change gets its own spec line 
 Every item follows the same loop: reproduce on a real device with `just puppet`, write a failing
 test at the narrowest owner (Rust `crates/futo-notes-editor/tests/` for a rule, Android
 `androidTest/.../textfirst/` for view behavior), fix, then run the owner chain
-(`apps/android/AGENTS.md`, plus `just test-rust` when Rust changes) and update the spec line.
+(plus `just test-rust` when Rust changes) and update the spec line.
 
 ## Decisions taken
 

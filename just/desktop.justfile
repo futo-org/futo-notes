@@ -25,7 +25,7 @@ tauri-build:
 journal *args:
   @node scripts/journal.mjs "$@"
 
-# Desktop smoke test (tests/AGENTS.md): launches an isolated debug app and vault, never the real one.
+# Desktop smoke test: launches an isolated debug app and vault, never the real one.
 test-desktop-smoke:
   #!/usr/bin/env bash
   set -euo pipefail

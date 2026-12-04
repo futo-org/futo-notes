@@ -24,8 +24,8 @@ Each step is small, lands on its own, and starts with a failing test (AGENTS.md 
    - `CloseSettings` gives `-dialog`.
 3. **Markup completeness + static gate**: roles on SearchPopup (`dialog` + `aria-modal` + label), the
    image menu (`menu`), the toast (`status`), the find panel (`search`), and `aria-busy` on
-   Settings' loading row. Then `check-agent-visibility` (a, b, d) with red proofs. Run `/spec-sync`
-   if `docs/spec/` states a11y behaviour for these surfaces.
+   Settings' loading row. Then `check-agent-visibility` (a, b, d) with red proofs. Update `docs/spec/`
+   if it states a11y behaviour for these surfaces.
 4. **Evidence ring**: `ui`/`notice`/`error`/`effect`/`app-menu` entries; receipts list their window
    and `since last`.
    - Tests: a toast raised by an async verb is recorded; a thrown `window` error is recorded; the

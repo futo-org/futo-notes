@@ -45,7 +45,7 @@
     {
       "prompt": "update docs/spec/editor.md to record this gap",
       "should_trigger": false,
-      "assert": "Spec-editing lifecycle → /spec-sync, not verify-specs (which reads specs to QA against, not to edit)."
+      "assert": "Spec editing is not verify-specs (which reads specs to QA against, not to edit)."
     },
     {
       "prompt": "test MR !214 on android",

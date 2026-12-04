@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { subjectProblem } from './check-commit-msg.mjs';
+import { codeLinesChanged, subjectProblem, verifiedProblem } from './check-commit-msg.mjs';
 
 describe('check-commit-msg', () => {
   it('accepts the house format, with or without a scope', () => {
@@ -26,5 +26,17 @@ describe('check-commit-msg', () => {
     ]) {
       expect(subjectProblem(bad), bad).not.toBeNull();
     }
+  });
+
+  it('asks a nontrivial code commit for a Verified line', () => {
+    expect(verifiedProblem('fix(sync): x\n\nbody', 40)).not.toBeNull();
+    expect(verifiedProblem('fix(sync): x\n\nbody\nVerified: just check (ok)', 40)).toBeNull();
+    expect(verifiedProblem('fix(sync): x', 20)).toBeNull();
+    expect(verifiedProblem('docs(spec): x', 400)).toBeNull();
+    expect(
+      codeLinesChanged(
+        '10\t5\tsrc/a.ts\n100\t0\tdocs/spec/x.md\n-\t-\timg.bin\n3\t3\tlanguages/en.json',
+      ),
+    ).toBe(15);
   });
 });

@@ -19,7 +19,7 @@ learned, and the evidence for each claim.
 - **Seeded bugs** are named by id and area only, so this file cannot hand a benchmarked agent the
   answer.
 - **Related reading.** `docs/research/` has the outside research, the design walk-through and the
-  Jev shoot-off; `docs/agents/jev-handoff-draft.md` covers Jev hand-off.
+  Jev shoot-off.
 
 - [The short version, and the timeline](puppet-agent-driving/short-version-and-timeline.md) — the
   seven lessons, and what happened when from 09-11 to 10-07.

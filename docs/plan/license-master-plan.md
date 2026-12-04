@@ -92,7 +92,7 @@ box says so). Scope is exactly cosmetics § 3 (Android bullets) and § 5 (Androi
 files: `apps/android/app/src/main/java/com/futo/notes/ui/settings/appicon/` (sheet + controller),
 `ui/SettingsScreen.kt` (row hint), tests under `androidTest/.../settings/appicon/`. Closes the two
 Android Gaps in license.md (§ What a license includes; § Deep link landing). Drive on a pooled
-emulator (or jfedora) per `apps/android/AGENTS.md` and the QA memory rules.
+emulator (or jfedora) per the QA memory rules.
 
 **W3-W6, deferred.** In-app purchase and redemption: designs in cosmetics § 7b and § 7c, decisions
 in ADR-0007 and ADR-0008, all kept as the record. Reason: @justin dropped in-app purchase on
@@ -145,7 +145,7 @@ In order; each is a line to tick in § 9 with evidence.
 - Keep the main thread lean: delegate CI watching, QA legs, fixes and landing loops to subagents
   with short summaries; cap fan-outs at about six live agents.
 - Update this file's status table and § 9 when a workstream changes state; update
-  `docs/spec/license.md` Gaps (via `/spec-sync`) when behavior lands; do not restate designs here.
+  `docs/spec/license.md` Gaps when behavior lands; do not restate designs here.
 - Decisions belong to @justin. If a workstream needs one, write the question and a recommendation
   into cosmetics § 9 and continue with everything that does not depend on it.
 

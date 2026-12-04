@@ -40,8 +40,8 @@ and draws as the engine's label.
   `openLink`, src/lib/platform/openExternalUrl.ts, linkTarget.test.ts
 - A plain click opens a web address in front; Mod+click and a middle click open it behind the
   window, as a browser's background tab. A debug build opens every one the dev build's way
-  instead, behind the window in the developer's chosen browser (apps/tauri/AGENTS.md
-  `dev_open_url.rs`), so an agent never pulls a browser over the developer. → linkTarget.ts
+  instead, behind the window in the developer's chosen browser
+  (`dev_open_url.rs`), so an agent never pulls a browser over the developer. → linkTarget.ts
   `opensBehind`, openExternalUrl.ts `openPressedLink`,
   apps/tauri/src-tauri/src/open_url_behind.rs
 

@@ -1,5 +1,5 @@
-/* One note attached to the desktop host (apps/tauri/src-tauri/src/editor_host.rs,
- * docs/architecture/text-first-editor-desktop-host.md): the page's engine, the
+/* One note attached to the desktop host (apps/tauri/src-tauri/src/editor_host.rs):
+ * the page's engine, the
  * requests that mirror its edits to the host's worker, and what the worker reports
  * back. The page shows every edit at once; typing never waits on a reply. */
 import type { Applied, HostAck, HostRequest, NoteIdChange } from '@futo-notes/editor/wasm-payloads';

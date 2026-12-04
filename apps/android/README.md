@@ -8,6 +8,4 @@ requires no conversion or rewrite.
 Mobile has no web editor host, JavaScript bridge, or
 renderer-selection preference. Desktop uses the engine-backed desktop editor.
 
-See [AGENTS.md](AGENTS.md) for builds, tests and device isolation, and the
-[engine adoption guide](../../docs/architecture/editor-engine-adoption.md) for
-session contracts and shared-engine validation.
+See the repo root `AGENTS.md` for builds, tests and device isolation.

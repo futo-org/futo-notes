@@ -12,7 +12,7 @@ Jobs live in `ci/<group>.yml`. A YAML anchor does not resolve across included fi
 `extends:` or `!reference`. Releases ship from main: `docs/release/shipping.md`.
 
 Project `futo-notes/futo-notes` on `gitlab.futo.org`. The curl calls use `$GITLAB_TOKEN`, which
-always works; `glab` auth is per-machine (`docs/agents/issue-tracker.md`).
+always works; `glab` auth is per-machine.
 
 ## Step 1 — Get the facts (never guess from the commit diff alone)
 
@@ -55,8 +55,8 @@ Match the symptom before inventing a novel diagnosis. Fixes follow AGENTS.md M11
   assume a CI variable propagates a level down.
 - Keep blocking vs `allow_failure`/manual explicit in `rules:`; do not promote a manual job to
   blocking or the reverse.
-- `test:audit` is `allow_failure` and outside `release:gate.needs` on purpose
-  (docs/architecture-gates.md). Yellow is fine only if its log has no `AUDIT-DID-NOT-RUN` line.
+- `test:audit` is `allow_failure` and outside `release:gate.needs` on purpose.
+  Yellow is fine only if its log has no `AUDIT-DID-NOT-RUN` line.
 - Merge requests get no pipeline (`workflow:`). A suite that must run before a release gets a
   default-branch `changes:` rule, not an MR rule.
 - A job that must run in a release lists `- !reference [.release-rules, rules]`; a job that stamps

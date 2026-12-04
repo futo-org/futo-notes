@@ -86,8 +86,8 @@ check:release-notes:
 # ── Dependency vulnerability scan ──
 # Fails only on a vulnerability in code that ships — a production npm package or a crate
 # compiled into the desktop app or the FFI library — that .cargo/audit.toml / pnpm-workspace.yaml
-# has not acknowledged, so yellow means "act on this". Still absent from release:gate.needs
-# (docs/architecture-gates.md): a new advisory never blocks a tag by itself. Tags and the default
+# has not acknowledged, so yellow means "act on this". Still absent from release:gate.needs:
+# a new advisory never blocks a tag by itself. Tags and the default
 # branch run it, never an MR: an advisory appears when the advisory
 # database moves, not when our lockfile does.
 test:audit:

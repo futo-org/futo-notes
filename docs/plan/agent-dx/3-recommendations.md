@@ -47,7 +47,7 @@ status and draft flag in one line each. Evidence: §2.6, and the `glab` write-au
 **P1.5 Work the 8 open major papercuts and set a cadence** — 1 day for the sweep.
 The eight, by id: `pc_44008fcf1d5a` (process-name kill guard → P1.2), `pc_d6d02599daa0` (axe
 missing / idb works → P2.1), `pc_8d05793e3802` (Write/Edit normalizing U+0085/U+205F destroyed a
-source file — document the ASCII-escape rule in `src/AGENTS.md`), `pc_fdd571c1ceb2` (unit job flakes
+source file — document the ASCII-escape rule), `pc_fdd571c1ceb2` (unit job flakes
 under CI CPU starvation: the 600-row FolderTreeView virtualization tests), `pc_8292d8962c74` and
 `pc_5dc7e3957a8e` (long corpus sweeps need a detached, memory-aware, resumable recipe),
 `pc_4f9a9539ecfe` (no way to reproduce CI's fsync profile locally), and the fourth-hour session

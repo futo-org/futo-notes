@@ -59,7 +59,7 @@ build-ios-native configuration="Debug": _preflight-ios build-rust-ios
 # Refuse in ~2s — BEFORE the 10-25 minute Rust/FFI build — when this machine
 # cannot run Gradle: no JDK 21 discoverable for Gradle's daemon-JVM pin
 # (apps/android/gradle/gradle-daemon-jvm.properties — never fix this by
-# exporting JAVA_HOME, see apps/android/AGENTS.md) or no Android SDK ("SDK
+# exporting JAVA_HOME) or no Android SDK ("SDK
 # location not found", the gitignored apps/android/local.properties is absent
 # in a fresh worktree). Also writes local.properties from ANDROID_HOME/detected
 # SDK. apps/android/run.sh sources the same script.

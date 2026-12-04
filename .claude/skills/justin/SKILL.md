@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Assignee: **`justin`** (Justin Fowler) · Zulip user_id **`1557`**.
 
-Procedure: `docs/agents/issue-tracker.md` → "Assigning a work item to a person" (`--assignee justin`).
+Assign the work item to a person with `--assignee justin`.
 Additionally:
 
 - **Skip the Zulip DM when Justin is the one running the session** — check the git user

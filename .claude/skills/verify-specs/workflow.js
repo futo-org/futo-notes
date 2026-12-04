@@ -209,7 +209,7 @@ Rules:
 - Same worktree (${leg.worktree}) and same device (${leg.device || 'desktop'}); export ${leg.deviceEnv || '(none)'} in device blocks.
 - Repro from a CLEAN state (fresh note / relaunch / minimal counter-probe). Consider
   an alternative reading of the spec line and hidden affordances (context menu,
-  long-press, swipe \`custom_actions\`, overflow, keyboard) per docs/spec/AGENTS.md —
+  long-press, swipe \`custom_actions\`, overflow, keyboard) —
   a "missing" feature is often just hidden. Cross-check editor claims against the
   web dev server + browser eval; rule claims against a unit-level probe.
 - The sweep's evidence + ledger are at: ${leg.ledger}

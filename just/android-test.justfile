@@ -1,5 +1,5 @@
 # Android instrumentation (device) tests: the fast `am instrument` loop and the
-# full Gradle path. Rationale: docs/agents/android-device-tests.md.
+# full Gradle path.
 
 # `direct` only: the flavors compile the same androidTest sources against the
 # same applicationId, so running both would install one over the other for no

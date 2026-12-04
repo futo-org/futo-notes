@@ -24,7 +24,7 @@ The single largest cluster, and the reason a data-loss bug survived in `main` un
 
 **Prevention.** At the time, a standing harness proved every *gate* could fail by seeding one
 violation per gate and rejecting an exit-code-only pass (removed 2026-08-24 — the practice survives
-as a rule when a gate is edited; see `docs/architecture-gates.md`). Extend that idea from gates to
+as a rule when a gate is edited). Extend that idea from gates to
 the handful of **data-safety behavioral tests**: seed the bug, require red. And add a coverage attestation — for a
 pipeline to count as green, assert that the jobs proving spec-critical behavior actually *ran*, rather
 than being skipped, manual, or absent. This is M11 generalized from "assert the outcome" to "assert the

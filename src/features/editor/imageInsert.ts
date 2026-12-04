@@ -331,7 +331,7 @@ export function createImageInserter(options: ImageInserterOptions): ImageInserte
  * The inserter for whichever host this editor is running in.
  *
  * Resolved here rather than in the editor component because components never
- * branch on platform (src/AGENTS.md) — the same reason `resolveImagePasteSink`
+ * branch on platform — the same reason `resolveImagePasteSink`
  * exists.
  */
 export function resolveImageInserter(

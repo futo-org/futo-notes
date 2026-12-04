@@ -77,7 +77,7 @@ android_env_resolve_jdk21() {
 # pinned by apps/android/gradle/gradle-daemon-jvm.properties (JDK 21), which
 # makes Gradle auto-provision or auto-detect JDK 21 for the daemon regardless
 # of the CALLING shell's `java`/`JAVA_HOME` — that pin is the single source of
-# truth (see apps/android/AGENTS.md). Exporting JAVA_HOME here would fight
+# truth. Exporting JAVA_HOME here would fight
 # that pin instead of trusting it, and would leak a stale JDK 21 into every
 # OTHER tool this shell later runs. This check only warns loudly, ~2s in,
 # before the 10-25 minute Rust/FFI build, if nothing looks like it could
@@ -93,7 +93,7 @@ if [[ -z "$ANDROID_ENV_JAVA_MAJOR" || "$ANDROID_ENV_JAVA_MAJOR" -gt 24 ]]; then
     echo "  version — JDK 25 dies at startup with just 'IllegalArgumentException: 25.0.2'." >&2
     echo "  Install JDK 21 (macOS: brew install openjdk@21) so Gradle's" >&2
     echo "  daemon-JVM pin (apps/android/gradle/gradle-daemon-jvm.properties) can find it." >&2
-    echo "  Do NOT fix this by exporting JAVA_HOME — see apps/android/AGENTS.md." >&2
+    echo "  Do NOT fix this by exporting JAVA_HOME." >&2
     return 1 2>/dev/null || exit 1
   fi
 fi

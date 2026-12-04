@@ -30,7 +30,7 @@ worktree on both machines.
   `scripts/qa-target.mjs` (exit 3 on anything unsafe), `check-qa-input-safety` keeping the
   technique out of docs, `just qa-server` with a pinned SQLite server and no Docker.
 - **Gap:** enforcement stops at the docs. A session that improvises OS input or a process-name kill
-  from memory is only discouraged (`docs/architecture-gates.md` says so). Two Mac sessions in the
+  from memory is only discouraged. Two Mac sessions in the
   transcripts got the user's "stop opening the app!!" — foregrounding a simulator or app during
   parallel work is the same class of problem and equally hookable.
 

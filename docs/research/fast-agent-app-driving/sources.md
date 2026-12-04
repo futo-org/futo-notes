@@ -110,7 +110,7 @@ Industry
   LLMs). Recorded as absence, not evidence.
 
 Repo (this worktree unless noted)
-- `AGENTS.md`, `apps/tauri/AGENTS.md` §Tauri MCP, `src/features/sync/testSync.ts`,
+- `AGENTS.md`, `src/features/sync/testSync.ts`,
   `scripts/cdp-invoke.mjs`, `scripts/android-drive.mjs`, `scripts/qa-target.mjs`,
   `apps/android/app/src/debug/java/com/futo/notes/testhook/TestHookProtocol.kt`,
   `packages/editor/src/bridge.ts` (`BRIDGE_VERSION = 8`), `justfile` (`journal`, `cdp-forward`).

@@ -22,7 +22,7 @@ just verify-run check
 
 `--clone-target` (cloning the Rust cache) is opt-in because even reflinks walk the cache and can stall
 the workstation. If a fresh SSH shell cannot find Node/just, see
-[worktree setup and verification](docs/agents/verification-runs.md).
+worktree setup and verification.
 
 ## 3. Environment variables
 
@@ -37,8 +37,7 @@ Shared config lives in `.claude/` (skills, workflows, `settings.json`, hooks wir
 
 Optional third-party skills: `just skills-swift` restores the Swift references and `just skills-link`
 links the `skills-lock.json` skills (not vendored) into `.claude/skills/`. Never commit those links:
-`.agents/` is gitignored, so they dangle in fresh clones (`just check-agent-docs` fails on one). The
-skills' adapters are `docs/agents/domain.md` and `docs/agents/issue-tracker.md`.
+`.agents/` is gitignored, so they dangle in fresh clones (`just check-agent-docs` fails on one).
 
 To drive the app from Claude Code, `cp .mcp.json.example .mcp.json` (gitignored); the playbook is the
 `/verify` skill's `references/desktop.md`.
