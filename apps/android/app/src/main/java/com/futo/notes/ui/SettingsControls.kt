@@ -109,9 +109,9 @@ internal fun Segmented(options: List<String>, selectedIndex: Int, onSelect: (Int
                 onClick = { onSelect(i) },
                 modifier = Modifier.weight(1f),
                 shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
-                // No checkmark and a tight inset: the label gets the whole segment, so
-                // the fill, border and accent colour mark the selection and the same
-                // font size holds whichever segment is selected.
+                // The checkmark is drawn inside the label's own Row (below): the stock icon
+                // slot is not subtracted from the label's width, so auto-size would never
+                // shrink "Automatisch" and the segment would clip it.
                 icon = {},
                 contentPadding = PaddingValues(horizontal = 6.dp),
                 colors = SegmentedButtonDefaults.colors(
@@ -123,15 +123,19 @@ internal fun Segmented(options: List<String>, selectedIndex: Int, onSelect: (Int
                     inactiveBorderColor = c.border,
                 ),
             ) {
-                // One line that shrinks to the segment's width: a long word
-                // ("Automatisch", "Automatique") must never wrap mid-word.
-                Text(
-                    label,
-                    style = FutoType.small,
-                    maxLines = 1,
-                    softWrap = false,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = FutoType.small.fontSize),
-                )
+                // One line that shrinks to what the checkmark leaves of the segment: a long
+                // word ("Automatisch", "Automatique") must never wrap mid-word.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SegmentedButtonDefaults.Icon(active = selectedIndex == i)
+                    Text(
+                        label,
+                        style = FutoType.small,
+                        maxLines = 1,
+                        softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = FutoType.small.fontSize),
+                        modifier = Modifier.weight(1f, fill = false).padding(start = if (selectedIndex == i) 6.dp else 0.dp),
+                    )
+                }
             }
         }
     }
