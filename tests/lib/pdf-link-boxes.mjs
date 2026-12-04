@@ -6,8 +6,10 @@
 //
 // It reads plain (uncompressed) objects, the last definition of each winning, as an
 // incremental update leaves them: what WebKitGTK's PDF with the export's links appended
-// (pdf_export/link_annotations.rs) holds. A PDF keeping its pages or links in compressed object
-// streams answers `null`, so a caller can say the check did not run rather than pass it.
+// (pdf_export/link_annotations.rs) holds, and what macOS's print writes, which puts a page's
+// `/Annots`, a link's `/A` and its `/URI` behind references. A PDF keeping its pages or links
+// in compressed object streams answers `null`, so a caller can say the check did not run
+// rather than pass it.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -22,6 +24,16 @@ function objects(pdf) {
 }
 
 const refs = (text) => [...(text ?? '').matchAll(/(\d+) 0 R/g)].map(([, number]) => Number(number));
+
+/** `key`'s value in the object `body`, `pattern` matched where it is written: inline, or the
+ *  object a reference there names (`/URI 17 0 R`). */
+function value(all, body, key, pattern) {
+  const reference = body?.match(new RegExp(`/${key}\\s*(\\d+) 0 R`));
+  if (reference) return all.get(Number(reference[1]))?.match(new RegExp(`^\\s*${pattern}`))?.[1];
+  return body?.match(new RegExp(`/${key}\\s*${pattern}`))?.[1];
+}
+const ARRAY = '\\[([^\\]]*)\\]';
+const STRING = '\\(((?:\\\\.|[^\\\\)])*)\\)';
 
 /** The page objects in reading order, from the root `/Pages` node down. */
 function pages(all) {
@@ -39,14 +51,15 @@ function pages(all) {
 }
 
 /** A `/Link`'s rectangle and address, or null for another annotation. */
-function link(body) {
+function link(all, body) {
   if (!/\/Subtype\s*\/Link\b/.test(body ?? '')) return null;
   const rect = body
     .match(/\/Rect\s*\[([^\]]*)\]/)?.[1]
     .trim()
     .split(/\s+/)
     .map(Number);
-  const uri = body.match(/\/URI\s*\(((?:\\.|[^\\)])*)\)/)?.[1].replace(/\\(.)/g, '$1');
+  const action = value(all, body, 'A', '(<<[\\s\\S]*?>>)');
+  const uri = value(all, action, 'URI', STRING)?.replace(/\\(.)/g, '$1');
   return rect?.length === 4 && uri !== undefined ? { rect, uri } : null;
 }
 
@@ -74,8 +87,8 @@ export function linkBoxes(pdf) {
   if (!order) return null;
   const covered = [];
   order.forEach((body, index) => {
-    const links = refs(body.match(/\/Annots\s*\[([^\]]*)\]/)?.[1])
-      .map((number) => link(all.get(number)))
+    const links = refs(value(all, body, 'Annots', ARRAY))
+      .map((number) => link(all, all.get(number)))
       .filter(Boolean);
     if (links.length === 0) return;
     const { height, list } = words(pdf, index + 1);
