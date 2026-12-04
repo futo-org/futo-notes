@@ -73,8 +73,8 @@ sections below, `ToggleAutoUpdates`, the updates button as `CheckForUpdates`, `I
 {scenario}`, `SimulateSyncSuccess`, `CancelBlockingOperation`. Crash dialog: `SendCrashReport`,
 `DiscardCrashReport`, `CopyCrashReport`, `SetCrashDescription`, `SetAlwaysSendCrashReports
 {enabled}`, `ToggleCrashDetails`, `ToggleCrashContext`. Feedback: `SetFeedbackMessage {message}`,
-`AttachImage {path}`, `RemoveFeedbackAttachment`, `SendFeedback`, `SetStagingCrashlog {enabled}`.
-Sidebar: `OpenLicenseSettings`, the license label at its foot.
+`SetFeedbackEmail {email}`, `AttachImage {path}`, `RemoveFeedbackAttachment`, `SendFeedback`,
+`SetStagingCrashlog {enabled}`. Sidebar: `OpenLicenseSettings`, the license label at its foot.
 
 **Sync settings, every platform.** Each step of hosted sync offers its own controls, and
 only while it is up. Signing in: `StartSignIn`, then `CancelWaitingForBrowser` while the
@@ -180,8 +180,8 @@ device｜app}` and `ContinueStorage`, then on the device-storage rationale
 `ContinueStorage` (migrates and restarts the app) or `DismissStorageRationale`. `state`
 carries `settings` and `sync` on every screen.
 
-**Both phones.** Feedback composer: `SetFeedbackMessage {message}`, `AttachImage {path}`
-(a path on the device), `RemoveFeedbackAttachment {index}`, `SendFeedback`,
+**Both phones.** Feedback composer: `SetFeedbackMessage {message}`, `SetFeedbackEmail {email}`,
+`AttachImage {path}` (a path on the device), `RemoveFeedbackAttachment {index}`, `SendFeedback`,
 `SetStagingCrashlog {enabled}`. Crash dialog: `SetCrashDescription {text}`,
 `SetAlwaysSendCrashReports {enabled}`, `ToggleCrashDetails`, `SendCrashReport`,
 `DiscardCrashReport` (Don't Send also turns reporting off, as on desktop). The crash

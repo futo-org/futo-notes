@@ -1229,6 +1229,10 @@
     },
     "feedback": {
       "placeholder": "What would you like us to hear?",
+      "messageLabel": "Feedback",
+      "emailLabel": "Email (optional)",
+      "emailPlaceholder": "So we can reply to you",
+      "emailInvalid": "That email address doesn't look right.",
       "addScreenshot": "Add screenshot",
       "attachedScreenshot": "Attached screenshot {index}",
       "removeScreenshot": "Remove screenshot {index}",

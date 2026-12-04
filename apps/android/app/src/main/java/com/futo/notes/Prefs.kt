@@ -60,6 +60,7 @@ object Prefs {
     const val LICENSE_ACTIVATION = "license_activation"
 
     const val FEEDBACK_DRAFT = "feedback_draft"
+    const val FEEDBACK_EMAIL = "feedback_email"
 
     const val CRASHLOG_STAGING = "crashlog_staging"
 }

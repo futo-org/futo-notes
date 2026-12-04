@@ -19,6 +19,10 @@
   line-height: 1.45;
 }
 
+.feedback-form .feedback-email {
+  margin-bottom: 0;
+}
+
 .feedback-attach {
   position: absolute;
   right: 10px;

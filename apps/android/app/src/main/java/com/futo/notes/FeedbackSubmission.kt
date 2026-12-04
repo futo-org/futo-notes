@@ -12,13 +12,22 @@ import org.json.JSONObject
 object FeedbackSubmission {
     const val MAX_MESSAGE_LENGTH = 10_000
 
+    // The crashlog server's rule, copied in each shell (drift-registry
+    // `feedback-email-pattern`) so Send never meets a 400 for the address.
+    private val EMAIL_PATTERN = Regex("""[^\s@]+@[^\s@]+\.[^\s@]+""")
+    private const val MAX_EMAIL_LENGTH = 254
+
     private const val TAG = "FeedbackSubmission"
+
+    fun isValidEmail(email: String): Boolean =
+        email.length <= MAX_EMAIL_LENGTH && EMAIL_PATTERN.matches(email)
 
     private val feedbackApiUrl get() = "${CrashlogEndpoint.baseUrl}/api/feedback"
 
-    fun body(message: String, images: List<ByteArray>): JSONObject =
+    fun body(message: String, images: List<ByteArray>, email: String? = null): JSONObject =
         JSONObject().apply {
             put("message", message)
+            if (email != null) put("email", email)
             put("app_version", BuildConfig.VERSION_NAME)
             put("platform", "android")
             put("os_version", "Android ${Build.VERSION.RELEASE}")
@@ -33,7 +42,7 @@ object FeedbackSubmission {
             )
         }
 
-    suspend fun send(message: String, images: List<ByteArray>): Boolean =
+    suspend fun send(message: String, email: String?, images: List<ByteArray>): Boolean =
         withContext(Dispatchers.IO) {
             try {
                 val conn = URL(feedbackApiUrl).openConnection() as HttpURLConnection
@@ -44,7 +53,7 @@ object FeedbackSubmission {
                     conn.readTimeout = 30_000
                     conn.doOutput = true
                     conn.outputStream.use {
-                        it.write(body(message, images).toString().toByteArray(Charsets.UTF_8))
+                        it.write(body(message, images, email).toString().toByteArray(Charsets.UTF_8))
                     }
                     conn.responseCode in 200..299
                 } finally {

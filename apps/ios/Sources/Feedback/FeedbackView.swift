@@ -7,6 +7,7 @@ struct FeedbackView: View {
     @EnvironmentObject private var store: NotesStore
 
     @AppStorage("futo.feedback.draft") private var draft = ""
+    @AppStorage("futo.feedback.email") private var email = ""
 
     #if DEBUG
         @AppStorage(CrashlogEndpoint.stagingKey) private var useStagingCrashlog = false
@@ -24,8 +25,9 @@ struct FeedbackView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                messageField
+                labelled("feedback.messageLabel", messageField)
                 if !images.isEmpty { attachmentStrip }
+                labelled("feedback.emailLabel", emailField)
                 if !errorMessage.isEmpty { errorText }
                 actions
                 #if DEBUG
@@ -51,6 +53,12 @@ struct FeedbackView: View {
             PuppetVerbs.Verb("SetFeedbackMessage", required: ["message"]) { arguments in
                 draft = (arguments["message"] as? String) ?? ""
                 return ["message": draft]
+            },
+            PuppetVerbs.Verb(
+                "SetFeedbackEmail", required: ["email"], controls: ["feedback.emailPlaceholder"]
+            ) { arguments in
+                email = (arguments["email"] as? String) ?? ""
+                return ["email": email]
             },
             PuppetVerbs.Verb(
                 "AttachImage", required: ["path"], controls: ["feedback.addScreenshot"]
@@ -122,6 +130,30 @@ struct FeedbackView: View {
                 }
             }
         }
+    }
+
+    private func labelled(_ key: String, _ field: some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(localization.localizedText(key))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            field
+        }
+    }
+
+    private var emailField: some View {
+        TextField(localization.localizedText("feedback.emailPlaceholder"), text: $email)
+            .textContentType(.emailAddress)
+            .keyboardType(.emailAddress)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .accessibilityLabel(localization.localizedText("feedback.emailLabel"))
+            .padding(12)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color.secondary.opacity(0.25))
+            )
     }
 
     private var errorText: some View {
@@ -234,11 +266,17 @@ struct FeedbackView: View {
 
     private func send() async {
         guard canSend else { return }
+        let replyTo = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !replyTo.isEmpty && !FeedbackSubmission.isValidEmail(replyTo) {
+            errorMessage = localization.localizedText("feedback.emailInvalid")
+            return
+        }
         sending = true
         errorMessage = ""
         do {
             try await FeedbackSubmission.send(
                 message: draft.trimmingCharacters(in: .whitespacesAndNewlines),
+                email: replyTo.isEmpty ? nil : replyTo,
                 images: images
             )
             draft = ""

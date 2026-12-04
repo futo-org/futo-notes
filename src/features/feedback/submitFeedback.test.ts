@@ -23,7 +23,8 @@ describe('submitFeedback', () => {
 
   // The field names are the server schema, and the key list is the privacy
   // rule: nothing derived from the vault or the open note (no route, no session
-  // id, no path) rides along with what the user typed.
+  // id, no path) rides along with what the user typed, and no email unless
+  // they typed one.
   it('posts only the fields the server schema expects', async () => {
     await submitFeedback({ message: 'it broke', images: [] });
 
@@ -37,6 +38,12 @@ describe('submitFeedback', () => {
       device_info: expect.any(String),
       images: [],
     });
+  });
+
+  it('sends the return email when the user gave one', async () => {
+    await submitFeedback({ message: 'reply please', email: 'sam@example.com', images: [] });
+
+    expect(sentBody().email).toBe('sam@example.com');
   });
 
   it('base64-encodes each image under a data key, bytes that are not text included', async () => {

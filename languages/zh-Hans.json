@@ -1212,6 +1212,10 @@
     },
     "feedback": {
       "placeholder": "你想让我们听到什么？",
+      "messageLabel": "反馈",
+      "emailLabel": "邮箱（可选）",
+      "emailPlaceholder": "以便我们回复你",
+      "emailInvalid": "邮箱地址格式不正确。",
       "addScreenshot": "添加截图",
       "attachedScreenshot": "已附加截图 {index}",
       "removeScreenshot": "移除截图 {index}",
