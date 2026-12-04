@@ -27,7 +27,7 @@
     {
       "identifier": "fs:scope",
       "allow": [{ "path": "$HOME/**" }, { "path": "/tmp/**" }],
-      "deny": [{ "path": "**/sync-secrets" }, { "path": "**/sync-secrets/**" }]
+      "deny": [{ "path": "**/.sync-secrets" }, { "path": "**/.sync-secrets/**" }]
     },
     { "identifier": "fs:allow-read-text-file", "allow": [{ "path": "**" }] },
     { "identifier": "fs:allow-write-text-file", "allow": [{ "path": "**" }] },

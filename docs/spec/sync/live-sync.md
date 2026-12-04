@@ -206,8 +206,9 @@
   retry rather than losing it). A Linux desktop with **no Secret Service at
   all** (none on the session bus and none it can start — a bare Hyprland or i3
   session, or no session bus) keeps the password, vault key and session token
-  instead in an unencrypted `sync-secrets/secrets.json` under the app data dir,
-  in a directory only that user can open, with no warning shown: with no secret
+  instead in an unencrypted `.sync-secrets/secrets.json` under the app data dir,
+  in a directory only that user can open (the dot keeps it out of the note list
+  and the sync scan should a vault ever contain it), with no warning shown: with no secret
   store there is nowhere to keep an encryption key, and a user who wants the
   secrets protected runs a Secret Service. Once one appears, the next read moves
   each secret into it and off disk. A Secret Service that is present but
@@ -222,7 +223,7 @@
   keyring was unreachable still wins when it returns, and a marker that a
   keyring has answered on this device, so a lookup it can't reach is an error
   rather than "no account". The webview's file-system scope denies
-  `sync-secrets/`. A failed keyring _delete_ on disconnect/forget/Full
+  `.sync-secrets/`. A failed keyring _delete_ on disconnect/forget/Full
   reset surfaces a toast and sets a non-secret `pendingKeyringDeletion` marker
   in `.app-state.json` that the next launch retries. The tradeoff is shared and
   deliberate:

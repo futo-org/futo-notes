@@ -13,7 +13,7 @@ use super::{KeyringStore, SecretStore, KEYRING_REFUSED};
 
 /// The fallback secrets file, relative to the app data dir. Its directory is
 /// readable only by this user.
-const FALLBACK_DIR: &str = "sync-secrets";
+const FALLBACK_DIR: &str = ".sync-secrets";
 const FALLBACK_FILE: &str = "secrets.json";
 /// Held (an OS advisory lock) by whichever process is changing the secrets
 /// file, so two launches of the app cannot overwrite each other's update. A

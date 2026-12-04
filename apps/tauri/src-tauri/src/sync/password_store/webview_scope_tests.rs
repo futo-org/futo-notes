@@ -35,10 +35,10 @@ fn is_denied(path: &str) -> bool {
 #[test]
 fn the_webview_cannot_read_the_fallback_secrets_file() {
     for path in [
-        "/home/u/.local/share/com.futo.notes/sync-secrets/secrets.json",
-        "/home/u/.local/share/com.futo.notes/sync-secrets/secrets.lock",
-        "/home/u/.local/share/com.futo.notes/sync-secrets",
-        "/tmp/futo-worktree-data/sync-secrets/secrets.json",
+        "/home/u/.local/share/com.futo.notes/.sync-secrets/secrets.json",
+        "/home/u/.local/share/com.futo.notes/.sync-secrets/secrets.lock",
+        "/home/u/.local/share/com.futo.notes/.sync-secrets",
+        "/tmp/futo-worktree-data/.sync-secrets/secrets.json",
     ] {
         assert!(is_denied(path), "{path} is readable by the webview");
     }
