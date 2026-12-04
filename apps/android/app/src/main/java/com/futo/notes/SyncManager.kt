@@ -17,6 +17,7 @@ import com.futo.notes.sync.hosted.hostedSetupForVault
 import com.futo.notes.sync.pairing.SyncPairing
 import uniffi.futo_notes_ffi.HostedException
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
+import uniffi.futo_notes_ffi.PairingException
 import uniffi.futo_notes_ffi.SyncClient
 import uniffi.futo_notes_ffi.SyncEventListener
 import uniffi.futo_notes_ffi.SyncException
@@ -97,6 +98,13 @@ class SyncManager(
         serverUrl = { serverUrl },
         fetchServerInfo = { url -> serverInfo(url) },
         reauthenticate = { reauthenticate() },
+        hosted = { sessionMode == SessionMode.HOSTED },
+        revokeHosted = { id ->
+            val root = notesRoot ?: throw PairingException.NotConnected()
+            val setup = makeHostedSetup(root) ?: throw PairingException.NotConnected()
+            this.revokeHosted(root, setup, id)
+        },
+        signInAgain = { endHostedSession() },
     )
 
     /** Vault root of the current session, stashed at connect so an expired or
