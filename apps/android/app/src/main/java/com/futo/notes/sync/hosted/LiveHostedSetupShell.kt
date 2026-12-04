@@ -13,7 +13,6 @@ import com.futo.notes.localization.Localization
 import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.ui.showToast
 import com.futo.notes.connectHosted
-import com.futo.notes.revokeHosted
 import com.futo.notes.forgetHosted
 import com.futo.notes.signOutHosted
 import com.futo.notes.endHostedSession
@@ -97,7 +96,6 @@ fun liveHostedSetupModel(
     signOutEffect = { setup -> sync.signOutHosted(notesRoot, setup) },
     forgetEffect = { setup -> sync.forgetHosted(notesRoot, setup) },
     connectEffect = { setup -> sync.connectHosted(notesRoot, setup) },
-    revokeEffect = { setup, sessionId -> sync.revokeHosted(notesRoot, setup, sessionId) },
     suspendEffect = { sync.suspendHosted() },
     sessionEndedEffect = { sync.endHostedSession() },
     storePurchase = storePurchase,

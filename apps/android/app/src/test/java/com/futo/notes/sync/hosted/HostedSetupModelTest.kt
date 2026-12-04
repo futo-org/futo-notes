@@ -423,23 +423,6 @@ class HostedSetupModelTest {
         assertEquals(1, session.connects)
     }
 
-    @Test
-    fun `revoking another device keeps this one, revoking this one signs out`() = runBlocking {
-        val setup = unlockedSetup()
-        val wizard = model(setup)
-
-        wizard.load()
-        wizard.openDevices()
-        assertEquals(HostedScreen.DEVICES, wizard.screen)
-
-        wizard.revokeDevice("other")
-        assertEquals(listOf("this"), wizard.devices.map { it.id })
-        assertEquals(HostedScreen.DEVICES, wizard.screen)
-
-        wizard.revokeDevice("this")
-        assertEquals(HostedScreen.SIGN_IN, wizard.screen)
-    }
-
     // ── How the subscribe step may sell (ADR 0005, 0007, 0014) ───────────
 
     @Test

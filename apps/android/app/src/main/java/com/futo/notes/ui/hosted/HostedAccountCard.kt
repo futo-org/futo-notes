@@ -30,7 +30,7 @@ import uniffi.futo_notes_ffi.BillingStatus
 /**
  * What a signed-in device shows: who is signed in, where the notes are stored,
  * the subscription in words, the payment provider's portal where this build may
- * link to it, the devices list, Delete account, and Sign out.
+ * link to it, pairing and Devices & access, Delete account, and Sign out.
  *
  * The app writes no billing state — cancellation, invoices, and cards live
  * behind the portal (ADR 0003, decision 8).
@@ -57,7 +57,8 @@ fun ColumnScope.HostedAccountCard(
     onChangeVaultPassword: () -> Unit,
     onNewRecoveryKey: suspend () -> Unit,
     onScanAnotherDevice: () -> Unit,
-    onDevices: suspend () -> Unit,
+    onOpenPair: () -> Unit,
+    onOpenAccess: () -> Unit,
     onDeleteAccount: suspend () -> Unit,
     onSignOut: suspend () -> Unit,
 ) {
@@ -113,9 +114,13 @@ fun ColumnScope.HostedAccountCard(
                     refuseWhileBusy(busy)
                     onScanAnotherDevice()
                 },
-                PuppetVerb("OpenDevices", controls = listOf("sync.hosted.account.devices")) {
+                PuppetVerb("OpenPairing", controls = listOf("sync.pairing.open")) {
                     refuseWhileBusy(busy)
-                    onDevices()
+                    onOpenPair()
+                },
+                PuppetVerb("OpenDevicesAccess", controls = listOf("sync.access.title")) {
+                    refuseWhileBusy(busy)
+                    onOpenAccess()
                 },
                 PuppetVerb("DeleteAccount", controls = listOf("sync.hosted.account.delete.button")) {
                     refuseWhileBusy(busy)
@@ -234,9 +239,16 @@ fun ColumnScope.HostedAccountCard(
     OutlinedButton(
         enabled = !busy,
         shape = RoundedCornerShape(FutoRadius.md),
-        onClick = { scope.launch { onDevices() } },
+        onClick = onOpenPair,
     ) {
-        Text(localization.localizedText("sync.hosted.account.devices"), color = c.textSecondary)
+        Text(localization.localizedText("sync.pairing.open"), color = c.textSecondary)
+    }
+    OutlinedButton(
+        enabled = !busy,
+        shape = RoundedCornerShape(FutoRadius.md),
+        onClick = onOpenAccess,
+    ) {
+        Text(localization.localizedText("sync.access.title"), color = c.textSecondary)
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

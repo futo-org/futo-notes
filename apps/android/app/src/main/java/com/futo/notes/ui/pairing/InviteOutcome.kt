@@ -45,7 +45,9 @@ import uniffi.futo_notes_ffi.AccessSession
 
 /** The name an agent gave itself, verbatim; a device that gave none is "Unnamed device". */
 internal fun sessionName(localization: Localization, session: AccessSession): String =
-    session.deviceName?.takeIf { it.isNotBlank() } ?: localization.localizedText("sync.access.unnamedDevice")
+    session.deviceName?.takeIf { it.isNotBlank() }
+        ?: session.userAgent.takeIf { it.isNotBlank() }
+        ?: localization.localizedText("sync.access.unnamedDevice")
 
 @Composable
 internal fun ColumnScope.InviteUsed(pairing: SyncPairing, onDone: () -> Unit) {

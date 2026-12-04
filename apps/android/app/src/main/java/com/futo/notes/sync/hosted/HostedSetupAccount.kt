@@ -7,11 +7,10 @@ import uniffi.futo_notes_ffi.HostedException
 import uniffi.futo_notes_ffi.HostedPortalSurface
 import uniffi.futo_notes_ffi.HostedPurchaseSurface
 import uniffi.futo_notes_ffi.Region
-import uniffi.futo_notes_ffi.RevokeOutcome
 
 // The account's lifecycle and how it pays: the region, subscribing within what
 // Rust's purchase rule allows, the portal, deletion with its re-authentication,
-// restore, and the devices list (ADR 0014, decisions 4, 8, 9 and 10). The
+// and restore (ADR 0014, decisions 4, 8 and 9). The
 // twin of iOS `HostedSetupModel+Account.swift`.
 
 /**
@@ -164,20 +163,4 @@ suspend fun HostedSetupModel.deleteAccount() {
 suspend fun HostedSetupModel.restoreAccount() = step { setup ->
     account = setup.restoreAccount()
     readStep(setup)
-}
-
-suspend fun HostedSetupModel.openDevices() = step { setup ->
-    devices = setup.sessions()
-    screen = HostedScreen.DEVICES
-}
-
-/**
- * Signs one device out. This device's own session signs this device out
- * exactly as Sign out does, and the wizard goes back to sign-in.
- */
-suspend fun HostedSetupModel.revokeDevice(id: String) = step { setup ->
-    when (revokeEffect(setup, id)) {
-        RevokeOutcome.SIGNED_OUT -> readStep(setup)
-        RevokeOutcome.REVOKED -> devices = setup.sessions()
-    }
 }

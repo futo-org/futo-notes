@@ -8,7 +8,6 @@ import uniffi.futo_notes_ffi.Account
 import uniffi.futo_notes_ffi.BillingRails
 import uniffi.futo_notes_ffi.BillingSource
 import uniffi.futo_notes_ffi.BillingStatus
-import uniffi.futo_notes_ffi.DeviceSession
 import uniffi.futo_notes_ffi.EntitlementOutcome
 import uniffi.futo_notes_ffi.AccountDeletion
 import uniffi.futo_notes_ffi.AccountUsage
@@ -80,11 +79,6 @@ internal class StandInSetup : HostedSetupClientInterface {
     /** The server wants a recent sign-in before it deletes. */
     var deleteNeedsReauth = false
     val reauthenticated = mutableListOf<Boolean>()
-    var devices = mutableListOf(
-        DeviceSession("this", "", "", "", "ua", "Pixel 8", true),
-        DeviceSession("other", "", "", "", "ua", "iPhone", false),
-    )
-
     /** The identity provider's subject `GET /api/account` names. */
     var sub = "user_2abc"
 
@@ -122,23 +116,8 @@ internal class StandInSetup : HostedSetupClientInterface {
         return accountNow()
     }
 
-    override suspend fun sessions(): List<DeviceSession> {
-        record("sessions")
-        return devices.toList()
-    }
-
     override suspend fun revokeSession(sync: SyncClient, sessionId: String): RevokeOutcome =
-        error("the wizard revokes through its revokeEffect")
-
-    /** What `revoke_session` does, through the app's manager in the real shell. */
-    fun revokeHere(sessionId: String): RevokeOutcome {
-        record("revokeSession:$sessionId")
-        val current = devices.first { it.id == sessionId }.current
-        devices.removeAll { it.id == sessionId }
-        if (!current) return RevokeOutcome.REVOKED
-        signOutHere()
-        return RevokeOutcome.SIGNED_OUT
-    }
+        error("the wizard no longer revokes; Devices & access does, through SyncPairing")
 
     override suspend fun submitAppStoreTransaction(signedTransaction: String): BillingStatus =
         error("the App Store is iOS's")
@@ -450,7 +429,6 @@ internal fun model(
     },
     portalSurface = portal,
     connectEffect = { session.connects += 1 },
-    revokeEffect = { _, id -> setup.revokeHere(id) },
     suspendEffect = { session.suspends += 1 },
     sessionEndedEffect = { session.sessionEnds += 1 },
     purchaseSurfaceOf = surface,
