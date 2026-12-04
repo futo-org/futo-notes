@@ -116,7 +116,7 @@ fn a_new_pdf_is_never_installed_by_copying_into_the_destination() {
         std::fs::metadata(a).unwrap().dev() == std::fs::metadata(b).unwrap().dev()
     };
     if !other_filesystem.is_dir() || same_device(other_filesystem, &folder) {
-        eprintln!("skipped: no second filesystem at /dev/shm");
+        // No second filesystem here to cross: nothing to show.
         std::fs::remove_dir_all(&folder).unwrap();
         return;
     }

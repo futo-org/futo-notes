@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   /** What is on disk where PDFs are saved: path → contents. */
   disk: new Map<string, string>(),
   /** Printed PDFs the native side holds privately until the page publishes or discards them. */
-  staged: new Map<number, { path: string; replace: boolean }>(),
+  staged: new Map<number, { path: string; replacing: string | null }>(),
   /** Runs while the native print is writing the PDF; answering 'blank' prints blank. */
   duringPrint: vi.fn(),
   /** The save dialog: the path picked, or null when canceled. */
@@ -49,21 +49,25 @@ function fakeNative() {
   return async (command: string, args: Record<string, unknown>) => {
     if (command === 'export_note_pdf') {
       const path = args.path as string;
-      const replace = args.replace as boolean;
-      if (!replace && mocks.disk.has(path)) throw { reason: 'exists' };
+      // A file's identity, in this fake disk: what it holds.
+      const replacing = args.replacing as string | null;
+      if (mocks.disk.has(path) && mocks.disk.get(path) !== replacing) throw { reason: 'exists' };
       if ((await mocks.duringPrint(args)) === 'blank') return { kind: 'blank' };
-      mocks.staged.set(++jobs, { path, replace });
+      mocks.staged.set(++jobs, { path, replacing });
       return { kind: 'staged', job: jobs };
     }
     if (command === 'publish_note_pdf') {
       const staged = mocks.staged.get(args.job as number);
       mocks.staged.delete(args.job as number);
       if (!staged) throw { reason: 'writeFailed' };
-      if (!staged.replace && mocks.disk.has(staged.path)) throw { reason: 'exists' };
+      if (mocks.disk.has(staged.path) && mocks.disk.get(staged.path) !== staged.replacing) {
+        throw { reason: 'exists' };
+      }
       mocks.disk.set(staged.path, 'printed');
       return { folder: staged.path.slice(0, staged.path.lastIndexOf('/')) };
     }
-    if (command === 'note_pdf_destination_exists') return mocks.disk.has(args.path as string);
+    if (command === 'note_pdf_export_ready') return;
+    if (command === 'note_pdf_destination') return mocks.disk.get(args.path as string) ?? null;
     if (command === 'discard_note_pdf') {
       mocks.staged.delete(args.job as number);
       return;
@@ -125,7 +129,8 @@ it('writes the PDF and says so when the note stays open', async () => {
   await expect(actions.exportToPdf(PDF)).resolves.toEqual({ kind: 'written' });
 
   expect(mocks.invoke.mock.calls).toEqual([
-    ['export_note_pdf', { path: PDF, title: 'Roadmap', links, replace: false }],
+    ['note_pdf_export_ready'],
+    ['export_note_pdf', { path: PDF, title: 'Roadmap', links, replacing: null }],
     ['publish_note_pdf', { job: 1 }],
   ]);
   expect([...mocks.disk]).toEqual([[PDF, 'printed']]);
@@ -179,7 +184,7 @@ it('prints nothing when another note opens while the page gets ready', async () 
 
   expect(outcome).toEqual({ kind: 'failed', reason: NOTE_CHANGED });
   expect(restore).toHaveBeenCalledOnce();
-  expect(mocks.invoke).not.toHaveBeenCalled();
+  expect(mocks.invoke.mock.calls).toEqual([['note_pdf_export_ready']]);
   expect(mocks.disk.size).toBe(0);
   expect(showToast).toHaveBeenCalledExactlyOnceWith(failed(NOTE_CHANGED));
 });
@@ -226,9 +231,24 @@ it('replaces a PDF the save dialog confirmed replacing once the print is done', 
 
   expect(mocks.invoke).toHaveBeenCalledWith(
     'export_note_pdf',
-    expect.objectContaining({ replace: true }),
+    expect.objectContaining({ replacing: 'the PDF from last week' }),
   );
   expect(mocks.disk.get(PDF)).toBe('printed');
+});
+
+it('never replaces another file put in place of the one the dialog asked about', async () => {
+  mocks.disk.set(PDF, 'the PDF from last week');
+  mocks.save.mockResolvedValue(PDF);
+  mocks.duringPrint.mockImplementation(() => {
+    mocks.disk.set(PDF, 'put there by another app');
+  });
+
+  await expect(makeActions().exportToPdf()).resolves.toEqual({
+    kind: 'failed',
+    reason: 'a file with that name is already there',
+  });
+  expect(mocks.disk.get(PDF)).toBe('put there by another app');
+  expect(mocks.staged.size).toBe(0);
 });
 
 it('never replaces a file made after the dialog chose a name nothing had', async () => {
