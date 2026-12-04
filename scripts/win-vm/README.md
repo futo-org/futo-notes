@@ -53,7 +53,7 @@ Arch: `qemu-desktop edk2-ovmf swtpm libisoburn`). `launch-vm.sh` finds either di
   `record_drag.py` grabs a frame per mouse step over a single connection (avoids QMP
   contention from a parallel grabber) and ffmpeg stitches them.
 - **Two app builds.** For the installer and clean-machine launch, the signed NSIS `.exe`
-  CI builds on git tags only (`windows:sign` in `.gitlab-ci.yml`). For anything else, a
+  CI builds only in release and prerelease tag pipelines (`windows:sign` in `ci/windows.yml`). For anything else, a
   debug build cross-compiled on the Linux host with `cargo xwin`, its C runtime linked
   statically so a clean guest runs it without vc_redist.
 
