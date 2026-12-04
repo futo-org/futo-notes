@@ -17,7 +17,6 @@ import { invoke } from './invoke';
 import type {
   AccountOutput,
   BillingStatusOutput,
-  DeviceSessionOutput,
   EntitlementOutcomeOutput,
   HostedSessionOutput,
   PairingCodeOutput,
@@ -34,7 +33,6 @@ import type {
 export type {
   AccountOutput,
   BillingStatusOutput,
-  DeviceSessionOutput,
   EntitlementOutcomeOutput,
   HostedSessionOutput,
   PairingCodeOutput,
@@ -140,12 +138,7 @@ export function restoreHostedAccount(): Promise<AccountOutput> {
   return invoke<AccountOutput>('e2ee_hosted_restore_account');
 }
 
-/** Every device signed in to this account. */
-export function hostedSessions(): Promise<DeviceSessionOutput[]> {
-  return invoke<DeviceSessionOutput[]>('e2ee_hosted_sessions');
-}
-
-/** Signs a device out; this computer's own session signs it out. */
+/** Removes a row of Devices & access (`accessList`); this computer's own row signs it out. */
 export function revokeHostedSession(sessionId: string): Promise<RevokeOutcomeOutput> {
   return invoke<RevokeOutcomeOutput>('e2ee_hosted_revoke_session', { sessionId });
 }

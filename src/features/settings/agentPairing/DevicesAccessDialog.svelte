@@ -62,6 +62,31 @@
             }),
           ]
         : []),
+      ...(devices.some((session) => session.removable)
+        ? [
+            puppetVerb(
+              'RemoveDevice',
+              { sessionId: 'string', ...ANSWER_PARAM },
+              (args) => {
+                const device = devices.find((session) => session.id === args.sessionId);
+                if (!device?.removable) {
+                  return puppetRefusal(
+                    404,
+                    `no removable device ${String(args.sessionId)}; removable: ${devices
+                      .filter((session) => session.removable)
+                      .map((session) => session.id)
+                      .join(', ')}`,
+                  );
+                }
+                return throughConfirmation(() => pairing.removeDevice(device.id));
+              },
+              {
+                controls: ['sync.hosted.devices.revoke.action'],
+                controlsMatching: '[data-device-session-id]',
+              },
+            ),
+          ]
+        : []),
       ...(agents.length > 0
         ? [
             puppetVerb(
@@ -164,6 +189,9 @@
       </button>
     </div>
   {:else}
+    {#if pairing.devicesErrorText}
+      <p class="modal-error" role="alert">{pairing.devicesErrorText}</p>
+    {/if}
     {#if pairing.listFailed}
       <p class="modal-error" role="alert">{localizedText('sync.access.loadFailed')}</p>
       <button class="pairing-link" onclick={() => void pairing.reloadList()}>
@@ -182,6 +210,15 @@
                   : localizedText('sync.access.lastUsed', { time: when(device.lastUsedAt) })}
               </span>
             </span>
+            {#if device.removable}
+              <button
+                class="pairing-link pairing-danger"
+                data-device-session-id={device.id}
+                onclick={() => void pairing.removeDevice(device.id)}
+              >
+                {localizedText('sync.hosted.devices.revoke.action')}
+              </button>
+            {/if}
           </li>
         {/each}
       </ul>

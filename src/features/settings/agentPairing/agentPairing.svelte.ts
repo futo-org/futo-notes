@@ -30,6 +30,7 @@ import {
 } from '$lib/platform/tauri';
 import { formatCountdown, secondsUntil } from '$features/sync/pairingCountdown';
 import { withSelfHostedSession } from '$features/sync/syncServiceE2ee';
+import { confirmRevokeDevice } from '$features/settings/hostedConfirmations';
 import { confirmDialog } from '$shared/dialogs/confirmDialog';
 import {
   localizedText,
@@ -44,9 +45,20 @@ export const COPIED_MS = 2_000;
 
 export type PairPhase = 'choose' | 'creating' | 'invite' | 'used' | 'expired';
 
-/** The name a session goes by on screen: its own (user data, verbatim) or "Unnamed device". */
-export function sessionName(session: Pick<AccessSessionOutput, 'deviceName'> | null): string {
-  return session?.deviceName ?? localizedText('sync.access.unnamedDevice');
+/**
+ * The name a session goes by on screen: its own, else the User-Agent it signed in with (both
+ * user data, verbatim), else "Unnamed device".
+ */
+export function sessionName(
+  session: Pick<AccessSessionOutput, 'deviceName' | 'userAgent'> | null,
+): string {
+  return session?.deviceName ?? (session?.userAgent || localizedText('sync.access.unnamedDevice'));
+}
+
+/** What a hosted screen lends the pairing dialogs: how a row is removed there. */
+export interface HostedPairing {
+  /** Removes a row through the hosted revoke; this device's own row signs this device out. */
+  revokeSession(sessionId: string): Promise<void>;
 }
 
 /** An RFC 3339 time from the server as epoch ms, or null when unreadable. */
@@ -61,7 +73,7 @@ export function serverTime(value: string): number | null {
  * anyone removed this device: sign in again with the stored password and try
  * once more, as a sync cycle does.
  */
-function overSession<T>(call: () => Promise<T>): Promise<T> {
+function overPasswordSession<T>(call: () => Promise<T>): Promise<T> {
   return withSelfHostedSession(call, (error) => pairingErrorKind(error) === 'accessRemoved');
 }
 
@@ -90,15 +102,28 @@ export class AgentPairing {
   selectedAgentId = $state<string | null>(null);
   devicesError = $state<LocalizedMessage | null>(null);
 
+  /** A hosted session was refused: the screens say "sign in again", never retry. */
+  signInAgain = $state(false);
+
   readonly #serverUrl: string;
+  readonly #hosted: HostedPairing | null;
   #pollTimer: ReturnType<typeof setTimeout> | null = null;
   #tickTimer: ReturnType<typeof setInterval> | null = null;
   #copiedTimer: ReturnType<typeof setTimeout> | null = null;
   /** Bumped whenever the invite on screen changes, so a late poll answer is dropped. */
   #generation = 0;
 
-  constructor(serverUrl: string) {
+  constructor(serverUrl: string, hosted: HostedPairing | null = null) {
     this.#serverUrl = serverUrl;
+    this.#hosted = hosted;
+  }
+
+  /** Self-hosted: heal an expired password session once. Hosted: the call as it is. */
+  #overSession<T>(call: () => Promise<T>): Promise<T> {
+    return (this.#hosted ? call() : overPasswordSession(call)).catch((error: unknown) => {
+      if (pairingErrorKind(error) === 'signInAgain') this.signInAgain = true;
+      throw error;
+    });
   }
 
   /** The server can pair; false only once it has said so. */
@@ -134,6 +159,7 @@ export class AgentPairing {
   }
 
   get devicesErrorText(): string {
+    if (this.signInAgain) return localizedText('sync.hosted.errors.signInAgain');
     return this.devicesError ? resolveLocalizedMessage(this.devicesError) : '';
   }
 
@@ -152,7 +178,7 @@ export class AgentPairing {
 
   async refreshCount(): Promise<void> {
     try {
-      const list = await overSession(() => accessList());
+      const list = await this.#overSession(() => accessList());
       this.accessCount = list.sessions.length + list.invites.length;
     } catch (error) {
       console.warn('[pairing] could not count devices and access:', pairingErrorKind(error));
@@ -186,7 +212,7 @@ export class AgentPairing {
     this.pairError = null;
     try {
       if (!this.links) this.links = await pairingLinks();
-      const invite = await overSession(() => createInvite(this.pairAccess));
+      const invite = await this.#overSession(() => createInvite(this.pairAccess));
       if (!this.pairOpen) return;
       this.#showInvite(invite);
     } catch (error) {
@@ -194,7 +220,12 @@ export class AgentPairing {
       console.warn('[pairing] could not create an invite:', kind);
       if (kind === 'serverTooOld' && this.info) this.info = { ...this.info, pairing: false };
       this.pairError = {
-        path: kind === 'network' ? 'sync.pairing.errorNetwork' : 'sync.pairing.errorGeneric',
+        path:
+          kind === 'signInAgain'
+            ? 'sync.hosted.errors.signInAgain'
+            : kind === 'network'
+              ? 'sync.pairing.errorNetwork'
+              : 'sync.pairing.errorGeneric',
       };
       this.pairPhase = 'choose';
       if (kind === 'serverTooOld') this.closePair();
@@ -215,7 +246,7 @@ export class AgentPairing {
     const invite = this.invite;
     if (invite) {
       try {
-        await overSession(() => cancelInvite(invite.id));
+        await this.#overSession(() => cancelInvite(invite.id));
       } catch (error) {
         console.warn('[pairing] could not cancel the invite:', pairingErrorKind(error));
       }
@@ -251,7 +282,7 @@ export class AgentPairing {
     if (!invite || generation !== this.#generation) return;
     let status;
     try {
-      status = await overSession(() => inviteStatus(invite.id));
+      status = await this.#overSession(() => inviteStatus(invite.id));
     } catch (error) {
       // A missed answer is not an outcome: ask again.
       console.warn('[pairing] invite status failed:', pairingErrorKind(error));
@@ -296,6 +327,7 @@ export class AgentPairing {
   // ── Devices & access ─────────────────────────────────────────────────────
 
   openDevices(): void {
+    this.signInAgain = false;
     this.devicesOpen = true;
     this.selectedAgentId = null;
     this.devicesError = null;
@@ -310,7 +342,7 @@ export class AgentPairing {
   async reloadList(): Promise<void> {
     this.listFailed = false;
     try {
-      const list = await overSession(() => accessList());
+      const list = await this.#overSession(() => accessList());
       this.list = list;
       this.accessCount = list.sessions.length + list.invites.length;
     } catch (error) {
@@ -341,9 +373,18 @@ export class AgentPairing {
     }
   }
 
+  /** A hosted device row's Remove: asks first, then the hosted revoke. */
+  async removeDevice(sessionId: string): Promise<void> {
+    const session = this.list?.sessions.find((candidate) => candidate.id === sessionId);
+    if (!session) return;
+    const removed = await this.#remove(session);
+    if (removed) await this.reloadList();
+    else if (removed === false) this.devicesError = { path: 'sync.access.removeFailed' };
+  }
+
   async cancelListedInvite(inviteId: string): Promise<void> {
     try {
-      await overSession(() => cancelInvite(inviteId));
+      await this.#overSession(() => cancelInvite(inviteId));
     } catch (error) {
       console.warn('[pairing] could not cancel the invite:', pairingErrorKind(error));
     }
@@ -354,14 +395,20 @@ export class AgentPairing {
    *  null if the person kept it. */
   async #remove(session: AccessSessionOutput): Promise<boolean | null> {
     const name = sessionName(session);
-    const confirmed = await confirmDialog(localizedText('sync.access.removeBody'), {
-      title: localizedText('sync.access.removeTitle', { deviceName: name }),
-      kind: 'warning',
-      confirmLabelKey: 'sync.access.removeConfirm',
-    });
+    const hosted = this.#hosted;
+    const confirmed =
+      session.kind === 'device'
+        ? await confirmRevokeDevice(session)
+        : await confirmDialog(localizedText('sync.access.removeBody'), {
+            title: localizedText('sync.access.removeTitle', { deviceName: name }),
+            kind: 'warning',
+            confirmLabelKey: 'sync.access.removeConfirm',
+          });
     if (!confirmed) return null;
     try {
-      await overSession(() => removeAccess(session.id));
+      await this.#overSession(() =>
+        hosted ? hosted.revokeSession(session.id) : removeAccess(session.id),
+      );
       return true;
     } catch (error) {
       console.warn('[pairing] could not remove access:', pairingErrorKind(error));

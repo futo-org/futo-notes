@@ -6,6 +6,7 @@
   import type { HostedSyncSettings, UnlockDoor } from './hostedSyncScreens';
   import type { SyncSettings } from './createSyncSettings.svelte';
   import SyncSettingsSection from './SyncSettingsSection.svelte';
+  import ServerAccessGroups from './agentPairing/ServerAccessGroups.svelte';
   import HostedAccountCard from './hosted/HostedAccountCard.svelte';
   import PendingDeletionStep from './hosted/PendingDeletionStep.svelte';
   import RecoveryKeyStep from './hosted/RecoveryKeyStep.svelte';
@@ -271,14 +272,12 @@
       <HostedAccountCard
         account={hosted.account}
         billing={hosted.billing}
-        devices={hosted.devices}
         busy={hosted.busy}
         serverUrl={hosted.serverUrl}
         onmanage={() => hosted.manageSubscription()}
         onmanageaccount={() => hosted.manageFutoAccount()}
         onchangevaultpassword={() => hosted.beginChangeVaultPassword()}
         onnewrecoverykey={() => hosted.newRecoveryKey()}
-        onrevokedevice={(sessionId) => hosted.revokeDevice(sessionId)}
         ondeleteaccount={() => hosted.deleteAccount()}
         onsignout={() => hosted.signOut()}
       />
@@ -299,6 +298,17 @@
     {/if}
   </div>
 </section>
+
+<!-- Pair a device or agent and Devices & access: the account card's one list of devices (it
+     replaces the old signed-in devices list), the same dialogs as a self-hosted server. -->
+{#if hosted.screen === 'account'}
+  {#key hosted.serverUrl}
+    <ServerAccessGroups
+      serverUrl={hosted.serverUrl}
+      hosted={{ revokeSession: (sessionId) => hosted.revokeSession(sessionId) }}
+    />
+  {/key}
+{/if}
 
 <!-- Self-hosting is unchanged and stays available: this is literally the
      screen the flag-off build renders, disclosed rather than reimplemented

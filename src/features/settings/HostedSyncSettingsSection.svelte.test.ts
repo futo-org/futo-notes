@@ -11,11 +11,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import HostedSyncSettingsSection from './HostedSyncSettingsSection.svelte';
 import type { HostedSyncSettings } from './hostedSyncScreens';
 import type { SyncSettings } from './createSyncSettings.svelte';
-import type {
-  AccountOutput,
-  BillingStatusOutput,
-  DeviceSessionOutput,
-} from '$features/sync/syncContract.generated';
+import type { AccountOutput, BillingStatusOutput } from '$features/sync/syncContract.generated';
 import { registeredVerbs } from '$app/puppet/puppetRegistry';
 
 function billing(overrides: Partial<BillingStatusOutput> = {}): BillingStatusOutput {
@@ -44,27 +40,6 @@ const ACCOUNT: AccountOutput = {
   usage: { collections: 1, blobs: 3, storedBytes: 4096 },
 };
 
-const DEVICES: DeviceSessionOutput[] = [
-  {
-    id: 'this-one',
-    createdAt: '2026-11-17T00:00:00Z',
-    lastUsedAt: '2026-11-17T00:00:00Z',
-    expiresAt: '2027-02-15T00:00:00Z',
-    userAgent: 'reqwest',
-    deviceName: 'giantmac (macOS)',
-    current: true,
-  },
-  {
-    id: 'the-phone',
-    createdAt: '2026-11-16T00:00:00Z',
-    lastUsedAt: '2026-11-16T00:00:00Z',
-    expiresAt: '2027-02-14T00:00:00Z',
-    userAgent: 'okhttp',
-    deviceName: null,
-    current: false,
-  },
-];
-
 function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSettings {
   return {
     screen: 'signIn',
@@ -75,7 +50,6 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     email: 'person@example.test',
     billing: null,
     account: null,
-    devices: null,
     regions: [],
     purgeAt: null,
     holdsVault: false,
@@ -111,7 +85,7 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     backToAccount: vi.fn(async () => {}),
     deleteAccount: vi.fn(async () => {}),
     restoreAccount: vi.fn(async () => {}),
-    revokeDevice: vi.fn(async () => {}),
+    revokeSession: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
     forgetVault: vi.fn(async () => {}),
     ...overrides,
@@ -268,14 +242,12 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
       screen: 'account',
       billing: billing(),
       account: ACCOUNT,
-      devices: DEVICES,
     });
     expect(offered()).toEqual(
       expect.arrayContaining([
         'ManageSubscription',
         'ManageFutoAccount',
         'ReplaceRecoveryKey',
-        'RevokeDevice',
         'DeleteAccount',
         'SignOutOfFuto',
       ]),
@@ -286,17 +258,9 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
     expect(hosted.manageFutoAccount).toHaveBeenCalled();
   });
 
-  it('the account card: a device is revoked by its id, and the account deleted by asking', async () => {
-    const hosted = render({
-      screen: 'account',
-      billing: billing(),
-      account: ACCOUNT,
-      devices: DEVICES,
-    });
+  it('the account card: the account is deleted by asking', async () => {
+    const hosted = render({ screen: 'account', billing: billing(), account: ACCOUNT });
     offered();
-    expect((await run('RevokeDevice', { sessionId: 'nobody' })).status).toBe(404);
-    await run('RevokeDevice', { sessionId: 'the-phone' });
-    expect(hosted.revokeDevice).toHaveBeenCalledWith('the-phone');
     await run('DeleteAccount', {});
     expect(hosted.deleteAccount).toHaveBeenCalled();
   });

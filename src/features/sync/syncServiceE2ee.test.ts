@@ -280,6 +280,17 @@ describe('a session call over an expired password session (agent pairing)', () =
     expect(offline).toHaveBeenCalledTimes(1);
     expect(mockInvoke.mock.calls.map(([command]) => command)).not.toContain('e2ee_connect');
   });
+
+  it('never signs in again over a hosted session, whatever the refusal', async () => {
+    sessionState.hostedSavedVault = true;
+    try {
+      const refused = vi.fn(() => Promise.reject({ kind: 'accessRemoved' }));
+      await expect(withSelfHostedSession(refused, lost)).rejects.toEqual({ kind: 'accessRemoved' });
+      expect(refused).toHaveBeenCalledTimes(1);
+    } finally {
+      sessionState.hostedSavedVault = false;
+    }
+  });
 });
 
 // C6: a disconnected or signed-out vault must not go on claiming a stale
