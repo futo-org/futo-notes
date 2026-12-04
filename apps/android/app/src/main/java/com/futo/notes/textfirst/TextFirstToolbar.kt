@@ -1,8 +1,11 @@
 package com.futo.notes.textfirst
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -19,8 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbScope
 import kotlinx.coroutines.launch
@@ -51,7 +56,35 @@ internal fun TextFirstToolbarSlot(controller: TextFirstController, onPickImage: 
     // An open cell carries the note's own toolbar too: the field, not the note view, holds focus then (the find bar may
     // step onto a cell without its field having the keyboard: no bar then).
     val cellOpen = controller.cellView != null && controller.cellFocused
-    val visible = (cellOpen || controller.focused) && WindowInsets.isImeVisible
+    // The Table button's size picker stands in the keyboard's place: the bar stays up over it.
+    var picking by remember(controller) { mutableStateOf(false) }
+    val picker = remember(controller) { TableSizePickerState() }
+    var keyboardWentAway by remember(controller) { mutableStateOf(false) }
+    val imeVisible = WindowInsets.isImeVisible
+    // The app drops focus whenever the keyboard hides (ClearFocusOnImeDismiss): the picker holds the bar up on its
+    // own, and Add or Cancel focuses the note again, its caret where it was.
+    val visible = ((cellOpen || controller.focused) && imeVisible) || picking
+    val density = LocalDensity.current
+    val keyboardTarget = WindowInsets.imeAnimationTarget.getBottom(density) - WindowInsets.navigationBars.getBottom(density)
+    var keyboardHeight by remember { mutableIntStateOf(0) }
+    LaunchedEffect(keyboardTarget) { if (keyboardTarget > keyboardHeight) keyboardHeight = keyboardTarget }
+    fun closePicker(keyboard: Boolean) {
+        picking = false
+        if (keyboard) controller.view.showKeyboard()
+    }
+    fun openPicker() {
+        picker.reset()
+        keyboardWentAway = false
+        picking = true
+        controller.view.hideKeyboardKeepingFocus()
+    }
+    // The keyboard coming back (a tap in the note or the title) puts the picker away.
+    LaunchedEffect(picking, imeVisible) {
+        if (!picking) return@LaunchedEffect
+        if (!imeVisible) keyboardWentAway = true
+        else if (keyboardWentAway) picking = false
+    }
+    BackHandler(enabled = picking) { closePicker(keyboard = true) }
     var composed by remember(controller) { mutableStateOf(false) }
     LaunchedEffect(controller.opened, controller.focused) { if (controller.opened || controller.focused) composed = true }
     // A hidden bar is never told a finger lifted, so a press or drag it hid under stayed live in it: a button drawn
@@ -100,12 +133,25 @@ internal fun TextFirstToolbarSlot(controller: TextFirstController, onPickImage: 
             // A grip's menu is showing: the toolbar behind it is inert.
             if (!controller.gripMenuShowing) when (val action = item.action) {
                 ToolbarItemAction.Exec -> if (cellOpen && item.id in cellDisabledItems) Unit
-                    else if (item.id == "link") scope.launch { openLink() } else runToolbar(controller, item.id)
+                    else if (item.id == "link") scope.launch { openLink() }
+                    else if (item.id == "table") { if (picking) closePicker(keyboard = true) else openPicker() }
+                    else runToolbar(controller, item.id)
                 is ToolbarItemAction.PickImage -> if (!cellOpen) onPickImage(action.source)
                 ToolbarItemAction.Dismiss -> { if (cellOpen) controller.finishCellEditing(); controller.view.hideKeyboard() }
             }
         },
     ) }
+    if (picking) {
+        TableSizePicker(
+            state = picker,
+            height = with(density) { keyboardHeight.toDp() }.coerceAtLeast(260.dp),
+            onAdd = { size ->
+                closePicker(keyboard = true)
+                if (controller.opened) controller.block(EditorBlockCommand.Table(size.rows.toUShort(), size.columns.toUShort()))
+            },
+            onCancel = { closePicker(keyboard = true) },
+        )
+    }
     draft?.let { claim ->
         TextFirstLinkDialog(
             draft = claim,
@@ -153,6 +199,6 @@ internal fun runToolbar(controller: TextFirstController, id: String) {
         "task-list" -> controller.block(EditorBlockCommand.TaskList)
         "indent" -> controller.block(EditorBlockCommand.Indent)
         "outdent" -> controller.block(EditorBlockCommand.Outdent)
-        "table" -> controller.block(EditorBlockCommand.Table(3u, 3u))
     }
 }
+
