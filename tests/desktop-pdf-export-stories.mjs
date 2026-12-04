@@ -282,6 +282,14 @@ await story('a link alone on its line links that line, not the same word in a se
     );
     await untilIdle();
     const pdf = exported('standalone-link');
+    // Read off the annotations themselves, on every OS (the rectangles below may go unread):
+    // "docs" linked once, the wrapped link on one or more rectangles.
+    const urls = linkUrls(pdf);
+    assert.deepEqual(
+      urls.filter((url) => url.endsWith('/docs')),
+      ['1 https://example.org/docs'],
+    );
+    assert.ok(urls.includes('1 https://wrap.example.org'), `links: ${urls}`);
     // Only the second "docs", and the wrapped label on each of its two lines.
     const links = [
       '1 https://example.org/docs [docs]',
