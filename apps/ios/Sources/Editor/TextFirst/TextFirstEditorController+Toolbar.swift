@@ -147,7 +147,7 @@ extension TextFirstEditorController {
         }
     }
 
-    /// PROTOTYPE: the Table button swaps the keyboard for a size picker; tapping it again,
+    /// The Table button swaps the keyboard for a size picker; tapping it again,
     /// Cancel, or the keyboard going away puts the keyboard back without a table.
     func toggleTablePicker() {
         if textView.inputView is TableSizePickerView {
@@ -165,6 +165,5 @@ extension TextFirstEditorController {
         }
         textView.inputView = picker
         textView.reloadInputViews()
-        picker.showTuner(in: textView.window)
     }
 }

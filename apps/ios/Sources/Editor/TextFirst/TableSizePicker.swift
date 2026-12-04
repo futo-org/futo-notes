@@ -1,8 +1,7 @@
-import Combine
 import SwiftUI
 import UIKit
 
-/// PROTOTYPE: the Table button's size picker. It stands in for the keyboard (the text view's
+/// The Table button's size picker. It stands in for the keyboard (the text view's
 /// `inputView`): a grid of cells with the chosen size lit and a handle on its bottom-right
 /// corner. Drag the handle (or anywhere on the grid) to resize; the grid grows one row and
 /// column past the selection and scrolls when the finger nears its edge.
@@ -14,6 +13,8 @@ final class TableSizePickerView: UIInputView {
 
     static let maxRows = 40
     static let maxColumns = 20
+    /// Points per second the grid scrolls with the finger held at its edge (about 4 columns).
+    static let edgeSpeed: CGFloat = 220
 
     /// nil = cancelled. `fromWindow` is true when the keyboard went away under the picker.
     var onFinish: ((Size?, _ fromWindow: Bool) -> Void)?
@@ -27,8 +28,6 @@ final class TableSizePickerView: UIInputView {
     private let haptics = UISelectionFeedbackGenerator()
     private let thud = UIImpactFeedbackGenerator(style: .rigid)
     private var finished = false
-    private var tunerHost: UIHostingController<TableSizeTunerPanel>?
-    private var tuningWatch: AnyCancellable?
     private var committing = false
     private var entered = false
 
@@ -114,43 +113,6 @@ final class TableSizePickerView: UIInputView {
         ])
         haptics.prepare()
         refresh(animated: false)
-        tuningWatch = TableSizeTuning.shared.layoutChanged
-            .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.replayEntrance() }
-    }
-
-    /// Debug: float the tuner's sliders over the note, in the app's own window.
-    func showTuner(in window: UIWindow?) {
-        // `defaults write com.futo.notes.dev tableTunerHidden -bool YES` hides it (recordings).
-        guard let window, tunerHost == nil,
-            !UserDefaults.standard.bool(forKey: "tableTunerHidden")
-        else { return }
-        let host = UIHostingController(
-            rootView: TableSizeTunerPanel(
-                replayEntrance: { [weak self] in self?.replayEntrance() },
-                replayCommit: { [weak self] in _ = self?.grid.playCommit() }))
-        host.view.backgroundColor = .clear
-        host.sizingOptions = .intrinsicContentSize
-        host.view.translatesAutoresizingMaskIntoConstraints = false
-        window.addSubview(host.view)
-        NSLayoutConstraint.activate([
-            host.view.topAnchor.constraint(
-                equalTo: window.safeAreaLayoutGuide.topAnchor, constant: 52),
-            host.view.leadingAnchor.constraint(equalTo: window.leadingAnchor),
-            host.view.trailingAnchor.constraint(equalTo: window.trailingAnchor),
-        ])
-        tunerHost = host
-    }
-
-    private func hideTuner() {
-        tunerHost?.view.removeFromSuperview()
-        tunerHost = nil
-    }
-
-    private func replayEntrance() {
-        grid.rebuild()
-        refresh(animated: false)
-        grid.playEntrance()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -170,7 +132,6 @@ final class TableSizePickerView: UIInputView {
         super.willMove(toWindow: newWindow)
         if newWindow == nil, !finished {
             finished = true
-            hideTuner()
             stopLink()
             onFinish?(nil, true)
         }
@@ -179,7 +140,6 @@ final class TableSizePickerView: UIInputView {
     private func finish(_ size: Size?) {
         guard !finished else { return }
         finished = true
-        hideTuner()
         stopLink()
         onFinish?(size, false)
     }
@@ -208,7 +168,7 @@ final class TableSizePickerView: UIInputView {
         scroll.contentSize = content
         clampOffset()
         if animated {
-            withAnimation(.snappy(duration: TableSizeTuning.shared("labelDuration"))) {
+            withAnimation(.snappy(duration: 0.25)) {
                 labelModel.size = size
             }
         } else {
@@ -313,7 +273,7 @@ final class TableSizePickerView: UIInputView {
             x: finger.x - scroll.contentOffset.x, y: finger.y - scroll.contentOffset.y)
         let edge: CGFloat = 50
         func speed(_ depth: CGFloat) -> CGFloat {
-            TableSizeTuning.shared.cg("edgeSpeed") * min(1, max(0, depth / edge))
+            Self.edgeSpeed * min(1, max(0, depth / edge))
         }
         var dx: CGFloat = 0
         var dy: CGFloat = 0
