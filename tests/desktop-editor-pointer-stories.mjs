@@ -289,22 +289,24 @@ await story('a caret at a soft wrap stays on the row it was put on', () =>
 
 await story('Up and Down past the pane scroll it one row a press', () =>
   inNewNote(async () => {
-    const many = Array.from({ length: 60 }, (_, index) => `row ${index + 1}.`).join('\n');
-    act('type', { text: many });
+    // Longer than any pane, whatever the window's size.
+    pasted(Array.from({ length: 200 }, (_, index) => `row ${index + 1}.`).join('\n'));
     await untilIdle();
     act('do', 'PlaceCaret', { at: 0 });
+    await scrollPaneToTop();
     const box = editorBox();
-    await scrollAtRest({ x: box.x + box.w / 2, y: 300, dy: -3000 });
     // The pane: the first box under the body that is shorter than the note, the one it scrolls in.
     const pane = read('at', { x: box.x + 10, y: 300 }).stack.find(
       (element) => element.rect.h < editorBox().h,
     ).rect;
     const [paneTop, paneBottom] = [pane.y, pane.y + pane.h];
-    // Far enough down that a tall pane still has rows to scroll back up through.
-    act('press', { key: 'ArrowDown', count: 52 });
-    const row53 = read('doc').lines[52].at;
-    assert.deepEqual(selection(), [row53, row53]);
-    const rowHeight = shown('row 53.').y - shown('row 52.').y;
+    // Twenty lines past the last one the pane shows, so it has rows to scroll back up through
+    // however tall it is.
+    const goal = read('state').editor.onScreen.last + 20;
+    act('press', { key: 'ArrowDown', count: goal - 1 });
+    const goalAt = read('doc').lines[goal - 1].at;
+    assert.deepEqual(selection(), [goalAt, goalAt]);
+    const rowHeight = shown(`row ${goal}.`).y - shown(`row ${goal - 1}.`).y;
     /** Press `key` once, `count` times: each press scrolls the pane by exactly one row. */
     const scrollsOneRowEachPress = (key, count, sign) => {
       for (let press = 0; press < count; press++) {
@@ -326,7 +328,7 @@ await story('Up and Down past the pane scroll it one row a press', () =>
     // Up until the pane first scrolls. Its height need not be whole rows, so that press brings
     // the row above in by what it lacks: more than nothing, no more than a row.
     let moved = 0;
-    for (let press = 0; press < 60 && moved === 0; press++) {
+    for (let press = 0; press < goal && moved === 0; press++) {
       const before = editorBox().y;
       act('press', { key: 'ArrowUp' });
       moved = editorBox().y - before;
