@@ -217,7 +217,12 @@
   the Settings sync section keeps the password field available for the user to
   re-enter it on demand. Verified 2026-11-19 on a session bus with no Secret
   Service: connect → quit → relaunch reconnects and syncs with no password
-  typed; Forget password removes the file. A failed keyring _delete_ on disconnect/forget/Full
+  typed; Forget password removes that secret from the file. The file can stay
+  holding only non-secret entries: a tombstone, so a delete made while the
+  keyring was unreachable still wins when it returns, and a marker that a
+  keyring has answered on this device, so a lookup it can't reach is an error
+  rather than "no account". The webview's file-system scope denies
+  `sync-secrets/`. A failed keyring _delete_ on disconnect/forget/Full
   reset surfaces a toast and sets a non-secret `pendingKeyringDeletion` marker
   in `.app-state.json` that the next launch retries. The tradeoff is shared and
   deliberate:
