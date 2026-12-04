@@ -97,13 +97,17 @@ export const linkUrls = (pdf) =>
     .map(([page, , url]) => `${page} ${url.replace(/^(https?:\/\/[^/]+)\/$/, '$1')}`);
 /** The words under each link annotation's rectangle, as `page URL words`, one per printed line
  *  a link covers (tests/lib/pdf-link-boxes.mjs): where each link sits, not only that it exists.
- *  On Linux, where the export writes the links, they must be readable; an engine that writes
- *  its own in compressed objects skips the check, said so in the output. */
-export function linkedTexts(pdf, expected) {
+ *  On Linux, where the export writes the links, they must be readable. Elsewhere a PDF whose
+ *  pages or links the reader cannot find (an engine that keeps them in compressed objects)
+ *  answers null and says in the output that the rectangles went unchecked: the caller skips its
+ *  comparison rather than pass it on values nobody measured. */
+export function linkedTexts(pdf) {
   const covered = linkBoxes(pdf);
   if (covered === null && process.platform !== 'linux') {
-    console.log('    (link rectangles not checked: the PDF keeps them compressed)');
-    return expected;
+    console.log(
+      `    SKIPPED: link rectangles not checked (${pdf}: no page tree or links readable)`,
+    );
+    return null;
   }
   assert.ok(covered, 'the link rectangles could not be read');
   return covered;
