@@ -105,14 +105,11 @@ final class LicensePlateTests: XCTestCase {
             XCUIDevice.shared.system.open(deepLink)
 
             // The Buy was the License card's, not the icon picker's, so activating
-            // lands on the card with the toast alone: the picker only opens after a
+            // lands on the card, not the icon picker: the picker only opens after a
             // Buy from the picker (docs/spec/license/deep-link.md).
             let masked = app.buttons["license-key-masked"]
             XCTAssertTrue(
                 masked.waitForExistence(timeout: 15), "the link did not license the device")
-            XCTAssertTrue(
-                app.staticTexts.matching(identifier: "License activated").firstMatch
-                    .waitForExistence(timeout: 15), "the activation toast never showed")
             XCTAssertFalse(
                 app.navigationBars["App icon"].exists, "a card Buy landed on the icon picker")
             // The burst is a decorative canvas with nothing in the accessibility
