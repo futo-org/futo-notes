@@ -1,4 +1,4 @@
-use crate::{InlineFormat, ToolbarList, ToolbarState};
+use crate::{InlineFormat, ToolbarCommand, ToolbarList, ToolbarState};
 
 /// The toolbar manifest ids (packages/editor/src/toolbar.ts) to light and to dim for one
 /// engine selection state. A name map over engine facts: no rule lives here.
@@ -44,6 +44,32 @@ pub fn toolbar_highlights(state: &ToolbarState) -> ToolbarHighlights {
     let mut disabled = Vec::new();
     if !state.inline_allowed {
         disabled.extend(["bold", "italic", "strikethrough", "link"]);
+    }
+    // `allowed` lists each command that would act at the selection now: a host greys every
+    // button whose command is left out (portable-core/block-commands.md).
+    for (command, ids) in [
+        (ToolbarCommand::Bold, &["bold"][..]),
+        (ToolbarCommand::Italic, &["italic"]),
+        (ToolbarCommand::Strike, &["strikethrough"]),
+        (ToolbarCommand::Link, &["link"]),
+        (
+            ToolbarCommand::Heading,
+            &["heading-1", "heading-2", "heading-3"],
+        ),
+        (ToolbarCommand::Quote, &["quote"]),
+        (ToolbarCommand::BulletList, &["bullet-list"]),
+        (ToolbarCommand::OrderedList, &["ordered-list"]),
+        (ToolbarCommand::TaskList, &["task-list"]),
+        (ToolbarCommand::CodeBlock, &["code-block"]),
+        (ToolbarCommand::Image, &["camera", "image"]),
+    ] {
+        if !state.allowed.contains(&command) {
+            for id in ids {
+                if !disabled.contains(id) {
+                    disabled.push(id);
+                }
+            }
+        }
     }
     for (off, id) in [
         (!state.can_indent, "indent"),

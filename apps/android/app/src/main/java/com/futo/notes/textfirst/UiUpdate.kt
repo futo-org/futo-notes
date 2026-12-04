@@ -121,15 +121,12 @@ internal class KeyTimings(
         get() = (posted - input) + (applyEnd - applyStart) + (drawEnd - drawStart)
 }
 
-/** Toolbar-facing common state for the selection, or carried state at a collapsed caret. */
+/** The toolbar ids the engine lights and dims at the selection (Rust `toolbar_highlights`). */
 internal data class CaretState(
-    val formats: Set<EditorInlineFormat>,
-    val heading: Int,
-    val quote: Boolean,
-    val list: ListMarker?,
-    val code: Boolean,
-    val mixed: Boolean = false,
+    val active: Set<String> = emptySet(),
     val disabled: Set<String> = emptySet(),
 ) {
-    companion object { val Empty = CaretState(emptySet(), 0, false, null, false) }
+    val code get() = "code-block" in active
+    val onListLine get() = "bullet-list" in active || "ordered-list" in active || "task-list" in active
+    companion object { val Empty = CaretState() }
 }

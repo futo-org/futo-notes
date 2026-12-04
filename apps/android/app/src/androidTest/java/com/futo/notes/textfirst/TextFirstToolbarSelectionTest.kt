@@ -44,19 +44,19 @@ class TextFirstToolbarSelectionTest {
             Triple("strike", "strikethrough", "strikethrough"),
         )) {
             selectInView(word)
-            compose.waitUntil(5_000) { id in toolbarActive(controller.caret) }
+            compose.waitUntil(5_000) { id in controller.caret.active }
             assertActive(key)
             reopenToolbar()
             assertActive(key)
         }
         selectInView("plain")
-        compose.waitUntil(5_000) { "bold" !in toolbarActive(controller.caret) && "italic" !in toolbarActive(controller.caret) && "strikethrough" !in toolbarActive(controller.caret) }
-        assertEquals(emptySet<String>(), toolbarActive(controller.caret).intersect(setOf("bold", "italic", "strikethrough")))
+        compose.waitUntil(5_000) { "bold" !in controller.caret.active && "italic" !in controller.caret.active && "strikethrough" !in controller.caret.active }
+        assertEquals(emptySet<String>(), controller.caret.active.intersect(setOf("bold", "italic", "strikethrough")))
     }
 
     @Test fun selectingAnOrderedListLightsItsToolbarButtonAfterReopening() = exercise {
         selectInView("numbered")
-        compose.waitUntil(5_000) { "ordered-list" in toolbarActive(controller.caret) }
+        compose.waitUntil(5_000) { "ordered-list" in controller.caret.active }
         assertActive("orderedList")
         reopenToolbar()
         assertActive("orderedList")

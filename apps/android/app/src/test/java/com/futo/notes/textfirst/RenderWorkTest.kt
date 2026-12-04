@@ -23,7 +23,7 @@ class RenderWorkTest {
         assertEquals(6_001, rawPrefixEnd(text, 6_001))
     }
     @Test fun anEmptyMirrorDeltaDoesNotRequestAResetBeyondTheRenderedPrefix() {
-        val mirror = DisplayMirror().apply { reset("X".repeat(20_000)) }
+        val mirror = DisplayMirror(newRust = null).apply { reset("X".repeat(20_000)) }
         val edits = mutableListOf<TextEdit>()
         mirror.replace(20_000, 20_000, "", edits)
         assertTrue("source/style revisions may contain no display-text mutation", edits.isEmpty())

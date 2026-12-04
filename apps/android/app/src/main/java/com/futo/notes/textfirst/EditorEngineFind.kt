@@ -1,6 +1,5 @@
 package com.futo.notes.textfirst
 
-import uniffi.futo_notes_ffi.EditorByteRange
 import uniffi.futo_notes_ffi.EditorFindLanding
 import uniffi.futo_notes_ffi.EditorFindReport
 import uniffi.futo_notes_ffi.EditorSessionException
@@ -9,8 +8,8 @@ import uniffi.futo_notes_ffi.NativeEditorSession
 import uniffi.futo_notes_ffi.editorFindScan
 
 // Find over the note. Matching, stepping, table barriers and rebasing are the
-// canonical editor's; this file only converts its display byte ranges to the
-// view's UTF-16 and lands on a match through the shared display selection.
+// canonical editor's; this file only lands on a match through the shared display
+// selection and hands the view Rust's UTF-16 marks.
 // Find never edits source, so it adds no Undo action and no recovery record.
 
 private const val FIND_REFRESH_MS = 150L
@@ -44,7 +43,7 @@ internal fun EditorEngine.findCommand(done: (FindSnapshot?) -> Unit, block: (Nat
                 finishStreaming()
                 val (report, reveal) = block(s)
                 find.open = report.open
-                result = snapshot(s, report, reveal)
+                result = snapshot(s, reveal)
                 ui.post { sink.onFind(result) }
             }
         } catch (e: EditorSessionException) {
@@ -111,28 +110,26 @@ internal fun EditorEngine.refreshFind() {
                         val live = session
                         if (closed || live == null || result == null) return@post
                         try {
-                            live.findApplyScan(result)?.let { applied ->
-                                if (mirror.overlay == null) { val snap = snapshot(live, applied, false); ui.post { sink.onFind(snap) } }
+                            if (live.findApplyScan(result) != null && mirror.overlay == null) {
+                                val snap = snapshot(live, false)
+                                ui.post { sink.onFind(snap) }
                             }
                         } catch (e: EditorSessionException) { handleFailure(e) }
                     }
                 }
             }
         }
-        val snap = snapshot(s, report, false)
+        val snap = snapshot(s, false)
         ui.post { sink.onFind(snap) }
     } catch (e: EditorSessionException) { handleFailure(e) }
 }
 
-private fun EditorEngine.snapshot(s: NativeEditorSession, report: EditorFindReport, reveal: Boolean): FindSnapshot {
-    // Matches are drawn in the mirror's coordinates; while a composition overlays
-    // it they would be off by the marked text, so highlights wait for its end.
-    val matches = if (!report.open || report.total == 0uL || mirror.overlay != null) emptyList() else
-        s.findMatches(rev, EditorByteRange(0u, mirror.utf8Length.toULong())).map { mirror.toUtf16(it.start.toInt()) to mirror.toUtf16(it.end.toInt()) }
-    val target = if (reveal) (report.currentRange ?: report.reveal) else null
+/** The find state as paintable UTF-16 marks (Rust `find_snapshot`); highlights wait out a composition. */
+private fun EditorEngine.snapshot(s: NativeEditorSession, reveal: Boolean): FindSnapshot {
+    val found = s.findSnapshot(rev, mirror.rustMirror, mirror.overlay != null, reveal)
     return FindSnapshot(
-        open = report.open, query = report.query, total = report.total.toInt(), current = report.current.toInt(),
-        stale = report.stale, matches = matches,
-        reveal = target?.let { mirror.toUtf16(it.start.toInt()) to mirror.toUtf16(it.end.toInt()) },
+        open = found.open, query = found.query, total = found.total.toInt(), current = found.current.toInt(),
+        stale = found.stale, matches = found.matches.map { it.start.toInt() to it.end.toInt() },
+        reveal = found.reveal?.let { it.start.toInt() to it.end.toInt() },
     )
 }

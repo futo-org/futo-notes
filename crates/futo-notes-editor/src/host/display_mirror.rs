@@ -12,6 +12,9 @@ pub enum MirrorError {
     SplitCharacter,
     /// Start after end.
     Reversed,
+    /// A change made against a revision other than the one the mirror is at: the host applied
+    /// changes out of order, or missed one.
+    StaleRevision,
 }
 
 /// How far past its target a slice may run to reach a blank line, in slices.
@@ -45,17 +48,31 @@ const SLACK_REACH: usize = 1024;
 #[derive(Debug, Clone, Default)]
 pub struct DisplayMirror {
     rope: Rope,
+    /// The engine revision the text is at, for a host that tells the mirror
+    /// ([`set_revision`](Self::set_revision)); [`apply_change_at`](Self::apply_change_at) checks it.
+    revision: Option<u64>,
 }
 
 impl DisplayMirror {
     pub fn new(display: &str) -> Self {
         Self {
             rope: Rope::from_str(display),
+            revision: None,
         }
     }
 
     pub fn reset(&mut self, display: &str) {
         self.rope = Rope::from_str(display);
+    }
+
+    /// Record the engine revision the text is at (after a reset, a selection change or any other
+    /// step that advanced it without changing the text).
+    pub fn set_revision(&mut self, revision: u64) {
+        self.revision = Some(revision);
+    }
+
+    pub fn revision(&self) -> Option<u64> {
+        self.revision
     }
 
     pub fn byte_len(&self) -> usize {
@@ -308,6 +325,26 @@ impl DisplayMirror {
             return Err(MirrorError::Reversed);
         }
         Ok((self.byte_to_utf16(start)?, self.byte_to_utf16(end)?))
+    }
+
+    /// [`apply_change`](Self::apply_change) for a change the engine made at revision `previous`,
+    /// leaving the mirror at `revision`. Refused, with nothing changed, unless the mirror is at
+    /// `previous`: a change applied out of order would corrupt every later offset.
+    pub fn apply_change_at(
+        &mut self,
+        previous: u64,
+        revision: u64,
+        start: usize,
+        end: usize,
+        inserted: &str,
+        selection: (usize, usize),
+    ) -> Result<MirrorEdit, MirrorError> {
+        if self.revision != Some(previous) {
+            return Err(MirrorError::StaleRevision);
+        }
+        let edit = self.apply_change(start, end, inserted, selection)?;
+        self.revision = Some(revision);
+        Ok(edit)
     }
 
     /// Apply one engine change: `[start, end)` of the previous display (bytes)

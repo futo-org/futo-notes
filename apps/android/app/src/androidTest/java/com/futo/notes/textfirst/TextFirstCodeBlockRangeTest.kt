@@ -18,18 +18,18 @@ class TextFirstCodeBlockRangeTest {
         withTimeout(5_000) { while (view.selectionStart != at) delay(20) }
     }
 
-    private suspend fun tapHeader(c: TextFirstController, action: CodeBlockAction) {
+    private suspend fun tapHeader(c: TextFirstController, action: CodeBlockAction, codeStart: String = "abc") {
         val view = c.view
-        val start = view.editableText.indexOf("abc")
+        val start = view.editableText.indexOf(codeStart)
         withTimeout(5_000) { while (view.codeChrome.areaOf(start, action) == null) delay(20) }
         val area = view.codeChrome.areaOf(start, action)!!
         tapNoteAt(view, view.totalPaddingLeft + area.centerX(), view.totalPaddingTop - view.scrollY + area.centerY())
     }
 
-    private suspend fun copied(c: TextFirstController): String {
+    private suspend fun copied(c: TextFirstController, codeStart: String = "abc"): String {
         val clipboard = c.view.context.getSystemService(ClipboardManager::class.java)
         clipboard.setText("")
-        tapHeader(c, CodeBlockAction.COPY_CODE)
+        tapHeader(c, CodeBlockAction.COPY_CODE, codeStart)
         withTimeout(5_000) { while (clipboard.primaryClip?.getItemAt(0)?.text?.toString().isNullOrEmpty()) delay(50) }
         return clipboard.primaryClip!!.getItemAt(0).text.toString()
     }
@@ -98,5 +98,26 @@ class TextFirstCodeBlockRangeTest {
         val copied = clipboard.primaryClip!!.getItemAt(0).text.toString()
         assertEquals("line 300", copied.lines().last())
         assertEquals(true, copied.contains("line 280xyz"))
+    }
+
+    /**
+     * The copy glyph of a block whose first code character is outside the BMP crashed the editor thread: it asked the
+     * engine for the span at `start..start + 1` UTF-16 units, which ends inside the surrogate pair.
+     */
+    @Test fun copyOfABlockThatStartsWithAnEmojiTakesTheWholeCode() = textFirstSession("intro\n\n```txt\n\uD83D\uDE00 smile\nsecond\n```\n\nend") { c ->
+        assertEquals("\uD83D\uDE00 smile\nsecond", copied(c, "\uD83D\uDE00"))
+    }
+
+    @Test fun copyOfABlockThatStartsWithAFlagTakesTheWholeCode() = textFirstSession("intro\n\n```txt\n\uD83C\uDDFA\uD83C\uDDF8 flag\n```\n\nend") { c ->
+        assertEquals("\uD83C\uDDFA\uD83C\uDDF8 flag", copied(c, "\uD83C\uDDFA"))
+    }
+
+    @Test fun copyOfABlockThatStartsWithAFamilyTakesTheWholeCode() = textFirstSession("intro\n\n```txt\n\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67 family\n```\n\nend") { c ->
+        assertEquals("\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67 family", copied(c, "\uD83D\uDC68"))
+    }
+
+    /** A block whose code is only an emoji: the range runs to the end of the note's text. */
+    @Test fun copyOfABlockHoldingOnlyAnEmojiTakesIt() = textFirstSession("```txt\n\uD83D\uDE00\n```") { c ->
+        assertEquals("\uD83D\uDE00", copied(c, "\uD83D\uDE00"))
     }
 }
