@@ -38,7 +38,8 @@
           "closeTab": "Tab schließen",
           "closeWindow": "Fenster schließen",
           "quit": "{appName} beenden",
-          "toggleSidebar": "Seitenleiste ein-/ausblenden"
+          "toggleSidebar": "Seitenleiste ein-/ausblenden",
+          "pasteAndMatchStyle": "Einfügen und Stil anpassen"
         }
       }
     },
@@ -116,7 +117,8 @@
       "about": {
         "openSource": "Open Source",
         "version": "App-Version",
-        "versionLine": "FUTO Notes Version {version}"
+        "versionLine": "FUTO Notes Version {version}",
+        "versionCopied": "Versionsnummer kopiert"
       },
       "danger": {
         "fullReset": "Vollständig zurücksetzen",
@@ -146,10 +148,13 @@
             "deleteHttp500": "Löschen 500",
             "networkWithoutStatus": "Netzwerk (kein Status)",
             "threeFailures": "3 Fehlschläge",
-            "subscriptionRequired": "Abgelehnt 402 (Sync pausiert)",
-            "quotaExceeded": "Abgelehnt 507 (Tresor voll)"
+            "subscriptionRequired": "Abgelehnt 402 (Sync pausiert)"
           },
           "successfulSync": "Erfolgreiche Synchronisierung"
+        },
+        "testLicense": {
+          "activate": "Testlizenz aktivieren",
+          "description": "Schaltet diesen Dev-Build mit dem Staging-Testschlüssel zwischen „Lizenziert“ und „Nicht lizenziert“ um. Funktioniert offline."
         }
       },
       "dialogs": {
@@ -250,7 +255,9 @@
           "emptyActionHint": "Tippe auf +, um eine Notiz hinzuzufügen."
         },
         "ios": {
-          "emptyActionHint": "Tippe auf das Verfassen-Symbol, um eine Notiz hinzuzufügen."
+          "emptyActionHint": "Tippe auf das Verfassen-Symbol, um eine Notiz hinzuzufügen.",
+          "noNoteSelected": "Keine Notiz ausgewählt",
+          "noNoteSelectedHint": "Wähle eine Notiz aus der Liste oder erstelle eine neue."
         },
         "desktopEmptyHint": "Noch keine Notizen. Klicke auf +, um eine zu erstellen."
       },
@@ -289,10 +296,6 @@
       "save": {
         "failedPending": "Notiz konnte nicht gespeichert werden. Deine Änderungen sind noch ausstehend.",
         "conflictCopy": "Widersprüchliche Änderungen in einer Kopie gespeichert",
-        "localEditsKept": "Deine lokalen Änderungen bleiben erhalten",
-        "peerDeletedDraftOpen": "Diese Notiz wurde an anderer Stelle gelöscht. Dein Entwurf ist noch geöffnet.",
-        "peerChangedDraftOpen": "Diese Notiz wurde an anderer Stelle geändert. Dein Entwurf ist noch geöffnet.",
-        "refreshFailedDraftOpen": "Die geöffnete Notiz konnte nicht aktualisiert werden. Dein Entwurf ist noch geöffnet.",
         "openNoteDeletedKeepingDraft": "Geöffnete Notiz wurde gelöscht; der lokale Entwurf bleibt erhalten",
         "retry": "Erneut speichern",
         "discard": "Änderungen verwerfen",
@@ -300,12 +303,7 @@
         "discardWarning": "Deine ungespeicherten Änderungen gehen verloren."
       },
       "navigation": {
-        "renamePending": "Notiz konnte nicht umbenannt werden. Die Navigation ist pausiert, solange dein Titel aussteht.",
-        "saveFailed": "Notiz konnte nicht gespeichert werden. Die Navigation ist pausiert, solange deine Änderungen ausstehen.",
         "unflushed": "Der Editor hat deine letzten Änderungen noch nicht übergeben. Versuche erneut, die Notiz zu verlassen."
-      },
-      "move": {
-        "saveFailed": "Notiz konnte nicht gespeichert werden. Das Verschieben ist pausiert, solange deine Änderungen ausstehen."
       },
       "errors": {
         "createFailed": "Notiz konnte nicht erstellt werden. Versuche es erneut.",
@@ -387,6 +385,34 @@
         "recoverableConfirmation": "Diesen Ordner löschen? Notizen darin werden in den übergeordneten Ordner verschoben.",
         "preservingContentsConfirmation": "Diesen Ordner löschen? Notizen und andere Dateien darin werden in den übergeordneten Ordner verschoben. Bei gleichem Dateinamen entsteht eine nummerierte Kopie.",
         "permanentConfirmation": "Diesen Ordner löschen? Notizen darin werden in den übergeordneten Ordner verschoben. Alles andere darin wird endgültig gelöscht.",
+        "namedTitle": "„{folderName}“ löschen?",
+        "emptyMessage": "Dieser Ordner ist leer.",
+        "keptNotesMessage": {
+          "plural": "count",
+          "variants": {
+            "one": "Die darin enthaltene Notiz bleibt erhalten, es sei denn, du löschst sie ebenfalls.",
+            "other": "Die {count} darin enthaltenen Notizen bleiben erhalten, es sei denn, du löschst sie ebenfalls."
+          }
+        },
+        "folderOnly": "Nur Ordner löschen",
+        "folderAndNotes": "Ordner und Notizen löschen…",
+        "notesTitle": {
+          "plural": "count",
+          "variants": {
+            "one": "{count} Notiz löschen?",
+            "other": "{count} Notizen löschen?"
+          }
+        },
+        "notesWarning": "„{folderName}“ und alle darin enthaltenen Notizen werden von allen deinen Geräten gelöscht. Das kann nicht rückgängig gemacht werden.",
+        "andMore": "und {count} weitere",
+        "deleteAll": "Alle löschen",
+        "keptToast": {
+          "plural": "count",
+          "variants": {
+            "one": "{count} Notiz aus „{folderName}“ behalten",
+            "other": "{count} Notizen aus „{folderName}“ behalten"
+          }
+        },
         "movedNotes": {
           "plural": "count",
           "variants": {
@@ -493,7 +519,8 @@
         "add": "Hinzufügen",
         "update": "Aktualisieren",
         "addAccessibilityLabel": "Link hinzufügen",
-        "updateAccessibilityLabel": "Link aktualisieren"
+        "updateAccessibilityLabel": "Link aktualisieren",
+        "failed": "Der Link konnte nicht aktualisiert werden. Möglicherweise hat sich der Text geändert. Brich ab und versuche es erneut."
       },
       "find": {
         "open": "In Notiz suchen",
@@ -544,7 +571,6 @@
       },
       "images": {
         "unsupportedType": "Nicht unterstützter Bildtyp",
-        "pasteFailed": "Bild konnte nicht eingefügt werden",
         "cameraUnavailable": "Keine Kamera-App verfügbar",
         "cameraPermission": {
           "refused": "FUTO Notes benötigt Zugriff auf die Kamera, um ein Foto aufzunehmen",
@@ -561,32 +587,32 @@
         "insertAfter": "Danach einfügen",
         "delete": "Löschen",
         "columnOptionsAccessibilityLabel": "Spaltenoptionen",
-        "rowOptionsAccessibilityLabel": "Zeilenoptionen",
-        "headerRowMustStayFirst": "Die Kopfzeile muss an erster Stelle bleiben.",
-        "headerRowCannotBeDeleted": "Die Kopfzeile kann nicht gelöscht werden.",
-        "needsAtLeastOneRow": "Eine Tabelle braucht mindestens eine Zeile.",
-        "needsAtLeastOneColumn": "Eine Tabelle braucht mindestens eine Spalte."
+        "rowOptionsAccessibilityLabel": "Zeilenoptionen"
       },
       "progressiveLoad": {
-        "loadingRest": "Der Rest dieser Notiz wird geladen…"
-      },
-      "loadFailed": {
-        "heading": "Diese Notiz konnte nicht angezeigt werden.",
-        "body": "Diese Version des Editors kann ihr Markdown nicht lesen, daher wird sie schreibgeschützt angezeigt. Auf dem Datenträger wurde nichts verändert."
+        "opening": "Notiz wird geöffnet…"
       },
       "android": {
-        "bridgeVersionMismatch": "Bridge-Versionen stimmen nicht überein: Editor v{editorVersion}, nativ v{nativeVersion}",
-        "legacyWebView": {
-          "heading": "Android System WebView aktualisieren",
-          "body": "Der Editor konnte in der WebView dieses Geräts nicht starten. Er benötigt Chromium {minimumVersion} oder neuer; diese meldet Chromium {currentVersion}. WebView-Anbieter: {provider}. Aktualisiere die System WebView über deinen App-Store und öffne die Notiz dann erneut.",
-          "bodyWithoutVersion": "Der Editor konnte in der WebView dieses Geräts nicht starten. Er benötigt Chromium {minimumVersion} oder neuer. WebView-Anbieter: {provider}. Aktualisiere die System WebView über deinen App-Store und öffne die Notiz dann erneut.",
-          "bodyWithoutProvider": "Der Editor konnte in der WebView dieses Geräts nicht starten. Er benötigt Chromium {minimumVersion} oder neuer; diese meldet Chromium {currentVersion}. Aktualisiere die System WebView über deinen App-Store und öffne die Notiz dann erneut.",
-          "bodyGeneric": "Der Editor konnte in der WebView dieses Geräts nicht starten. Er benötigt Chromium {minimumVersion} oder neuer. Aktualisiere die System WebView über deinen App-Store und öffne die Notiz dann erneut.",
-          "updateAction": "WebView aktualisieren"
-        }
+        "clipboardTooLarge": "Zu viel Text zum Kopieren. Wähle weniger aus und versuche es erneut."
       },
-      "ios": {
-        "bundleMissing": "Der Editor ist nicht verfügbar, weil editor.html im App-Bundle fehlt."
+      "codeBlock": {
+        "addLineAbove": "Zeile darüber hinzufügen",
+        "addLineBelow": "Zeile darunter hinzufügen",
+        "copied": "In die Zwischenablage kopiert",
+        "copyFailed": "Der Code konnte nicht kopiert werden",
+        "copyTitle": "Code kopieren",
+        "namePlaceholder": "Name",
+        "languagePlaceholder": "Sprache"
+      },
+      "table": {
+        "editCell": "Zelle bearbeiten",
+        "addRowAbove": "Darüber hinzufügen",
+        "addRowBelow": "Darunter hinzufügen",
+        "deleteRow": "Zeile löschen",
+        "addColumnLeft": "Links hinzufügen",
+        "addColumnRight": "Rechts hinzufügen",
+        "deleteColumn": "Spalte löschen",
+        "deleteTable": "Tabelle löschen"
       }
     },
     "sync": {
@@ -622,7 +648,8 @@
         "syncing": "Wird synchronisiert…",
         "complete": "Synchronisierung abgeschlossen",
         "error": "Fehler",
-        "upToDateAccessibilityLabel": "Synchronisierung ist auf dem neuesten Stand"
+        "upToDateAccessibilityLabel": "Synchronisierung ist auf dem neuesten Stand",
+        "pausedAccessibilityLabel": "Synchronisierung pausiert. Abonniere, um wieder zu synchronisieren."
       },
       "confirmations": {
         "forgetPasswordTitle": "Gespeichertes Passwort entfernen",
@@ -650,12 +677,12 @@
         "uploadsTooLargeAndUnsupported": "Einige Dateien waren zu groß für den Server oder Proxy: {oversized}. Andere Dateien haben nicht unterstützte Pfade oder Namen: {unsupported}.",
         "unsupportedPaths": "Diese Dateien konnten nicht synchronisiert werden, weil ihre Pfade oder Namen nicht unterstützt werden: {filenames}",
         "writePausedSubscription": "Synchronisierung pausiert. Dein Abo ist abgelaufen, daher werden Änderungen von hier nicht hochgeladen. Notizen von deinen anderen Geräten kommen weiterhin an.",
-        "writePausedQuota": "Tresor ist voll. Du hast deinen gesamten Speicherplatz belegt, daher werden Änderungen von hier nicht hochgeladen.",
         "liveUnavailable": "Die Live-Synchronisierung ist vorübergehend nicht verfügbar. FUTO Notes versucht es weiter.",
         "hostedOffline": "FUTO ist gerade nicht erreichbar. FUTO Notes versucht es weiter.",
         "forgetPasswordFailed": "Das gespeicherte Sync-Passwort konnte nicht entfernt werden.",
         "dismissWithMessageAccessibilityLabel": "Sync-Fehler: {message}. Zum Schließen klicken.",
-        "dismissTitle": "{message} – zum Schließen klicken"
+        "dismissTitle": "{message} – zum Schließen klicken",
+        "accountPendingDeletion": "Dieses FUTO-Konto ist zur Löschung vorgemerkt, daher ist die Synchronisierung gestoppt. Stelle es auf dem Sync-Bildschirm wieder her."
       },
       "hosted": {
         "loading": "Dein Konto wird überprüft…",
@@ -667,13 +694,39 @@
           "body": "Melde dich mit deinem FUTO-Konto an, um deine Notizen zwischen Geräten zu synchronisieren. Deine Notizen werden auf diesem Gerät verschlüsselt, bevor sie hochgeladen werden.",
           "button": "Mit FUTO anmelden",
           "serverLine": "Du meldest dich bei {server} an.",
-          "waiting": "Schließe die Anmeldung in deinem Browser ab."
+          "waiting": "Schließe die Anmeldung in deinem Browser ab.",
+          "returnPage": {
+            "title": "Zurück zu FUTO Notes",
+            "body": "Du kannst diesen Tab schließen. FUTO Notes schließt die Anmeldung ab."
+          },
+          "forgetVault": {
+            "body": "Dieses Gerät besitzt noch den Schlüssel zu einem Tresor aus einer früheren Anmeldung. Um dich mit einem anderen FUTO-Konto anzumelden, musst du ihn zuerst vergessen.",
+            "button": "Diesen Tresor vergessen…",
+            "confirmationTitle": "Diesen Tresor vergessen?",
+            "confirmationBody": "Dieses Gerät vergisst den Schlüssel des Tresors und die zugehörige Anmeldung. Die Notizen auf diesem Gerät bleiben erhalten, werden aber nicht mehr mit diesem Konto synchronisiert. Um sie wieder damit zu synchronisieren, melde dich an und entsperre sie mit dem Tresorpasswort, dem Wiederherstellungsschlüssel oder einem anderen Gerät.",
+            "confirmAction": "Tresor vergessen"
+          }
         },
         "subscribe": {
           "title": "FUTO-Sync abonnieren",
           "body": "Für die Synchronisierung ist ein Abo nötig. Der Bezahlvorgang öffnet sich in deinem Browser, und die App übernimmt das Ergebnis von selbst.",
           "button": "Abonnieren",
-          "waiting": "Schließe den Bezahlvorgang in deinem Browser ab."
+          "waiting": "Schließe den Bezahlvorgang in deinem Browser ab.",
+          "checkAgain": "Ich habe abonniert",
+          "unavailable": "Dieser Server verkauft keine Abos im Web, daher kannst du von diesem Computer aus nicht abonnieren.",
+          "store": {
+            "body": "Für die Synchronisierung ist ein Abo nötig, damit deine verschlüsselten Notizen bei FUTO gespeichert bleiben.",
+            "appStoreButton": "Im App Store abonnieren",
+            "playButton": "Bei Google Play abonnieren",
+            "price": "{price} pro Monat",
+            "termsAppStore": "Verlängert sich jeden Monat automatisch zu diesem Preis, bis du kündigst. Die Zahlung wird deinem Apple Account belastet. Kündige in den Einstellungen deines App-Store-Kontos mindestens 24 Stunden vor der Verlängerung, um die nächste Abbuchung zu vermeiden.",
+            "termsPlay": "Verlängert sich jeden Monat automatisch zu diesem Preis, bis du kündigst. Die Zahlung wird deinem Google-Play-Konto belastet. Du kannst jederzeit in den Abos bei Google Play kündigen.",
+            "privacyPolicy": "Datenschutzerklärung",
+            "termsOfUse": "Nutzungsbedingungen",
+            "restore": "Käufe wiederherstellen",
+            "pending": "Dein Kauf wartet auf Genehmigung. Die Synchronisierung startet, sobald der Store ihn bestätigt.",
+            "restoreNothing": "Es wurde kein Abo zum Wiederherstellen gefunden."
+          }
         },
         "vaultPassword": {
           "label": "Tresorpasswort",
@@ -804,8 +857,8 @@
         },
         "account": {
           "heading": "FUTO-Konto",
-          "storage": "{used} von {quota} belegt",
           "manageSubscription": "Abo verwalten",
+          "manageAccount": "FUTO-Konto verwalten",
           "changeVaultPassword": "Tresorpasswort ändern",
           "newRecoveryKey": "Neuer Wiederherstellungsschlüssel",
           "signOut": "Abmelden",
@@ -818,6 +871,26 @@
             "none": "Kein Abo",
             "paused": "Pausiert",
             "incomplete": "Zahlung nicht abgeschlossen"
+          },
+          "region": "Speicherregion: {region}",
+          "manageOnWebsite": "Verwalte dein Abo auf {site} in deinem Webbrowser.",
+          "devices": "Geräte",
+          "usage": "{size} belegt",
+          "source": {
+            "web": "Im Web gekauft",
+            "appStore": "Im App Store gekauft",
+            "play": "Bei Google Play gekauft"
+          },
+          "managedInAppStore": "Verwalte dieses Abo im App Store, auf dem Gerät, mit dem du es gekauft hast.",
+          "managedInPlay": "Verwalte dieses Abo bei Google Play, auf dem Gerät, mit dem du es gekauft hast.",
+          "delete": {
+            "heading": "Konto löschen",
+            "body": "Dein FUTO-Konto und die bei FUTO gespeicherten Notizen werden nach 30 Tagen gelöscht. Bis dahin kannst du es wiederherstellen.",
+            "button": "Konto löschen…",
+            "confirmationTitle": "Dein FUTO-Konto löschen?",
+            "confirmationBody": "Dein Konto und die bei FUTO gespeicherten verschlüsselten Notizen werden in 30 Tagen gelöscht, und deine anderen Geräte werden jetzt abgemeldet. Die Notizen auf diesem Gerät bleiben erhalten. Möglicherweise musst du dich zur Bestätigung erneut anmelden. Ein im App Store abgeschlossenes Abo musst du dort kündigen.",
+            "confirmAction": "Konto löschen",
+            "reauthenticating": "Melde dich in deinem Browser erneut an, um die Löschung zu bestätigen."
           }
         },
         "banner": {
@@ -825,21 +898,16 @@
             "title": "Synchronisierung pausiert",
             "body": "Dein Abo ist abgelaufen, daher werden Änderungen von hier nicht hochgeladen. Notizen von deinen anderen Geräten kommen weiterhin an.",
             "action": "Abonnieren"
-          },
-          "vaultFull": {
-            "title": "Tresor ist voll",
-            "body": "Du hast deinen gesamten Speicherplatz belegt, daher werden Änderungen von hier nicht hochgeladen.",
-            "action": "Abo verwalten"
           }
         },
         "signOut": {
           "confirmationTitle": "Abmelden",
-          "confirmationBody": "Auf diesem Gerät von FUTO-Sync abmelden? Deine Notizen bleiben auf diesem Computer, und die Synchronisierung stoppt, bis du dich wieder anmeldest.",
+          "confirmationBody": "Auf diesem Computer von FUTO Notes und in deinem Browser von deinem FUTO-Konto abmelden? Deine Notizen bleiben auf diesem Computer, und die Synchronisierung stoppt, bis du dich wieder anmeldest.",
           "ios": {
-            "confirmationBody": "Auf diesem Gerät von FUTO-Sync abmelden? Deine Notizen bleiben auf diesem Gerät, und die Synchronisierung stoppt, bis du dich wieder anmeldest."
+            "confirmationBody": "Auf diesem Gerät von FUTO Notes und in deinem Browser von deinem FUTO-Konto abmelden? Deine Notizen bleiben auf diesem Gerät, und die Synchronisierung stoppt, bis du dich wieder anmeldest."
           },
           "android": {
-            "confirmationBody": "Auf diesem Gerät von FUTO-Sync abmelden? Deine Notizen bleiben auf diesem Gerät, und die Synchronisierung stoppt, bis du dich wieder anmeldest."
+            "confirmationBody": "Auf diesem Gerät von FUTO Notes und in deinem Browser von deinem FUTO-Konto abmelden? Deine Notizen bleiben auf diesem Gerät, und die Synchronisierung stoppt, bis du dich wieder anmeldest."
           }
         },
         "errors": {
@@ -861,7 +929,7 @@
           "noRecoveryKey": "Dieser Tresor hat keinen Wiederherstellungsschlüssel.",
           "secretStore": "Der Schlüsselspeicher dieses Geräts hat die Anfrage abgelehnt. Es wurde nichts gespeichert.",
           "crypto": "Das Schlüsselmaterial des Tresors konnte nicht gelesen werden.",
-          "pairingCodeInvalid": "Das ist kein Kopplungscode von FUTO Notes.",
+          "pairingCodeInvalid": "Das ist kein Kopplungscode von FUTO Notes. Wenn er von FUTO Notes stammt, aktualisiere die App auf beiden Geräten.",
           "pairingRefused": "Dieser Kopplungscode ist nicht mehr gültig. Lass auf dem anderen Gerät einen neuen anzeigen.",
           "pairingAlreadyKeyed": "Ein anderes Gerät hat diesen Kopplungscode bereits beantwortet. Lass einen neuen anzeigen.",
           "pairingExpired": "Dieser Kopplungscode ist abgelaufen. Lass einen neuen anzeigen.",
@@ -870,7 +938,50 @@
           "checkoutGaveUp": "Der Bezahlvorgang ist noch nicht durchgekommen. Versuche es gleich noch einmal.",
           "noBrowser": "Dieses Gerät hat keinen Browser für die Anmeldung.",
           "unexpected": "Etwas ist schiefgelaufen. Versuche es erneut.",
-          "vaultKeyChangedElsewhere": "Der Schlüssel deines Tresors wurde auf einem anderen Gerät geändert. Versuche es erneut."
+          "vaultKeyChangedElsewhere": "Der Schlüssel deines Tresors wurde auf einem anderen Gerät geändert. Versuche es erneut.",
+          "signInMismatch": "Diese Anmeldung wurde nicht auf diesem Gerät gestartet. Melde dich erneut mit FUTO an.",
+          "signInTimedOut": "Der Browser hat sich nicht rechtzeitig zurückgemeldet. Melde dich erneut mit FUTO an.",
+          "signInRefused": "Die Anmeldung wurde abgebrochen oder abgelehnt. Versuche es erneut.",
+          "signUpNotAllowed": "Neue FUTO-Konten sind auf freigegebene E-Mail-Adressen beschränkt. Melde dich mit einer freigegebenen Adresse oder einem bestehenden Konto an.",
+          "signInAccountChanged": "Der Tresor dieses Geräts gehört zu einem anderen FUTO-Konto. Melde dich mit diesem Konto an oder vergiss zuerst diesen Tresor.",
+          "reauthenticationRequired": "Melde dich erneut an, um zu bestätigen, dass du es bist.",
+          "noRegion": "Wähle zuerst, wo deine Notizen gespeichert werden.",
+          "purgeStarted": "Dieses Konto kann nicht mehr wiederhergestellt werden.",
+          "accountPendingDeletion": "Dieses Konto ist zur Löschung vorgemerkt. Stelle es wieder her, um erneut zu synchronisieren.",
+          "billingUnavailable": "Abos sind gerade nicht verfügbar. Versuche es später erneut.",
+          "storeSubscriptionOwnedElsewhere": "Dieses Store-Abo gehört zu einem anderen FUTO-Konto. Melde dich mit diesem Konto an, um es zu verwenden.",
+          "invalidPurchase": "Der Store hat diesen Kauf nicht bestätigt.",
+          "sessionNotFound": "Dieses Gerät ist bereits abgemeldet.",
+          "alreadySubscribed": "Dieses Konto hat bereits ein Abo.",
+          "managedByStore": "Dieses Abo wird in dem Store verwaltet, bei dem du es gekauft hast."
+        },
+        "region": {
+          "title": "Wähle, wo deine Notizen gespeichert werden",
+          "body": "FUTO speichert deine verschlüsselten Notizen in der Region, die du wählst.",
+          "permanent": "Diese Wahl ist dauerhaft. Sie kann später nicht geändert werden.",
+          "listAccessibilityLabel": "Speicherregionen",
+          "button": "Diese Region verwenden"
+        },
+        "pendingDeletion": {
+          "title": "Dein Konto ist zur Löschung vorgemerkt",
+          "body": "Die Synchronisierung ist gestoppt. Dein Konto und die bei FUTO gespeicherten Notizen werden am {date} gelöscht, wenn du es nicht wiederherstellst. Die Notizen auf diesem Gerät bleiben erhalten.",
+          "bodyNoDate": "Die Synchronisierung ist gestoppt. Dein Konto und die bei FUTO gespeicherten Notizen werden gelöscht, wenn du es nicht wiederherstellst. Die Notizen auf diesem Gerät bleiben erhalten.",
+          "restore": "Konto wiederherstellen"
+        },
+        "devices": {
+          "thisDevice": "Dieses Gerät",
+          "lastUsed": "Zuletzt verwendet: {when}",
+          "revoke": {
+            "action": "Widerrufen",
+            "confirmationTitle": "Gerät abmelden",
+            "confirmationBody": "{device} von FUTO-Sync abmelden? Es synchronisiert dann nicht mehr, bis sich jemand darauf wieder anmeldet. Seine Notizen bleiben darauf erhalten."
+          },
+          "done": "Fertig",
+          "revokeThis": {
+            "confirmationBody": "Dieses Gerät von FUTO-Sync abmelden? Deine Notizen bleiben darauf erhalten, und die Synchronisierung stoppt, bis du dich wieder anmeldest."
+          },
+          "title": "Angemeldete Geräte",
+          "body": "Wenn du ein Gerät abmeldest, synchronisiert es nicht mehr, bis es sich wieder anmeldet. Seine Notizen bleiben darauf erhalten."
         }
       }
     },
