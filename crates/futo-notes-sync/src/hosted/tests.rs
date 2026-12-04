@@ -14,6 +14,7 @@ use super::*;
 use crate::checkpoint::{self, ConnectedState, ObjectState};
 
 mod cancel_wait;
+mod closest_region;
 mod forget_vault;
 mod saved_vault;
 mod sign_in;

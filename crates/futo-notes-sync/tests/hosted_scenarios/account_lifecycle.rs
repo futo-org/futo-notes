@@ -4,23 +4,26 @@
 use super::accounts::{redirect_uri, this_account, DEVICE_NAME};
 use super::*;
 
-/// A region is chosen once. A second choice — another device, or a retry
-/// after a lost answer — is not an error: the account comes back with the
-/// region it actually has.
+/// A region is chosen once, for the user, by the first step read after
+/// sign-in. A later choice — another device, or a retry after a lost answer —
+/// is not an error: the account comes back with the region it actually has.
 pub async fn a_region_is_chosen_once(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = signed_in_device(base, &secrets).await;
     assert_eq!(
         phone.current_step().await.expect("step"),
-        SetupStep::ChooseRegion
+        SetupStep::Subscribe,
+        "no step asks for a region"
     );
-    let regions = phone.regions().await.expect("regions");
-    let first = phone
-        .choose_region(&regions[0].id)
+    let chosen = phone
+        .account()
         .await
-        .expect("choose a region");
-    let chosen = first.region.expect("a region").id;
+        .expect("account")
+        .region
+        .expect("a region was chosen")
+        .id;
 
+    let regions = phone.regions().await.expect("regions");
     let again = phone
         .choose_region(&regions.last().expect("a region").id)
         .await

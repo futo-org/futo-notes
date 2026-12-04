@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// How long a region may take to answer one timing request before it is
+/// left out of the choice.
+const ROUND_TRIP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
 #[derive(Deserialize)]
 struct RegionBody {
     id: String,
@@ -104,6 +108,22 @@ impl Http {
                 .map(Into::into)
                 .collect(),
         )
+    }
+
+    /// How long one `GET /readyz` takes against this base: a region's
+    /// storage service, which answers it without a token. Any answer counts,
+    /// whatever its status — only the round trip is measured. `None` when
+    /// nothing answers within [`ROUND_TRIP_TIMEOUT`].
+    pub(crate) async fn round_trip(&self) -> Option<std::time::Duration> {
+        let start = std::time::Instant::now();
+        tokio::time::timeout(
+            ROUND_TRIP_TIMEOUT,
+            self.request(Method::GET, "/readyz").send(),
+        )
+        .await
+        .ok()?
+        .ok()?;
+        Some(start.elapsed())
     }
 
     /// `GET /api/account`. Answers while a deletion is pending, which is why

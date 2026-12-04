@@ -12,6 +12,9 @@ use std::path::Path;
 use super::{HostedError, HostedSetup};
 use crate::session::SyncSession;
 
+/// Timed requests per region when choosing one; the first is not counted.
+const ROUND_TRIPS: usize = 4;
+
 /// A storage region the account can live in. The choice is permanent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Region {
@@ -108,6 +111,45 @@ impl HostedSetup {
             Some(account) => Ok(account),
             None => http.account().await,
         }
+    }
+
+    /// Chooses the account's region for the user: the one whose storage
+    /// service this device reaches fastest. Each region is timed
+    /// [`ROUND_TRIPS`] times; the first trip pays for DNS, TCP and TLS and
+    /// is not counted, and the best of the rest is. A region that does not
+    /// answer is left out; when none answers, the deployment's first region
+    /// is chosen. As with [`HostedSetup::choose_region`], a region already
+    /// chosen elsewhere wins.
+    pub(crate) async fn choose_closest_region(&self) -> Result<Account, HostedError> {
+        let regions = self.regions().await?;
+        let Some(first) = regions.first() else {
+            return Err(HostedError::Server(
+                "the server offers no storage region".to_owned(),
+            ));
+        };
+        let mut closest = (first.id.as_str(), std::time::Duration::MAX);
+        for region in &regions {
+            if let Some(best) = self.best_round_trip(&region.endpoint).await {
+                if best < closest.1 {
+                    closest = (region.id.as_str(), best);
+                }
+            }
+        }
+        self.choose_region(closest.0).await
+    }
+
+    /// The best of [`ROUND_TRIPS`] timed requests to `endpoint`, the first
+    /// left out; `None` as soon as one goes unanswered.
+    async fn best_round_trip(&self, endpoint: &str) -> Option<std::time::Duration> {
+        let storage = self.clients.for_base(endpoint).ok()?;
+        let mut best = None;
+        for trip in 0..ROUND_TRIPS {
+            let took = storage.round_trip().await?;
+            if trip > 0 {
+                best = Some(best.map_or(took, |best: std::time::Duration| best.min(took)));
+            }
+        }
+        best
     }
 
     /// Schedules the account's deletion: the purge begins 30 days later
