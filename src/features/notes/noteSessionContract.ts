@@ -56,6 +56,8 @@ export interface NoteSession {
   readonly loading: boolean;
 
   readonly editVersion: number;
+  /** Grows with every note handed to the editor, as the hand-over starts and as it settles. */
+  readonly noteSwitches: number;
   readonly lastEditTime: number;
   /** The title's save is queued or running, or the editor holds an unwritten edit. */
   readonly savePending: boolean;

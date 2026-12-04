@@ -154,6 +154,11 @@
 
   const noteActions = createCurrentNoteActions({
     getActiveNoteId: () => session.originalId,
+    getActiveTitle: () => session.fieldTitle,
+    prepareForPrint: () =>
+      editor?.readyToPrint() ?? Promise.resolve({ links: [], restore: () => {} }),
+    getNoteSwitches: () => session.noteSwitches,
+    getPrintAttachment: () => editor?.printAttachment() ?? null,
     runWithActiveNoteLock: session.runWithSaveLock,
     showToast: showGlobalToast,
     onDeleted: (id) => pruneLocalDeletes([id]),

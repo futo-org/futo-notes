@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { releaseVaultRefusal } from '../../scripts/lib/release-vault.mjs';
 
 const filter = process.argv[2]?.toLowerCase();
 const results = [];
@@ -159,19 +160,17 @@ export async function inScratchNote(run) {
 }
 
 /** The vault the running dev app of this checkout reads (the folder `scripts/tauri-dev.mjs`
- *  names in `.tauri-data/notes-dir-override.json`); never the user's real one. */
-export function devVault() {
-  const overridePath = join(
-    import.meta.dirname,
-    '..',
-    '..',
-    '.tauri-data',
-    'notes-dir-override.json',
-  );
-  const { notesDir } = JSON.parse(readFileSync(overridePath, 'utf8'));
-  if (resolve(notesDir) === join(homedir(), 'Documents', 'futo-notes')) {
-    throw new Error(`Dev vault is the real vault: ${notesDir}`);
-  }
+ *  names in `.tauri-data/notes-dir-override.json`). Stories write and delete notes there, so it
+ *  is never the release vault, a folder inside it or one holding it, however the path reaches
+ *  it (compared by the folder each names on disk, not by spelling). `dataDir` and `home` are
+ *  for tests. */
+export function devVault({
+  dataDir = join(import.meta.dirname, '..', '..', '.tauri-data'),
+  home = homedir(),
+} = {}) {
+  const { notesDir } = JSON.parse(readFileSync(join(dataDir, 'notes-dir-override.json'), 'utf8'));
+  const refusal = releaseVaultRefusal(notesDir, home);
+  if (refusal) throw new Error(`Dev vault: ${refusal}`);
   return notesDir;
 }
 

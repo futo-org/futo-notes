@@ -91,11 +91,13 @@ export function withWikilinks(
 export const LINK_CLASS = 'link';
 
 /** A stretch of a line drawn alike, in UTF-16 units from its start, and its class: its
- *  formats (`bold italic`), `link` on a link and `tag` on a tag. */
+ *  formats (`bold italic`), `link` on a link and `tag` on a tag; on a link, its destination as
+ *  written (drawn on its anchor, lineSegments.ts). */
 export interface ClassedRun {
   start: number;
   end: number;
   className: string;
+  destination?: string;
 }
 
 /** `line`'s formatted runs, its links and its tags as one list of stretches, cut at every edge
@@ -128,7 +130,8 @@ export function classedRuns(line: Line): ClassedRun[] {
     const className = [formatted, linked ? LINK_CLASS : '', tagged ? TAG_CLASS : '']
       .filter((name) => name !== '')
       .join(' ');
-    if (className) classed.push({ start, end, className });
+    if (linked) classed.push({ start, end, className, destination: links[link].destination });
+    else if (className) classed.push({ start, end, className });
   }
   return classed;
 }

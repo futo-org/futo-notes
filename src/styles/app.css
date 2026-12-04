@@ -22,3 +22,5 @@
 @import './theme.css';
 @import './stacking.css';
 @import './base.css';
+/* Export to PDF's paper (print-only); unlayered, last. */
+@import './print.css';

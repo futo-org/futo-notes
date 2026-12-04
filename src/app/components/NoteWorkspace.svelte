@@ -15,6 +15,7 @@
 
   import type { createCurrentNoteActions } from '../createCurrentNoteActions.svelte';
   import DropdownMenu, { type DropdownMenuEntry } from '$shared/dialogs/DropdownMenu.svelte';
+  import { Copy, FileDown, FolderInput, Trash2 } from '@lucide/svelte';
   import { ANSWER_PARAM, throughConfirmation } from '$app/puppet/puppetConfirm';
   import {
     puppetRefusal,
@@ -42,6 +43,8 @@
     | 'hasFocus'
     | 'isComposing'
     | 'refreshDecorations'
+    | 'readyToPrint'
+    | 'printAttachment'
     | 'openFind'
     | 'stepFind'
     | 'setFindQuery'
@@ -83,21 +86,38 @@
   let headerTags = $state<string[]>([]);
   let headerTagEdits = $state<HeaderTagEdits | null>(null);
 
-  // Move and Delete write to the vault; an unusable one disables them. A development build
+  // Move and Delete write to the vault; an unusable one disables them. Export to PDF only reads
+  // the page, so it stays on offer (desktop only: it prints the window). A development build
   // adds the desktop editor's debug toggles.
   const noteMenuEntries: DropdownMenuEntry[] = $derived([
-    { label: { path: 'notes.actions.copyFilePath' }, onclick: () => void actions.copyFilePath() },
+    {
+      label: { path: 'notes.actions.copyFilePath' },
+      onclick: () => void actions.copyFilePath(),
+      icon: Copy,
+    },
+    ...(actions.canExportPdf
+      ? [
+          {
+            label: { path: 'notes.actions.exportToPdf' },
+            onclick: () => void actions.exportToPdf(),
+            testId: 'note-menu-export-pdf',
+            icon: FileDown,
+          },
+        ]
+      : []),
     {
       label: { path: 'notes.actions.moveToFolder' },
       onclick: () => actions.openMovePicker(),
       testId: 'note-menu-move',
       disabled: vaultAvailability.unavailable,
+      icon: FolderInput,
     },
     {
       label: { path: 'notes.actions.deleteNote' },
       onclick: () => void actions.deleteCurrentNote(),
       destructive: true,
       disabled: vaultAvailability.unavailable,
+      icon: Trash2,
     },
     ...(import.meta.env.DEV ? desktopEditorDebugEntries() : []),
   ]);
@@ -149,6 +169,23 @@
                   puppetVerb('CopyCurrentNotePath', {}, actions.copyFilePath, {
                     controls: ['notes.actions.copyFilePath'],
                   }),
+                  // `path` stands in for the save dialog, which no agent can answer; a file
+                  // already there is refused, as the dialog would have asked first.
+                  ...(actions.canExportPdf
+                    ? [
+                        puppetVerb(
+                          'ExportNoteToPdf',
+                          { path: 'string' },
+                          async (args) => {
+                            const outcome = await actions.exportToPdf(args.path as string);
+                            return outcome.kind === 'failed'
+                              ? puppetRefusal(409, outcome.reason)
+                              : undefined;
+                          },
+                          { controls: ['notes.actions.exportToPdf'] },
+                        ),
+                      ]
+                    : []),
                   // Move and Delete are disabled in the menu while the vault is unusable.
                   ...(vaultAvailability.unavailable
                     ? []
@@ -203,6 +240,9 @@
           focused ? session.handleTitleFocus(event) : session.handleTitleBlur(),
         )}
       onpointerdown={session.handleTitlePointerDown}></textarea>
+    <!-- The title on paper (src/styles/print.css): the whole of it, wrapping in the page's
+         column. The field above keeps the height it was sized to on screen. -->
+    <div class="title-print" aria-hidden="true">{session.fieldTitle}</div>
     {#if session.titleWarning}
       <div class="title-warning">{session.titleWarning}</div>
     {/if}
@@ -283,12 +323,22 @@
     background: transparent;
     resize: none;
     overflow: hidden;
+  }
+
+  .title-input,
+  .title-print {
     font-family: var(--font-serif);
     font-size: 28px;
     font-weight: 700;
     line-height: 1.25;
     color: var(--color-text);
     padding: 0;
+  }
+
+  .title-print {
+    display: none;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
   }
 
   .title-input::placeholder {

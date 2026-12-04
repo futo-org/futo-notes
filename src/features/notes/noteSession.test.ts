@@ -21,6 +21,20 @@ it('seeds and reattaches the editor with the session identity while the route la
   expect(deps.openEditorNote).toHaveBeenLastCalledWith('renamed-id', false);
 });
 
+it('counts each note handed to the editor as the hand-over starts and as it settles', async () => {
+  editor = createFakeEditor();
+  editor.disk.set('A', 'a');
+  editor.disk.set('B', 'b');
+  const { session } = openSession();
+  const before = session.noteSwitches;
+  session.seedOpenNote('A');
+  const seeded = session.noteSwitches;
+  expect(seeded).toBe(before + 1);
+  await session.loadNote('B');
+  // A's hand-over settling, then B's starting and settling.
+  expect(session.noteSwitches).toBe(seeded + 3);
+});
+
 function useTitleSaveFakes(): void {
   editor = createFakeEditor();
   vi.useFakeTimers();

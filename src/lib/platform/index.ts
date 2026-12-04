@@ -1,4 +1,12 @@
 import type { FileDropEvent, PlatformFS, PlatformName } from './types';
+export type {
+  ExportPdfRequest,
+  ExportPdfResult,
+  PdfExportReason,
+  PrintedLink,
+  PrintReady,
+} from './pdfExport';
+export { PdfExportError } from './pdfExport';
 import type { ApplicationMenuLabels } from './tauri/appMenu';
 import type { LocalNoteMutation } from '../localNoteStore';
 export type {

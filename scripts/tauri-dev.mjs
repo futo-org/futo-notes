@@ -33,6 +33,17 @@ import { homedir } from 'os';
 import { join } from 'path';
 import { devAppFileName, devBundleId, portsFor, slotOf, staleDevAppNames } from './lib/slot.mjs';
 import { claimTauriSlot } from './tauri/slot-lease.mjs';
+import { releaseVaultRefusal } from './lib/release-vault.mjs';
+
+/** Stop the launch when `notesDir` reaches the release vault, however the path gets there (a
+ *  symlinked `fake-notes`, a folder inside or above it): a dev build must not touch the real
+ *  notes (M3). Checked on the folder a launch settles on, before it is created. */
+function refuseReleaseVault(notesDir) {
+  const refusal = releaseVaultRefusal(notesDir);
+  if (!refusal) return;
+  console.error(`[tauri-dev] the notes folder ${refusal}; refusing.`);
+  process.exit(1);
+}
 
 const repoRoot = execSync('git rev-parse --show-toplevel', { encoding: 'utf8' }).trim();
 const releaseSlot = claimTauriSlot(repoRoot);
@@ -109,6 +120,7 @@ execSync('node scripts/build-editor-wasm.mjs', { cwd: repoRoot, stdio: 'inherit'
     // Main repo: point notes at ~/Documents/fake-notes so the real vault is untouched.
     const dataDir = join(repoRoot, '.tauri-data');
     const notesDir = join(homedir(), 'Documents', 'fake-notes');
+    refuseReleaseVault(notesDir);
 
     mkdirSync(notesDir, { recursive: true });
     mkdirSync(dataDir, { recursive: true });
@@ -163,6 +175,7 @@ execSync('node scripts/build-editor-wasm.mjs', { cwd: repoRoot, stdio: 'inherit'
     }
 
     // Set up isolated notes dir.
+    refuseReleaseVault(notesDir);
     mkdirSync(notesDir, { recursive: true });
     writeFileSync(
       join(dataDir, 'notes-dir-override.json'),

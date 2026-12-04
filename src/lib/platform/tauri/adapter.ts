@@ -7,6 +7,7 @@ import { errorText } from '$shared/errorText';
 
 import type { FileChangeEvent, PlatformFS } from '../types';
 
+import { exportPdf } from './exportPdf';
 import { createTauriImages } from './images';
 import { resolveNotesRoot } from './notesRoot';
 import { createTauriStorage } from './storage';
@@ -68,6 +69,7 @@ export function createTauriAdapter() {
     getAppVersion: getVersion,
     // Raw plugin call, not `invoke`: made well-formed here (RC-95, WebKitGTK).
     writeClipboardText: (text) => writeText(toWellFormedText(text)),
+    exportPdf,
   };
 
   // A watcher that never started is indistinguishable from a vault nobody is

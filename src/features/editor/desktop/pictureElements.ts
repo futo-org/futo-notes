@@ -17,12 +17,17 @@ export const PICTURE_SOURCE = 'data-source';
 /** On an image's element whose picture will not load: it shows its label instead. */
 export const MISSING_PICTURE = 'data-missing';
 
+/** On an image's element whose picture was still loading when an export's wait ran out
+ *  (pictureLoading.ts `loadAll`): on paper only, it prints its label. Taken off after the
+ *  export. */
+export const PRINT_MISSING_PICTURE = 'data-print-missing';
+
 /** On a selected image's element: the picture is tinted (pictureSelection.ts). */
 export const SELECTED_PICTURE = 'data-selected';
 
 /** What the page puts on an image's element and its picture as it loads and selects them
  *  (pictureLoading.ts, pictureSelection.ts): not what the line draws. */
-const PICTURE_STATE = ['src', MISSING_PICTURE, SELECTED_PICTURE, 'style'];
+const PICTURE_STATE = ['src', MISSING_PICTURE, PRINT_MISSING_PICTURE, SELECTED_PICTURE, 'style'];
 
 /** A copy of the line element `element` without its pictures' loading and selection, as a
  *  fresh draw of its line would be (lineDrift.ts). */

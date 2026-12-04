@@ -75,12 +75,7 @@ pub(crate) fn run() {
     builder
         .on_window_event(crate::close_deadline::on_window_event)
         .on_window_event(crate::window_minimum::on_window_event)
-        .on_page_load(|_webview, payload| {
-            // A new page has not reported anything yet; the old one's dirty flag is void.
-            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
-                crate::close_deadline::mark_clean();
-            }
-        })
+        .on_page_load(on_page_load)
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
             crate::app_data::app_data_write,
@@ -95,6 +90,11 @@ pub(crate) fn run() {
             crate::open_url_behind::open_url_behind,
             crate::image_commands::fs_paste_clipboard_image,
             crate::close_deadline::close_deadline_set_dirty,
+            crate::pdf_export::note_pdf_destination,
+            crate::pdf_export::note_pdf_export_ready,
+            crate::pdf_export::export_note_pdf,
+            crate::pdf_export::publish_note_pdf,
+            crate::pdf_export::discard_note_pdf,
             crate::app_menu::app_menu_set_labels,
             crate::app_menu::app_menu_dispatch_for_test,
             crate::platform_integration::read_desktop_color_scheme,
@@ -205,9 +205,10 @@ pub(crate) fn run() {
             // Release the editor lease after a final save.
             if matches!(_event, tauri::RunEvent::Exit) {
                 use tauri::Manager;
-                _app.state::<crate::application_state::AppState>()
-                    .editor
-                    .close_all();
+                let state = _app.state::<crate::application_state::AppState>();
+                state.editor.close_all();
+                // No page is left to publish a printed PDF: its private file goes.
+                state.pdf_exports.discard_all();
             }
             // Every exit, however it was reached, ends a terminate: that AppKit is waiting on.
             #[cfg(target_os = "macos")]
@@ -215,6 +216,21 @@ pub(crate) fn run() {
                 crate::macos_terminate::reply_to_pending_terminate();
             }
         });
+}
+
+/// A page started loading: what the old one left in progress has nobody to finish it.
+fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayload<'_>) {
+    if !matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+        return;
+    }
+    // A new page has not reported anything yet; the old one's dirty flag is void.
+    crate::close_deadline::mark_clean();
+    // Nor will it publish or discard the PDFs the old page printed.
+    use tauri::Manager;
+    webview
+        .state::<crate::application_state::AppState>()
+        .pdf_exports
+        .page_loaded(webview.label());
 }
 
 /// Everything the app installs once its handle exists, in order.
