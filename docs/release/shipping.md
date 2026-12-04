@@ -18,7 +18,7 @@ reaches a store, TestFlight, a GitLab release or the website before `ship` is pr
    pipeline: its ID, version and commit.
 4. **Ship.** `just ship <pipeline>` presses `ship` on that pipeline. It refuses if `release:gate`
    did not pass or a newer main pipeline has a `ship` job, which holds newer code. `release`
-   runs first: it uploads the desktop and package artifacts, creates the GitLab release and
+   runs first: it uploads the desktop, package and CLI artifacts, creates the GitLab release and
    the `vX.Y.Z` tag on the shipped commit. Then Play production, TestFlight and App Store
    review, F-Droid, the package repos and the website. About 15-20 minutes, plus Apple's
    processing inside `publish:ios:appstore`.
