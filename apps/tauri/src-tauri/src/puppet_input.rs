@@ -45,6 +45,12 @@ pub(crate) use platform::devtools;
 pub(crate) use platform::gdk_time;
 use platform::{send_event, view_size};
 
+#[cfg(any(target_os = "linux", test))]
+#[path = "puppet_input/click_count.rs"]
+mod click_count;
+#[cfg(any(target_os = "linux", test))]
+use click_count::*;
+
 /// One `click`, `drag`, `scroll` or `hover`, in CSS pixels inside the web view.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -303,6 +309,8 @@ fn deliver(
     steps: &[Step],
     pixel_ratio: Option<f64>,
 ) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    wait_for_first_click(steps)?;
     for (trip, batch) in trips(steps).enumerate() {
         std::thread::sleep(batch[0].delay);
         let batch = batch.to_vec();

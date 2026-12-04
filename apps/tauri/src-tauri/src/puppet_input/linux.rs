@@ -1,6 +1,6 @@
 //! Linux: each step as a `GdkEvent`, straight to the WebKitGTK widget.
 
-use super::{gtk_scroll_units, widget_coordinate, Phase, Sent, Step};
+use super::{gtk_scroll_units, widget_coordinate, Phase, Press, Sent, Step, LAST_PRESS};
 
 /// GDK's event clock: milliseconds, as a real event's `time`. WebKitGTK counts a double
 /// click by these, as GDK does.
@@ -149,6 +149,26 @@ pub(super) fn send_event(
                 scroll.device = device;
             }
         }
+    }
+    if step.phase == Phase::Down {
+        // GTK's double-click window, as WebKitGTK reads it for this press: what the next
+        // gesture's first click waits out (`first_click_wait`).
+        let (interval, distance) = view.settings().map_or((400, 5), |settings| {
+            (
+                settings.property::<i32>("gtk-double-click-time"),
+                settings.property::<i32>("gtk-double-click-distance"),
+            )
+        });
+        *LAST_PRESS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Press {
+            at: std::time::Instant::now(),
+            x: step.x,
+            y: step.y,
+            right: step.right,
+            interval: std::time::Duration::from_millis(interval.max(0) as u64),
+            reach: f64::from(distance) / scale,
+        });
     }
     view.event(&event);
     Ok(())
