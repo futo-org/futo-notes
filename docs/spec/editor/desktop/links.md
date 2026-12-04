@@ -45,25 +45,12 @@ and draws as the engine's label.
   `opensBehind`, openExternalUrl.ts `openPressedLink`,
   apps/tauri/src-tauri/src/open_url_behind.rs
 
-> **Gap:** _(Windows, Linux)_ Mod+click and a middle click open the address in front: those
-> systems give no dependable way to open a browser behind the window. →
-> apps/tauri/src-tauri/src/open_url_behind.rs
-
-> **Gap:** An `sms:` link reaches the platform opener (`state.opened` names it) but opens
-> nothing: the opener plugin's default permission and the host's own openers allow only
-> `http`, `https`, `mailto` and `tel`. → apps/tauri/src-tauri/capabilities/default.json,
-> apps/tauri/src-tauri/src/open_url_behind.rs
-
 - A letter typed at the very start or end of a link's label is outside the link: a caret put at
   a link's edge, by any move but Left and Right at inline code's edge, takes the side outside it
   (the engine's affinity), so a link never grows at its edge. Between two links that touch
   there is no outside, and the caret keeps the ordinary rule. The caret gets inside a label by
   the arrow keys. → lineLinks.ts `outsideLinkEdge`, formats.ts `arrivalAffinity`,
   lineLinks.test.ts
-
-> **Gap:** After Backspace takes a label's first letter, the engine answers the caret at the
-> label's start on its inside, so the next letter joins the link. The page does not move an
-> edit's caret. → crates/futo-notes-editor (the affinity an edit answers)
 
 - A wikilink is one unit: the caret never stands inside it. Left and Right step over it, and
   with Shift take it whole; a selection the user makes that ends inside one (a word motion, Up

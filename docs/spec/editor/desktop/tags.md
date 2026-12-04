@@ -39,7 +39,3 @@ projection and forwards each tag bar edit to it. The tag bar itself is
 - 8px of plain page stand between the panel and the first body line under it: the panel's last
   line's padding, its tint and rule stopping above it, so a press in the gap lands on that line.
   → blockNeighbours.ts, desktopTags.css, blockNeighbours.test.ts
-
-> **Gap:** In a note that ends on front matter's closing `---` (no line after it), the engine
-> describes the one empty line it shows for the body as front matter (`metadata`), so the caret
-> stands in the panel's last row. → crates/futo-notes-editor (the block description of that line)

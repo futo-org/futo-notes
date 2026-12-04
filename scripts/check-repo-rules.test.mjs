@@ -39,18 +39,17 @@ describe('check-repo-rules', () => {
     ).toEqual(['literal-invisible-characters src/a.ts:1']);
   });
 
-  it('lets the editor spec keep its baseline Gap notes but not add one', () => {
+  it('refuses any Gap note in the editor spec, and only there', () => {
     const gap = '> **Gap:** x\n';
     expect(
       run({
-        'docs/spec/editor/desktop/tags.md': gap,
-        'docs/spec/editor/desktop/paste.md': gap + gap,
+        'docs/spec/editor/desktop/tags.md': 'line\n  ' + gap,
         'docs/spec/editor.md': gap,
         'docs/spec/sync.md': gap,
       }),
     ).toEqual([
-      'editor-spec-gap-ratchet docs/spec/editor/desktop/paste.md:2',
-      'editor-spec-gap-ratchet docs/spec/editor.md:1',
+      'editor-spec-no-gaps docs/spec/editor/desktop/tags.md:2',
+      'editor-spec-no-gaps docs/spec/editor.md:1',
     ]);
   });
 });

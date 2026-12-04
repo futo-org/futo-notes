@@ -28,10 +28,6 @@ no image rule of its own. Pasting and dropping an image: [paste.md](paste.md).
   Selected text on that row is highlighted on the row's first line unit only. A line's rows start below its top padding and end above its bottom
   padding. → lineRowAt.ts `lineRows` / `lineRowAt`, caret.ts `measureCaret`, highlight.ts, hitTest.ts
 
-> **Gap:** A picture in a table cell does not make its row tall to the highlight, a click or Up
-> and Down: they read only a line's own pictures, so a cell's picture row is measured as text
-> rows. → lineRowAt.ts `lineRows`
-
 - A vault image resolves to a URL for display only, through the shell
   (`$features/images/vaultImageSrc`, on desktop `PlatformFS.getImageReferenceUrl`), by the
   shared reference rule ([../images.md](../images.md)); a remote `http:`, `https:` or `data:`
@@ -47,16 +43,6 @@ no image rule of its own. Pasting and dropping an image: [paste.md](paste.md).
   vault is, for the asset protocol, and `fs_read_image` serves its bytes from the checked
   handle when this file's asset URL will not decode. → src/lib/platform/tauri/images.ts,
   apps/tauri/src-tauri/src/image_commands.rs `VaultImage`, src/features/images/imageFiles.ts
-
-> **Gap:** _(Windows)_ The `fs_read_image` fallback checks each parent folder by name and then
-> opens the whole path, so a parent swapped for a junction between the check and the open is
-> followed. Unix opens each folder from the one before without following links.
-> → crates/futo-notes-core/src/files/vault_fs/fallback.rs `open_regular_file`
-
-> **Gap:** _(desktop)_ The asset protocol opens the file again by name after `fs_image_path`
-> checked it, so a file swapped for a link in between is served through the asset URL. Only the
-> `fs_read_image` fallback reads from the handle that was checked.
-> → apps/tauri/src-tauri/src/image_commands.rs `fs_image_path`
 
 - A picture with nothing to load yet draws nothing. One that will not load (its file missing, or
   not synced in yet) shows its alt text, or its file's name without one, as a small muted label,

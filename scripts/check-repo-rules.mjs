@@ -11,31 +11,6 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// Gap notes the editor spec already carried when this ratchet landed. Maintainer
-// decision #264 (commit 8b4cac8c) says the editor spec states what the editor
-// does with no Gap notes; the spec has since split into docs/spec/editor/** and
-// these crept back. Counts may only go down: lower an entry when you close one.
-export const EDITOR_GAP_BASELINE = {
-  'docs/spec/editor/cursor/placement.md': 1,
-  'docs/spec/editor/desktop/blocks.md': 1,
-  'docs/spec/editor/desktop/editing.md': 1,
-  'docs/spec/editor/desktop/images.md': 3,
-  'docs/spec/editor/desktop/links.md': 3,
-  'docs/spec/editor/desktop/paste.md': 1,
-  'docs/spec/editor/desktop/tables.md': 1,
-  'docs/spec/editor/desktop/tags.md': 1,
-  'docs/spec/editor/external-links.md': 1,
-  'docs/spec/editor/mobile/code-blocks.md': 4,
-  'docs/spec/editor/mobile/images.md': 2,
-  'docs/spec/editor/mobile/lists.md': 1,
-  'docs/spec/editor/mobile/long-notes.md': 1,
-  'docs/spec/editor/portable-core/block-commands.md': 1,
-  'docs/spec/editor/portable-core/interpretation-and-input.md': 1,
-  'docs/spec/editor/portable-core/recovery.md': 1,
-  'docs/spec/editor/portable-core/tables.md': 1,
-  'docs/spec/editor/portable-core/tags.md': 1,
-};
-
 const INVISIBLE = new RegExp(
   `[${['0085', '2028', '2029', '205F', '200B', 'FEFF'].map((hex) => String.fromCharCode(parseInt(hex, 16))).join('')}]`,
   'g',
@@ -70,13 +45,10 @@ export const RULES = [
     find: (text) => matches(text, INVISIBLE),
   },
   {
-    id: 'editor-spec-gap-ratchet',
-    why: 'The editor spec states what the editor does (maintainer decision #264). Do not add a "> **Gap" note under docs/spec/editor*; fix the behavior or state it as it is.',
+    id: 'editor-spec-no-gaps',
+    why: 'The editor spec states what the editor does (maintainer decision #264). It carries no "> **Gap" notes: fix the behavior, or state what the editor does.',
     applies: (file) => /^docs\/spec\/editor(\.md$|\/.*\.md$)/.test(file),
-    find: (text, file) => {
-      const found = matches(text, /> \*\*Gap/g);
-      return found.slice(EDITOR_GAP_BASELINE[file] ?? 0);
-    },
+    find: (text) => matches(text, /> \*\*Gap/g),
   },
 ];
 
