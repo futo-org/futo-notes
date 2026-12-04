@@ -296,7 +296,17 @@ await story('a link alone on its line links that line, not the same word in a se
       '1 https://wrap.example.org A wrapped [label that runs on long enough to wrap onto the next printed line of the]',
       '1 https://wrap.example.org [page for certain, it is long] end.',
     ];
-    assert.deepEqual(linkedTexts(pdf, links), links);
+    const covered = linkedTexts(pdf, links);
+    if (process.platform === 'darwin') {
+      // WebKit writes one rectangle over every line a wrapped link touches (the spec's Gap):
+      // only the standalone link's placement holds there.
+      assert.deepEqual(
+        covered.filter((link) => link.includes('/docs')),
+        [links[0]],
+      );
+    } else {
+      assert.deepEqual(covered, links);
+    }
   }),
 );
 

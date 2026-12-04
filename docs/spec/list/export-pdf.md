@@ -71,6 +71,9 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   line and page it is printed on. _(desktop)_
   → `src/features/editor/desktop/lineSegments.ts` `createSegment`,
   `tests/desktop-pdf-export-stories.mjs`
+  > **Gap:** on macOS, WebKit writes one clickable rectangle over every line a wrapped link
+  > touches, so words printed beside it on those lines open it too, and a link printed after
+  > it on its last line can sit inside its rectangle. _(macOS)_
 - On Linux, where WebKitGTK writes a PDF with no links, the export finds each link's printed
   text in the PDF and adds its link there, appended to the file without changing how any page
   looks. A link it cannot find where it is printed stays plain text: it is never linked

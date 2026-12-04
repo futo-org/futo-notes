@@ -93,7 +93,8 @@ export const linkUrls = (pdf) =>
     .slice(1)
     .map((row) => row.trim().split(/\s+/))
     .filter((cells) => cells.length === 3)
-    .map(([page, , url]) => `${page} ${url}`);
+    // WebKit on macOS spells a bare host with its root path (`https://a.example/`): one address.
+    .map(([page, , url]) => `${page} ${url.replace(/^(https?:\/\/[^/]+)\/$/, '$1')}`);
 /** The words under each link annotation's rectangle, as `page URL words`, one per printed line
  *  a link covers (tests/lib/pdf-link-boxes.mjs): where each link sits, not only that it exists.
  *  On Linux, where the export writes the links, they must be readable; an engine that writes
