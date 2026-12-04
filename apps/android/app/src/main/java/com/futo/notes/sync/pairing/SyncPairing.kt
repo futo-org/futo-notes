@@ -6,10 +6,12 @@ import androidx.compose.runtime.setValue
 import com.futo.notes.sync.hosted.pairingSecondsRemaining
 import uniffi.futo_notes_ffi.AccessList
 import uniffi.futo_notes_ffi.AccessSession
+import uniffi.futo_notes_ffi.HostedException
 import uniffi.futo_notes_ffi.Invite
 import uniffi.futo_notes_ffi.InviteStatus
 import uniffi.futo_notes_ffi.PairingAccess
 import uniffi.futo_notes_ffi.PairingException
+import uniffi.futo_notes_ffi.RevokeOutcome
 import uniffi.futo_notes_ffi.ServerInfo
 import uniffi.futo_notes_ffi.SessionAccess
 import uniffi.futo_notes_ffi.SessionKind
@@ -38,6 +40,16 @@ class SyncPairing(
      *  expires after 7 days, which the server answers with the same 401 as
      *  a removed one, so `AccessRemoved` here first means "log in again". */
     private val reauthenticate: suspend () -> Boolean = { false },
+    /** Whether the session in [client] is the hosted account's. There,
+     *  Remove goes through `HostedSetupClient.revokeSession` (it also removes
+     *  this device, by signing it out) and a refused token is `SignInAgain`. */
+    private val hosted: () -> Boolean = { false },
+    /** The hosted revoke, through the manager so that revoking this device's
+     *  own session forgets the running one exactly as sign out does. */
+    private val revokeHosted: suspend (String) -> RevokeOutcome = { RevokeOutcome.REVOKED },
+    /** A hosted session's token was refused: end the running session so the
+     *  hosted card lands on "sign in again". Never a password retry. */
+    private val signInAgain: () -> Unit = {},
 ) {
     enum class Step { CHOOSE, READY, CONNECTED, EXPIRED }
 
@@ -74,14 +86,18 @@ class SyncPairing(
     var removeFailed by mutableStateOf(false)
         private set
 
-    /** One pairing call on the current session, retried once on a fresh login
-     *  when the server no longer knows the session. */
+    /** One pairing call on the current session. On self-hosted, retried once
+     *  on a fresh login when the server no longer knows the session; on hosted
+     *  a refused token ends the session (`SignInAgain`) and is never retried. */
     private suspend fun <T> call(block: suspend (SyncClient) -> T): T {
         val first = client() ?: throw PairingException.NotConnected()
         return try {
             block(first)
+        } catch (e: PairingException.SignInAgain) {
+            signInAgain()
+            throw e
         } catch (e: PairingException.AccessRemoved) {
-            if (!reauthenticate()) throw e
+            if (hosted() || !reauthenticate()) throw e
             block(client() ?: throw e)
         }
     }
@@ -177,15 +193,27 @@ class SyncPairing(
         loadAccess()
     }
 
-    /** Remove an agent's access. True when it is gone. */
+    /** Remove a row whose [AccessSession.removable] is true. True when it is
+     *  gone. On hosted, removing this device's own row signs it out. */
     suspend fun removeAccess(sessionId: String): Boolean {
         if (client() == null) return false
         return try {
-            call { it.removeAccess(sessionId) }
+            if (hosted()) {
+                if (revokeHosted(sessionId) == RevokeOutcome.SIGNED_OUT) return true
+            } else {
+                call { it.removeAccess(sessionId) }
+            }
             removeFailed = false
             loadAccess()
             true
+        } catch (e: HostedException.SignInAgain) {
+            signInAgain()
+            removeFailed = true
+            false
         } catch (e: PairingException) {
+            removeFailed = true
+            false
+        } catch (e: HostedException) {
             removeFailed = true
             false
         }
@@ -220,6 +248,7 @@ class SyncPairing(
         fun pairingErrorKey(e: PairingException): String = when (e) {
             is PairingException.Network -> "sync.pairing.errorNetwork"
             is PairingException.ServerTooOld -> "sync.serverInfo.tooOldForPairing"
+            is PairingException.SignInAgain -> "sync.hosted.errors.signInAgain"
             else -> "sync.pairing.errorGeneric"
         }
 

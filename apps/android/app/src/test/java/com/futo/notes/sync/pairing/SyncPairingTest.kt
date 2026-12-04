@@ -15,6 +15,7 @@ import uniffi.futo_notes_ffi.NoHandle
 import uniffi.futo_notes_ffi.PairingAccess
 import uniffi.futo_notes_ffi.PairingException
 import uniffi.futo_notes_ffi.PendingInvite
+import uniffi.futo_notes_ffi.RevokeOutcome
 import uniffi.futo_notes_ffi.ServerInfo
 import uniffi.futo_notes_ffi.SessionAccess
 import uniffi.futo_notes_ffi.SessionKind
@@ -29,12 +30,14 @@ class SyncPairingTest {
     private val agent = AccessSession(
         id = "s-agent", kind = SessionKind.AGENT, access = SessionAccess.WRITE,
         deviceName = "dots agent on jfedora", createdAt = "2026-11-19T22:14:00Z",
-        lastUsedAt = "2026-11-19T22:15:00Z", ip = "203.0.113.24", current = false,
+        lastUsedAt = "2026-11-19T22:15:00Z", expiresAt = "", ip = "203.0.113.24", userAgent = "",
+        current = false, removable = true,
     )
     private val phone = AccessSession(
         id = "s-phone", kind = SessionKind.DEVICE, access = SessionAccess.FULL,
         deviceName = "Pixel 8", createdAt = "2026-11-18T10:00:00Z",
-        lastUsedAt = "2026-11-19T22:00:00Z", ip = null, current = true,
+        lastUsedAt = "2026-11-19T22:00:00Z", expiresAt = "", ip = null, userAgent = "",
+        current = true, removable = false,
     )
     private val pending = PendingInvite("i-old", PairingAccess.READ, "2026-11-19T22:00:00Z", "2026-11-19T22:30:00Z")
 
@@ -55,7 +58,11 @@ class SyncPairingTest {
         }
         override suspend fun inviteStatus(id: String): InviteStatus = status
         override suspend fun cancelInvite(id: String) { cancelled += id }
-        override suspend fun accessList(): AccessList = listFails?.let { throw it } ?: list
+        var listReads = 0
+        override suspend fun accessList(): AccessList {
+            listReads += 1
+            return listFails?.let { throw it } ?: list
+        }
         override suspend fun removeAccess(sessionId: String) {
             if (removeFails) throw PairingException.Network("offline")
             list = list.copy(sessions = list.sessions.filterNot { it.id == sessionId })
@@ -182,6 +189,56 @@ class SyncPairingTest {
         model.loadAccess()
         assertEquals(2, logins)
         assertTrue(model.accessLoadFailed)
+    }
+
+    private fun hostedPairing(
+        client: StandInClient,
+        revoke: suspend (String) -> RevokeOutcome = { RevokeOutcome.REVOKED },
+        onSignInAgain: () -> Unit = {},
+        reauthenticate: suspend () -> Boolean = { false },
+    ) = SyncPairing(
+        client = { client },
+        serverUrl = { "https://hosted.example" },
+        fetchServerInfo = { ServerInfo("1.0.0", "hosted", true) },
+        reauthenticate = reauthenticate,
+        hosted = { true },
+        revokeHosted = revoke,
+        signInAgain = onSignInAgain,
+    )
+
+    @Test
+    fun `on hosted Remove revokes through the hosted account, and removing this device ends there`() = runTest {
+        val client = StandInClient().apply { list = AccessList(listOf(agent, phone), emptyList()) }
+        val revoked = mutableListOf<String>()
+        var outcome = RevokeOutcome.REVOKED
+        val model = hostedPairing(client, revoke = { revoked += it; outcome })
+        model.loadAccess()
+
+        assertTrue(model.removeAccess("s-agent"))
+        assertEquals(listOf("s-agent"), revoked)
+        assertEquals("the list is reloaded after a plain revoke", 2, client.listReads)
+
+        val reads = client.listReads
+        outcome = RevokeOutcome.SIGNED_OUT
+        assertTrue(model.removeAccess("s-phone"))
+        assertEquals("a signed-out device has no session to reload through", reads, client.listReads)
+    }
+
+    @Test
+    fun `a refused hosted token is sign in again, never a password retry`() = runTest {
+        val client = StandInClient().apply { listFails = PairingException.SignInAgain() }
+        var signedOutAgain = 0
+        var logins = 0
+        val model = hostedPairing(client, onSignInAgain = { signedOutAgain += 1 }, reauthenticate = { logins += 1; true })
+        model.loadAccess()
+        assertTrue(model.accessLoadFailed)
+        assertEquals(1, signedOutAgain)
+
+        // AccessRemoved on a hosted session never logs in with a password either.
+        client.listFails = PairingException.AccessRemoved()
+        model.loadAccess()
+        assertEquals(0, logins)
+        assertEquals("sync.hosted.errors.signInAgain", SyncPairing.pairingErrorKey(PairingException.SignInAgain()))
     }
 
     @Test
