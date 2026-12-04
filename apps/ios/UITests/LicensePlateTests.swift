@@ -104,14 +104,17 @@ final class LicensePlateTests: XCTestCase {
             //    activate-redirect page does after a purchase ──────────────────────
             XCUIDevice.shared.system.open(deepLink)
 
-            // The license includes the app icon, so activating lands on the picker
-            // over Settings; this story is about the card underneath it.
-            let picker = app.navigationBars["App icon"]
-            XCTAssertTrue(picker.waitForExistence(timeout: 15), "the activation did not land")
-            picker.buttons["Done"].tap()
+            // The Buy was the License card's, not the icon picker's, so activating
+            // lands on the card with the toast alone: the picker only opens after a
+            // Buy from the picker (docs/spec/license/deep-link.md).
             let masked = app.buttons["license-key-masked"]
             XCTAssertTrue(
                 masked.waitForExistence(timeout: 15), "the link did not license the device")
+            XCTAssertTrue(
+                app.staticTexts.matching(identifier: "License activated").firstMatch
+                    .waitForExistence(timeout: 15), "the activation toast never showed")
+            XCTAssertFalse(
+                app.navigationBars["App icon"].exists, "a card Buy landed on the icon picker")
             // The burst is a decorative canvas with nothing in the accessibility
             // tree, by design — these catch it mid-flight for the attachments. Two
             // of them, a second apart: one frame cannot tell a burst in flight from
