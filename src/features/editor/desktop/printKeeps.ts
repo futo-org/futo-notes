@@ -59,16 +59,27 @@ function measure(
     const element = elements[index];
     if (line.heading) {
       const below = firstShownBelow(lines, elements, index);
-      if (below) reserves.push([element, contentReach(element, below)]);
+      if (below === undefined) continue;
+      // A table's header row under it moves on with its first row (below): so does the heading.
+      const row = lines[below].table?.role === 'header' ? firstBodyRow(lines, below) : undefined;
+      const reach = contentReach(element, elements[below]);
+      reserves.push([
+        element,
+        row === undefined ? reach : reach + rowReach(elements[below], elements[row]),
+      ]);
     } else if (line.table?.role === 'header') {
-      let next = index + 1;
-      while (lines[next]?.table?.role === 'delimiter') next++;
-      if (lines[next]?.table?.role === 'row') {
-        reserves.push([element, rowReach(element, elements[next])]);
-      }
+      const row = firstBodyRow(lines, index);
+      if (row !== undefined) reserves.push([element, rowReach(element, elements[row])]);
     }
   }
   return reserves;
+}
+
+/** The first body row of the table whose header row is at `header`, past its delimiter. */
+function firstBodyRow(lines: readonly Line[], header: number): number | undefined {
+  let next = header + 1;
+  while (lines[next]?.table?.role === 'delimiter') next++;
+  return lines[next]?.table?.role === 'row' ? next : undefined;
 }
 
 /** The first line after `index` that prints something: past blank lines, and past lines the
@@ -77,11 +88,11 @@ function firstShownBelow(
   lines: readonly Line[],
   elements: readonly HTMLElement[],
   index: number,
-): HTMLElement | undefined {
+): number | undefined {
   for (let next = index + 1; next < lines.length; next++) {
     if (lines[next].text.trim() === '') continue;
     const element = elements[next];
-    if (element && element.getBoundingClientRect().height > 0) return element;
+    if (element && element.getBoundingClientRect().height > 0) return next;
   }
   return undefined;
 }

@@ -117,3 +117,18 @@ it("measures a table's first row as the paper's column lays it out, not the scre
   expect(elements[0].style.getPropertyValue(PRINT_KEEP)).toBe(`${96 + 24}px`);
   restore();
 });
+
+it('keeps a heading with a table under it as far as the table keeps its header', async () => {
+  const { lines, elements } = await drawn('## Table\n\n| a | b |\n| - | - |\n| c | d |');
+  const header = lines.findIndex((line) => line.table?.role === 'header');
+  // Heading 40, blank 24, header 24, delimiter 0, first row 72.
+  laidOut(elements, [40, 24, 24, 0, 72]);
+  vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+    lineHeight: '24px',
+  } as CSSStyleDeclaration);
+  const restore = keepForPrint(lines, elements);
+  // The blank line and the header row, then the header's own keep: its row and a line more.
+  expect(elements[0].style.getPropertyValue(PRINT_KEEP)).toBe(`${24 + 24 + 72 + 24}px`);
+  expect(elements[header].style.getPropertyValue(PRINT_KEEP)).toBe(`${72 + 24}px`);
+  restore();
+});
