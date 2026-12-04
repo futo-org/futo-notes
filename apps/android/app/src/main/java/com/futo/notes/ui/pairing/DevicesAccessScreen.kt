@@ -27,14 +27,15 @@ import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
 import kotlinx.coroutines.launch
 import uniffi.futo_notes_ffi.AccessSession
+import uniffi.futo_notes_ffi.SessionKind
 
 private fun relative(localization: Localization, timestamp: String): String =
     SyncPairing.epochMillis(timestamp)?.let(localization::localizedRelativeTime) ?: timestamp
 
 /**
  * Sync → Devices & access: everything that can reach the notes. Own devices
- * (no Remove in v1: a password device signs straight back in), agents (tap for
- * detail and Remove), and invites nobody has used yet (Cancel).
+ * and agents (tap a `removable` row for detail and Remove: agents always,
+ * devices on hosted only), and invites nobody has used yet (Cancel).
  */
 @Composable
 fun DevicesAccessScreen(pairing: SyncPairing, onOpenAgent: (String) -> Unit, onBack: () -> Unit) {
@@ -46,7 +47,8 @@ fun DevicesAccessScreen(pairing: SyncPairing, onOpenAgent: (String) -> Unit, onB
 
     PuppetVerbScope {
         buildList {
-            val agents = list?.let(SyncPairing::agents).orEmpty()
+            // Every removable row: the verb opens its detail, where Remove is.
+            val agents = list?.sessions?.filter { it.removable }.orEmpty()
             add(
                 PuppetVerb("OpenAgent", optional = listOf("sessionId", "name")) { arguments ->
                     val id = arguments.optString("sessionId").ifEmpty { null }
@@ -54,7 +56,7 @@ fun DevicesAccessScreen(pairing: SyncPairing, onOpenAgent: (String) -> Unit, onB
                     val agent = agents.firstOrNull { (id != null && it.id == id) || (name != null && it.deviceName == name) }
                         ?: throw PuppetVerbRefusal(
                             404,
-                            "no such agent; agents: " + agents.joinToString { "${it.deviceName} (${it.id})" },
+                            "no such removable device or agent; rows: " + agents.joinToString { "${it.deviceName} (${it.id})" },
                         )
                     onOpenAgent(agent.id)
                 },
@@ -103,7 +105,8 @@ fun DevicesAccessScreen(pairing: SyncPairing, onOpenAgent: (String) -> Unit, onB
                             mapOf("time" to relative(localization, device.lastUsedAt)),
                         )
                     },
-                )
+                    onClick = if (device.removable) ({ onOpenAgent(device.id) }) else null,
+                ) { if (device.removable) Chevron() }
             }
         }
 
@@ -168,7 +171,7 @@ fun AgentAccessScreen(pairing: SyncPairing, sessionId: String, onBack: () -> Uni
     LaunchedEffect(Unit) { pairing.clearRemoveFailed() }
 
     PuppetVerbScope {
-        if (session == null) {
+        if (session == null || !session.removable) {
             emptyList()
         } else {
             listOf(PuppetVerb("RemoveAccess", controls = listOf("sync.access.remove")) { confirmingRemove = true })
@@ -177,12 +180,17 @@ fun AgentAccessScreen(pairing: SyncPairing, sessionId: String, onBack: () -> Uni
 
     PairingScaffold(session?.let { sessionName(localization, it) } ?: "", onBack) {
         if (session == null) return@PairingScaffold
-        SettingsGroup(localization.localizedText("sync.access.agentsHeading")) {
-            DetailRow(
-                localization.localizedText("sync.pairing.accessLabel"),
-                localization.localizedText(SyncPairing.accessValueKey(session.access)),
-            )
-            Divider()
+        val isAgent = session.kind == SessionKind.AGENT
+        SettingsGroup(
+            localization.localizedText(if (isAgent) "sync.access.agentsHeading" else "sync.access.devicesHeading"),
+        ) {
+            if (isAgent) {
+                DetailRow(
+                    localization.localizedText("sync.pairing.accessLabel"),
+                    localization.localizedText(SyncPairing.accessValueKey(session.access)),
+                )
+                Divider()
+            }
             DetailRow(
                 localization.localizedText("sync.access.connectedLabel"),
                 SyncPairing.epochMillis(session.createdAt)?.let(localization::localizedDateTime) ?: session.createdAt,
@@ -198,14 +206,16 @@ fun AgentAccessScreen(pairing: SyncPairing, sessionId: String, onBack: () -> Uni
                 relative(localization, session.lastUsedAt),
             )
         }
-        TextButton(modifier = Modifier.fillMaxWidth(), onClick = { confirmingRemove = true }) {
-            Text(localization.localizedText("sync.access.remove"), color = c.danger, style = FutoType.body)
+        if (session.removable) {
+            TextButton(modifier = Modifier.fillMaxWidth(), onClick = { confirmingRemove = true }) {
+                Text(localization.localizedText("sync.access.remove"), color = c.danger, style = FutoType.body)
+            }
         }
         if (pairing.removeFailed) {
             Text(localization.localizedText("sync.access.removeFailed"), style = FutoType.small, color = c.danger)
         }
     }
-    if (confirmingRemove && session != null) {
+    if (confirmingRemove && session != null && session.removable) {
         RemoveAccessDialog(
             pairing = pairing,
             session = session,

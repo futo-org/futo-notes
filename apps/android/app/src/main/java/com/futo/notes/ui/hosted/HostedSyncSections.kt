@@ -12,7 +12,6 @@ import com.futo.notes.sync.hosted.manageSubscription
 import com.futo.notes.sync.hosted.rereadAccount
 import com.futo.notes.sync.hosted.managesInStore
 import com.futo.notes.sync.hosted.deleteAccount
-import com.futo.notes.sync.hosted.openDevices
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -327,11 +326,11 @@ fun ColumnScope.HostedSyncSections(
             onChangeVaultPassword = { model.beginChangeVaultPassword() },
             onNewRecoveryKey = { model.newRecoveryKey() },
             onScanAnotherDevice = { model.openScanner() },
-            onDevices = { model.openDevices() },
+            onOpenPair = onOpenPair,
+            onOpenAccess = onOpenAccess,
             onDeleteAccount = { model.deleteAccount() },
             onSignOut = { model.signOut() },
         )
-        HostedScreen.DEVICES -> DevicesStep(model, scope)
     }
 
     // The scanner fills the screen rather than sitting in this scrolling form:

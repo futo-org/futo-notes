@@ -9,8 +9,8 @@ import uniffi.futo_notes_ffi.SetupStep
  * and deliberately has no Rust variant: it exists only for as long as this
  * object holds the string `createVault` — or, from the account card,
  * `newRecoveryKey` — handed back, and Rust keeps no copy to hand over twice
- * (ADR 0003, decision 3). `CHANGE_VAULT_PASSWORD` and `DEVICES` are the
- * account card's other detours and are likewise not steps: the wizard is
+ * (ADR 0003, decision 3). `CHANGE_VAULT_PASSWORD` is the
+ * account card's other detour and is likewise not a step: the wizard is
  * finished and Rust answers `READY` throughout. `LOADING` and `UNAVAILABLE` are this shell's own — the
  * moment before Rust has answered, and a server that does not offer hosted sync
  * at all.
@@ -27,7 +27,6 @@ enum class HostedScreen {
     UNLOCK,
     ACCOUNT,
     CHANGE_VAULT_PASSWORD,
-    DEVICES,
 }
 
 /**
