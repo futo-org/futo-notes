@@ -50,7 +50,7 @@ final class TableSizeTuning: ObservableObject {
                 Knob(
                     id: "handleRadius", label: "Dot radius", range: 3...16, initial: 6, layout: true
                 ),
-                Knob(id: "dotInset", label: "Dot inset from corner", range: -4...20, initial: 10),
+                Knob(id: "dotInset", label: "Dot inset from corner", range: -4...20, initial: 0),
                 Knob(id: "grabScale", label: "Grab scale", range: 1...2.5, initial: 1.4),
                 Knob(id: "grabDamping", label: "Grab damping", range: 4...60, initial: 22),
                 Knob(id: "snapDamping", label: "Follow damping", range: 4...60, initial: 36),
