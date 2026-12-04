@@ -48,6 +48,31 @@ export function verifiedProblem(message, codeLines) {
   return `This ${subject.split(/[(:]/)[0]} commit changes ${codeLines} lines of code: its body must name the exact failure (pipeline number, error string), the root cause, and end with a \`Verified:\` line listing the commands you ran and their results.`;
 }
 
+const PRODUCT_CODE =
+  /^(src|crates\/[^/]+\/src|apps\/[^/]+\/(src|app\/src\/main|Sources|src-tauri\/src)|packages\/[^/]+\/src)\//;
+const TEST_FILE = /(\.test\.|_test\.|\/tests?\/|Tests?\/)/;
+
+/** Product-code lines a `git diff --numstat` changes, and whether it touches docs/spec. */
+export function specFacts(numstat) {
+  let productLines = 0;
+  let specTouched = false;
+  for (const [added, removed, file] of numstat.split('\n').map((line) => line.split('\t'))) {
+    if (!file || added === '-') continue;
+    if (file.startsWith('docs/spec/')) specTouched = true;
+    else if (PRODUCT_CODE.test(file) && !TEST_FILE.test(file))
+      productLines += Number(added) + Number(removed);
+  }
+  return { productLines, specTouched };
+}
+
+/** A fix/feat that changes product behavior updates docs/spec, or says on a `Spec:` line why not. */
+export function specProblem(message, { productLines, specTouched }) {
+  const subject = message.split('\n').find((line) => line.trim() && !line.startsWith('#')) ?? '';
+  if (!/^(fix|feat)\b/.test(subject) || productLines === 0 || specTouched) return null;
+  if (/^Spec:\s*\S/m.test(message)) return null;
+  return `This ${subject.split(/[(:]/)[0]} commit changes ${productLines} lines of product code but no docs/spec/ file. Record the behavior in its docs/spec/<area>.md line, or add a \`Spec:\` line saying why the spec already covers it (for example \`Spec: unchanged — restores sync.md's push-first line\`).`;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const message = fs.readFileSync(process.argv[2], 'utf8');
   let numstat = '';
@@ -56,7 +81,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   } catch {
     numstat = '';
   }
-  const problem = subjectProblem(message) ?? verifiedProblem(message, codeLinesChanged(numstat));
+  const problem =
+    subjectProblem(message) ??
+    verifiedProblem(message, codeLinesChanged(numstat)) ??
+    specProblem(message, specFacts(numstat));
   if (problem) {
     console.error(problem);
     process.exit(1);

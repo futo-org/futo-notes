@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { codeLinesChanged, subjectProblem, verifiedProblem } from './check-commit-msg.mjs';
+import {
+  codeLinesChanged,
+  specFacts,
+  specProblem,
+  subjectProblem,
+  verifiedProblem,
+} from './check-commit-msg.mjs';
 
 describe('check-commit-msg', () => {
   it('accepts the house format, with or without a scope', () => {
@@ -38,5 +44,21 @@ describe('check-commit-msg', () => {
         '10\t5\tsrc/a.ts\n100\t0\tdocs/spec/x.md\n-\t-\timg.bin\n3\t3\tlanguages/en.json',
       ),
     ).toBe(15);
+  });
+
+  it('asks a behavior change to touch docs/spec or say why not', () => {
+    const facts = specFacts(
+      '30\t5\tcrates/futo-notes-sync/src/sync/push/mod.rs\n40\t0\tcrates/futo-notes-sync/src/sync/tests/x.rs',
+    );
+    expect(facts).toEqual({ productLines: 35, specTouched: false });
+    expect(specProblem('fix(sync): x\n\nVerified: ok', facts)).not.toBeNull();
+    expect(
+      specProblem('fix(sync): x\n\nSpec: unchanged — sync.md already says so', facts),
+    ).toBeNull();
+    expect(
+      specProblem('fix(sync): x', specFacts('30\t5\tsrc/a.ts\n2\t0\tdocs/spec/sync.md')),
+    ).toBeNull();
+    expect(specProblem('refactor(sync): x', facts)).toBeNull();
+    expect(specProblem('fix(ci): x', specFacts('90\t1\tscripts/a.mjs'))).toBeNull();
   });
 });
