@@ -16,19 +16,15 @@ frames) is `$WIN_VM_DIR` (default `~/Developer/win-vm`), kept out of the repo.
 
 ## Stage the build under test
 
-CI builds the signed NSIS `.exe` only in release pipelines and prerelease tag pipelines
-(`windows:sign` in `ci/windows.yml`; `docs/release/shipping.md`). Download that pipeline's
-artifact and rebuild the app ISO:
-
-```bash
-export WIN_VM_DIR=~/Developer/win-vm
-cp "FUTO Notes_<ver>_x64-setup.exe" "$WIN_VM_DIR/appiso/futo-setup.exe"
-genisoimage -quiet -o "$WIN_VM_DIR/app.iso" -J -r -V FUTOAPP "$WIN_VM_DIR/appiso/"
-```
+Two builds, both in `scripts/win-vm/README.md`'s quick start: a debug build
+cross-compiled with `cargo xwin` and copied in over the guest's ssh
+(`localhost:2222`), or for the installer and clean-machine launch the signed NSIS
+`.exe` CI builds only in release pipelines and prerelease tag pipelines (`windows:sign`
+in `ci/windows.yml`; `docs/release/shipping.md`), staged as `app.iso`. The README also
+builds the answer-file ISO from `scripts/win-vm/unattended/`.
 
 (The Win11 ISO must be fetched once via a **real browser** — `agent-browser`
-works — because Microsoft IP-blocks scripted ISO downloads. virtio + the
-quickget `autounattend.xml` are already staged.)
+works — because Microsoft IP-blocks scripted ISO downloads.)
 
 ## Run + drive
 
@@ -43,7 +39,8 @@ python3 scripts/win-vm/vmctl.py type "G:\\futo-setup.exe /S" # silent NSIS insta
 python3 scripts/win-vm/vmctl.py drag X1 Y1 X2 Y2             # HTML5-DnD-friendly drag
 ```
 
-Watch live via VNC on `localhost:5910` (e.g. `vlc vnc://localhost:5910`).
+Watch live via VNC on `localhost:5910` (e.g. `vlc vnc://localhost:5910`; it listens on
+localhost only). Commands and files go over `ssh -p 2222 Quickemu@localhost`.
 
 **Procedure:** boot → unattended install (auto-login `Quickemu`/`quickemu`;
 the modern 25H2 setup needs one click past the keyboard screen, then
