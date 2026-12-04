@@ -141,6 +141,14 @@
   (a Secret Service that refused, or forgotten), a "Vault password — required after
   restart" field appears for on-demand re-entry (see sync.md). →
   SyncSettingsSection.svelte, createSyncSettings.svelte.ts
+- **Sync secrets kept in a file** _(Linux)_: while this device's sync secrets
+  are in the app-data file a desktop with no Secret Service falls back to (see
+  live-sync.md), the sync section's card ends with one muted line, "Stored in a
+  file because no system keyring is running." — once, no dialog, no warning
+  styling. It is gone once the file holds no secret or a Secret Service is
+  running. Checked on open, after Connect / Sync now / Forget password / Reset
+  connection, and as each hosted step starts and settles. → SyncSettingsSection.svelte,
+  HostedSyncSettingsSection.svelte, SettingsScreen.svelte, `e2ee_secrets_in_file`
 - **Sync, with hosted sync built in**: a debug build (or one made with
   `VITE_HOSTED_SYNC=true`) replaces that section with the hosted wizard —
   "Log in with FUTO", the subscribe / vault-password / recovery-key / unlock

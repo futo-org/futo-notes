@@ -647,6 +647,7 @@
       "restartPasswordPlaceholder": "重新启动后必填",
       "passwordSaved": "密码已保存",
       "passwordSavedOnDevice": "密码已保存在此设备上。",
+      "secretsInFile": "由于没有运行中的系统密钥环，已保存在文件中。",
       "working": "正在处理...",
       "connect": "连接",
       "lastSyncValue": "上次同步：{time}",

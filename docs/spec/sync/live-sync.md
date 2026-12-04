@@ -207,8 +207,10 @@
   all** (none on the session bus and none it can start — a bare Hyprland or i3
   session, or no session bus) keeps the password, vault key and session token
   instead in an unencrypted `.sync-secrets/secrets.json` under the app data dir,
-  in a directory only that user can open (the dot keeps it out of the note list
-  and the sync scan should a vault ever contain it), with no warning shown: with no secret
+  in a directory only that user can open; the dot keeps it out of the note list
+  and the sync scan should a vault ever contain it. No warning or dialog is shown — only
+  a quiet line in the Settings sync section while a secret is in that file
+  (tauri-shell.md): with no secret
   store there is nowhere to keep an encryption key, and a user who wants the
   secrets protected runs a Secret Service. Once one appears, the next read moves
   each secret into it and off disk. A Secret Service that is present but

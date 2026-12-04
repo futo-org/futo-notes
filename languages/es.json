@@ -652,6 +652,7 @@
       "restartPasswordPlaceholder": "Obligatoria después de reiniciar",
       "passwordSaved": "Contraseña guardada",
       "passwordSavedOnDevice": "Contraseña guardada en este dispositivo.",
+      "secretsInFile": "Guardado en un archivo porque no hay ningún llavero del sistema en ejecución.",
       "working": "Procesando…",
       "connect": "Conectar",
       "lastSyncValue": "Última sincronización: {time}",

@@ -429,6 +429,37 @@ fn the_file_store_keeps_accounts_apart_and_removes_the_file_when_empty() {
 }
 
 #[test]
+fn settings_reports_the_file_only_while_it_holds_a_secret_and_no_keyring_runs() {
+    let path = temp_secrets_path();
+    let store = |os_store_present| DeviceStore {
+        keyring: FailingStore,
+        file: FileStore { path: path.clone() },
+        os_store_present,
+    };
+    let account = account_for(Path::new("/vault")).unwrap();
+    assert!(!store(absent).secrets_in_file(), "nothing saved yet");
+
+    store(absent).set(&account, "hunter2").unwrap();
+    assert!(store(absent).secrets_in_file());
+    // A Secret Service has appeared: the next read moves the secret off disk,
+    // and "no system keyring is running" is no longer true.
+    assert!(!store(present).secrets_in_file());
+
+    // Forgotten: only the non-secret tombstone is left in the file.
+    store(absent).delete(&account).unwrap();
+    assert!(path.exists(), "the tombstone keeps the file");
+    assert!(!store(absent).secrets_in_file());
+
+    // A hosted sign-out leaves its non-secret "sign in fresh" flag behind.
+    store(absent)
+        .set("sign-in-fresh|https://notes.example|/vault", "1")
+        .unwrap();
+    assert!(!store(absent).secrets_in_file());
+
+    let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+}
+
+#[test]
 fn a_second_process_changing_the_file_waits_for_the_first() {
     // With no session bus the single-instance plugin cannot see an earlier
     // launch, so two processes can update the same file. The in-process mutex

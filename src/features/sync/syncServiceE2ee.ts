@@ -34,6 +34,7 @@ export {
   forgetStoredSyncPassword,
   hasStoredSyncPassword,
   initSyncPassword,
+  syncSecretsInFile,
   whenSyncCredentialsSettled,
 } from './syncCredentialStore';
 export { connectHostedE2ee, forgetHostedE2ee } from './hostedSession';

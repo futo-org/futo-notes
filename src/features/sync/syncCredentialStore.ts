@@ -180,6 +180,16 @@ export function hasStoredSyncPassword(): boolean {
   return sessionState.cachedPassword != null;
 }
 
+/**
+ * Whether this device keeps its sync secrets in the plain app-data file a
+ * Linux desktop with no Secret Service falls back to. Rust decides; a failed
+ * check reads as "no", since all it drives is a quiet Settings line.
+ */
+export async function syncSecretsInFile(): Promise<boolean> {
+  if (!isTauri) return false;
+  return invoke<boolean>('e2ee_secrets_in_file').catch(() => false);
+}
+
 export async function forgetStoredSyncPassword(): Promise<void> {
   await withCredentialLock(async () => {
     sessionState.credentialGeneration++;

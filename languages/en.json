@@ -652,6 +652,7 @@
       "restartPasswordPlaceholder": "Required after restart",
       "passwordSaved": "Password saved",
       "passwordSavedOnDevice": "Password saved on this device.",
+      "secretsInFile": "Stored in a file because no system keyring is running.",
       "working": "Working...",
       "connect": "Connect",
       "lastSyncValue": "Last sync: {time}",

@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager};
 
+use super::file_storage::holds_no_secret;
 use super::{KeyringStore, SecretStore, KEYRING_REFUSED};
 
 /// The fallback secrets file, relative to the app data dir. Its directory is
@@ -78,6 +79,16 @@ impl FileStore {
         }
         let json = serde_json::to_string(secrets).map_err(|e| e.to_string())?;
         futo_notes_core::files::write_atomic_private_text(&self.path, &json)
+    }
+
+    /// Whether the file holds a secret, as opposed to nothing or only
+    /// non-secret entries ([`holds_no_secret`]: tombstones, the keyring marker,
+    /// the hosted sign-in-fresh flag). A file that cannot be read counts as
+    /// holding none.
+    fn holds_secret(&self) -> bool {
+        let _guard = FILE_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        self.read()
+            .is_ok_and(|secrets| secrets.keys().any(|account| !holds_no_secret(account)))
     }
 }
 
@@ -283,6 +294,16 @@ fn os_secret_store_present() -> bool {
 #[cfg(not(target_os = "linux"))]
 fn os_secret_store_present() -> bool {
     true
+}
+
+impl<K: SecretStore> DeviceStore<K, FileStore> {
+    /// Whether this device's sync secrets are in the fallback file right now:
+    /// it holds one, and there is no OS secret store to move it into. Read for
+    /// the Settings line that says so; never decides where a secret goes.
+    pub(super) fn secrets_in_file(&self) -> bool {
+        let _guard = device_lock();
+        self.file.holds_secret() && !(self.os_store_present)()
+    }
 }
 
 pub(super) type DeviceSecretStore = DeviceStore<KeyringStore, FileStore>;

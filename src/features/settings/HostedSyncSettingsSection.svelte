@@ -297,6 +297,10 @@
         {localizedText('sync.hosted.cancel')}
       </button>
     {/if}
+    <!-- Said once: the disclosed self-hosted section below says it when open. -->
+    {#if sync.secretsInFile && !(settingUp && hosted.selfHostedOpen)}
+      <p class="settings-btn-desc settings-hint">{localizedText('sync.secretsInFile')}</p>
+    {/if}
   </div>
 </section>
 

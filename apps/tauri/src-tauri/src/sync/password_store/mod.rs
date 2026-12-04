@@ -73,6 +73,7 @@ use crate::background_tasks::blocking;
 
 // Not compiled into release builds (tests excepted, for the fake store).
 mod device_store;
+pub(crate) mod file_storage;
 #[cfg(any(debug_assertions, test))]
 mod qa_store;
 mod stale_keyring;
