@@ -427,6 +427,7 @@ fn create_private_file(destination: &Path, job: u64) -> Result<PathBuf, PdfExpor
 const STAGED_NAME: &str = "print.pdf";
 
 fn private_folder() -> std::fs::DirBuilder {
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
