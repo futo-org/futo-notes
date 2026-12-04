@@ -77,8 +77,9 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   fails the export ("the printed file couldn't be read") and is never retried or saved.
   _(desktop)_ → `apps/tauri/src-tauri/src/pdf_export/readable.rs`
 - The PDF is the open note as the editor shows it, its unsaved draft included: the title at
-  the top of page 1, then the body, in the same fonts, sizes and spacing, always on the light
-  palette whatever the theme. The window does not change while it prints. _(desktop)_
+  the top of page 1, whole, wrapping onto as many lines as the page's width needs (never cut
+  to the height the title field has on screen), then the body, in the same fonts, sizes and
+  spacing, always on the light palette whatever the theme. The window does not change while it prints. _(desktop)_
   → `src/styles/print.css`, `desktopPrint.css`, `apps/tauri/src-tauri/src/pdf_export.rs`
 - Left off the PDF: the tag bar, front matter, the caret, the selection, and every control
   (a code block's copy button, table grips, the format toolbar). Checkboxes print as they are

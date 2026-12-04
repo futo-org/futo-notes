@@ -70,6 +70,17 @@
     display: none !important;
   }
 
+  /* The title prints whole, wrapping in the page's column: the field on screen keeps the
+   * height it was sized to in the window (at most 120px, the rest clipped), which on paper
+   * could cut a title that wraps onto more lines there. */
+  .note-body .title-input {
+    display: none !important;
+  }
+
+  .note-body .title-print {
+    display: block !important;
+  }
+
   /* The title's column is the page's: no room left for the band above it. */
   .notes-shell.desktop-layout .note-title-row {
     max-width: none !important;

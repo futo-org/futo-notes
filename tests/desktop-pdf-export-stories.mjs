@@ -333,6 +333,19 @@ await story('an empty note prints one page holding only its title', () =>
   }),
 );
 
+// The title field keeps its screen height (at most 120px, the rest clipped): on paper the
+// title prints whole, however many lines it wraps onto there.
+await story('a long title prints whole, wrapping on the page', () => {
+  const words = Array.from({ length: 25 }, (_, index) => `word${index + 1}`);
+  return inTitledNote(`Long title ${RUN} ${words.join(' ')}`, async () => {
+    const lines = pageLines(exported('long-title'), 1);
+    for (const word of words) assert.match(lines.join(' '), new RegExp(`\\b${word}\\b`), word);
+    // More lines than the field's 120px hold, so a clipped field would have lost some.
+    const last = lines.findIndex((line) => /\bword25\b/.test(line));
+    assert.ok(last >= 3, `the title wraps onto ${last + 1} line(s): ${lines.join(' | ')}`);
+  });
+});
+
 await story('refuses a path where a file already is, and leaves that file alone', () =>
   inTitledNote('Export refusal story', async () => {
     const path = join(OUT, 'taken.pdf');

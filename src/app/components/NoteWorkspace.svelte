@@ -240,6 +240,9 @@
           focused ? session.handleTitleFocus(event) : session.handleTitleBlur(),
         )}
       onpointerdown={session.handleTitlePointerDown}></textarea>
+    <!-- The title on paper (src/styles/print.css): the whole of it, wrapping in the page's
+         column. The field above keeps the height it was sized to on screen. -->
+    <div class="title-print" aria-hidden="true">{session.fieldTitle}</div>
     {#if session.titleWarning}
       <div class="title-warning">{session.titleWarning}</div>
     {/if}
@@ -320,12 +323,22 @@
     background: transparent;
     resize: none;
     overflow: hidden;
+  }
+
+  .title-input,
+  .title-print {
     font-family: var(--font-serif);
     font-size: 28px;
     font-weight: 700;
     line-height: 1.25;
     color: var(--color-text);
     padding: 0;
+  }
+
+  .title-print {
+    display: none;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
   }
 
   .title-input::placeholder {
