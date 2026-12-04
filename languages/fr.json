@@ -1221,7 +1221,6 @@
       },
       "card": {
         "eyebrow": "Licence de l’application",
-        "productName": "Application FUTO Notes",
         "keyLabel": "Clé",
         "termPerpetual": "Perpétuelle",
         "termValidUntil": "Valable jusqu’au {date}",
