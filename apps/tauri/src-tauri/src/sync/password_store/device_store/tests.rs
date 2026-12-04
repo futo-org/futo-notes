@@ -67,7 +67,7 @@ impl Switchable {
     }
 }
 
-impl SecretStore for std::sync::Arc<Switchable> {
+impl SecretStore for Switchable {
     fn get(&self, account: &str) -> Result<Option<String>, String> {
         self.reach()?.get(account)
     }
@@ -76,6 +76,20 @@ impl SecretStore for std::sync::Arc<Switchable> {
     }
     fn delete(&self, account: &str) -> Result<(), String> {
         self.reach()?.delete(account)
+    }
+}
+
+/// Lets two `DeviceStore`s, as two commands on two threads build, share one
+/// keyring and one file.
+impl<T: SecretStore> SecretStore for std::sync::Arc<T> {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        (**self).get(account)
+    }
+    fn set(&self, account: &str, secret: &str) -> Result<(), String> {
+        (**self).set(account, secret)
+    }
+    fn delete(&self, account: &str) -> Result<(), String> {
+        (**self).delete(account)
     }
 }
 
@@ -220,6 +234,82 @@ fn a_secret_store_that_refuses_is_an_error_and_writes_nothing_to_disk() {
     assert!(get_impl(&store, root).is_err());
     assert!(delete_impl(&store, root).is_err());
     assert_eq!(store.file.get(&account_for(root).unwrap()).unwrap(), None);
+}
+
+/// A file whose first read of a secret that is there pauses, running `window`
+/// meanwhile: the gap in which another command can act mid-migration.
+struct PausingFile {
+    entries: MemStore,
+    window: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl SecretStore for PausingFile {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        let found = self.entries.get(account)?;
+        if found.is_some() {
+            let window = self.window.lock().unwrap().take();
+            if let Some(window) = window {
+                window();
+            }
+        }
+        Ok(found)
+    }
+    fn set(&self, account: &str, secret: &str) -> Result<(), String> {
+        self.entries.set(account, secret)
+    }
+    fn delete(&self, account: &str) -> Result<(), String> {
+        self.entries.delete(account)
+    }
+}
+
+#[test]
+fn a_sign_out_during_a_file_to_keyring_move_is_not_undone_by_it() {
+    // A read finds the token in the file and is about to move it into the
+    // keyring when a sign-out deletes it everywhere. The move must not put the
+    // token back afterwards.
+    use std::sync::Arc;
+    let keyring = Arc::new(MemStore::default());
+    let file = Arc::new(PausingFile {
+        entries: MemStore::default(),
+        window: std::sync::Mutex::new(None),
+    });
+    let account = account_for(Path::new("/vault")).unwrap();
+    file.entries.set(&account, "refresh-token").unwrap();
+
+    let sign_out = {
+        let (keyring, file, account) = (keyring.clone(), file.clone(), account.clone());
+        move || {
+            let store = DeviceStore {
+                keyring,
+                file,
+                os_store_present: present,
+            };
+            store.delete(&account).unwrap();
+        }
+    };
+    let signing_out = Arc::new(std::sync::Mutex::new(None));
+    *file.window.lock().unwrap() = Some(Box::new({
+        let signing_out = signing_out.clone();
+        move || {
+            *signing_out.lock().unwrap() = Some(std::thread::spawn(sign_out));
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+    }));
+
+    let reader = DeviceStore {
+        keyring: keyring.clone(),
+        file: file.clone(),
+        os_store_present: present,
+    };
+    assert_eq!(
+        reader.get(&account).unwrap(),
+        Some("refresh-token".to_owned())
+    );
+    let signing_out = signing_out.lock().unwrap().take().unwrap();
+    signing_out.join().unwrap();
+
+    assert_eq!(keyring.get(&account).unwrap(), None);
+    assert_eq!(file.entries.get(&account).unwrap(), None);
 }
 
 #[test]

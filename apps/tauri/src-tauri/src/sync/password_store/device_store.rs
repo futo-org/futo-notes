@@ -109,6 +109,16 @@ impl SecretStore for FileStore {
     }
 }
 
+/// Every `DeviceStore` access holds this. A read that moves a file secret into
+/// the keyring and a delete are each several steps; without it a sign-out
+/// landing between a read's steps would have the read put the token back. A
+/// store is built per command, so the lock is process-wide.
+static DEVICE_STORE_LOCK: Mutex<()> = Mutex::new(());
+
+fn device_lock() -> std::sync::MutexGuard<'static, ()> {
+    DEVICE_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// The file key that records "this account was deleted while the keyring
 /// could not be reached". It holds no secret. A real account is an absolute
 /// path or starts with a slot name, so none can spell it.
@@ -189,6 +199,7 @@ impl<K: SecretStore, F: SecretStore> DeviceStore<K, F> {
 
 impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
     fn get(&self, account: &str) -> Result<Option<String>, String> {
+        let _guard = device_lock();
         match self.keyring.get(account) {
             Ok(found) => {
                 self.note_keyring_reached();
@@ -211,6 +222,7 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
     }
 
     fn set(&self, account: &str, secret: &str) -> Result<(), String> {
+        let _guard = device_lock();
         match self.keyring.set(account, secret) {
             Ok(()) => {
                 self.note_keyring_reached();
@@ -227,6 +239,7 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
     }
 
     fn delete(&self, account: &str) -> Result<(), String> {
+        let _guard = device_lock();
         let keyring = match self.keyring.delete(account) {
             Ok(()) => {
                 self.note_keyring_reached();
