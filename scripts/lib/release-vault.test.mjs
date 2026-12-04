@@ -2,10 +2,11 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   canonicalPath,
   releaseVaultPath,
+  releaseVaultPaths,
   releaseVaultRefusal,
   releaseVaultRelation,
 } from './release-vault.mjs';
@@ -20,7 +21,10 @@ beforeEach(() => {
   mkdirSync(vault, { recursive: true });
   mkdirSync(join(home, 'Documents', 'fake-notes'));
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
+});
 
 describe('releaseVaultRelation', () => {
   it('knows the vault however the path reaches it', () => {
@@ -59,6 +63,8 @@ describe('releaseVaultRelation', () => {
 });
 
 it.skipIf(process.platform !== 'linux')('knows a vault in a Documents folder XDG moved', () => {
+  // Read from user-dirs.dirs as the app's `dirs` crate reads it: no `xdg-user-dir` needed.
+  vi.stubEnv('PATH', '');
   const moved = join(home, 'Work');
   mkdirSync(join(moved, 'futo-notes'), { recursive: true });
   mkdirSync(join(home, '.config'), { recursive: true });
@@ -71,4 +77,50 @@ it.skipIf(process.platform !== 'linux')('knows a vault in a Documents folder XDG
   );
   // The fixed ~/Documents/futo-notes is still refused too.
   expect(releaseVaultRelation(vault, home)).toBe('is');
+});
+
+describe('where Documents is not, or the person picked another folder', () => {
+  const linux = { platform: 'linux', env: {} };
+  const appData = () => join(home, '.local', 'share', 'com.futo.notes');
+
+  it('knows the vault the app keeps in its data folder when there is no Documents folder', () => {
+    const fallback = join(appData(), 'futo-notes');
+    mkdirSync(fallback, { recursive: true });
+    expect(releaseVaultRelation(fallback, home, linux)).toBe('is');
+    expect(releaseVaultRelation(join(fallback, 'Projects'), home, linux)).toBe('inside');
+  });
+
+  it('knows a vault folder the release app was pointed at', () => {
+    const picked = join(root, 'Synced', 'My Notes');
+    mkdirSync(picked, { recursive: true });
+    mkdirSync(appData(), { recursive: true });
+    writeFileSync(join(appData(), 'notes-dir-override.json'), JSON.stringify({ notesDir: picked }));
+    expect(releaseVaultRelation(picked, home, linux)).toBe('is');
+    expect(releaseVaultRelation(join(root, 'Synced'), home, linux)).toBe('contains');
+  });
+
+  it('asks Windows where its Documents and app data folders are', () => {
+    const windows = {
+      platform: 'win32',
+      env: { APPDATA: 'E:\\Roaming' },
+      windowsDocuments: () => 'D:\\OneDrive\\Documents',
+    };
+    expect(releaseVaultPaths(home, windows)).toEqual(
+      expect.arrayContaining([
+        'D:\\OneDrive\\Documents\\futo-notes',
+        'E:\\Roaming\\com.futo.notes\\futo-notes',
+      ]),
+    );
+  });
+
+  it('refuses every vault when Windows will not say where Documents is', () => {
+    const silent = {
+      platform: 'win32',
+      env: { APPDATA: 'E:\\Roaming' },
+      windowsDocuments: () => null,
+    };
+    expect(releaseVaultRefusal(join(root, 'elsewhere'), home, silent)).toMatch(
+      /cannot be checked against the release vault: Windows did not say/,
+    );
+  });
 });

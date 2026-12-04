@@ -18,24 +18,12 @@ export function isDesktopExecutableName(fileName) {
 
 // The release app's default vault (M3). Never a QA target, and the single most
 // important string in this file. The app puts it in the OS's Documents folder, which can be
-// elsewhere (a localized XDG folder, OneDrive): that one is the context's `releaseVault`.
+// elsewhere (a localized XDG folder, OneDrive), or in a folder the person picked: those are
+// the context's `releaseVault` (scripts/lib/release-vault.mjs `releaseVaultPaths`).
 export const PROD_VAULT_RELATIVE = 'Documents/futo-notes';
 
-/**
- * XDG_DOCUMENTS_DIR from the text of user-dirs.dirs, read as the app's `dirs` crate reads it:
- * the first double-quoted `"$HOME/…"` or `"/…"` value, its backslash escapes undone; `"$HOME/"`
- * means none. null when there is none.
- */
-export function documentsDirFromUserDirs(text, home) {
-  for (const line of text.split('\n')) {
-    const value = /^\s*XDG_DOCUMENTS_DIR\s*=\s*"(.*)"\s*$/.exec(line)?.[1];
-    if (value === undefined || value === '$HOME/') continue;
-    const unescape = (raw) => raw.replace(/\\(.)/g, '$1');
-    if (value.startsWith('$HOME/')) return path.join(home, unescape(value.slice('$HOME/'.length)));
-    if (value.startsWith('/')) return unescape(value);
-  }
-  return null;
-}
+// Read as the release app reads it; owned by release-vault.mjs.
+export { documentsDirFromUserDirs } from '../lib/release-vault.mjs';
 
 // A Windows path (a drive letter) is compared by Windows rules — case-insensitive,
 // either slash — wherever this runs, so the Windows branch is tested on every OS.
@@ -230,7 +218,10 @@ export function classifyVault(notesDir, { worktreeRoots, home, releaseVault }) {
       detail: `could not read where the release app keeps its vault (the OS Documents folder), so ${notesDir} cannot be proven not to be it.`,
     };
   }
-  for (const prodVault of [pathFor(home).join(home, PROD_VAULT_RELATIVE), releaseVault]) {
+  for (const prodVault of [
+    pathFor(home).join(home, PROD_VAULT_RELATIVE),
+    ...[releaseVault].flat(),
+  ]) {
     if (isInside(prodVault, notesDir) || isInside(notesDir, prodVault)) {
       return {
         ok: false,

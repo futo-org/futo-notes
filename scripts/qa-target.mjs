@@ -39,13 +39,13 @@ import { fileURLToPath } from 'node:url';
 import {
   PROD_VAULT_RELATIVE,
   classifyExecPath,
-  documentsDirFromUserDirs,
   isDesktopExecutableName,
   parseNetstatListener,
   parseTasklist,
   parseWorktreeRoots,
   verifyTarget,
 } from './qa-target/classify.mjs';
+import { releaseVaultPaths } from './lib/release-vault.mjs';
 
 export {
   DESKTOP_BIN_NAME,
@@ -82,32 +82,15 @@ function run(command, args) {
   return result.status === 0 ? (result.stdout ?? '') : '';
 }
 
-// The release app's default vault where the app itself resolves it (vault_location.rs
-// default_root): Tauri's document_dir(), else app_data_dir(), joined with futo-notes. On
-// Linux that is the `dirs` crate reading user-dirs.dirs, not `xdg-user-dir` or the
-// environment. null when Windows does not answer, which refuses every vault (classifyVault).
+// Every folder the release app may keep its vault in, found as the app itself finds it
+// (scripts/lib/release-vault.mjs). null when the OS does not say, which refuses every vault
+// (classifyVault).
 function releaseVault() {
-  const home = os.homedir();
-  if (process.platform === 'win32') {
-    const documents = powershell("[Environment]::GetFolderPath('MyDocuments')");
-    return documents ? path.win32.join(documents, 'futo-notes') : null;
-  }
-  if (process.platform !== 'linux') return path.join(home, PROD_VAULT_RELATIVE);
-  const xdg = (name, fallback) =>
-    path.isAbsolute(process.env[name] ?? '') ? process.env[name] : path.join(home, fallback);
-  let userDirs = '';
   try {
-    userDirs = fs.readFileSync(
-      path.join(xdg('XDG_CONFIG_HOME', '.config'), 'user-dirs.dirs'),
-      'utf8',
-    );
+    return releaseVaultPaths();
   } catch {
-    /* no file: the app falls back to its data dir */
+    return null;
   }
-  const documents =
-    documentsDirFromUserDirs(userDirs, home) ??
-    path.join(xdg('XDG_DATA_HOME', '.local/share'), 'com.futo.notes');
-  return path.join(documents, 'futo-notes');
 }
 
 /** What every verdict is judged against: this repo's worktrees and the user's real vault. */
