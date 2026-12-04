@@ -4,7 +4,7 @@
 use super::relative_path::{extension_ends, render_relative_path, PathKind};
 use super::text_matching::{
     component_encode, continues_name, decode_component_encoded_urls, is_separator,
-    is_token_character, is_token_character_before, is_windows_path, match_at, percent_encode,
+    is_token_character, is_token_character_before, is_windows_path, match_at, match_at_url,
     root_forms, skip_separators, RootForm,
 };
 use super::{
@@ -33,9 +33,8 @@ pub(super) struct Scrubber {
     vault_roots: Vec<RootForm>,
     home_roots: Vec<RootForm>,
     os_username: Option<String>,
-    /// Longest first, raw then percent-encoded.
+    /// Longest first.
     known_paths: Vec<KnownPath>,
-    known_paths_encoded: Vec<KnownPath>,
     /// Each vault root spelling as `encodeURIComponent` spells it, `/`
     /// included (a Tauri asset URL), when that differs from the raw root.
     component_encoded_vault_roots: Vec<String>,
@@ -60,13 +59,6 @@ impl Scrubber {
             .filter(|path| !path.text.is_empty())
             .collect();
         known_paths.sort_by_key(|path| std::cmp::Reverse(path.text.len()));
-        let known_paths_encoded = known_paths
-            .iter()
-            .map(|path| KnownPath {
-                text: percent_encode(&path.text),
-                is_note: path.is_note,
-            })
-            .collect();
 
         let mut seen_names = HashSet::new();
         let mut bare_names: Vec<(String, &'static str)> = Vec::new();
@@ -102,7 +94,6 @@ impl Scrubber {
                 .clone()
                 .filter(|name| !name.is_empty() && !name.contains(is_separator)),
             known_paths,
-            known_paths_encoded,
             component_encoded_vault_roots: vault_root_spellings
                 .map(|root| root.trim_end_matches(is_separator))
                 .filter(|root| !root.is_empty())
@@ -141,7 +132,11 @@ impl Scrubber {
         text[from..].char_indices().find_map(|(offset, _)| {
             let start = from + offset;
             roots.iter().find_map(|root| {
-                let end = match_at(text, start, &root.text, self.case_insensitive)?;
+                let end = if root.percent_encoded {
+                    match_at_url(text, start, &root.text, self.case_insensitive)?
+                } else {
+                    match_at(text, start, &root.text, self.case_insensitive)?
+                };
                 (!continues_name(text, end)).then_some((start, end, root))
             })
         })
@@ -230,13 +225,13 @@ impl Scrubber {
         span: PathSpan,
         percent_encoded: bool,
     ) -> (usize, PathKind) {
-        let known_paths = if percent_encoded {
-            &self.known_paths_encoded
+        let match_known = if percent_encoded {
+            match_at_url
         } else {
-            &self.known_paths
+            match_at
         };
-        for known in known_paths {
-            let Some(end) = match_at(
+        for known in &self.known_paths {
+            let Some(end) = match_known(
                 &text[..span.line_end],
                 from,
                 &known.text,

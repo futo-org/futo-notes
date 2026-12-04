@@ -367,3 +367,33 @@ fn an_unquoted_note_path_with_a_backtick_in_its_title_is_hidden_whole() {
         "cannot read <vault>/<note>.md: denied"
     );
 }
+
+#[test]
+fn a_standard_file_url_with_literal_parentheses_is_scrubbed() {
+    // `encodeURI`, the `url` crate and WebKit leave `(` and `)` unescaped.
+    let context = CrashReportScrubContext {
+        vault_root: "/Users/mason/Notes (Private)".into(),
+        note_ids: vec!["Clients (Private)/Payroll".into()],
+        folder_paths: vec!["Clients (Private)".into()],
+        ..CrashReportScrubContext::default()
+    };
+    for url in [
+        "file:///Users/mason/Notes%20(Private)/Clients%20(Private)/Payroll.md",
+        "file:///Users/mason/Notes%20%28Private%29/Clients%20%28Private%29/Payroll.md",
+        "file:///Users/mason/Notes%20(Private)/Clients%20(Private)",
+    ] {
+        let scrubbed = scrub_error(&format!("fetch {url} failed"), &context);
+        assert!(
+            !scrubbed.contains("Private") && !scrubbed.contains("Payroll"),
+            "{url} -> {scrubbed}"
+        );
+        assert!(scrubbed.contains("<vault>"), "{url} -> {scrubbed}");
+    }
+    assert_eq!(
+        scrub_error(
+            "fetch file:///Users/mason/Notes%20(Private)/Clients%20(Private)/Payroll.md failed",
+            &context
+        ),
+        "fetch file://<vault>/<folder>/<note>.md failed"
+    );
+}

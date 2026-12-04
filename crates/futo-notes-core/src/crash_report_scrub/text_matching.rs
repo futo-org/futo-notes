@@ -4,7 +4,8 @@
 /// One spelling of an absolute directory to find in text.
 pub(super) struct RootForm {
     pub(super) text: String,
-    /// Whether what follows the root is percent-encoded too.
+    /// A URL spelling: the text is the raw root, matched through
+    /// [`match_at_url`], and what follows it may be percent-encoded too.
     pub(super) percent_encoded: bool,
 }
 
@@ -56,6 +57,29 @@ pub(super) fn match_at(
     pattern: &str,
     case_insensitive: bool,
 ) -> Option<usize> {
+    match_at_spelling(text, start, pattern, case_insensitive, false)
+}
+
+/// [`match_at`] over a URL spelling: each pattern character may also appear
+/// as the `%XX` bytes of its UTF-8, whichever characters the writer chose to
+/// escape. `encodeURI`, the `url` crate and WebKit leave `(` and `)` raw where
+/// `encodeURIComponent` does not, and one fixed escape set would miss the rest.
+pub(super) fn match_at_url(
+    text: &str,
+    start: usize,
+    pattern: &str,
+    case_insensitive: bool,
+) -> Option<usize> {
+    match_at_spelling(text, start, pattern, case_insensitive, true)
+}
+
+fn match_at_spelling(
+    text: &str,
+    start: usize,
+    pattern: &str,
+    case_insensitive: bool,
+    url_escapes: bool,
+) -> Option<usize> {
     let mut position = start;
     for expected in pattern.chars() {
         if is_separator(expected) && position > start {
@@ -70,12 +94,30 @@ pub(super) fn match_at(
         let equal = actual == expected
             || (is_separator(actual) && is_separator(expected))
             || (case_insensitive && actual.to_lowercase().eq(expected.to_lowercase()));
-        if !equal {
+        if equal {
+            position += actual.len_utf8();
+        } else if url_escapes {
+            position = skip_escaped(text, position, expected)?;
+        } else {
             return None;
         }
-        position += actual.len_utf8();
     }
     Some(position)
+}
+
+/// The end of `character` written as `%XX` bytes at `text[position..]`.
+fn skip_escaped(text: &str, position: usize, character: char) -> Option<usize> {
+    let mut buffer = [0; 4];
+    let mut end = position;
+    for byte in character.encode_utf8(&mut buffer).bytes() {
+        let escape = text.as_bytes().get(end..end + 3)?;
+        let hex = std::str::from_utf8(&escape[1..]).ok()?;
+        if escape[0] != b'%' || u8::from_str_radix(hex, 16).ok()? != byte {
+            return None;
+        }
+        end += 3;
+    }
+    Some(end)
 }
 
 /// The raw and, when it differs, the percent-encoded spelling of `root`.
@@ -90,10 +132,9 @@ pub(super) fn root_forms(root: &str) -> Vec<RootForm> {
         percent_encoded: false,
     }];
     let slashed = root.replace('\\', "/");
-    let encoded = percent_encode(&slashed);
-    if encoded != slashed {
+    if percent_encode(&slashed) != slashed {
         forms.push(RootForm {
-            text: encoded,
+            text: slashed,
             percent_encoded: true,
         });
     }
