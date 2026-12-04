@@ -318,12 +318,17 @@ pub(crate) fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     )
 }
 
+/// The directory the fallback file lives in, under `base` ([`data_dir`]).
+pub(crate) fn secrets_dir(base: &Path) -> PathBuf {
+    base.join(FALLBACK_DIR)
+}
+
 /// The store for this build, its fallback file under `base`.
 pub(super) fn device_store_at(base: &Path) -> DeviceSecretStore {
     DeviceStore {
         keyring: KeyringStore,
         file: FileStore {
-            path: base.join(FALLBACK_DIR).join(FALLBACK_FILE),
+            path: secrets_dir(base).join(FALLBACK_FILE),
         },
         os_store_present: os_secret_store_present,
     }

@@ -78,7 +78,7 @@ pub(crate) mod file_storage;
 mod qa_store;
 mod stale_keyring;
 
-pub(crate) use device_store::data_dir;
+pub(crate) use device_store::{data_dir, secrets_dir};
 use device_store::{device_store, device_store_at, DeviceSecretStore};
 use stale_keyring::resolve_store;
 

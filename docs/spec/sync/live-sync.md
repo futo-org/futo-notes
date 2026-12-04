@@ -208,7 +208,8 @@
   session, or no session bus) keeps the password, vault key and session token
   instead in an unencrypted `.sync-secrets/secrets.json` under the app data dir,
   in a directory only that user can open; the dot keeps it out of the note list
-  and the sync scan should a vault ever contain it. No warning or dialog is shown — only
+  and the sync scan should a vault ever contain it (the app data dir itself is
+  refused as a vault, see tauri-shell.md). No warning or dialog is shown — only
   a quiet line in the Settings sync section while a secret is in that file
   (tauri-shell.md): with no secret
   store there is nowhere to keep an encryption key, and a user who wants the

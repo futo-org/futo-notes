@@ -56,6 +56,18 @@
   blocks real writes, passes the pick and locks the vault at its first write
   (docs/qa/windows-controlled-folder-access.md). →
   `src/features/storage/notesDirectory.ts`, `vault_location::ensure_can_create_files_in`
+- A picked directory that is the app's own data folder (`com.futo.notes`, or
+  `com.futo.notes.dev` for a debug build) or any folder inside it is refused,
+  toasting "That folder holds FUTO Notes' own app data. Choose a folder outside
+  it.": that folder holds the sync secrets file (live-sync.md), the vault override
+  and the instance journal. Judged by where the path resolves, symlinks followed
+  (a document-portal pick by the host folder behind it), so a sibling such as
+  `com.futo.notes-other` is accepted. Only a pick is judged: a vault chosen
+  before this rule keeps loading. A run with
+  `FUTO_NOTES_DATA_DIR` keeps its default vault inside that folder, so there only
+  the folder itself and its `.sync-secrets` are refused (a `.sync-secrets` pick
+  meets the webview's file-scope deny first and toasts "Could not use that
+  folder."). → `vault_location/app_data_refusal.rs`
 - **A vault that has gone missing** — an unmounted drive, a revoked sandbox grant
   — is a recoverable state, not a wedged app: the root is never recreated in
   place, every note command fails with the vault-unavailable error, and the

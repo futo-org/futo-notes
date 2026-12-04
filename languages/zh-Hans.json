@@ -111,6 +111,7 @@
         "memoryVault": "内存测试笔记库",
         "unableToRead": "无法读取笔记目录",
         "useFolderFailed": "无法使用该文件夹。",
+        "appDataFolderRefused": "该文件夹存放着 FUTO 笔记自身的应用数据。请选择该文件夹之外的其他文件夹。",
         "changeDirectory": "更改目录",
         "resetToDefault": "恢复默认位置"
       },

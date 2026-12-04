@@ -111,6 +111,7 @@
         "memoryVault": "Bóveda de prueba en memoria",
         "unableToRead": "No se puede leer la carpeta de notas",
         "useFolderFailed": "No se pudo usar esa carpeta.",
+        "appDataFolderRefused": "Esa carpeta contiene los datos propios de FUTO Notas. Elige una carpeta fuera de ella.",
         "changeDirectory": "Cambiar carpeta",
         "resetToDefault": "Restablecer ubicación predeterminada"
       },
