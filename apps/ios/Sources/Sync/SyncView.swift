@@ -56,6 +56,12 @@ struct SyncView: View {
         // banners, and a banner attached to the presenting screen renders
         // BEHIND this sheet — invisible. It belongs to whatever is on top.
         .transientMessageBanner(store)
+        // The hosted session ended under a pushed Devices & access screen (this
+        // device removed, or its sign-in refused): back to the sheet's root,
+        // which reads the signed-out state.
+        .onReceive(NotificationCenter.default.publisher(for: .hostedSessionChanged)) { _ in
+            navigation.syncPath = []
+        }
         .environmentObject(pairing)
     }
 }

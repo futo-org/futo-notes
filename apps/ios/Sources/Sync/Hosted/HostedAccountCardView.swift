@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What a signed-in device shows: who is signed in, where the notes are
 /// stored, the subscription in words, the payment provider's portal where this
-/// build may link to it, the devices list, Delete account, and Sign out.
+/// build may link to it, Delete account, and Sign out.
 ///
 /// The app writes no billing state — cancellation, invoices, and cards live
 /// behind the portal (ADR 0003, decision 8).
@@ -26,7 +26,6 @@ struct HostedAccountCardView: View {
     let onNewRecoveryKey: () async -> Void
     /// Opens the scanner, which the Sync screen pushes (see ScanAnotherDeviceView).
     let onScan: () -> Void
-    let onDevices: () async -> Void
     let onDeleteAccount: () async -> Void
     let onSignOut: () async -> Void
 
@@ -119,12 +118,6 @@ struct HostedAccountCardView: View {
                 systemImage: "qrcode.viewfinder")
         }
         .accessibilityIdentifier("hosted-scan-another-device")
-
-        Button(localization.localizedText("sync.hosted.account.devices")) {
-            Task { await onDevices() }
-        }
-        .disabled(busy)
-        .accessibilityIdentifier("hosted-devices")
 
         Button(role: .destructive) {
             confirmingSignOut = true
@@ -228,10 +221,6 @@ struct HostedAccountCardView: View {
             },
             PuppetVerbs.Verb("OpenScanner", controls: ["sync.hosted.pairing.scan.action"]) {
                 onScan()
-            },
-            PuppetVerbs.Verb("OpenDevices", controls: ["sync.hosted.account.devices"]) {
-                try unlessBusy()
-                await onDevices()
             },
             PuppetVerbs.Verb(
                 "DeleteAccount", controls: ["sync.hosted.account.delete.button"]

@@ -2,8 +2,8 @@ import Foundation
 
 /// The account's lifecycle and how it pays: the region, the App Store
 /// subscription Rust's purchase rule allows, managing it, deletion with its
-/// re-authentication, restore, and the devices list (ADR 0014, decisions 4,
-/// 8, 9 and 10).
+/// re-authentication, and restore (ADR 0014, decisions 4, 8 and 9). Devices
+/// are Devices & access.
 extension HostedSetupModel {
     /// Sends the region the person tapped. A region already chosen (by another
     /// device, say) is not a failure: Rust answers with the account as it is.
@@ -79,23 +79,10 @@ extension HostedSetupModel {
         }
     }
 
-    func openDevices() async {
-        await step { setup in
-            self.devices = try await setup.sessions()
-            self.screen = .devices
-        }
-    }
-
-    /// Signs one device out. This device's own session signs this device out
-    /// exactly as Sign out does, and the wizard goes back to sign-in.
-    func revokeDevice(_ id: String) async {
-        await step { setup in
-            switch try await self.revokeEffect(setup, id) {
-            case .signedOut:
-                try await self.readStep(setup)
-            case .revoked:
-                self.devices = try await setup.sessions()
-            }
-        }
+    /// Reads where the account stands again, after Devices & access ended or
+    /// signed out this device's session: Rust's step is the whole answer, so
+    /// a signed-out device lands on sign-in.
+    func refreshStep() async {
+        await step { setup in try await self.readStep(setup) }
     }
 }

@@ -23,7 +23,6 @@ enum HostedScreen {
     case unlock
     case account
     case changeVaultPassword
-    case devices
 }
 
 /// What the sync screen says when the server would refuse a write. There is
