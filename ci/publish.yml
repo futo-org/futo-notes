@@ -35,6 +35,12 @@ release:gate:
       artifacts: true
     - job: windows:sign
       artifacts: true
+    - job: build:cli:linux-x86_64
+      artifacts: true
+    - job: build:cli:linux-arm64
+      artifacts: true
+    - job: build:cli:macos
+      artifacts: true
   before_script: []
   script:
     - |
@@ -68,6 +74,13 @@ release:gate:
       check_find "buildFutoNotesMacOS/updater" "*.app.tar.gz"
       check_find "buildFutoNotesMacOS/updater" "*.app.tar.gz.sig"
       check "windows-artifacts/*.exe.sig"
+
+      echo ""
+      echo "=== futo-notes CLI binaries ==="
+      check_find "cli-dist" "futo-notes-cli-*-linux-x86_64"
+      check_find "cli-dist" "futo-notes-cli-*-linux-arm64"
+      check_find "buildCliMacOS" "futo-notes-cli-*-macos-arm64"
+      check_find "buildCliMacOS" "futo-notes-cli-*-macos-x86_64"
 
       echo ""
       if [ "$MISSING" -gt 0 ]; then
