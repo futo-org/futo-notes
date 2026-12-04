@@ -38,7 +38,7 @@ The desktop adapter is split by responsibility:
 - **`instance_journal.rs`**: installs the instance journal (`futo_notes_core::journal`) under the app data dir.
 - **`license.rs`**: the desktop projection of `futo-notes-license` — where the key/activation pair is stored, the single activation request, and `futonotes://` deep-link delivery. Owns no license rule; the crate owns every one.
 - **`system_trash.rs`**: recoverable desktop delete policy plus the headless hard-delete fallback.
-- **`platform_integration.rs`**: Linux log/theme/decorations, the NVIDIA-only WebKitGTK software-render (DMA-BUF) workaround, single-instance setup, Unix file-descriptor preparation, and the debug-only macOS App Nap opt-out (so a backgrounded QA app keeps answering `just puppet`).
+- **`platform_integration.rs`**: Linux log/theme/decorations (and a drag's motion kept from the undecorated window's resize border, so it reaches the page), the NVIDIA-only WebKitGTK software-render (DMA-BUF) workaround, single-instance setup, Unix file-descriptor preparation, and the debug-only macOS App Nap opt-out (so a backgrounded QA app keeps answering `just puppet`).
 - **`updater_commands.rs`**, **`panic_reporter.rs`**: updater capability and Rust crash persistence.
 - **`background_tasks.rs`**: the shared `spawn_blocking`/thread boundary and uniform join/I/O error mapping.
 - **`main.rs`**: process entry point; only calls `run()`.

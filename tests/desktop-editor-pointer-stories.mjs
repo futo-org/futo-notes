@@ -28,6 +28,15 @@ const rowOf = (text) => {
 };
 /** Just inside the left edge of `text`'s first character. */
 const before = (text) => ({ x: shown(text).x + 1, y: rowOf(text) });
+/** Wheel the pane up to its top: one turn scrolls at most 1000 px, so it turns until the pane
+ *  stops. */
+async function scrollPaneToTop() {
+  const box = editorBox();
+  for (let turn = 0, top = null; turn < 10 && top !== editorBox().y; turn++) {
+    top = editorBox().y;
+    await scrollAtRest({ x: box.x + box.w / 2, y: 300, dy: -3000 });
+  }
+}
 
 await story('a click places the caret, a double click selects the word, a triple the line', () =>
   inNewNote(async () => {
@@ -136,16 +145,20 @@ await story('a double-click drag extends by words, keeping the first word', () =
   }),
 );
 
+// The pane ends at the window's bottom edge, so the drag leaves the window: on Linux the
+// undecorated window's resize border once kept a held button's motion there from the page.
 await story('a drag past the bottom of the pane scrolls it and selects on', () =>
   inNewNote(async () => {
-    const many = Array.from({ length: 60 }, (_, index) => `row ${index + 1}`).join('\n');
-    act('type', { text: many });
+    // Longer than any pane, so what the drag selects is decided by the scroll, whatever the
+    // window's size.
+    pasted(Array.from({ length: 200 }, (_, index) => `row ${index + 1}`).join('\n'));
     await untilIdle();
     act('do', 'PlaceCaret', { at: 0 });
-    const box = editorBox();
-    await scrollAtRest({ x: box.x + box.w / 2, y: 300, dy: -3000 });
+    await scrollPaneToTop();
     const start = before('row 1');
     const below = read('elements').viewport.h + 40;
+    // The last line the pane shows before the drag: only a scroll selects past it.
+    const shownLast = read('state').editor.onScreen.last;
     // Held below the pane for two of the three seconds.
     act('drag', {
       x: start.x,
@@ -157,9 +170,12 @@ await story('a drag past the bottom of the pane scrolls it and selects on', () =
     });
     const [from, to] = selection();
     assert.equal(from, 0);
-    const lastRow = read('doc').lines.at(-1);
-    assert.ok(to > read('doc').lines[30].at, `selected to ${to}, not past row 31`);
-    assert.ok(to <= lastRow.end);
+    const lines = read('doc').lines;
+    assert.ok(
+      to > lines[shownLast + 5].at,
+      `selected to ${to}, not past line ${shownLast + 6}: line ${shownLast} showed last`,
+    );
+    assert.ok(to <= lines.at(-1).end);
   }),
 );
 

@@ -80,6 +80,7 @@ pub(crate) fn configure_app(app: &tauri::AppHandle) -> Result<(), Box<dyn std::e
     {
         if let Some(window) = app.get_webview_window("main") {
             window.set_decorations(false)?;
+            send_drag_motion_to_page(&window);
         }
         let app = app.clone();
         crate::background_tasks::spawn("futo-linux-desktop-settings", move || {
@@ -97,6 +98,79 @@ fn should_suppress_libsoup_warning(domain: Option<&str>, message: &str) -> bool 
     domain == Some("libsoup-http2")
         && message.contains("Unexpected state changed WRITE_DATA -> READ_DATA_START")
         && message.contains("expected to be from READ_HEADERS")
+}
+
+/// A drag's pointer motion goes to the page wherever the pointer is. Tauri's resize border for
+/// an undecorated window (tauri-runtime-wry `undecorated_resizing`) takes every motion on the
+/// web view within 5 px of the window's edge or past it, a held button's too, to show a resize
+/// cursor, and stops it there: a selection drag out through the bottom of the window stopped
+/// reaching the page, so the note pane, which ends at the window's bottom edge, never scrolled
+/// and the selection froze. A motion with a button held that the border would take goes to the
+/// web view's own handler instead, as it would without that border; every other motion goes
+/// the usual way, and a press on the border still resizes.
+#[cfg(target_os = "linux")]
+fn send_drag_motion_to_page(window: &tauri::WebviewWindow) {
+    let _ = window.with_webview(|webview| {
+        use glib::translate::ToGlibPtr;
+        use gtk::gdk::{EventType, ModifierType};
+        use gtk::prelude::*;
+
+        webview.inner().connect_event(|view, event| {
+            let held = ModifierType::BUTTON1_MASK
+                | ModifierType::BUTTON2_MASK
+                | ModifierType::BUTTON3_MASK;
+            if event.event_type() != EventType::MotionNotify
+                || !event.state().is_some_and(|state| state.intersects(held))
+                || !on_resize_border(view, event)
+            {
+                return glib::Propagation::Proceed;
+            }
+            let widget: *mut gtk::ffi::GtkWidget =
+                view.upcast_ref::<gtk::Widget>().to_glib_none().0;
+            let event: *const gtk::gdk::ffi::GdkEvent = event.to_glib_none().0;
+            // SAFETY: the widget is live for this signal's emission, and its class (WebKitGTK's
+            // web view) is a GtkWidgetClass whose motion handler takes this motion event, as the
+            // `motion-notify-event` signal would have called it.
+            unsafe {
+                let class = (*widget.cast::<glib::gobject_ffi::GTypeInstance>())
+                    .g_class
+                    .cast::<gtk::ffi::GtkWidgetClass>();
+                if let Some(motion) = (*class).motion_notify_event {
+                    motion(widget, event.cast_mut().cast());
+                }
+            }
+            glib::Propagation::Stop
+        });
+    });
+}
+
+/// Whether tauri's resize border takes this motion: the window undecorated, resizable and not
+/// maximized, and the pointer within 5 px (times the scale) of its edge or past it, as
+/// `undecorated_resizing`'s hit test reads it.
+#[cfg(target_os = "linux")]
+fn on_resize_border(view: &webkit2gtk::WebView, event: &gtk::gdk::Event) -> bool {
+    use gtk::prelude::*;
+
+    let Some(toplevel) = view
+        .toplevel()
+        .and_then(|w| w.downcast::<gtk::Window>().ok())
+    else {
+        return false;
+    };
+    if toplevel.is_decorated() || !toplevel.is_resizable() || toplevel.is_maximized() {
+        return false;
+    }
+    let (Some(window), Some((x, y))) = (toplevel.window(), event.root_coords()) else {
+        return false;
+    };
+    let (left, top) = window.position();
+    let border = f64::from(window.scale_factor() * 5);
+    let (left, top) = (f64::from(left), f64::from(top));
+    let (right, bottom) = (
+        left + f64::from(window.width()),
+        top + f64::from(window.height()),
+    );
+    x < left + border || x >= right - border || y < top + border || y >= bottom - border
 }
 
 #[cfg(target_os = "linux")]
