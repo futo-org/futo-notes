@@ -1,0 +1,318 @@
+use super::*;
+use crate::sync::password_store::qa_store::MemoryStore as MemStore;
+use crate::sync::password_store::{
+    account_for, delete_impl, get_impl, session_token_delete_impl, session_token_get_impl,
+    session_token_set_impl, set_impl, KeyringVaultSecrets,
+};
+use futo_notes_sync::VaultSecrets as _;
+
+/// A keyring that answers every call with an error, like the Secret
+/// Service client on a bus with nothing behind it — or a locked one.
+struct FailingStore;
+
+impl SecretStore for FailingStore {
+    fn get(&self, _: &str) -> Result<Option<String>, String> {
+        Err("keyring refused".to_owned())
+    }
+    fn set(&self, _: &str, _: &str) -> Result<(), String> {
+        Err("keyring refused".to_owned())
+    }
+    fn delete(&self, _: &str) -> Result<(), String> {
+        Err("keyring refused".to_owned())
+    }
+}
+
+fn absent() -> bool {
+    false
+}
+
+fn present() -> bool {
+    true
+}
+
+fn device<K: SecretStore>(keyring: K, os_store_present: fn() -> bool) -> DeviceStore<K, MemStore> {
+    DeviceStore {
+        keyring,
+        file: MemStore::default(),
+        os_store_present,
+    }
+}
+
+/// A keyring that can be taken away and brought back, as a Secret Service
+/// that is stopped for a while and started again.
+struct Switchable {
+    entries: MemStore,
+    up: std::sync::atomic::AtomicBool,
+}
+
+impl Switchable {
+    fn new() -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            entries: MemStore::default(),
+            up: std::sync::atomic::AtomicBool::new(true),
+        })
+    }
+
+    fn set_up(&self, up: bool) {
+        self.up.store(up, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn reach(&self) -> Result<&MemStore, String> {
+        if self.up.load(std::sync::atomic::Ordering::SeqCst) {
+            Ok(&self.entries)
+        } else {
+            Err("no Secret Service on the session bus".to_owned())
+        }
+    }
+}
+
+impl SecretStore for std::sync::Arc<Switchable> {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        self.reach()?.get(account)
+    }
+    fn set(&self, account: &str, secret: &str) -> Result<(), String> {
+        self.reach()?.set(account, secret)
+    }
+    fn delete(&self, account: &str) -> Result<(), String> {
+        self.reach()?.delete(account)
+    }
+}
+
+#[test]
+fn a_server_switch_made_while_the_keyring_is_away_does_not_bring_back_the_old_servers_credentials()
+{
+    // Connected to server A with a working keyring. The Secret Service is
+    // stopped, the user disconnects and connects to server B (its password
+    // lands in the file), and the service comes back: the keyring's copy
+    // of A's credentials must not be read as B's.
+    let keyring = Switchable::new();
+    let store = device(keyring.clone(), absent);
+    let root = Path::new("/vault");
+    set_impl(&store, root, "server-a-password").unwrap();
+    session_token_set_impl(&store, root, "server-a-token").unwrap();
+
+    keyring.set_up(false);
+    delete_impl(&store, root).unwrap();
+    session_token_delete_impl(&store, root).unwrap();
+    set_impl(&store, root, "server-b-password").unwrap();
+
+    keyring.set_up(true);
+    assert_eq!(
+        get_impl(&store, root).unwrap(),
+        Some("server-b-password".to_owned())
+    );
+    assert_eq!(session_token_get_impl(&store, root).unwrap(), None);
+}
+
+#[test]
+fn a_forget_made_while_the_keyring_is_away_still_wins_when_it_returns() {
+    let keyring = Switchable::new();
+    let secrets = KeyringVaultSecrets {
+        root: "/vault".into(),
+        server: "https://hosted.example".to_owned(),
+        store: Box::new(device(keyring.clone(), absent)),
+    };
+    secrets.set_vault_key(&[7u8; 32]).unwrap();
+    secrets.set_vault_account("account-1").unwrap();
+    secrets.set_session_token("hosted-session").unwrap();
+
+    keyring.set_up(false);
+    secrets.delete_vault_key().unwrap();
+    secrets.delete_vault_account().unwrap();
+    secrets.delete_session_token().unwrap();
+
+    keyring.set_up(true);
+    assert_eq!(secrets.vault_key().unwrap(), None);
+    assert_eq!(secrets.vault_account().unwrap(), None);
+    assert_eq!(secrets.session_token().unwrap(), None);
+}
+
+#[test]
+fn with_no_os_secret_store_every_secret_survives_in_the_file() {
+    // The reported bug: a Hyprland desktop with no Secret Service asked
+    // for the sync password on every launch because nothing was kept.
+    let store = device(FailingStore, absent);
+    let root = Path::new("/vault");
+    set_impl(&store, root, "hunter2").unwrap();
+    session_token_set_impl(&store, root, "session-abc").unwrap();
+
+    assert_eq!(get_impl(&store, root).unwrap(), Some("hunter2".to_owned()));
+    assert_eq!(
+        session_token_get_impl(&store, root).unwrap(),
+        Some("session-abc".to_owned())
+    );
+
+    delete_impl(&store, root).unwrap();
+    assert_eq!(get_impl(&store, root).unwrap(), None);
+    assert_eq!(store.file.get(&account_for(root).unwrap()).unwrap(), None);
+}
+
+#[test]
+fn with_no_os_secret_store_the_hosted_secrets_survive_in_the_file() {
+    let secrets = KeyringVaultSecrets {
+        root: "/vault".into(),
+        server: "https://hosted.example".to_owned(),
+        store: Box::new(device(FailingStore, absent)),
+    };
+    secrets.set_vault_key(&[7u8; 32]).unwrap();
+    secrets.set_session_token("hosted-session").unwrap();
+    assert_eq!(secrets.vault_key().unwrap(), Some([7u8; 32]));
+    assert_eq!(
+        secrets.session_token().unwrap(),
+        Some("hosted-session".to_owned())
+    );
+    secrets.delete_vault_key().unwrap();
+    assert_eq!(secrets.vault_key().unwrap(), None);
+}
+
+#[test]
+fn a_secret_store_that_refuses_is_an_error_and_writes_nothing_to_disk() {
+    // A locked keyring or a cancelled unlock prompt means the user HAS a
+    // store; the secret must not quietly land in a file instead.
+    let store = device(FailingStore, present);
+    let root = Path::new("/vault");
+    assert!(set_impl(&store, root, "hunter2").is_err());
+    assert!(get_impl(&store, root).is_err());
+    assert!(delete_impl(&store, root).is_err());
+    assert_eq!(store.file.get(&account_for(root).unwrap()).unwrap(), None);
+}
+
+#[test]
+fn with_a_working_keyring_nothing_is_written_to_the_file() {
+    let store = device(MemStore::default(), present);
+    let root = Path::new("/vault");
+    set_impl(&store, root, "hunter2").unwrap();
+    assert_eq!(get_impl(&store, root).unwrap(), Some("hunter2".to_owned()));
+    assert_eq!(store.file.get(&account_for(root).unwrap()).unwrap(), None);
+}
+
+#[test]
+fn a_file_secret_moves_into_a_keyring_that_appears_later() {
+    // The user starts a Secret Service after running without one: the
+    // password must survive, and stop sitting on disk.
+    let store = device(MemStore::default(), present);
+    let account = account_for(Path::new("/vault")).unwrap();
+    store.file.set(&account, "hunter2").unwrap();
+
+    assert_eq!(store.get(&account).unwrap(), Some("hunter2".to_owned()));
+    assert_eq!(
+        store.keyring.get(&account).unwrap(),
+        Some("hunter2".to_owned())
+    );
+    assert_eq!(store.file.get(&account).unwrap(), None);
+}
+
+#[test]
+fn saving_to_the_keyring_drops_an_older_file_copy() {
+    let store = device(MemStore::default(), present);
+    let account = account_for(Path::new("/vault")).unwrap();
+    store.file.set(&account, "old").unwrap();
+    store.set(&account, "new").unwrap();
+    assert_eq!(store.file.get(&account).unwrap(), None);
+    assert_eq!(store.get(&account).unwrap(), Some("new".to_owned()));
+}
+
+#[test]
+fn a_delete_clears_the_keyring_and_the_file() {
+    // Forget / disconnect / Full reset must leave nothing to resurface.
+    let store = device(MemStore::default(), present);
+    let account = account_for(Path::new("/vault")).unwrap();
+    store.keyring.set(&account, "in-keyring").unwrap();
+    store.file.set(&account, "on-disk").unwrap();
+    store.delete(&account).unwrap();
+    assert_eq!(store.keyring.get(&account).unwrap(), None);
+    assert_eq!(store.file.get(&account).unwrap(), None);
+}
+
+fn temp_secrets_path() -> PathBuf {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    std::env::temp_dir()
+        .join(format!(
+            "futo-notes-secrets-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ))
+        .join(FALLBACK_DIR)
+        .join(FALLBACK_FILE)
+}
+
+#[test]
+fn the_file_store_keeps_accounts_apart_and_removes_the_file_when_empty() {
+    let path = temp_secrets_path();
+    let store = FileStore { path: path.clone() };
+    store.set("/dev-vault", "dev-pw").unwrap();
+    store.set("/prod-vault", "prod-pw").unwrap();
+    // A second store over the same file stands in for the next launch.
+    let relaunched = FileStore { path: path.clone() };
+    assert_eq!(
+        relaunched.get("/dev-vault").unwrap(),
+        Some("dev-pw".to_owned())
+    );
+    assert_eq!(
+        relaunched.get("/prod-vault").unwrap(),
+        Some("prod-pw".to_owned())
+    );
+
+    relaunched.delete("/dev-vault").unwrap();
+    assert_eq!(relaunched.get("/dev-vault").unwrap(), None);
+    assert_eq!(
+        relaunched.get("/prod-vault").unwrap(),
+        Some("prod-pw".to_owned())
+    );
+    relaunched.delete("/prod-vault").unwrap();
+    assert!(!path.exists(), "an empty store leaves no file behind");
+    relaunched.delete("/prod-vault").unwrap();
+
+    let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn only_this_user_can_open_the_secrets_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let path = temp_secrets_path();
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir).unwrap();
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+
+    FileStore { path: path.clone() }
+        .set("/vault", "hunter2")
+        .unwrap();
+    let mode = fs::metadata(dir).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o700, "a looser pre-existing directory is tightened");
+
+    let _ = fs::remove_dir_all(dir.parent().unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn only_this_user_can_read_the_secrets_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode_of = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let path = temp_secrets_path();
+    let store = FileStore { path: path.clone() };
+
+    store.set("/vault", "hunter2").unwrap();
+    assert_eq!(mode_of(&path), 0o600, "a new secrets file is owner-only");
+    store.set("/vault", "changed").unwrap();
+    assert_eq!(mode_of(&path), 0o600, "an overwrite stays owner-only");
+
+    // A file an older build left world-readable is replaced by a private one.
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    store.set("/other", "pw").unwrap();
+    assert_eq!(mode_of(&path), 0o600, "a looser existing file is tightened");
+
+    let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+}
+
+// The probe against a real session bus. `#[ignore]` because the answer
+// depends on the machine; run it by hand both ways:
+//   cargo test -p futo-notes-tauri --lib -- --ignored secret_store_probe
+//   dbus-run-session --config-file=<bus with no services> -- <test binary> --ignored secret_store_probe
+// and compare with `busctl --user status org.freedesktop.secrets`.
+#[test]
+#[ignore = "depends on this machine's session bus"]
+fn secret_store_probe_reports_this_session() {
+    println!("os_secret_store_present = {}", os_secret_store_present());
+}
