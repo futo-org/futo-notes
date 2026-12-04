@@ -49,6 +49,17 @@ beforeEach(() => {
 });
 
 describe('exportPdf (Tauri)', () => {
+  it('answers busy before any dialog while the native side still waits on a print', async () => {
+    // A print that timed out on the page's side is still running natively.
+    nativeSide(async () => Promise.reject({ reason: 'busy' }));
+    const asked = request();
+
+    await expect(exportPdf(asked)).resolves.toBe('busy');
+    expect(save).not.toHaveBeenCalled();
+    expect(asked.prepare).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.map(([command]) => command)).toEqual(['note_pdf_export_ready']);
+  });
+
   it('replaces only the file the dialog closed on, by its identity', async () => {
     nativeSide();
     save.mockResolvedValue('/home/me/Documents/Roadmap.pdf');

@@ -154,7 +154,9 @@ fn a_print_that_times_out_cleans_up_when_it_answers_late_and_never_publishes() {
     assert!(abandoned.is_some());
     assert_eq!(names(&folder), ["Roadmap.pdf"]);
 
-    // The window stays busy while the engine can still write.
+    // The window stays busy while the engine can still write: told before any dialog opens.
+    assert_eq!(jobs.ready("main").unwrap_err().reason, Reason::Busy);
+    assert_eq!(jobs.ready("other"), Ok(()));
     let busy = print(&jobs, request(&destination, true), writes(NEW));
     assert_eq!(busy.unwrap_err().reason, Reason::Busy);
 
@@ -167,6 +169,7 @@ fn a_print_that_times_out_cleans_up_when_it_answers_late_and_never_publishes() {
     assert_eq!(std::fs::read(&destination).unwrap(), OLD);
 
     // Then the window may export again.
+    assert_eq!(jobs.ready("main"), Ok(()));
     let job = staged_job(print(&jobs, request(&destination, true), writes(NEW)));
     jobs.discard("main", job);
     std::fs::remove_dir_all(&folder).unwrap();

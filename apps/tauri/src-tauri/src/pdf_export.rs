@@ -6,8 +6,9 @@
 //! (Windows), and an `NSPrintOperation` that saves to a file (macOS). No print dialog is
 //! shown; the page already asked where to save.
 //!
-//! An export asks `note_pdf_destination` as the save dialog closes (which file is there: the
-//! only one it may replace). Then `export_note_pdf` prints into a private,
+//! An export asks `note_pdf_export_ready` before its save dialog (a window whose last print
+//! has not answered is busy), and `note_pdf_destination` as the dialog closes (which file is
+//! there: the only one it may replace). Then `export_note_pdf` prints into a private,
 //! owner-only file in a hidden folder (`jobs.rs`), the page checks the note it printed is
 //! still open and calls `publish_note_pdf` (which moves the file onto the destination in one
 //! step) or `discard_note_pdf`. A file already at the destination is never destroyed or partly
@@ -207,6 +208,16 @@ pub(crate) async fn note_pdf_destination(
     })
     .await
     .map_err(|detail| PdfExportError::noted(Reason::WriteFailed, detail))?
+}
+
+/// `Busy` while this window's last print has not answered (a timed-out one included), asked
+/// before the save dialog opens, so a retry is told at once rather than after the dialog.
+#[tauri::command]
+pub(crate) fn note_pdf_export_ready(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, crate::application_state::AppState>,
+) -> Result<(), PdfExportError> {
+    state.pdf_exports.ready(window.label())
 }
 
 /// Where to stage a print for `destination` when not beside it: a document-portal grant

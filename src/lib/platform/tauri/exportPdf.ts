@@ -8,7 +8,9 @@
  * printed is known to be still open is it moved onto the destination in one step
  * (`publish_note_pdf`), otherwise removed (`discard_note_pdf`). A file already there is never
  * destroyed or partly written, and only the very file the save dialog asked about is ever
- * replaced (`note_pdf_destination` names it as the dialog closes). One export runs at a time.
+ * replaced (`note_pdf_destination` names it as the dialog closes). One export runs at a time
+ * per window, a print the native side still waits on included: `note_pdf_export_ready` says
+ * so before any dialog opens.
  *
  * The dialog opens in Documents the first time (on the suggested name alone where there is no
  * Documents folder), then in the folder the last PDF it saved went to, for as long as the app
@@ -55,6 +57,7 @@ export async function exportPdf(request: ExportPdfRequest): Promise<ExportPdfRes
 }
 
 async function runExport(request: ExportPdfRequest): Promise<ExportPdfResult> {
+  if (!(await nativeReady())) return 'busy';
   const fromDialog = request.path === undefined;
   const chosen =
     request.path === undefined ? await pickPath(request) : { path: request.path, replacing: null };
@@ -122,6 +125,18 @@ async function typed<T>(call: Promise<T>): Promise<T> {
       const { reason, detail } = error as { reason: PdfExportReason; detail?: string };
       throw new PdfExportError(reason, detail);
     }
+    throw error;
+  }
+}
+
+/** Whether this window may start an export: not while the native side still waits on its
+ *  last print (one that timed out here included), so a retry is told before any dialog. */
+async function nativeReady(): Promise<boolean> {
+  try {
+    await typed(invoke('note_pdf_export_ready'));
+    return true;
+  } catch (error) {
+    if (error instanceof PdfExportError && error.reason === 'busy') return false;
     throw error;
   }
 }

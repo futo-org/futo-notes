@@ -53,7 +53,8 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   → `src/lib/platform/tauri/exportPdf.ts`, `apps/tauri/src-tauri/src/pdf_export/jobs/install.rs`
 - One export runs per window, from the dialog until the print has answered (a timed-out
   print included): another asked for meanwhile fails with "Couldn't export to PDF: another
-  export is still finishing". _(desktop)_ → `src/lib/platform/tauri/exportPdf.ts`
+  export is still finishing", before any save dialog opens. _(desktop)_
+  → `src/lib/platform/tauri/exportPdf.ts`
 - An export starts only while the editor shows the open note and no note switch is pending;
   otherwise it fails with "Couldn't export to PDF: the note is still opening; try again".
   _(desktop)_ → `src/app/createCurrentNoteActions.svelte.ts`

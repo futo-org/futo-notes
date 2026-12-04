@@ -279,6 +279,15 @@ impl PdfJobs {
         installed.map(|()| staged.destination)
     }
 
+    /// Whether `window` may start an export: `Busy` while its last print has not answered (one
+    /// that timed out included). Asked before the save dialog opens.
+    pub(super) fn ready(&self, window: &str) -> Result<(), PdfExportError> {
+        if self.lock().printing.contains(window) {
+            return Err(PdfExportError::new(Reason::Busy));
+        }
+        Ok(())
+    }
+
     /// Removes `job`'s file; its destination is never touched.
     pub(super) fn discard(&self, window: &str, job: u64) {
         if let Some(staged) = self.take(window, job) {
