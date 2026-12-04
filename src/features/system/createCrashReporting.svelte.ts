@@ -44,13 +44,17 @@ export function createCrashReporting(showToast: (message: ToastMessage) => void)
       return;
     }
 
-    const preferences = getCachedPreferences();
-    if (!preferences.crashReporting.enabled) return;
+    if (!getCachedPreferences().crashReporting.enabled) return;
 
     const pendingReports = await loadPendingReports();
     if (pendingReports.length === 0) return;
 
-    if (!preferences.crashReporting.alwaysSend) {
+    // Scrubbing each report takes a while and Settings is usable meanwhile:
+    // decide on what the user chose last, not on what they had at launch.
+    const { enabled, alwaysSend } = getCachedPreferences().crashReporting;
+    if (!enabled) return;
+
+    if (!alwaysSend) {
       pending = pendingReports;
       dialogOpen = true;
       (document.activeElement as HTMLElement | null)?.blur();

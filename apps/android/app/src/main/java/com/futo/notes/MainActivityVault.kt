@@ -71,6 +71,9 @@ internal fun MainActivity.initVault(root: File) {
             s.withCore { s.core.scrubCrashReport(reportJson) }
         }
         if (pending.isEmpty()) return@launch
+        // Scrubbing took a while and Settings is usable meanwhile: decide on
+        // what the user chose last, not on what they had at launch.
+        if (!prefs.getBoolean(Prefs.CRASH_ENABLED, true)) return@launch
         if (prefs.getBoolean(Prefs.CRASH_ALWAYS_SEND, false)) {
             CrashReporter.sendPendingReports(pending, null)
         } else {

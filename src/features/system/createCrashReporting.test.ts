@@ -1,17 +1,21 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const savePreferences = vi.fn();
+const stored = vi.hoisted(() => ({ enabled: true, alwaysSend: false }));
 vi.mock('$shared/state/appState', () => ({
-  getCachedPreferences: () => ({ crashReporting: { enabled: true, alwaysSend: false } }),
+  getCachedPreferences: () => ({
+    crashReporting: { enabled: stored.enabled, alwaysSend: stored.alwaysSend },
+  }),
   savePreferences: (...args: unknown[]) => savePreferences(...args),
 }));
 
 const sendPendingReports = vi.fn();
 const discardAllPendingReports = vi.fn();
+const loadPendingReports = vi.fn();
 vi.mock('./crashReporter', () => ({
   discardAllPendingReports: () => discardAllPendingReports(),
   getLastSendError: () => null,
-  loadPendingReports: vi.fn(),
+  loadPendingReports: () => loadPendingReports(),
   sendPendingReports: (...args: unknown[]) => sendPendingReports(...args),
 }));
 
@@ -59,5 +63,47 @@ describe('createCrashReporting.resolve when the preference cannot be saved', () 
     await createCrashReporting(showToast).resolve({ action: 'discard', alwaysSend: false });
 
     expect(showToast).toHaveBeenCalledWith({ path: 'crashReporting.disabled' });
+  });
+});
+
+describe('createCrashReporting.initialize', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('DEV', false);
+    vi.stubGlobal('document', { activeElement: null });
+    stored.enabled = true;
+    stored.alwaysSend = true;
+    sendPendingReports.mockResolvedValue({ sent: 1, failed: 0 });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  // Reading the reports scrubs each against the vault, which takes a while;
+  // Settings is usable meanwhile.
+  it('sends nothing when reporting is turned off while the reports load', async () => {
+    loadPendingReports.mockImplementation(async () => {
+      stored.enabled = false;
+      return [{ filename: 'crash-1.json', report: { error: 'boom' } }];
+    });
+
+    await createCrashReporting(vi.fn()).initialize();
+
+    expect(sendPendingReports).not.toHaveBeenCalled();
+  });
+
+  it('asks instead of sending when Always send is turned off while the reports load', async () => {
+    loadPendingReports.mockImplementation(async () => {
+      stored.alwaysSend = false;
+      return [{ filename: 'crash-1.json', report: { error: 'boom' } }];
+    });
+    const crashReporting = createCrashReporting(vi.fn());
+
+    await crashReporting.initialize();
+
+    expect(sendPendingReports).not.toHaveBeenCalled();
+    expect(crashReporting.dialogOpen).toBe(true);
   });
 });

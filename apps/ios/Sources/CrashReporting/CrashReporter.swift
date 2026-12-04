@@ -208,6 +208,9 @@ final class CrashReporter: ObservableObject {
         else { return }
         let loaded = await Self.loadReports(from: dir, vault: vault)
         guard !loaded.isEmpty else { return }
+        // Scrubbing took a while and Settings is usable meanwhile: decide on what
+        // the user chose last, not on what they had at launch.
+        guard UserDefaults.standard.bool(forKey: Self.enabledKey) else { return }
 
         if UserDefaults.standard.bool(forKey: Self.alwaysSendKey) {
             let ok = await Self.upload(loaded.map(\.report), userDescription: nil)
