@@ -109,11 +109,139 @@ function withRemoteRepo(check) {
     git('remote', 'add', 'origin', remote);
     const initial = commit();
     git('push', 'origin', 'main');
-    check({ git, create, commit, expectCreated, initial, remote, scratch });
+    check({ git, create, commit, expectCreated, initial, remote, repo, scratch, env });
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
+
+it('reports pushed and idle worktrees, removes idle dirty ones, and keeps recent dirty or locked worktrees during apply', () => {
+  withRemoteRepo(({ git, commit, repo, scratch, env }) => {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const now = Math.floor(Date.now() / 1000) * 1000 + 30 * dayMs;
+    const cutoff = new Date(now - 15 * dayMs);
+    const recent = new Date(now - 15 * dayMs + 1000);
+    const home = path.join(scratch, 'home');
+    fs.mkdirSync(home);
+
+    fs.writeFileSync(path.join(repo, '.gitignore'), 'target/\n');
+    fs.writeFileSync(path.join(repo, 'note.md'), 'initial\n');
+    git('add', '.');
+    const base = commit();
+    git('push', 'origin', 'main');
+
+    function addWorktree(name, editedAt, start = base) {
+      const dir = path.join(scratch, name);
+      git('worktree', 'add', '-b', name, dir, start);
+      fs.utimesSync(path.join(dir, 'note.md'), editedAt, editedAt);
+      return dir;
+    }
+
+    const pushed = addWorktree('pushed', recent);
+    git(
+      '-C',
+      pushed,
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'pushed topic',
+    );
+    const backup = path.join(scratch, 'backup.git');
+    git('init', '--bare', backup);
+    git('remote', 'add', 'backup', backup);
+    git('push', 'backup', 'pushed:published');
+    git('update-ref', '-d', 'refs/remotes/backup/published');
+
+    const recentDirty = addWorktree('recent-dirty', cutoff, 'pushed');
+    const draft = path.join(recentDirty, ' draft.md');
+    fs.writeFileSync(draft, 'an untracked edit\n');
+    fs.utimesSync(draft, recent, recent);
+
+    const idleDirty = addWorktree('idle-dirty', cutoff);
+    const note = path.join(idleDirty, 'note.md');
+    fs.writeFileSync(note, 'an uncommitted edit\n');
+    fs.utimesSync(note, cutoff, cutoff);
+    const build = path.join(idleDirty, 'target');
+    fs.mkdirSync(build);
+    fs.utimesSync(build, recent, recent);
+
+    const deleted = addWorktree('recent-deletion', cutoff);
+    git('-C', deleted, 'rm', 'note.md');
+    fs.utimesSync(deleted, recent, recent);
+
+    const unpushed = commit();
+    fs.utimesSync(path.join(repo, 'note.md'), cutoff, cutoff);
+    addWorktree('recent-unpushed', recent, unpushed);
+    const idleClean = addWorktree('idle-clean', cutoff, unpushed);
+    const locked = addWorktree('idle-locked', cutoff, unpushed);
+    git('worktree', 'lock', '--reason', 'fixture lock', locked);
+
+    function gc(...flags) {
+      const result = spawnSync(
+        process.execPath,
+        [
+          '--import',
+          `data:text/javascript,Date.now=()=>${now}`,
+          fileURLToPath(new URL('./worktree.mjs', import.meta.url)),
+          'gc',
+          ...flags,
+        ],
+        { cwd: repo, env: { ...env, HOME: home }, encoding: 'utf8' },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout;
+    }
+
+    const report = JSON.parse(gc('--json'));
+    expect(report.idleDays).toBe(15);
+    expect(report.matches.map((row) => row.branch).sort()).toEqual([
+      'idle-clean',
+      'idle-dirty',
+      'idle-locked',
+      'main',
+      'pushed',
+    ]);
+    expect(report.matches).toContainEqual(
+      expect.objectContaining({ branch: 'pushed', pushed: true, idle: false }),
+    );
+    expect(report.matches).toContainEqual(
+      expect.objectContaining({
+        branch: 'idle-dirty',
+        pushed: false,
+        idle: true,
+        protectedBy: null,
+        candidate: true,
+      }),
+    );
+    expect(report.matches).toContainEqual(
+      expect.objectContaining({ branch: 'main', idle: true, protectedBy: 'primary' }),
+    );
+    expect(report.candidates.map((row) => row.branch).sort()).toEqual(['idle-clean', 'idle-dirty']);
+    expect(fs.existsSync(idleClean)).toBe(true);
+
+    const output = gc('--no-fetch');
+    expect(output).toMatch(/idle 15d .*remove .*idle-dirty/);
+    expect(output).toMatch(/pushed .*keep .*pushed/);
+    expect(output).toContain(
+      'Currently protected across all worktrees — 1 primary, 1 locked, 2 dirty',
+    );
+    expect(
+      JSON.parse(gc('--json', '--no-fetch', '--idle-days', '16')).matches.map((row) => row.branch),
+    ).toEqual(['pushed']);
+
+    gc('--apply', '--no-fetch');
+    expect(fs.existsSync(idleClean)).toBe(false);
+    expect(git('rev-parse', 'idle-clean')).toBe(unpushed);
+    expect(fs.existsSync(idleDirty)).toBe(false);
+    expect(fs.existsSync(recentDirty)).toBe(true);
+    expect(fs.existsSync(locked)).toBe(true);
+    expect(fs.existsSync(pushed)).toBe(true);
+  });
+});
 
 it('creates a worktree from an already-fetched merge-request ref', () => {
   withRemoteRepo(({ git, expectCreated, initial }) => {
