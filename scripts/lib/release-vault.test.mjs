@@ -116,6 +116,17 @@ describe('where Documents is not, or the person picked another folder', () => {
     expect(releaseVaultRelation(join(root, 'Synced'), home, linux)).toBe('contains');
   });
 
+  // On Linux and macOS a backslash is a letter of a name, not a separator.
+  it.skipIf(process.platform === 'win32')('knows a vault whose name holds a backslash', () => {
+    const picked = join(root, 'Synced\\My Notes');
+    mkdirSync(picked);
+    mkdirSync(appData(), { recursive: true });
+    writeFileSync(join(appData(), 'notes-dir-override.json'), JSON.stringify({ notesDir: picked }));
+    expect(releaseVaultRelation(picked, home, linux)).toBe('is');
+    expect(releaseVaultRelation(join(picked, 'Projects'), home, linux)).toBe('inside');
+    expect(releaseVaultRefusal(picked, home, linux)).not.toBeNull();
+  });
+
   it('asks Windows where its Documents and app data folders are', () => {
     const windows = {
       platform: 'win32',

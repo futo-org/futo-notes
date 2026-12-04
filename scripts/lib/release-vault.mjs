@@ -123,9 +123,11 @@ export function canonicalPath(path) {
   // Not `resolve`: it collapses `..` by spelling. Only a relative path gets the cwd in front.
   const absolute = isAbsolute(path) ? path : `${process.cwd()}/${path}`;
   const { root } = parse(absolute);
+  // A backslash separates folders on Windows only: elsewhere it is a letter of a name.
+  const separators = process.platform === 'win32' ? /[\\/]+/ : /\/+/;
   const parts = absolute
     .slice(root.length)
-    .split(/[\\/]+/)
+    .split(separators)
     .filter((part) => part !== '' && part !== '.');
   let at;
   try {
