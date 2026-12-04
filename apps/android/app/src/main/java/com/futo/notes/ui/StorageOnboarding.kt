@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.dp
 import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbRefusal
@@ -317,7 +318,7 @@ private fun StorageOptionCard(
                 Spacer(Modifier.width(4.dp))
                 Icon(icon, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(title, style = FutoType.title, color = c.textPrimary, modifier = Modifier.weight(1f))
+                Text(title, style = FutoType.title.copy(hyphens = Hyphens.Auto), color = c.textPrimary, modifier = Modifier.weight(1f))
                 if (recommended) RecommendedBadge()
             }
             Spacer(Modifier.height(8.dp))
