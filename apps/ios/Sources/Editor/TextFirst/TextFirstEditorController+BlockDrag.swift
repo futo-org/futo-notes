@@ -350,10 +350,13 @@ extension TextFirstEditorController {
     /// A sync wrote this note on disk: take it in with a checkpoint. Until that has run (it
     /// waits its turn on the I/O queue) the editor and the engine still agree on the old text,
     /// so a drag ends now and no block lifts or drops before the new text is in.
-    func noteChangedOutside() {
+    func noteChangedOutside(then done: @escaping () -> Void = {}) {
         cancelBlockDrag()
         outsideChangesPending += 1
-        checkpoint { [weak self] in self?.outsideChangesPending -= 1 }
+        checkpoint { [weak self] in
+            self?.outsideChangesPending -= 1
+            done()
+        }
     }
 
     /// The note's revision moved: a drag lifted at another revision ends.
