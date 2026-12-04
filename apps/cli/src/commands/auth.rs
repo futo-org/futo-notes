@@ -94,7 +94,7 @@ pub async fn pair(ctx: &Context, link: &str, name: Option<&str>) -> CliResult<()
     config::save(&config)?;
 
     let session = SyncSession::new();
-    sync::connect_paired(&session, &vault.root, paired.into()).await?;
+    sync::connect_paired(&session, &vault.root, paired.into_hosted(None)).await?;
     let summary = sync::cycle(ctx, &session, &vault.root, SignIn::Paired)
         .await
         .map_err(first_sync_failed)?;

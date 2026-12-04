@@ -179,34 +179,6 @@ impl From<sync::Account> for Account {
     }
 }
 
-/// One signed-in device. Show `device_name`, or `user_agent` when it is
-/// absent.
-#[derive(uniffi::Record)]
-pub struct DeviceSession {
-    pub id: String,
-    pub created_at: String,
-    pub last_used_at: String,
-    pub expires_at: String,
-    pub user_agent: String,
-    pub device_name: Option<String>,
-    /// This device's own session.
-    pub current: bool,
-}
-
-impl From<sync::DeviceSession> for DeviceSession {
-    fn from(session: sync::DeviceSession) -> Self {
-        Self {
-            id: session.id,
-            created_at: session.created_at,
-            last_used_at: session.last_used_at,
-            expires_at: session.expires_at,
-            user_agent: session.user_agent,
-            device_name: session.device_name,
-            current: session.current,
-        }
-    }
-}
-
 /// How revoking a device ended. `SignedOut` means it was this device, which
 /// is now signed out exactly as `sign_out` would leave it.
 #[derive(uniffi::Enum)]

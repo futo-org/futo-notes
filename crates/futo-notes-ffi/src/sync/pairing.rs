@@ -1,8 +1,11 @@
-//! Agent pairing on a self-hosted server, projected to Swift and Kotlin.
+//! Agent pairing, on a self-hosted server and on the hosted service,
+//! projected to Swift and Kotlin.
 //!
 //! Every rule is `futo_notes_sync::pairing`'s; this only converts types. The
 //! connected `SyncClient` creates and watches invites and lists and removes
-//! access. Redeeming an invite is the CLI's job and is not exported: no shell
+//! access, whichever way it signed in. On hosted, Devices & access is the
+//! account's devices list, and a row is removed with
+//! `HostedSetupClient.revoke_session`. Redeeming an invite is the CLI's job and is not exported: no shell
 //! should ever hold a vault key that arrived as bytes.
 
 use std::sync::Arc;
@@ -59,8 +62,9 @@ pub struct Invite {
     pub expires_at: String,
 }
 
-/// One live session: a device that logged in, or an agent that redeemed an
-/// invite. Times are RFC 3339 UTC; `ip` is what the server saw.
+/// One live session: a device that signed in, or an agent that redeemed an
+/// invite. Times are RFC 3339 UTC; `ip` is what the server saw. Show
+/// `device_name`, or `user_agent` when it is absent.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AccessSession {
     pub id: String,
@@ -69,8 +73,15 @@ pub struct AccessSession {
     pub device_name: Option<String>,
     pub created_at: String,
     pub last_used_at: String,
+    /// Empty when the server does not say.
+    pub expires_at: String,
     pub ip: Option<String>,
+    pub user_agent: String,
+    /// This device's own session.
     pub current: bool,
+    /// Offer Remove only when true: agents always, devices only on hosted
+    /// (where removing `current` signs this device out).
+    pub removable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -123,8 +134,14 @@ pub enum PairingError {
     LinkInvalid,
     #[error("this session can't do that")]
     Forbidden,
+    /// A self-hosted password session's token was refused (it expires after
+    /// 7 days): sign in again with the stored password, try once more.
     #[error("this device's access was removed")]
     AccessRemoved,
+    /// A hosted session's token was refused: show the hosted "sign in again"
+    /// state (a hosted reconnect lands there). Never a password retry.
+    #[error("signed out of FUTO; sign in again")]
+    SignInAgain,
     #[error("{reason}")]
     Network { reason: String },
     #[error("{reason}")]
@@ -142,6 +159,7 @@ impl From<sync::PairingError> for PairingError {
             sync::PairingError::LinkInvalid => Self::LinkInvalid,
             sync::PairingError::Forbidden => Self::Forbidden,
             sync::PairingError::AccessRemoved => Self::AccessRemoved,
+            sync::PairingError::SignInAgain => Self::SignInAgain,
             sync::PairingError::Network(reason) => Self::Network { reason },
             sync::PairingError::Server(reason) => Self::Server { reason },
             sync::PairingError::Crypto(reason) => Self::Crypto { reason },
@@ -189,8 +207,11 @@ impl From<sync::AccessSession> for AccessSession {
             device_name: session.device_name,
             created_at: session.created_at,
             last_used_at: session.last_used_at,
+            expires_at: session.expires_at,
             ip: session.ip,
+            user_agent: session.user_agent,
             current: session.current,
+            removable: session.removable,
         }
     }
 }
@@ -310,7 +331,9 @@ impl SyncClient {
         .await
     }
 
-    /// Removes an agent. A device session is refused with `Forbidden`.
+    /// Removes a `removable` row other than this device's own; anything else
+    /// is `Forbidden`. On hosted use `HostedSetupClient.revoke_session`,
+    /// which also removes this device (by signing it out).
     pub async fn remove_access(self: Arc<Self>, session_id: String) -> Result<(), PairingError> {
         off_caller(async move {
             let (session, _) = self.parts();
@@ -346,6 +369,7 @@ mod tests {
                 sync::PairingError::AccessRemoved,
                 PairingError::AccessRemoved,
             ),
+            (sync::PairingError::SignInAgain, PairingError::SignInAgain),
             (
                 sync::PairingError::Network("n".into()),
                 PairingError::Network { reason: "n".into() },
@@ -374,8 +398,11 @@ mod tests {
                 device_name: Some("agent".into()),
                 created_at: "c".into(),
                 last_used_at: "l".into(),
+                expires_at: "e".into(),
                 ip: Some("203.0.113.9".into()),
+                user_agent: "ua".into(),
                 current: false,
+                removable: true,
             }),
         };
         assert_eq!(
@@ -388,8 +415,11 @@ mod tests {
                     device_name: Some("agent".into()),
                     created_at: "c".into(),
                     last_used_at: "l".into(),
+                    expires_at: "e".into(),
                     ip: Some("203.0.113.9".into()),
+                    user_agent: "ua".into(),
                     current: false,
+                    removable: true,
                 }),
             }
         );

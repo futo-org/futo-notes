@@ -4,9 +4,7 @@ use tauri::{AppHandle, State};
 
 use super::{vault_root, HostedErrorOutput};
 use crate::application_state::AppState;
-use crate::sync::frontend_contract::{
-    AccountOutput, DeviceSessionOutput, RegionOutput, RevokeOutcomeOutput,
-};
+use crate::sync::frontend_contract::{AccountOutput, RegionOutput, RevokeOutcomeOutput};
 
 /// The regions this deployment offers.
 #[tauri::command]
@@ -68,22 +66,8 @@ pub async fn e2ee_hosted_restore_account(
     Ok(state.hosted.current()?.restore_account().await?.into())
 }
 
-/// Every device signed in to this account.
-#[tauri::command]
-pub async fn e2ee_hosted_sessions(
-    state: State<'_, AppState>,
-) -> Result<Vec<DeviceSessionOutput>, HostedErrorOutput> {
-    Ok(state
-        .hosted
-        .current()?
-        .sessions()
-        .await?
-        .into_iter()
-        .map(Into::into)
-        .collect())
-}
-
-/// Signs a device out; this computer's own session signs this computer out.
+/// Removes a row of Devices & access on hosted (listed by
+/// `e2ee_access_list`); this computer's own session signs this computer out.
 #[tauri::command]
 pub async fn e2ee_hosted_revoke_session(
     app: AppHandle,

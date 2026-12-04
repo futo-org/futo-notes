@@ -13,12 +13,22 @@ export type AccessSessionOutput = {
 	id: string,
 	kind: SessionKindOutput,
 	access: SessionAccessOutput,
+	// Show it, or `userAgent` when it is null.
 	deviceName: string | null,
 	createdAt: string,
 	lastUsedAt: string,
+	// Empty when the server does not say.
+	expiresAt: string,
 	// The address the server saw.
 	ip: string | null,
+	userAgent: string,
+	// This computer's own session.
 	current: boolean,
+	/**
+	 *  Offer Remove only when true: agents always, devices only on hosted
+	 *  (where removing `current` signs this computer out).
+	 */
+	removable: boolean,
 };
 
 // A scheduled deletion, restorable until `purgeAt`.
@@ -78,17 +88,6 @@ export type BillingStatusOutput = {
 	 *  purchase rule and never read from it.
 	 */
 	portal: PortalSurfaceOutput,
-};
-
-// One signed-in device. Show `deviceName`, or `userAgent` when it is null.
-export type DeviceSessionOutput = {
-	id: string,
-	createdAt: string,
-	lastUsedAt: string,
-	expiresAt: string,
-	userAgent: string,
-	deviceName: string | null,
-	current: boolean,
 };
 
 export type E2eeConnectInput = {
@@ -274,7 +273,17 @@ export type PairingCodeOutput = {
  *  it; `reason` carries the sentence where there is one, as in the hosted
  *  contract.
  */
-export type PairingErrorOutput = { kind: "notConnected" } | { kind: "serverTooOld" } | { kind: "inviteInvalid" } | { kind: "linkInvalid" } | { kind: "forbidden" } | { kind: "accessRemoved" } | { kind: "network"; reason: string } | { kind: "server"; reason: string } | { kind: "crypto"; reason: string };
+export type PairingErrorOutput = { kind: "notConnected" } | { kind: "serverTooOld" } | { kind: "inviteInvalid" } | { kind: "linkInvalid" } | { kind: "forbidden" } | 
+/**
+ *  A self-hosted password session expired: sign in again with the stored
+ *  password and try once more.
+ */
+{ kind: "accessRemoved" } | 
+/**
+ *  A hosted session was refused: show the hosted "sign in again" state.
+ *  Never a password retry.
+ */
+{ kind: "signInAgain" } | { kind: "network"; reason: string } | { kind: "server"; reason: string } | { kind: "crypto"; reason: string };
 
 /**
  *  The fixed values the screens print: where the CLI and the server update

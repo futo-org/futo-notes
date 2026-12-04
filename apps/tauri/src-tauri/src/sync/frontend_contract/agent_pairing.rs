@@ -1,4 +1,5 @@
-//! Agent pairing wire shapes: server info, invites, Devices & access.
+//! Agent pairing wire shapes: server info, invites, Devices & access (on
+//! hosted also the account's devices list).
 //!
 //! Every rule is `futo_notes_sync::pairing`'s; these only carry its answers
 //! across IPC. Times are the server's RFC 3339 strings, verbatim.
@@ -100,12 +101,20 @@ pub(crate) struct AccessSessionOutput {
     pub(crate) id: String,
     pub(crate) kind: SessionKindOutput,
     pub(crate) access: SessionAccessOutput,
+    /// Show it, or `userAgent` when it is null.
     pub(crate) device_name: Option<String>,
     pub(crate) created_at: String,
     pub(crate) last_used_at: String,
+    /// Empty when the server does not say.
+    pub(crate) expires_at: String,
     /// The address the server saw.
     pub(crate) ip: Option<String>,
+    pub(crate) user_agent: String,
+    /// This computer's own session.
     pub(crate) current: bool,
+    /// Offer Remove only when true: agents always, devices only on hosted
+    /// (where removing `current` signs this computer out).
+    pub(crate) removable: bool,
 }
 
 impl From<futo_notes_sync::AccessSession> for AccessSessionOutput {
@@ -125,8 +134,11 @@ impl From<futo_notes_sync::AccessSession> for AccessSessionOutput {
             device_name: session.device_name,
             created_at: session.created_at,
             last_used_at: session.last_used_at,
+            expires_at: session.expires_at,
             ip: session.ip,
+            user_agent: session.user_agent,
             current: session.current,
+            removable: session.removable,
         }
     }
 }
@@ -229,10 +241,21 @@ pub(crate) enum PairingErrorOutput {
     InviteInvalid,
     LinkInvalid,
     Forbidden,
+    /// A self-hosted password session expired: sign in again with the stored
+    /// password and try once more.
     AccessRemoved,
-    Network { reason: String },
-    Server { reason: String },
-    Crypto { reason: String },
+    /// A hosted session was refused: show the hosted "sign in again" state.
+    /// Never a password retry.
+    SignInAgain,
+    Network {
+        reason: String,
+    },
+    Server {
+        reason: String,
+    },
+    Crypto {
+        reason: String,
+    },
 }
 
 impl From<futo_notes_sync::PairingError> for PairingErrorOutput {
@@ -245,6 +268,7 @@ impl From<futo_notes_sync::PairingError> for PairingErrorOutput {
             PairingError::LinkInvalid => Self::LinkInvalid,
             PairingError::Forbidden => Self::Forbidden,
             PairingError::AccessRemoved => Self::AccessRemoved,
+            PairingError::SignInAgain => Self::SignInAgain,
             PairingError::Network(reason) => Self::Network { reason },
             PairingError::Server(reason) => Self::Server { reason },
             PairingError::Crypto(reason) => Self::Crypto { reason },

@@ -31,7 +31,6 @@ fn render_typescript_contract() -> String {
         .register::<ReturnPageInput>()
         .register::<RegionOutput>()
         .register::<AccountOutput>()
-        .register::<DeviceSessionOutput>()
         .register::<RevokeOutcomeOutput>()
         .register::<BillingStatusOutput>()
         .register::<PortalSurfaceOutput>()
@@ -337,8 +336,11 @@ fn agent_pairing_wire_shapes_are_tagged_and_camel_case() {
         device_name: Some("dots agent".into()),
         created_at: "2026-11-19T14:14:00Z".into(),
         last_used_at: "2026-11-19T14:15:00Z".into(),
+        expires_at: "2027-02-17T14:15:00Z".into(),
         ip: Some("203.0.113.24".into()),
+        user_agent: "futo-notes-cli".into(),
         current: false,
+        removable: true,
     };
     let used = serde_json::to_value(InviteStatusOutput::from(
         futo_notes_sync::InviteStatus::Used {
@@ -351,6 +353,8 @@ fn agent_pairing_wire_shapes_are_tagged_and_camel_case() {
     assert_eq!(used["session"]["access"], "write");
     assert_eq!(used["session"]["deviceName"], "dots agent");
     assert_eq!(used["session"]["lastUsedAt"], "2026-11-19T14:15:00Z");
+    assert_eq!(used["session"]["userAgent"], "futo-notes-cli");
+    assert_eq!(used["session"]["removable"], true);
     assert_eq!(
         serde_json::to_value(InviteStatusOutput::from(
             futo_notes_sync::InviteStatus::Expired
@@ -373,6 +377,7 @@ fn agent_pairing_wire_shapes_are_tagged_and_camel_case() {
             futo_notes_sync::PairingError::AccessRemoved,
             "accessRemoved",
         ),
+        (futo_notes_sync::PairingError::SignInAgain, "signInAgain"),
     ] {
         assert_eq!(
             serde_json::to_value(PairingErrorOutput::from(error)).unwrap()["kind"],

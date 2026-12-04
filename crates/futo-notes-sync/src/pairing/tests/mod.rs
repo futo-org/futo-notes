@@ -9,6 +9,10 @@ use wiremock::matchers::{body_partial_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
+use crate::session::{HostedCredentials, SyncSession};
+
+mod access;
+mod redeem;
 
 const VAULT_KEY: [u8; 32] = [7; 32];
 
@@ -23,7 +27,8 @@ fn temp_root() -> PathBuf {
     root
 }
 
-async fn connected_to(base: String) -> SyncSession {
+/// A session signed in with hosted credentials: the hosted app, or an agent.
+async fn hosted_to(base: String) -> SyncSession {
     let session = SyncSession::new();
     let root = temp_root();
     session
@@ -44,8 +49,13 @@ async fn connected_to(base: String) -> SyncSession {
     session
 }
 
+/// A self-hosted device's password session.
 async fn connected(server: &MockServer) -> SyncSession {
-    connected_to(server.uri()).await
+    hosted_to(server.uri()).await.as_password_login()
+}
+
+async fn hosted(server: &MockServer) -> SyncSession {
+    hosted_to(server.uri()).await
 }
 
 fn document(pairing: Option<u32>) -> Value {
@@ -275,7 +285,9 @@ async fn refusals_map_to_the_variant_a_shell_acts_on() {
 
 #[tokio::test]
 async fn a_dead_server_is_a_network_error() {
-    let session = connected_to("http://127.0.0.1:1".into()).await;
+    let session = hosted_to("http://127.0.0.1:1".into())
+        .await
+        .as_password_login();
     assert!(matches!(
         session.access_list().await.unwrap_err(),
         PairingError::Network(_)
@@ -300,202 +312,6 @@ async fn cancel_is_a_delete() {
         .cancel_invite("inv-1")
         .await
         .unwrap();
-    server.verify().await;
-}
-
-async fn server_with_sessions() -> MockServer {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/api/sessions"))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"sessions": [
-                session_json("me", "device", "full", true),
-                session_json("agent-1", "agent", "read", false),
-            ]})),
-        )
-        .mount(&server)
-        .await;
-    server
-}
-
-#[tokio::test]
-async fn the_access_list_is_sessions_and_pending_invites() {
-    let server = server_with_sessions().await;
-    Mock::given(method("GET"))
-        .and(path("/api/invites"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"invites": [
-            invite_json("inv-2", "pending", None),
-        ]})))
-        .mount(&server)
-        .await;
-
-    let list = connected(&server).await.access_list().await.unwrap();
-
-    assert_eq!(list.sessions.len(), 2);
-    assert!(list.sessions[0].current);
-    assert_eq!(list.sessions[0].kind, SessionKind::Device);
-    assert_eq!(list.sessions[0].access, SessionAccess::Full);
-    assert_eq!(list.sessions[1].access, SessionAccess::Read);
-    assert_eq!(
-        list.invites,
-        vec![PendingInvite {
-            id: "inv-2".into(),
-            access: PairingAccess::Write,
-            created_at: "2026-11-19T10:00:00Z".into(),
-            expires_at: "2026-11-19T10:30:00Z".into(),
-        }]
-    );
-}
-
-#[tokio::test]
-async fn remove_access_ends_an_agent_and_refuses_a_device() {
-    let server = server_with_sessions().await;
-    Mock::given(method("DELETE"))
-        .and(path("/api/sessions/agent-1"))
-        .respond_with(ResponseTemplate::new(204))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let session = connected(&server).await;
-
-    session.remove_access("agent-1").await.unwrap();
-    assert_eq!(
-        session.remove_access("me").await.unwrap_err(),
-        PairingError::Forbidden
-    );
-    // Already gone is already removed.
-    session.remove_access("someone-else").await.unwrap();
-    server.verify().await;
-}
-
-#[tokio::test]
-async fn server_info_reports_version_and_pairing() {
-    let server = server_with(Some(1)).await;
-    assert_eq!(
-        server_info(&server.uri()).await.unwrap(),
-        ServerInfo {
-            version: "v0.8.0".into(),
-            auth_mode: "password".into(),
-            pairing: true,
-        }
-    );
-    let old = server_with(None).await;
-    assert!(!server_info(&old.uri()).await.unwrap().pairing);
-}
-
-async fn redeemable(keys: &InviteKeys, sealed_key: &str) -> MockServer {
-    let server = server_with(Some(1)).await;
-    Mock::given(method("POST"))
-        .and(path("/api/invites/redeem"))
-        .and(body_partial_json(
-            json!({"token": keys.token, "device_name": "agent on box"}),
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "token": "agent-token",
-            "user": {"id": "user-1", "email": "", "name": ""},
-            "collection_id": "collection-1",
-            "access": "read",
-            "sealed_key": sealed_key,
-        })))
-        .mount(&server)
-        .await;
-    server
-}
-
-#[tokio::test]
-async fn redeeming_yields_credentials_that_connect_without_a_password() {
-    let keys = InviteKeys::generate();
-    let sealed = seal_invite_vault_key(&keys.secret, &keys.token, &VAULT_KEY).unwrap();
-    let server = redeemable(&keys, &sealed).await;
-    let link = invite_link(&server.uri(), &keys.token, &keys.secret);
-
-    let paired = redeem_invite(&format!("  '{link}'\n"), "  agent on box ")
-        .await
-        .unwrap();
-
-    assert_eq!(paired.server_url, server.uri());
-    assert_eq!(paired.token, "agent-token");
-    assert_eq!(paired.user_id, "user-1");
-    assert_eq!(paired.collection_id, "collection-1");
-    assert_eq!(paired.access, PairingAccess::Read);
-    assert_eq!(paired.vault_key, VAULT_KEY);
-    never_sent(&server, &keys.secret).await;
-    let shown = format!("{paired:?}");
-    assert!(!shown.contains("agent-token"), "{shown}");
-
-    let root = temp_root();
-    let session = SyncSession::new();
-    session.connect_hosted(&root, paired.into()).await.unwrap();
-    assert_eq!(session.snapshot().await.unwrap().token, "agent-token");
-    let _ = std::fs::remove_dir_all(root);
-}
-
-#[tokio::test]
-async fn a_spent_invite_is_invalid() {
-    let keys = InviteKeys::generate();
-    let server = server_with(Some(1)).await;
-    Mock::given(method("POST"))
-        .and(path("/api/invites/redeem"))
-        .respond_with(refusal(404, "invite_invalid"))
-        .mount(&server)
-        .await;
-    let link = invite_link(&server.uri(), &keys.token, &keys.secret);
-
-    assert_eq!(
-        redeem_invite(&link, "agent").await.unwrap_err(),
-        PairingError::InviteInvalid
-    );
-}
-
-#[tokio::test]
-async fn redeeming_on_an_old_server_is_too_old_and_spends_nothing() {
-    let keys = InviteKeys::generate();
-    let server = server_with(None).await;
-    Mock::given(method("POST"))
-        .and(path("/api/invites/redeem"))
-        .respond_with(ResponseTemplate::new(404))
-        .expect(0)
-        .mount(&server)
-        .await;
-    let link = invite_link(&server.uri(), &keys.token, &keys.secret);
-
-    assert_eq!(
-        redeem_invite(&link, "agent").await.unwrap_err(),
-        PairingError::ServerTooOld
-    );
-    server.verify().await;
-}
-
-#[tokio::test]
-async fn a_bad_link_is_refused_before_any_request() {
-    for link in ["", "https://example.net/pair/short#short", "not a link"] {
-        assert_eq!(
-            redeem_invite(link, "agent").await.unwrap_err(),
-            PairingError::LinkInvalid
-        );
-    }
-}
-
-/// A sealed key that does not open leaves no session behind on the server.
-#[tokio::test]
-async fn an_unopenable_key_is_a_crypto_error_and_logs_the_session_out() {
-    let keys = InviteKeys::generate();
-    let other = InviteKeys::generate();
-    let sealed = seal_invite_vault_key(&other.secret, &keys.token, &VAULT_KEY).unwrap();
-    let server = redeemable(&keys, &sealed).await;
-    Mock::given(method("POST"))
-        .and(path("/api/auth/logout"))
-        .and(header("authorization", "Bearer agent-token"))
-        .respond_with(ResponseTemplate::new(204))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let link = invite_link(&server.uri(), &keys.token, &keys.secret);
-
-    assert!(matches!(
-        redeem_invite(&link, "agent on box").await.unwrap_err(),
-        PairingError::Crypto(_)
-    ));
     server.verify().await;
 }
 

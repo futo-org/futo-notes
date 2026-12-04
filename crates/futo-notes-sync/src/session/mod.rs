@@ -66,6 +66,11 @@ pub struct SyncSession {
     live: Arc<std::sync::Mutex<LiveSlot>>,
     journal: std::sync::Mutex<Journal>,
     clients: Result<HttpClients, HttpError>,
+    /// Whether the connected token came from [`SyncSession::connect_hosted`]
+    /// (a hosted sign-in or a paired agent) rather than a password login. It
+    /// decides what a refused token means: a password session signs in again
+    /// with the stored password; a hosted one cannot, so only the person can.
+    hosted_login: std::sync::atomic::AtomicBool,
 }
 
 impl Default for SyncSession {
@@ -76,6 +81,7 @@ impl Default for SyncSession {
             live: Arc::default(),
             journal: std::sync::Mutex::default(),
             clients: HttpClients::new(),
+            hosted_login: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -116,7 +122,7 @@ impl SyncSession {
         self.stop_live();
         let _gate = self.cycle_gate.lock().await;
         let (state, info) = connect::connect(self.clients()?, root, server, password).await?;
-        *self.state.lock().await = Some(state);
+        self.install(state, false).await;
         Ok(info)
     }
 
@@ -132,7 +138,7 @@ impl SyncSession {
         self.stop_live();
         let _gate = self.cycle_gate.lock().await;
         let state = connect::hosted(self.clients()?, root, credentials)?;
-        *self.state.lock().await = Some(state);
+        self.install(state, true).await;
         Ok(())
     }
 
@@ -153,8 +159,29 @@ impl SyncSession {
             &credentials.password,
         )
         .await?;
-        *self.state.lock().await = Some(state);
+        self.install(state, false).await;
         Ok(())
+    }
+
+    async fn install(&self, state: ConnectedState, hosted_login: bool) {
+        let mut current = self.state.lock().await;
+        self.hosted_login
+            .store(hosted_login, std::sync::atomic::Ordering::Release);
+        *current = Some(state);
+    }
+
+    /// Whether this session signed in with hosted credentials (see the
+    /// field). Read with the state it describes.
+    pub(crate) fn hosted_login(&self) -> bool {
+        self.hosted_login.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Marks a test session as a password login without a password server.
+    #[cfg(test)]
+    pub(crate) fn as_password_login(self) -> Self {
+        self.hosted_login
+            .store(false, std::sync::atomic::Ordering::Release);
+        self
     }
 
     pub async fn sync(

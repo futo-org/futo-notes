@@ -1,6 +1,7 @@
-//! The agent-pairing routes of a self-hosted server: capability discovery,
-//! invites, redemption, and the session list. Wire shapes only; what an
-//! outcome means is `crate::pairing`'s.
+//! The agent-pairing routes, the same on a self-hosted and a hosted server:
+//! capability discovery, invites, redemption, and the session list (which is
+//! also the hosted account's devices list). Wire shapes only; what an outcome
+//! means is `crate::pairing`'s.
 
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,16 @@ pub(crate) struct ServerDocument {
     pub auth_mode: String,
     #[serde(default)]
     pub pairing: Option<PairingCapability>,
+    /// `"regional"` on the hosted service: blobs live in the account's
+    /// region, reached with a storage token. Absent on self-hosted.
+    #[serde(default)]
+    pub blob_storage: Option<String>,
+}
+
+impl ServerDocument {
+    pub(crate) fn regional_blobs(&self) -> bool {
+        self.blob_storage.as_deref() == Some("regional")
+    }
 }
 
 #[derive(Deserialize)]
@@ -24,32 +35,54 @@ pub(crate) struct PairingCapability {
     pub version: u32,
 }
 
+/// One row of `GET /api/sessions`. A hosted server from before pairing sends
+/// neither `kind` nor `access`: every session it lists is a device with full
+/// access, which is what the defaults say.
 #[derive(Deserialize)]
 pub(crate) struct WireSession {
     pub id: String,
+    #[serde(default = "device")]
     pub kind: SessionKind,
+    #[serde(default = "full")]
     pub access: SessionAccess,
     #[serde(default)]
     pub device_name: Option<String>,
     pub created_at: String,
     pub last_used_at: String,
     #[serde(default)]
+    pub expires_at: String,
+    #[serde(default)]
     pub ip: Option<String>,
+    #[serde(default)]
+    pub user_agent: String,
     #[serde(default)]
     pub current: bool,
 }
 
-impl From<WireSession> for AccessSession {
-    fn from(wire: WireSession) -> Self {
-        Self {
-            id: wire.id,
-            kind: wire.kind,
-            access: wire.access,
-            device_name: wire.device_name,
-            created_at: wire.created_at,
-            last_used_at: wire.last_used_at,
-            ip: wire.ip,
-            current: wire.current,
+fn device() -> SessionKind {
+    SessionKind::Device
+}
+
+fn full() -> SessionAccess {
+    SessionAccess::Full
+}
+
+impl WireSession {
+    /// The row a shell renders. Whether it may be removed is
+    /// [`crate::pairing`]'s rule, decided by the session asking.
+    pub(crate) fn into_session(self, hosted_login: bool) -> AccessSession {
+        AccessSession {
+            removable: crate::pairing::removable(self.kind, hosted_login),
+            id: self.id,
+            kind: self.kind,
+            access: self.access,
+            device_name: self.device_name,
+            created_at: self.created_at,
+            last_used_at: self.last_used_at,
+            expires_at: self.expires_at,
+            ip: self.ip,
+            user_agent: self.user_agent,
+            current: self.current,
         }
     }
 }
@@ -72,6 +105,10 @@ pub(crate) struct Redeemed {
     pub collection_id: String,
     pub access: PairingAccess,
     pub sealed_key: String,
+    /// Only from a server that keeps blobs in a region (hosted): what buys
+    /// the agent storage access tokens, exactly as a hosted sign-in's.
+    #[serde(default)]
+    pub storage_refresh_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -155,7 +192,9 @@ impl Http {
         .await
     }
 
-    /// `GET /api/sessions`: live sessions, most recently used first.
+    /// `GET /api/sessions`: live sessions, most recently used first. One
+    /// shape on both server kinds; on hosted it is the account's devices
+    /// list too.
     pub(crate) async fn sessions(&self) -> Result<Vec<WireSession>, HttpError> {
         #[derive(Deserialize)]
         struct Body {
@@ -168,7 +207,8 @@ impl Http {
         )
     }
 
-    /// `DELETE /api/sessions/{id}`.
+    /// `DELETE /api/sessions/{id}`. On hosted it revokes that session's
+    /// storage refresh token with it.
     pub(crate) async fn delete_session(&self, id: &str) -> Result<(), HttpError> {
         Self::empty(self.request(
             Method::DELETE,

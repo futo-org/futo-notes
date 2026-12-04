@@ -163,34 +163,6 @@ impl From<futo_notes_sync::Account> for AccountOutput {
     }
 }
 
-/// One signed-in device. Show `deviceName`, or `userAgent` when it is null.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct DeviceSessionOutput {
-    pub(crate) id: String,
-    pub(crate) created_at: String,
-    pub(crate) last_used_at: String,
-    pub(crate) expires_at: String,
-    pub(crate) user_agent: String,
-    pub(crate) device_name: Option<String>,
-    pub(crate) current: bool,
-}
-
-impl From<futo_notes_sync::DeviceSession> for DeviceSessionOutput {
-    fn from(session: futo_notes_sync::DeviceSession) -> Self {
-        Self {
-            id: session.id,
-            created_at: session.created_at,
-            last_used_at: session.last_used_at,
-            expires_at: session.expires_at,
-            user_agent: session.user_agent,
-            device_name: session.device_name,
-            current: session.current,
-        }
-    }
-}
-
 /// How revoking a device ended: `signedOut` means it was this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(specta::Type))]

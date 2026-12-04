@@ -85,7 +85,7 @@ async fn a_redeemed_invite_syncs_both_ways_until_removed() {
     let agent_vault = common::temp_vault();
     let agent = SyncSession::new();
     agent
-        .connect_hosted(&agent_vault, paired.into())
+        .connect_hosted(&agent_vault, paired.into_hosted(None))
         .await
         .unwrap();
     // An agent never reaches a full-only route.
@@ -173,7 +173,7 @@ async fn a_read_only_agent_downloads_but_cannot_upload() {
     let reader_vault = common::temp_vault();
     let reader = SyncSession::new();
     reader
-        .connect_hosted(&reader_vault, paired.into())
+        .connect_hosted(&reader_vault, paired.into_hosted(None))
         .await
         .unwrap();
     sync(&reader, &reader_vault).await;

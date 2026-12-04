@@ -1,7 +1,10 @@
-//! Desktop command surface for agent pairing on a self-hosted server.
+//! Desktop command surface for agent pairing, on a self-hosted server and on
+//! the hosted service.
 //!
 //! Each command forwards one `futo_notes_sync::pairing` call over the
-//! connected session on `AppState`; the frontend only renders the answers.
+//! connected session on `AppState`, whichever way it signed in; the frontend
+//! only renders the answers. On hosted, a row is removed with
+//! `e2ee_hosted_revoke_session` instead of `e2ee_access_remove`.
 
 use tauri::State;
 
@@ -54,7 +57,8 @@ pub async fn e2ee_access_list(
     Ok(state.sync.access_list().await?.into())
 }
 
-/// Ends an agent's session. A device is refused by the engine (`forbidden`).
+/// Ends a `removable` session other than this computer's own; anything else
+/// is refused by the engine (`forbidden`).
 #[tauri::command]
 pub async fn e2ee_access_remove(
     state: State<'_, AppState>,

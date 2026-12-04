@@ -70,6 +70,9 @@ pub(super) fn account(
                 .map(|(other, session)| {
                     json!({
                         "id": session.id,
+                        "kind": "device",
+                        "access": "full",
+                        "ip": null,
                         "created_at": rfc3339(session.auth_time),
                         "last_used_at": rfc3339(now()),
                         "expires_at": rfc3339(now() + Duration::from_secs(90 * 24 * 3600)),

@@ -137,7 +137,6 @@ pub(crate) fn run() {
             crate::sync::hosted_commands::account::e2ee_hosted_choose_region,
             crate::sync::hosted_commands::account::e2ee_hosted_delete_account,
             crate::sync::hosted_commands::account::e2ee_hosted_restore_account,
-            crate::sync::hosted_commands::account::e2ee_hosted_sessions,
             crate::sync::hosted_commands::account::e2ee_hosted_revoke_session,
             crate::sync::hosted_commands::e2ee_hosted_cancel_wait,
             crate::sync::hosted_commands::e2ee_hosted_billing_status,

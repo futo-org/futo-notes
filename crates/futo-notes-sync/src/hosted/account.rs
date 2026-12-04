@@ -1,5 +1,5 @@
 //! The account: its storage region, its scheduled deletion, and the devices
-//! signed in to it.
+//! and agents signed in to it.
 //!
 //! Region and deletion are the two account facts the setup step reads
 //! ([`HostedSetup::current_step`]); the rest is what an account screen shows.
@@ -10,6 +10,8 @@
 use std::path::Path;
 
 use super::{HostedError, HostedSetup};
+use crate::pairing::AccessSession;
+use crate::server::hosted_error;
 use crate::session::SyncSession;
 
 /// Timed requests per region when choosing one; the first is not counted.
@@ -58,24 +60,6 @@ pub struct Account {
     /// `None` unless a deletion is pending.
     pub deletion: Option<AccountDeletion>,
     pub usage: AccountUsage,
-}
-
-/// One signed-in device, as the devices list shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeviceSession {
-    pub id: String,
-    /// RFC 3339, as are the next two.
-    pub created_at: String,
-    pub last_used_at: String,
-    /// 90 days after `last_used_at`: sessions slide with use.
-    pub expires_at: String,
-    /// The User-Agent that signed in; may be empty.
-    pub user_agent: String,
-    /// The name the app signed in with; `None` when it gave none, in which
-    /// case show `user_agent`.
-    pub device_name: Option<String>,
-    /// Whether this is the session of the device asking.
-    pub current: bool,
 }
 
 /// How revoking a device ended.
@@ -171,14 +155,27 @@ impl HostedSetup {
         self.authorized().await?.restore_account().await
     }
 
-    /// Every device signed in to this account, this one included.
-    pub async fn sessions(&self) -> Result<Vec<DeviceSession>, HostedError> {
-        self.authorized().await?.hosted_sessions().await
+    /// Every device and agent signed in to this account, this one included:
+    /// the rows of Devices & access, without its invites. A shell renders
+    /// [`SyncSession::access_list`]; this is for a setup not yet connected.
+    pub async fn sessions(&self) -> Result<Vec<AccessSession>, HostedError> {
+        Ok(self
+            .authorized()
+            .await?
+            .sessions()
+            .await
+            .map_err(hosted_error)?
+            .into_iter()
+            .map(|session| session.into_session(true))
+            .collect())
     }
 
-    /// Signs a device out. When `session_id` is this device's own session,
-    /// this device is signed out the way [`HostedSetup::sign_out`] does it, so
-    /// it is never left holding secrets the server no longer honours.
+    /// Removes a device or an agent from Devices & access on the hosted
+    /// service: every row there is `removable`. When `session_id` is this
+    /// device's own session, this device is signed out the way
+    /// [`HostedSetup::sign_out`] does it, so it is never left holding secrets
+    /// the server no longer honours. A session already gone is
+    /// [`HostedError::SessionNotFound`].
     pub async fn revoke_session(
         &self,
         sync: &SyncSession,
@@ -189,11 +186,16 @@ impl HostedSetup {
         // Which session is this device's is the server's to say: the list is
         // read rather than a cached answer trusted.
         let own = http
-            .hosted_sessions()
-            .await?
+            .sessions()
+            .await
+            .map_err(hosted_error)?
             .into_iter()
             .any(|session| session.current && session.id == session_id);
-        http.revoke_session(session_id).await?;
+        // The server revokes the session's storage refresh token with it.
+        match http.delete_session(session_id).await {
+            Err(error) if error.is(404) => return Err(HostedError::SessionNotFound),
+            other => other.map_err(hosted_error)?,
+        }
         if !own {
             return Ok(RevokeOutcome::Revoked);
         }

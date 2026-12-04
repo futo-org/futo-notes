@@ -1,28 +1,30 @@
-//! Agent pairing v1 on a self-hosted server.
+//! Agent pairing v1, on a self-hosted server and on the hosted service alike.
 //!
 //! A connected device creates an invite: a one-time link whose fragment holds
 //! the secret that unwraps the vault key it uploads with the invite. Creating
 //! it is the approval. Whoever redeems the link (an agent running the CLI)
 //! gets its own session, read-only or read/write, and the vault key — never
-//! the password. The person sees and removes agents in Devices & access.
+//! the password. The person sees and removes agents in Devices & access,
+//! which on the hosted service is also the account's devices list.
 //!
 //! Every rule lives here; shells only render. The crypto is
 //! `futo_notes_core::e2ee::invite`.
 
 use std::sync::RwLock;
 
-use futo_notes_core::e2ee::{
-    invite_link, open_invite_vault_key, parse_invite_link, seal_invite_vault_key, InviteKeys,
-};
 use serde::{Deserialize, Serialize};
 
-use crate::server::pairing::{ServerDocument, WireInvite};
+use crate::server::pairing::ServerDocument;
 use crate::server::{Http, HttpClients, HttpError};
-use crate::session::{connect, HostedCredentials, SyncSession};
 use crate::sync::SyncErrorKind;
 
+mod access;
+mod redeem;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use access::removable;
+pub use redeem::{redeem_invite, PairedCredentials};
 
 /// Where an agent (or a person) learns to install the CLI; the invite prompt
 /// links it.
@@ -104,20 +106,33 @@ pub enum InviteStatus {
     Expired,
 }
 
-/// One live session on the account: a device that logged in, or an agent
+/// One live session on the account: a device that signed in, or an agent
 /// that redeemed an invite. Times are RFC 3339 UTC, verbatim from the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessSession {
     pub id: String,
     pub kind: SessionKind,
     pub access: SessionAccess,
+    /// The name the device or agent gave; `None` when it gave none, in which
+    /// case show `user_agent`.
     pub device_name: Option<String>,
     pub created_at: String,
     pub last_used_at: String,
+    /// When the session lapses unless used; sessions slide with use. Empty
+    /// when the server does not say.
+    pub expires_at: String,
     /// The address the server saw, not something the client claimed.
     pub ip: Option<String>,
+    /// The User-Agent that signed in; may be empty.
+    pub user_agent: String,
     /// This is the session asking.
     pub current: bool,
+    /// Whether the person may remove it from this device: always for an
+    /// agent; for a device only on the hosted service, where a removed
+    /// device has to sign in again in a browser. A self-hosted password
+    /// device would silently sign back in, so it is not offered there.
+    /// Removing the `current` row on hosted signs this device out.
+    pub removable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,46 +160,6 @@ pub struct ServerInfo {
     pub pairing: bool,
 }
 
-/// What redeeming an invite yields: everything a client needs to sync, with
-/// no password. Connect it with [`SyncSession::connect_hosted`] (it converts
-/// into [`HostedCredentials`]).
-#[derive(Clone, PartialEq, Eq)]
-pub struct PairedCredentials {
-    pub server_url: String,
-    pub token: String,
-    pub user_id: String,
-    pub collection_id: String,
-    pub vault_key: [u8; 32],
-    pub access: PairingAccess,
-}
-
-impl std::fmt::Debug for PairedCredentials {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("PairedCredentials")
-            .field("server_url", &self.server_url)
-            .field("token", &"<redacted>")
-            .field("user_id", &self.user_id)
-            .field("collection_id", &self.collection_id)
-            .field("vault_key", &"<redacted>")
-            .field("access", &self.access)
-            .finish()
-    }
-}
-
-impl From<PairedCredentials> for HostedCredentials {
-    fn from(paired: PairedCredentials) -> Self {
-        Self {
-            server_url: paired.server_url,
-            token: paired.token,
-            user_id: paired.user_id,
-            collection_id: paired.collection_id,
-            vault_key: paired.vault_key,
-            regional_storage: None,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PairingError {
     #[error("not connected to a sync server")]
@@ -201,9 +176,16 @@ pub enum PairingError {
     /// This session may not do that (an agent, or removing a device).
     #[error("this session can't do that")]
     Forbidden,
-    /// The server no longer accepts this session's token.
+    /// The server no longer accepts this password session's token. It
+    /// expires after a fixed time, so a shell signs in again with the stored
+    /// password and tries the call once more.
     #[error("this device's access was removed")]
     AccessRemoved,
+    /// The server no longer accepts this hosted session's token. There is no
+    /// password to retry with: show the hosted "sign in again" state (a
+    /// hosted reconnect drops the dead token and lands there). Never retried.
+    #[error("signed out of FUTO; sign in again")]
+    SignInAgain,
     #[error("{0}")]
     Network(String),
     #[error("{0}")]
@@ -258,133 +240,11 @@ pub(crate) fn device_identity() -> Option<DeviceIdentity> {
 pub async fn server_info(server_url: &str) -> Result<ServerInfo, PairingError> {
     let clients = HttpClients::new().map_err(network)?;
     let http = clients.for_base(server_url).map_err(network)?;
-    Ok(info(http.server_document().await.map_err(failure)?))
-}
-
-/// Redeems an invite link as a device called `device_name`. The invite is
-/// spent whether or not anything after the server's answer succeeds.
-pub async fn redeem_invite(
-    link: &str,
-    device_name: &str,
-) -> Result<PairedCredentials, PairingError> {
-    let link = parse_invite_link(link).map_err(|_| PairingError::LinkInvalid)?;
-    let clients = HttpClients::new().map_err(network)?;
-    let http = clients.for_base(&link.base_url).map_err(network)?;
-    require_pairing(&http).await?;
-    let redeemed = http
-        .redeem_invite(&link.token, device_name.trim())
-        .await
-        .map_err(|error| on_404(error, PairingError::InviteInvalid))?;
-    let vault_key = match open_invite_vault_key(&link.secret, &link.token, &redeemed.sealed_key) {
-        Ok(key) => key,
-        Err(error) => {
-            // A session that cannot read a note is no use to anyone; do not
-            // leave it on the person's list.
-            let _ = http.token(redeemed.token).logout().await;
-            return Err(PairingError::Crypto(error.to_string()));
-        }
-    };
-    Ok(PairedCredentials {
-        server_url: link.base_url,
-        token: redeemed.token,
-        user_id: redeemed.user.id,
-        collection_id: redeemed.collection_id,
-        vault_key,
-        access: redeemed.access,
-    })
-}
-
-impl SyncSession {
-    /// Creates a one-time invite for `access` to this session's vault and
-    /// returns the link to hand over. Refuses with [`PairingError::ServerTooOld`]
-    /// before anything is created when the server cannot pair.
-    pub async fn create_invite(&self, access: PairingAccess) -> Result<Invite, PairingError> {
-        let (http, base_url, vault_key) = self.pairing_client().await?;
-        require_pairing(&http).await?;
-        let keys = InviteKeys::generate();
-        let sealed = seal_invite_vault_key(&keys.secret, &keys.token, &vault_key)
-            .map_err(|error| PairingError::Crypto(error.to_string()))?;
-        let created = http
-            .create_invite(&keys.token, access, &sealed)
+    Ok(info(
+        http.server_document()
             .await
-            .map_err(failure)?;
-        Ok(Invite {
-            id: created.id,
-            link: invite_link(&base_url, &keys.token, &keys.secret),
-            access: created.access,
-            created_at: created.created_at,
-            expires_at: created.expires_at,
-        })
-    }
-
-    pub async fn invite_status(&self, id: &str) -> Result<InviteStatus, PairingError> {
-        let (http, _, _) = self.pairing_client().await?;
-        let invite = http
-            .invite(id)
-            .await
-            .map_err(|error| on_404(error, PairingError::InviteInvalid))?;
-        status(invite)
-    }
-
-    /// Cancels a pending invite. One already used, expired, or cancelled is
-    /// left as it is, and that is not an error.
-    pub async fn cancel_invite(&self, id: &str) -> Result<(), PairingError> {
-        let (http, _, _) = self.pairing_client().await?;
-        http.cancel_invite(id)
-            .await
-            .map_err(|error| on_404(error, PairingError::InviteInvalid))
-    }
-
-    pub async fn access_list(&self) -> Result<AccessList, PairingError> {
-        let (http, _, _) = self.pairing_client().await?;
-        let (sessions, invites) = tokio::join!(http.sessions(), http.pending_invites());
-        Ok(AccessList {
-            sessions: sessions
-                .map_err(failure)?
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-            invites: invites
-                .map_err(failure)?
-                .into_iter()
-                .map(|invite| PendingInvite {
-                    id: invite.id,
-                    access: invite.access,
-                    created_at: invite.created_at,
-                    expires_at: invite.expires_at,
-                })
-                .collect(),
-        })
-    }
-
-    /// Ends an agent's session; its next request is refused. v1 removes
-    /// agents only — a password-mode device would silently sign back in — so
-    /// a device session is refused here with [`PairingError::Forbidden`]. A
-    /// session that is already gone is already removed.
-    pub async fn remove_access(&self, session_id: &str) -> Result<(), PairingError> {
-        let (http, _, _) = self.pairing_client().await?;
-        let sessions = http.sessions().await.map_err(failure)?;
-        match sessions.iter().find(|session| session.id == session_id) {
-            None => return Ok(()),
-            Some(session) if session.kind == SessionKind::Device => {
-                return Err(PairingError::Forbidden)
-            }
-            Some(_) => {}
-        }
-        match http.delete_session(session_id).await {
-            Err(error) if error.is(404) => Ok(()),
-            other => other.map_err(failure),
-        }
-    }
-
-    /// An authorized client for this session's server, its base URL, and the
-    /// vault key.
-    async fn pairing_client(&self) -> Result<(Http, String, [u8; 32]), PairingError> {
-        let state = self.snapshot().await.ok_or(PairingError::NotConnected)?;
-        let clients = self.clients().map_err(sync_failure)?;
-        let http = connect::client(clients, &state).map_err(sync_failure)?;
-        Ok((http, state.base_url, state.vault_key))
-    }
+            .map_err(|error| failure(error, false))?,
+    ))
 }
 
 fn info(document: ServerDocument) -> ServerInfo {
@@ -397,46 +257,41 @@ fn info(document: ServerDocument) -> ServerInfo {
     }
 }
 
-async fn require_pairing(http: &Http) -> Result<(), PairingError> {
-    let document = http.server_document().await.map_err(failure)?;
-    if info(document).pairing {
-        Ok(())
+/// The server's document, once it is known to speak pairing v1.
+async fn require_pairing(http: &Http) -> Result<ServerDocument, PairingError> {
+    let document = http
+        .server_document()
+        .await
+        .map_err(|error| failure(error, false))?;
+    if document
+        .pairing
+        .as_ref()
+        .is_some_and(|pairing| pairing.version == PAIRING_VERSION)
+    {
+        Ok(document)
     } else {
         Err(PairingError::ServerTooOld)
     }
 }
 
-fn status(invite: WireInvite) -> Result<InviteStatus, PairingError> {
-    Ok(match invite.status.as_str() {
-        "pending" => InviteStatus::Pending,
-        "used" => InviteStatus::Used {
-            session: invite.session.map(Into::into),
-        },
-        "cancelled" => InviteStatus::Cancelled,
-        "expired" => InviteStatus::Expired,
-        other => {
-            return Err(PairingError::Server(format!(
-                "unknown invite status {other:?}"
-            )))
-        }
-    })
-}
-
-/// A failed request as the variant a shell acts on.
-fn failure(error: HttpError) -> PairingError {
+/// A failed request as the variant a shell acts on. A refused token means
+/// something different for a hosted session (`hosted_login`) than for a
+/// password one; see [`PairingError::SignInAgain`].
+fn failure(error: HttpError, hosted_login: bool) -> PairingError {
     match error.status {
         None => PairingError::Network(error.message),
+        Some(401) if hosted_login => PairingError::SignInAgain,
         Some(401) => PairingError::AccessRemoved,
         Some(403) => PairingError::Forbidden,
         Some(status) => PairingError::Server(format!("HTTP {status}: {}", error.message)),
     }
 }
 
-fn on_404(error: HttpError, gone: PairingError) -> PairingError {
+fn on_404(error: HttpError, gone: PairingError, hosted_login: bool) -> PairingError {
     if error.is(404) {
         gone
     } else {
-        failure(error)
+        failure(error, hosted_login)
     }
 }
 

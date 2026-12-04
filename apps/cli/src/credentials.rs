@@ -161,6 +161,7 @@ mod tests {
             collection_id: "collection".into(),
             vault_key: [9; 32],
             access: PairingAccess::Read,
+            storage_refresh_token: None,
         }
     }
 

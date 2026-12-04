@@ -241,8 +241,11 @@ fn pairing_records_and_calls_keep_the_full_semantic_shape() {
         device_name: None,
         created_at: "c".to_owned(),
         last_used_at: "l".to_owned(),
+        expires_at: "e".to_owned(),
         ip: None,
+        user_agent: String::new(),
         current: false,
+        removable: true,
     };
     let AccessList {
         sessions: _,
