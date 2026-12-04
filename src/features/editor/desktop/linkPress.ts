@@ -55,9 +55,12 @@ export function listenForAnchors(dom: HTMLElement): () => void {
     const href = anchor?.getAttribute('href');
     if (!anchor || href == null) return;
     // The engine reads what the menu offers right after this event (its default action), so
-    // the address comes back on the next task.
+    // the address comes back on the next task, unless the export that gave it one ended in
+    // between (lineSegments.ts `anchorsForPrint` takes its `draggable="false"` off with it).
     anchor.removeAttribute('href');
-    setTimeout(() => anchor.setAttribute('href', href));
+    setTimeout(() => {
+      if (anchor.getAttribute('draggable') === 'false') anchor.setAttribute('href', href);
+    });
   };
   dom.addEventListener('click', activate);
   dom.addEventListener('auxclick', activate);

@@ -86,3 +86,17 @@ it('never lets the page follow a web address’s anchor, and shows its menu no a
   view.destroy();
   engine.free();
 });
+
+it('leaves no address on an anchor whose export ended while its menu was open', async () => {
+  vi.useFakeTimers();
+  const { view, engine } = await mountView('see [docs](https://x.test) now');
+  const anchor = view.dom.querySelector('a.link')!;
+  const restore = anchorsForPrint(view.dom);
+  anchor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, button: 2 }));
+  restore();
+  vi.runAllTimers();
+  expect(anchor.hasAttribute('href')).toBe(false);
+  vi.useRealTimers();
+  view.destroy();
+  engine.free();
+});
