@@ -112,6 +112,22 @@
                     encoding: .utf8) == "DELETE_PRISTINE LOCAL")
         }
 
+        // A photo still saving leaves the editor clean; closing then would refuse the insertion
+        // and delete the saved file. `insertImage` holds the counter for the length of the
+        // save (TextFirstImageTests checks it returns to zero): a held counter is a slow save.
+        @Test func aPeerDeletionKeepsTheEditorWhileAPhotoIsStillSaving() async throws {
+            let screen = Screen()
+            try await screen.open()
+            defer { screen.tearDown() }
+            screen.controller.pendingImageInserts = 1
+            #expect(!screen.controller.dirty)
+            try await screen.peerDelete()
+            #expect(screen.path == [.note("note")])
+            #expect(!screen.controller.isClosed)
+            #expect(screen.store.transientMessage == nil)
+            screen.controller.pendingImageInserts = 0
+        }
+
         @Test func aCoveredEditorDoesNotPopTheScreenAboveIt() async throws {
             let screen = Screen()
             try await screen.open()

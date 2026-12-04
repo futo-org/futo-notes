@@ -11,7 +11,8 @@ extension TextFirstNoteScreen {
             peerDeletedTarget = nil
             return
         }
-        if controller.dirty || controller.engineComposing
+        // A photo still saving is an unsaved contribution: keep the editor so the insert lands.
+        if controller.dirty || controller.engineComposing || controller.pendingImageInserts > 0
             || titleField != splitId(id: noteId).title
         {
             peerDeletedTarget = nil

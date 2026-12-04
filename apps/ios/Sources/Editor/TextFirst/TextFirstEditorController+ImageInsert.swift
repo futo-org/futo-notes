@@ -40,6 +40,8 @@ extension TextFirstEditorController {
     /// Save `data` into the vault and insert it at `claim`'s session.
     @discardableResult
     func insertImage(data: Data, ext: String, claim: UInt64) async -> Bool {
+        pendingImageInserts += 1
+        defer { pendingImageInserts -= 1 }
         guard
             let filename = await VaultImages.save(
                 data: data, preferredExtension: ext, root: imageRoot)
