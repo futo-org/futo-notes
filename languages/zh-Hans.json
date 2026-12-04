@@ -1202,7 +1202,6 @@
       },
       "card": {
         "eyebrow": "客户端许可证",
-        "productName": "FUTO 笔记",
         "keyLabel": "密钥",
         "termPerpetual": "永久",
         "termValidUntil": "有效期至 {date}",

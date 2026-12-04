@@ -1202,7 +1202,6 @@
       },
       "card": {
         "eyebrow": "클라이언트 라이선스",
-        "productName": "FUTO 노트",
         "keyLabel": "키",
         "termPerpetual": "영구",
         "termValidUntil": "{date}까지 유효",

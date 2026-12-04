@@ -1,8 +1,10 @@
 package com.futo.notes.ui.settings.appicon
 
 import android.util.Log
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -14,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -102,14 +105,19 @@ internal fun AppIconSettingsGroup(
  */
 @Composable
 private fun AppIconRowHint() {
-    CoinBadge(18.dp, ring = false)
-    Spacer(Modifier.width(6.dp))
-    Text(
-        LocalLocalization.current.localizedText("settings.appIcon.license.rowHint"),
-        style = FutoType.caption,
-        color = FutoTheme.colors.textMuted,
-    )
-    Spacer(Modifier.width(4.dp))
+    // Capped, so a long translation wraps inside its own box instead of squeezing the
+    // row's title ("Classique") down to a column of single letters.
+    Row(Modifier.widthIn(max = 100.dp), verticalAlignment = Alignment.CenterVertically) {
+        CoinBadge(18.dp, ring = false)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            LocalLocalization.current.localizedText("settings.appIcon.license.rowHint"),
+            style = FutoType.caption,
+            color = FutoTheme.colors.textMuted,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(Modifier.width(4.dp))
+    }
 }
 
 /** [AppIconSheet] fed from the license: Rust's includes and row actions. */

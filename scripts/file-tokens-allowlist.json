@@ -66,6 +66,10 @@
       "reason": "One JSON file per language tag is the catalog contract (languages/README.md, catalog.schema.json)."
     },
     {
+      "path": "languages/de.json",
+      "reason": "One JSON file per language tag is the catalog contract (languages/README.md, catalog.schema.json)."
+    },
+    {
       "path": "languages/es.json",
       "reason": "One JSON file per language tag is the catalog contract (languages/README.md, catalog.schema.json)."
     },

@@ -1219,7 +1219,6 @@
       },
       "card": {
         "eyebrow": "Client license",
-        "productName": "FUTO Notes",
         "keyLabel": "Key",
         "termPerpetual": "Perpetual",
         "termValidUntil": "Valid until {date}",

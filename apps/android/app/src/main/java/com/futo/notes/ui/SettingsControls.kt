@@ -2,11 +2,13 @@ package com.futo.notes.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenuItem
@@ -26,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.localization.Localization
 import com.futo.notes.ui.components.FutoMenu
@@ -106,6 +109,11 @@ internal fun Segmented(options: List<String>, selectedIndex: Int, onSelect: (Int
                 onClick = { onSelect(i) },
                 modifier = Modifier.weight(1f),
                 shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
+                // The checkmark is drawn inside the label's own Row (below): the stock icon
+                // slot is not subtracted from the label's width, so auto-size would never
+                // shrink "Automatisch" and the segment would clip it.
+                icon = {},
+                contentPadding = PaddingValues(horizontal = 6.dp),
                 colors = SegmentedButtonDefaults.colors(
                     activeContainerColor = c.surfaceSelected,
                     activeContentColor = c.textAccent,
@@ -115,7 +123,19 @@ internal fun Segmented(options: List<String>, selectedIndex: Int, onSelect: (Int
                     inactiveBorderColor = c.border,
                 ),
             ) {
-                Text(label, style = FutoType.small)
+                // One line that shrinks to what the checkmark leaves of the segment: a long
+                // word ("Automatisch", "Automatique") must never wrap mid-word.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SegmentedButtonDefaults.Icon(active = selectedIndex == i)
+                    Text(
+                        label,
+                        style = FutoType.small,
+                        maxLines = 1,
+                        softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = FutoType.small.fontSize),
+                        modifier = Modifier.weight(1f, fill = false).padding(start = if (selectedIndex == i) 6.dp else 0.dp),
+                    )
+                }
             }
         }
     }

@@ -3,6 +3,7 @@ package com.futo.notes.ui.theme
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -18,12 +19,17 @@ import androidx.compose.ui.unit.sp
  * [FutoType], so if [FutoType] read a top-level val from THIS file, the first
  * code to touch `FutoType.caption` would initialize the two in a cycle and get
  * a null style back.
+ *
+ * The headings (display through h3) hyphenate: at display size one long word
+ * (German "gespeichert") is wider than a 360dp line, and without hyphenation
+ * the line breaker splits it mid-glyph. Hyphenation uses the text locale, so
+ * the in-app language must reach the default locale (per-app locale does).
  */
 object FutoType {
-    val display = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.SemiBold, fontSize = 64.sp, lineHeight = 67.sp, letterSpacing = (-0.018).em)
-    val h1      = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-0.017).em)
-    val h2      = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 35.sp, letterSpacing = (-0.015).em)
-    val h3      = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium,   fontSize = 24.sp, lineHeight = 31.sp, letterSpacing = (-0.013).em)
+    val display = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.SemiBold, fontSize = 64.sp, lineHeight = 67.sp, letterSpacing = (-0.018).em, hyphens = Hyphens.Auto)
+    val h1      = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-0.017).em, hyphens = Hyphens.Auto)
+    val h2      = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 35.sp, letterSpacing = (-0.015).em, hyphens = Hyphens.Auto)
+    val h3      = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium,   fontSize = 24.sp, lineHeight = 31.sp, letterSpacing = (-0.013).em, hyphens = Hyphens.Auto)
     val title   = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium,   fontSize = 18.sp, lineHeight = 25.sp, letterSpacing = (-0.014).em)
     val body    = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Normal,   fontSize = 16.sp, lineHeight = 25.sp, letterSpacing = (-0.011).em)
     val small   = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Normal,   fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = (-0.006).em)

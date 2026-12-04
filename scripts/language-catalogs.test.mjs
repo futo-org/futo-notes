@@ -33,7 +33,7 @@ describe('language catalogs', () => {
   it('validates every repository catalog together', () => {
     const validation = validateLanguageCatalogs();
     expect(validation.errors).toEqual([]);
-    expect([...validation.catalogs.keys()]).toEqual(['en', 'es', 'fr', 'ko', 'zh-Hans']);
+    expect([...validation.catalogs.keys()]).toEqual(['de', 'en', 'es', 'fr', 'ko', 'zh-Hans']);
   });
 
   it('recognizes placeholders and escaped literal braces', () => {

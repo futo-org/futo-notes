@@ -163,7 +163,7 @@ class LicensePlateTest : LicenseSurfaceFixture() {
             .onNodeWithText(localization.localizedText("license.card.eyebrow").uppercase())
             .assertDoesNotExist()
         compose
-            .onNodeWithText(localization.localizedText("license.card.productName").uppercase())
+            .onNodeWithText(localization.localizedText("app.name").uppercase())
             .assertDoesNotExist()
         compose.onNodeWithText(localization.localizedText("license.unlicensed").uppercase())
             .assertDoesNotExist()
