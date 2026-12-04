@@ -106,7 +106,7 @@ extension TextFirstEditorController {
         case "task-list": block(.taskList)
         case "indent": block(.indent)
         case "outdent": block(.outdent)
-        case "table": block(.table(rows: 3, columns: 3))
+        case "table": toggleTablePicker()
         case "link": presentLinkPrompt(localization: linkLocalization ?? Localization.system())
         default: break  // camera and image (M5)
         }
@@ -145,5 +145,26 @@ extension TextFirstEditorController {
         runCommand("block command") { session, expected in
             try session.blockCommandUtf16(expected: expected, range: range, command: command)
         }
+    }
+
+    /// PROTOTYPE: the Table button swaps the keyboard for a size picker; tapping it again,
+    /// Cancel, or the keyboard going away puts the keyboard back without a table.
+    func toggleTablePicker() {
+        if textView.inputView is TableSizePickerView {
+            textView.inputView = nil
+            textView.reloadInputViews()
+            return
+        }
+        let picker = TableSizePickerView()
+        picker.onFinish = { [weak self] size, fromWindow in
+            guard let self else { return }
+            self.textView.inputView = nil
+            if !fromWindow { self.textView.reloadInputViews() }
+            guard let size, !self.closed, !self.engineBusy else { return }
+            self.block(.table(rows: UInt16(size.rows), columns: UInt16(size.columns)))
+        }
+        textView.inputView = picker
+        textView.reloadInputViews()
+        picker.showTuner(in: textView.window)
     }
 }
