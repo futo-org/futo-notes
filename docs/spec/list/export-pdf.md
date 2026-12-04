@@ -25,17 +25,32 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   print that answers after the export gave up removes its own file and is never saved.
   _(desktop)_
   → `apps/tauri/src-tauri/src/pdf_export/jobs.rs`
+- A PDF appears at its destination whole, in one step, or not at all: never written into
+  place. Where the destination's filesystem has no one-step move that refuses a taken name,
+  an export to a name nothing had fails ("the file couldn't be saved there", with the
+  system's words) and leaves nothing there. _(desktop)_
+  → `apps/tauri/src-tauri/src/pdf_export/jobs/install.rs`
+- A destination chosen through the document portal (the Linux save dialog of a Flatpak
+  install, which grants the chosen file but no folder beside it) exports too: the note prints
+  into a hidden owner-only folder in the app's own runtime folder, and only once it is saved
+  is the print copied into a hidden owner-only file beside the destination, which then
+  replaces the file there in one step as above; a failed copy leaves the file there as it
+  was and removes the hidden one. _(desktop)_
+  → `apps/tauri/src-tauri/src/pdf_export.rs` `stage_in`
 - No other user of the computer can read the note at any step: the hidden folder and the
   file in it are owner-only from the moment they are made (0700 and 0600), and the saved PDF
-  is owner-only (0600), a new one or one replacing a file that others could read alike. On
+  is owner-only (0600) from the moment it appears, a new one or one replacing a file that
+  others could read alike. On
   Windows they take the destination folder's access rules, as any file saved there.
   _(desktop)_ → `apps/tauri/src-tauri/src/pdf_export/jobs.rs`
-- Only the file that was at the chosen path when the save dialog closed (the one the dialog
-  asked before replacing) is ever replaced. A name nothing had when it was chosen, or a path
-  given without the dialog (the agent's `ExportNoteToPdf`), never replaces a file, even one
-  another app made there while the note got ready or printed: the export fails with "Couldn't
-  export to PDF: a file with that name is already there" and that file is left as it is.
-  _(desktop)_ → `src/lib/platform/tauri/exportPdf.ts`
+- Only the very file that was at the chosen path when the save dialog closed (the one the
+  dialog asked before replacing) is ever replaced, told apart by its identity, not its name:
+  if another app puts a different file there or rewrites that one while the note gets ready
+  or prints, it is not replaced. A name nothing had when it was chosen, or a path given
+  without the dialog (the agent's `ExportNoteToPdf`), never replaces a file, even one another
+  app made there meanwhile. Each of those fails with "Couldn't export to PDF: a file with
+  that name is already there" and leaves that file as it is. _(desktop)_
+  → `src/lib/platform/tauri/exportPdf.ts`, `apps/tauri/src-tauri/src/pdf_export/jobs/install.rs`
 - One export runs per window, from the dialog until the print has answered (a timed-out
   print included): another asked for meanwhile fails with "Couldn't export to PDF: another
   export is still finishing". _(desktop)_ → `src/lib/platform/tauri/exportPdf.ts`

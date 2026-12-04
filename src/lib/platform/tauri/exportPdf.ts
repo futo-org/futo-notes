@@ -4,11 +4,11 @@
  * the Tauri `PlatformFS.exportPdf` (../pdfExport.ts). Components never reach for the dialog or
  * the commands themselves (`just check-platform-discipline`).
  *
- * The print goes to a private file beside the destination (`export_note_pdf`); only once the
- * note it printed is known to be still open is it moved onto the destination in one step
+ * The print goes to a private file of its own (`export_note_pdf`); only once the note it
+ * printed is known to be still open is it moved onto the destination in one step
  * (`publish_note_pdf`), otherwise removed (`discard_note_pdf`). A file already there is never
- * destroyed or partly written, and only one the save dialog asked about is ever replaced. One
- * export runs at a time.
+ * destroyed or partly written, and only the very file the save dialog asked about is ever
+ * replaced (`note_pdf_destination` names it as the dialog closes). One export runs at a time.
  *
  * The dialog opens in Documents the first time (on the suggested name alone where there is no
  * Documents folder), then in the folder the last PDF it saved went to, for as long as the app
@@ -28,6 +28,10 @@ import { invoke } from './invoke';
 /** What `export_note_pdf` answers: the print, checked and held privately, or (Linux) every
  *  page came out blank and nothing is left. */
 type Printed = { kind: 'staged'; job: number } | { kind: 'blank' };
+
+/** Which file is at a path (`FileIdentity` in pdf_export/jobs/install.rs): opaque here, handed
+ *  back to the native side as it came. */
+type FileIdentity = string & { readonly __fileIdentity: unique symbol };
 
 /** What `publish_note_pdf` answers: the folder the PDF went to, unless it is in the vault. */
 interface Published {
@@ -53,15 +57,15 @@ export async function exportPdf(request: ExportPdfRequest): Promise<ExportPdfRes
 async function runExport(request: ExportPdfRequest): Promise<ExportPdfResult> {
   const fromDialog = request.path === undefined;
   const chosen =
-    request.path === undefined ? await pickPath(request) : { path: request.path, replace: false };
+    request.path === undefined ? await pickPath(request) : { path: request.path, replacing: null };
   if (chosen === null) return 'canceled';
-  const { path, replace } = chosen;
+  const { path, replacing } = chosen;
   let ready: PrintReady | null = await request.prepare();
   let job: number | null = null;
   try {
     for (let attempt = 1; ; attempt++) {
       if (!request.stillOpen()) return 'noteChanged';
-      const printed = await printOnce(request, path, ready.links, replace);
+      const printed = await printOnce(request, path, ready.links, replacing);
       if (printed.kind === 'staged') job = printed.job;
       if (!request.stillOpen()) return 'noteChanged';
       if (printed.kind === 'staged') break;
@@ -96,13 +100,13 @@ async function printOnce(
   request: ExportPdfRequest,
   path: string,
   links: readonly PrintedLink[],
-  replace: boolean,
+  replacing: FileIdentity | null,
 ): Promise<Printed> {
   const windowTitle = document.title;
   document.title = request.title;
   try {
     return await typed(
-      invoke<Printed>('export_note_pdf', { path, title: request.title, links, replace }),
+      invoke<Printed>('export_note_pdf', { path, title: request.title, links, replacing }),
     );
   } finally {
     document.title = windowTitle;
@@ -122,12 +126,12 @@ async function typed<T>(call: Promise<T>): Promise<T> {
   }
 }
 
-/** Where the person chose to save, and whether a file was there when they chose it: the
- *  dialog asked before replacing that one, and only that one may be replaced. A name nothing
- *  had is never written over a file another app makes there meanwhile. */
+/** Where the person chose to save, and which file was there as the dialog closed: the
+ *  dialog asked before replacing that one, and only that very file may be replaced (another
+ *  app's file put in its place, or a name nothing had, is never written over). */
 async function pickPath(
   request: ExportPdfRequest,
-): Promise<{ path: string; replace: boolean } | null> {
+): Promise<{ path: string; replacing: FileIdentity | null } | null> {
   const [{ save }, { documentDir, join }] = await Promise.all([
     import('@tauri-apps/plugin-dialog'),
     import('@tauri-apps/api/path'),
@@ -141,6 +145,6 @@ async function pickPath(
     filters: [{ name: request.filterName, extensions: ['pdf'] }],
   });
   if (typeof path !== 'string') return null;
-  const replace = await typed(invoke<boolean>('note_pdf_destination_exists', { path }));
-  return { path, replace };
+  const replacing = await typed(invoke<FileIdentity | null>('note_pdf_destination', { path }));
+  return { path, replacing };
 }

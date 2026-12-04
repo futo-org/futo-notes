@@ -7,6 +7,8 @@ const OLD: &[u8] = b"%PDF-1.7 the PDF that was already there";
 const NEW: &[u8] = b"%PDF-1.7 the note just printed";
 const BLANK: &[u8] = b"%PDF-1.7 blank";
 
+mod installing;
+
 static FOLDERS: AtomicU32 = AtomicU32::new(0);
 
 /// A folder holding `Roadmap.pdf` from before the export.
@@ -32,11 +34,18 @@ fn names(folder: &Path) -> Vec<String> {
     names
 }
 
+/// An export to `destination`; `replace`: the person confirmed replacing the file there now
+/// (the save dialog closing on it).
 fn request(destination: &Path, replace: bool) -> Request {
     Request {
         window: "main".into(),
         destination: destination.to_owned(),
-        replace,
+        replacing: if replace {
+            identity_of(destination).unwrap()
+        } else {
+            None
+        },
+        stage_in: None,
         timeout: Duration::from_secs(5),
     }
 }

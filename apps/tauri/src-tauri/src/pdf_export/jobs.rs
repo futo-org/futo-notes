@@ -2,19 +2,28 @@
 //! prints into a file this export made inside a hidden folder of its own, beside the
 //! destination (so the last step is a rename on one filesystem); it is checked and
 //! post-processed there; and only when the page says the note it printed is still the one it
-//! shows does `publish` move it onto the destination in one step. Every other ending (a failed
-//! or blank print, unreadable output, a note change, a timeout, an engine that answers after
-//! the timeout) removes only that file and its folder: an export never destroys or partly
-//! writes over a file already there.
+//! shows does `publish` move it onto the destination in one step (`install.rs`). Every other
+//! ending (a failed or blank print, unreadable output, a note change, a timeout, an engine
+//! that answers after the timeout) removes only that file and its folder: an export never
+//! destroys or partly writes over a file already there.
+//!
+//! A destination on the document portal (a Flatpak's save dialog) grants the chosen file and
+//! files beside it, never a folder there: the hidden folder is made in the app's private
+//! runtime folder instead (`Request::stage_in`), and publishing first copies the print into a
+//! hidden owner-only file beside the destination, then renames it the same way.
 //!
 //! The note is the person's own: on Unix the folder is owner-only (0700) and the file in it
 //! too (0600), so no other user reads a print however the engine or the link pass rewrites the
 //! file, and the PDF it publishes is owner-only (0600) whatever the file it replaces allowed.
 //! On Windows both inherit the destination folder's access rules, as any file saved there.
 
+mod install;
+
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Read};
+
+pub(crate) use install::{identity_of, FileIdentity};
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -69,15 +78,22 @@ struct Staged {
     window: String,
     file: PathBuf,
     destination: PathBuf,
-    replace: bool,
+    replacing: Option<FileIdentity>,
+    /// Staged in its own folder beside the destination, not elsewhere (`Request::stage_in`).
+    beside: bool,
 }
 
 pub(super) struct Request {
     pub window: String,
     pub destination: PathBuf,
-    /// The person confirmed replacing the file that was there when they chose the destination
-    /// (the save dialog). Otherwise a file there is never replaced, one made since included.
-    pub replace: bool,
+    /// The file the person confirmed replacing: the one at the destination as the save dialog
+    /// closed. Only that very file is ever replaced; `None`, no file is, one made since
+    /// included.
+    pub replacing: Option<FileIdentity>,
+    /// Where to make the export's private folder when not beside the destination: a folder of
+    /// the app's own, for a destination whose folder the app may add files to but no folder
+    /// (the document portal).
+    pub stage_in: Option<PathBuf>,
     pub timeout: Duration,
 }
 
@@ -134,10 +150,13 @@ impl PdfJobs {
         inspect: impl FnOnce(&Path) -> Result<Inspected, PdfExportError>,
     ) -> Result<Printed, PdfExportError> {
         let (job, page, reservation) = self.reserve(&request.window)?;
-        if !request.replace && request.destination.symlink_metadata().is_ok() {
-            return Err(PdfExportError::new(Reason::Exists));
-        }
-        let file = create_private_file(&request.destination, job)?;
+        install::confirmed(&request.destination, request.replacing.as_ref())?;
+        let beside = request.stage_in.is_none();
+        let folder = match &request.stage_in {
+            Some(folder) => folder.as_path(),
+            None => request.destination.parent().unwrap_or(Path::new(".")),
+        };
+        let file = create_private_file(folder, job)?;
         self.lock().unfinished.insert(job, file.clone());
 
         let (sender, receiver) = mpsc::channel();
@@ -194,7 +213,8 @@ impl PdfJobs {
                         window: request.window,
                         file,
                         destination: request.destination,
-                        replace: request.replace,
+                        replacing: request.replacing,
+                        beside,
                     },
                 );
                 Ok(Printed::Staged { job })
@@ -233,8 +253,9 @@ impl PdfJobs {
         }
     }
 
-    /// Moves `job`'s file onto its destination in one step: replacing a file there when the
-    /// person confirmed it, otherwise only where none is. Answers the destination.
+    /// Moves `job`'s file onto its destination in one step: over the file there only when it is
+    /// the one the person confirmed replacing, otherwise only where none is. Answers the
+    /// destination.
     pub(super) fn publish(&self, window: &str, job: u64) -> Result<PathBuf, PdfExportError> {
         let staged = self.take(window, job).ok_or_else(|| {
             PdfExportError::noted(
@@ -242,41 +263,20 @@ impl PdfJobs {
                 format!("export {job} is not waiting to be saved"),
             )
         })?;
-        if let Err(error) = owner_only(&staged.file) {
-            remove(&staged.file);
-            return Err(PdfExportError::system(Reason::WriteFailed, error));
-        }
-        let installed = if staged.replace {
-            std::fs::rename(&staged.file, &staged.destination)
-                .map(|()| true)
-                .map_err(|error| PdfExportError::system(Reason::WriteFailed, error))
-        } else {
-            // Its error is the app's account with the OS's words inside: logged.
-            futo_notes_core::files::move_no_replace(&staged.file, &staged.destination)
-                .map_err(|detail| PdfExportError::noted(Reason::WriteFailed, detail))
-        };
-        match installed {
-            Ok(true) => {
-                remove(&staged.file);
-                // A filesystem with no link or rename to install by copies the bytes into a
-                // new file, made with the default mode.
-                if let Err(error) = owner_only(&staged.destination) {
-                    futo_notes_core::log_to_stderr!(
-                        "[pdf-export] could not make {} owner-only: {error}",
-                        staged.destination.display()
-                    );
+        let installed = owner_only(&staged.file)
+            .map_err(|error| PdfExportError::system(Reason::WriteFailed, error))
+            .and_then(|()| {
+                let replacing = staged.replacing.as_ref();
+                if staged.beside {
+                    return install::install(&staged.file, &staged.destination, replacing);
                 }
-                Ok(staged.destination)
-            }
-            Ok(false) => {
-                remove(&staged.file);
-                Err(PdfExportError::new(Reason::Exists))
-            }
-            Err(error) => {
-                remove(&staged.file);
-                Err(error)
-            }
-        }
+                let copy = install::copy_beside(&staged.file, &staged.destination, job)?;
+                let installed = install::install(&copy, &staged.destination, replacing);
+                install::remove_file(&copy);
+                installed
+            });
+        remove(&staged.file);
+        installed.map(|()| staged.destination)
     }
 
     /// Removes `job`'s file; its destination is never touched.
@@ -390,10 +390,9 @@ fn no_answer() -> PdfExportError {
     PdfExportError::noted(Reason::PrintFailed, "the print job ended without an answer")
 }
 
-/// A new file for the engine to print into, in a new hidden owner-only folder beside
-/// `destination` (never a folder or file already there).
-fn create_private_file(destination: &Path, job: u64) -> Result<PathBuf, PdfExportError> {
-    let parent = destination.parent().unwrap_or(Path::new("."));
+/// A new file for the engine to print into, in a new hidden owner-only folder in `parent`
+/// (never a folder or file already there).
+fn create_private_file(parent: &Path, job: u64) -> Result<PathBuf, PdfExportError> {
     let failed = |error: std::io::Error| {
         futo_notes_core::log_to_stderr!("[pdf-export] staging in {}: {error}", parent.display());
         PdfExportError::system(Reason::WriteFailed, error)

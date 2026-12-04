@@ -6,10 +6,12 @@
 //! (Windows), and an `NSPrintOperation` that saves to a file (macOS). No print dialog is
 //! shown; the page already asked where to save.
 //!
-//! An export is three commands: `export_note_pdf` prints into a private, owner-only file in a
-//! hidden folder beside the destination (`jobs.rs`), then the page checks the note it printed is still open and calls
-//! `publish_note_pdf` (which moves the file onto the destination in one step) or
-//! `discard_note_pdf`. A file already at the destination is never destroyed or partly written.
+//! An export asks `note_pdf_destination` as the save dialog closes (which file is there: the
+//! only one it may replace). Then `export_note_pdf` prints into a private,
+//! owner-only file in a hidden folder (`jobs.rs`), the page checks the note it printed is
+//! still open and calls `publish_note_pdf` (which moves the file onto the destination in one
+//! step) or `discard_note_pdf`. A file already at the destination is never destroyed or partly
+//! written.
 
 #[cfg(target_os = "linux")]
 mod blank_print;
@@ -34,7 +36,7 @@ use windows as platform;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub(crate) use jobs::{Done, PdfJobs, Printed};
+pub(crate) use jobs::{Done, FileIdentity, PdfJobs, Printed};
 
 /// Each page's margin on every side, on every OS's paper (the locale's default size).
 pub(crate) const PAGE_MARGIN_MM: f64 = 18.0;
@@ -49,7 +51,8 @@ pub(crate) enum Reason {
     /// Not a path a file can be written at.
     InvalidPath,
     /// A file is at the destination that nobody confirmed replacing: one at a path given
-    /// without the save dialog, or one made there after the dialog chose a free name.
+    /// without the save dialog, one made there after the dialog chose a free name, or another
+    /// file put in place of the one the dialog asked about.
     Exists,
     /// This window's previous export is still printing.
     Busy,
@@ -137,12 +140,13 @@ type Links = Vec<PrintedLink>;
 #[cfg(not(target_os = "linux"))]
 type Links = serde::de::IgnoredAny;
 
-/// Prints the main web view as a paginated PDF into a private file beside `path`. The page
-/// must already be in its print-ready state (every picture loaded); the print stylesheet does
-/// the rest. `links` are the web links it printed (none when left out). `replace`: the person
-/// confirmed replacing the file that was at `path` when they chose it; without it a file
-/// there is never replaced, one made since the choice included. Answers
-/// the staged job, or `Blank` when the print drew nothing (nothing is left on disk).
+/// Prints the main web view as a paginated PDF into a private file beside `path` (in the
+/// app's own runtime folder for a document-portal destination). The page must already be in
+/// its print-ready state (every picture loaded); the print stylesheet does the rest. `links`
+/// are the web links it printed (none when left out). `replacing`: the file the person
+/// confirmed replacing (`note_pdf_destination`); only that very file is ever replaced, and
+/// without it no file is, one made since the choice included. Answers the staged job, or
+/// `Blank` when the print drew nothing (nothing is left on disk).
 #[tauri::command]
 pub(crate) async fn export_note_pdf(
     window: tauri::WebviewWindow,
@@ -150,12 +154,14 @@ pub(crate) async fn export_note_pdf(
     path: String,
     title: String,
     links: Option<Links>,
-    replace: bool,
+    replacing: Option<FileIdentity>,
 ) -> Result<Printed, PdfExportError> {
+    let destination = jobs::destination(&path)?;
     let request = jobs::Request {
         window: window.label().to_owned(),
-        destination: jobs::destination(&path)?,
-        replace,
+        stage_in: stage_in(&destination),
+        destination,
+        replacing,
         timeout: PRINT_TIMEOUT,
     };
     // GLib's string conversions abort on an embedded NUL; a title never needs one.
@@ -187,14 +193,46 @@ pub(crate) async fn export_note_pdf(
     .map_err(|detail| PdfExportError::noted(Reason::PrintFailed, detail))?
 }
 
-/// Whether something is at `path` now: asked as the save dialog closes, so only a file the
-/// dialog asked before replacing is ever replaced (`export_note_pdf`'s `replace`).
+/// Which file is at `path` now (`None`: nothing is), asked as the save dialog closes: the one
+/// the dialog asked before replacing, and the only one an export may replace
+/// (`export_note_pdf`'s `replacing`).
 #[tauri::command]
-pub(crate) async fn note_pdf_destination_exists(path: String) -> Result<bool, PdfExportError> {
+pub(crate) async fn note_pdf_destination(
+    path: String,
+) -> Result<Option<FileIdentity>, PdfExportError> {
     let destination = jobs::destination(&path)?;
-    crate::background_tasks::blocking(move || Ok(destination.symlink_metadata().is_ok()))
-        .await
-        .map_err(|detail| PdfExportError::noted(Reason::InvalidPath, detail))
+    crate::background_tasks::blocking(move || {
+        Ok(jobs::identity_of(&destination)
+            .map_err(|error| PdfExportError::system(Reason::WriteFailed, error)))
+    })
+    .await
+    .map_err(|detail| PdfExportError::noted(Reason::WriteFailed, detail))?
+}
+
+/// Where to stage a print for `destination` when not beside it: a document-portal grant
+/// (Flatpak) covers the chosen file and files beside it, never a new folder there, so the
+/// export's private folder goes in the app's own runtime folder.
+fn stage_in(destination: &Path) -> Option<PathBuf> {
+    on_document_portal(destination).then(private_runtime_folder)
+}
+
+/// The path as given (the save dialog's answer) or its folder resolved is on the document
+/// portal's mount.
+fn on_document_portal(destination: &Path) -> bool {
+    crate::portal_vault::is_portal_path(destination)
+        || destination
+            .parent()
+            .and_then(|folder| folder.canonicalize().ok())
+            .is_some_and(|folder| crate::portal_vault::is_portal_path(&folder))
+}
+
+/// `$XDG_RUNTIME_DIR` (the user's own, 0700), else the temp folder; the export's folder in it
+/// is owner-only either way.
+fn private_runtime_folder() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute() && folder.is_dir())
+        .unwrap_or_else(std::env::temp_dir)
 }
 
 /// Where a published PDF went.

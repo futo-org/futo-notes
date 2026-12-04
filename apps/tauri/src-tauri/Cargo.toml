@@ -115,7 +115,9 @@ keyring = { version = "3", features = ["windows-native"] }
 # window's WebView2. The webview2-com/windows generation wry already pulls in.
 webview2-com = "0.39"
 # Win32_Globalization: the locale's default paper size for "Export to PDF" (pdf_export/windows.rs).
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization"] }
+# Win32_Storage_FileSystem: MoveFileExW, the rename that refuses a taken name, which puts a new
+# PDF in place (pdf_export/jobs/install.rs).
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem"] }
 windows-core = "0.62"
 
 [target.'cfg(target_os = "linux")'.dependencies]
