@@ -1,3 +1,5 @@
+import type { ExportPdfRequest, ExportPdfResult } from './pdfExport';
+
 export interface FileChangeEvent {
   type: 'add' | 'change' | 'unlink' | 'rename';
   /** Relative path under the notes root (forward-slash separated). */
@@ -73,6 +75,12 @@ export interface NativeCapabilities {
    * this is the only way to recover one. Absent everywhere else.
    */
   pasteClipboardImage?(): Promise<string>;
+  /**
+   * Prints the open note's page to a PDF where the person picks in a Save-as dialog (or at
+   * `request.path`), as pdfExport.ts describes. Present only where the shell can print a page
+   * to a file (Tauri desktop); the note menu offers "Export to PDF…" only then.
+   */
+  exportPdf?(request: ExportPdfRequest): Promise<ExportPdfResult>;
 }
 
 export interface PlatformFS extends PlatformStorage, NativeCapabilities {

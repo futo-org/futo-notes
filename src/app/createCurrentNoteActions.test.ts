@@ -8,12 +8,13 @@ const mocks = vi.hoisted(() => ({
   getSaveIdentityChange: vi.fn(),
 }));
 
-vi.mock('$lib/platform', () => ({ isTauri: false, getPlatformFS: vi.fn() }));
-vi.mock('$lib/platform/tauri', () => ({
-  getConfig: vi.fn(),
-  exportPdf: vi.fn(),
-  PdfExportError: class extends Error {},
+// A platform with no PDF printer, as the browser build is.
+vi.mock('$lib/platform', async () => ({
+  isTauri: false,
+  getPlatformFS: vi.fn(async () => ({})),
+  PdfExportError: (await import('$lib/platform/pdfExport')).PdfExportError,
 }));
+vi.mock('$lib/platform/tauri', () => ({ getConfig: vi.fn() }));
 vi.mock('$shared/dialogs/confirmDialog', () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock('$features/notes/notes.svelte', () => ({
   deleteNote: mocks.deleteNote,
@@ -46,6 +47,12 @@ beforeEach(() => {
 });
 
 describe('createCurrentNoteActions', () => {
+  it('offers no PDF export where the platform cannot print a page to a file', async () => {
+    const actions = makeActions();
+    await Promise.resolve();
+    expect(actions.canExportPdf).toBe(false);
+  });
+
   it('confirms before deleting the active note and reports the completed action', async () => {
     mocks.confirmDialog.mockResolvedValue(true);
     const showToast = vi.fn();

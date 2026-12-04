@@ -1,13 +1,14 @@
 import { recordPuppetCopy } from '$app/puppet/puppetRegistry';
-import { getPlatformFS, isTauri } from '$lib/platform';
-import { idLeaf, safeNotePath } from '$lib/platform/pathSafety';
 import {
-  exportPdf,
-  getConfig,
+  getPlatformFS,
+  isTauri,
   PdfExportError,
   type PdfExportReason,
+  type PlatformFS,
   type PrintReady,
-} from '$lib/platform/tauri';
+} from '$lib/platform';
+import { idLeaf, safeNotePath } from '$lib/platform/pathSafety';
+import { getConfig } from '$lib/platform/tauri';
 import { confirmDialog } from '$shared/dialogs/confirmDialog';
 import { noteDeleteIsPermanent } from '$features/notes/deleteConfirmation';
 import { pickNoteForAction } from '$features/notes/noteActionTarget';
@@ -82,6 +83,11 @@ export type PdfExportOutcome =
 export function createCurrentNoteActions(deps: CurrentNoteActionsDeps) {
   let menuOpen = $state(false);
   let movePickerOpen = $state(false);
+  /** The platform's PDF printer, once the platform is known; absent where it has none. */
+  let exportPdf = $state<PlatformFS['exportPdf']>();
+  void getPlatformFS().then((fs) => {
+    exportPdf = fs.exportPdf;
+  });
 
   function closeMenu(): void {
     menuOpen = false;
@@ -116,12 +122,15 @@ export function createCurrentNoteActions(deps: CurrentNoteActionsDeps) {
     const title = deps.getActiveTitle() || (id ? idLeaf(id) : '');
     const switches = deps.getNoteSwitches();
     const attachment = deps.getPrintAttachment();
+    const print = (await getPlatformFS()).exportPdf;
     let reason: string;
-    if (id === null || attachment === null || attachment.noteId !== id) {
+    if (!print) {
+      reason = localizedText('notes.errors.exportPdfUnexpected');
+    } else if (id === null || attachment === null || attachment.noteId !== id) {
       reason = localizedText('notes.errors.exportPdfNotReady');
     } else {
       try {
-        const result = await exportPdf({
+        const result = await print({
           suggestedName: `${title}.pdf`,
           filterName: localizedText('notes.pdfFileFilterName'),
           title,
@@ -216,8 +225,10 @@ export function createCurrentNoteActions(deps: CurrentNoteActionsDeps) {
     },
     closeMenu,
     copyFilePath,
-    /** Only the desktop shell can print a page to a file. */
-    canExportPdf: isTauri,
+    /** Only a platform that can print a page to a file (the desktop shell) offers it. */
+    get canExportPdf() {
+      return exportPdf !== undefined;
+    },
     exportToPdf,
     openMovePicker,
     closeMovePicker,

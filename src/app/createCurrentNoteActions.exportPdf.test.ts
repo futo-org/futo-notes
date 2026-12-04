@@ -15,12 +15,17 @@ const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
 }));
 
-vi.mock('$lib/platform', () => ({ isTauri: false, getPlatformFS: vi.fn() }));
-// The real export, over a fake disk and print: what ends up on disk is the outcome.
-vi.mock('$lib/platform/tauri', async () => ({
-  getConfig: vi.fn(),
-  ...(await import('$lib/platform/tauri/exportPdf')),
-}));
+// The desktop platform's real export, over a fake disk and print: what ends up on disk is
+// the outcome.
+vi.mock('$lib/platform', async () => {
+  const { exportPdf } = await import('$lib/platform/tauri/exportPdf');
+  return {
+    isTauri: false,
+    getPlatformFS: async () => ({ exportPdf }),
+    PdfExportError: (await import('$lib/platform/pdfExport')).PdfExportError,
+  };
+});
+vi.mock('$lib/platform/tauri', () => ({ getConfig: vi.fn() }));
 vi.mock('$lib/platform/tauri/invoke', () => ({ invoke: mocks.invoke }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: mocks.save }));
 vi.mock('@tauri-apps/api/path', () => ({
@@ -100,6 +105,11 @@ beforeEach(() => {
   // The print names its PDF after the page's title.
   vi.stubGlobal('document', { title: 'FUTO Notes' });
   return () => vi.unstubAllGlobals();
+});
+
+it('is offered where the platform can print a page to a file', async () => {
+  const actions = makeActions();
+  await vi.waitFor(() => expect(actions.canExportPdf).toBe(true));
 });
 
 it('writes the PDF and says so when the note stays open', async () => {

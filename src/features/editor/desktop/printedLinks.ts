@@ -1,4 +1,4 @@
-import type { PrintedLink } from '$lib/platform/tauri/exportPdf';
+import type { PrintedLink } from '$lib/platform';
 
 /** How much of the text beside a link is sent along to tell it from the same words printed
  *  elsewhere, in characters. */

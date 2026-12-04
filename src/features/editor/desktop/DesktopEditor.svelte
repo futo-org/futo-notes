@@ -42,7 +42,7 @@
   import { markPrintPath } from './printPath';
   import { opensBehind, resolvePressedLink } from './linkTarget';
   import { openPressedLink } from '$lib/platform/openExternalUrl';
-  import type { PrintReady } from '$lib/platform/tauri/exportPdf';
+  import type { PrintReady } from '$lib/platform';
   import { printedLinks } from './printedLinks';
   import './desktopEditor.css';
   import './desktopCodeBlocks.css';
