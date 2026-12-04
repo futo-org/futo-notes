@@ -1228,6 +1228,10 @@
     },
     "feedback": {
       "placeholder": "Was möchtest du uns mitteilen?",
+      "messageLabel": "Dein Feedback",
+      "emailLabel": "E-Mail (optional)",
+      "emailPlaceholder": "Damit wir dir antworten können",
+      "emailInvalid": "Diese E-Mail-Adresse scheint nicht zu stimmen.",
       "addScreenshot": "Screenshot hinzufügen",
       "attachedScreenshot": "Angehängter Screenshot {index}",
       "removeScreenshot": "Screenshot {index} entfernen",
