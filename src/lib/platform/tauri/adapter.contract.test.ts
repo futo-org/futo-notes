@@ -66,8 +66,12 @@ beforeEach(() => {
   native.mkdir.mockResolvedValue(undefined);
   native.open.mockResolvedValue(null);
   native.readDir.mockResolvedValue([]);
-  native.readFile.mockRejectedValue(new Error('not found'));
-  native.readTextFile.mockRejectedValue(new Error('not found'));
+  native.readFile.mockRejectedValue(
+    'failed to open file at path: /missing with error: No such file or directory (os error 2)',
+  );
+  native.readTextFile.mockRejectedValue(
+    'failed to open file at path: /missing with error: No such file or directory (os error 2)',
+  );
   native.remove.mockResolvedValue(undefined);
   native.rename.mockResolvedValue(undefined);
   native.stat.mockResolvedValue({ size: 0, mtime: null });
@@ -86,7 +90,7 @@ describe('Tauri adapter plugin calls', () => {
     expect(native.writeClipboardText).toHaveBeenCalledWith('copy \uFFFD me \uD83D\uDE00');
 
     await tauriFS.readAppData('.bad\uDC00name.json');
-    expect(native.exists).toHaveBeenCalledWith(`${DEFAULT_ROOT}/.bad\uFFFDname.json`);
+    expect(native.readTextFile).toHaveBeenCalledWith(`${DEFAULT_ROOT}/.bad\uFFFDname.json`);
   });
 });
 
@@ -103,9 +107,13 @@ describe('Tauri adapter public contract', () => {
     const { tauriFS } = await import('../tauri');
 
     expect(await tauriFS.readAppData('.missing.json')).toBeNull();
-    native.readDir.mockRejectedValueOnce(new Error('No such file or directory'));
+    native.readDir.mockRejectedValueOnce(
+      'failed to read directory at path: /missing with error: No such file or directory (os error 2)',
+    );
     expect(await tauriFS.listAppData('.missing')).toEqual([]);
-    native.remove.mockRejectedValueOnce(new Error('not found'));
+    native.remove.mockRejectedValueOnce(
+      'failed to get metadata of path: /missing.json with error: No such file or directory (os error 2)',
+    );
     await expect(tauriFS.deleteAppData('.missing.json')).resolves.toBeUndefined();
 
     native.exists.mockResolvedValueOnce(true);
@@ -250,7 +258,7 @@ describe('Tauri adapter public contract', () => {
 
     await setNotesDir('/custom/notes');
     await tauriFS.readAppData('.three.json');
-    expect(native.exists).toHaveBeenLastCalledWith('/custom/notes/.three.json');
+    expect(native.readTextFile).toHaveBeenLastCalledWith('/custom/notes/.three.json');
   });
 });
 

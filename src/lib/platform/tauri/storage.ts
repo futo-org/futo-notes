@@ -1,4 +1,4 @@
-import { exists, readDir, readTextFile, remove, stat } from '@tauri-apps/plugin-fs';
+import { readDir, readTextFile, remove, stat } from '@tauri-apps/plugin-fs';
 import { toWellFormedText } from '@futo-notes/editor';
 
 import { isNotFound } from '../fsErrors';
@@ -57,20 +57,21 @@ export function createTauriStorage({
     async sweepStaleTemps() {
       try {
         const root = await getNotesRoot();
-        for (const dir of APP_DATA_DIRS) {
-          await sweepStaleAtomicTemps(dir ? `${root}/${dir}` : root, { readDir, remove });
-        }
+        await Promise.all(
+          APP_DATA_DIRS.map((dir) =>
+            sweepStaleAtomicTemps(dir ? `${root}/${dir}` : root, { readDir, remove }),
+          ),
+        );
       } catch {
         /* Best-effort: an unreachable vault is reported elsewhere. */
       }
     },
 
     async readAppData(path) {
-      // `exists` and `readTextFile` are raw plugin calls: a lone surrogate in the
+      // `readTextFile` is a raw plugin call: a lone surrogate in the
       // path would leave them pending for ever on WebKitGTK (RC-95).
       const fullPath = toWellFormedText(safeAppdataPath(await getNotesRoot(), path));
       try {
-        if (!(await withTimeout(`exists(${path})`, exists(fullPath)))) return null;
         return await withTimeout(`readAppData(${path})`, readTextFile(fullPath));
       } catch (error) {
         if (isNotFound(error)) return null;

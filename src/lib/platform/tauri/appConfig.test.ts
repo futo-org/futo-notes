@@ -17,9 +17,17 @@ vi.mock('@tauri-apps/api/path', () => ({
 }));
 
 vi.mock('@tauri-apps/plugin-fs', () => ({
-  readTextFile: vi.fn(() => Promise.reject(new Error('not found'))),
+  readTextFile: vi.fn(() =>
+    Promise.reject(
+      'failed to open file at path: /missing with error: No such file or directory (os error 2)',
+    ),
+  ),
   writeTextFile: vi.fn(() => Promise.resolve()),
-  readFile: vi.fn(() => Promise.reject(new Error('not found'))),
+  readFile: vi.fn(() =>
+    Promise.reject(
+      'failed to open file at path: /missing with error: No such file or directory (os error 2)',
+    ),
+  ),
   writeFile: vi.fn(() => Promise.resolve()),
   readDir: vi.fn(() => Promise.resolve([])),
   remove: vi.fn(() => Promise.resolve()),
