@@ -38,7 +38,8 @@
           "closeTab": "탭 닫기",
           "closeWindow": "창 닫기",
           "quit": "{appName} 종료",
-          "toggleSidebar": "사이드바 표시 전환"
+          "toggleSidebar": "사이드바 표시 전환",
+          "pasteAndMatchStyle": "붙여넣고 스타일 맞추기"
         }
       }
     },
@@ -116,7 +117,8 @@
       "about": {
         "openSource": "오픈 소스",
         "version": "버전",
-        "versionLine": "FUTO 노트 v{version}"
+        "versionLine": "FUTO 노트 v{version}",
+        "versionCopied": "버전 번호를 복사했습니다"
       },
       "danger": {
         "fullReset": "전체 초기화",
@@ -146,10 +148,13 @@
             "deleteHttp500": "삭제 500",
             "networkWithoutStatus": "네트워크 (상태 코드 없음)",
             "threeFailures": "실패 3건",
-            "subscriptionRequired": "거부됨 402 (동기화 일시 중지)",
-            "quotaExceeded": "거부됨 507 (보관함 가득 참)"
+            "subscriptionRequired": "거부됨 402 (동기화 일시 중지)"
           },
           "successfulSync": "동기화 성공"
+        },
+        "testLicense": {
+          "activate": "테스트 라이선스 활성화",
+          "description": "스테이징 테스트 키로 이 개발 빌드를 “라이선스 보유”와 “라이선스 없음” 사이에서 전환합니다. 오프라인에서도 작동합니다."
         }
       },
       "dialogs": {
@@ -250,7 +255,9 @@
           "emptyActionHint": "+를 눌러 노트를 추가하세요."
         },
         "ios": {
-          "emptyActionHint": "작성 버튼을 눌러 노트를 추가하세요."
+          "emptyActionHint": "작성 버튼을 눌러 노트를 추가하세요.",
+          "noNoteSelected": "선택한 노트 없음",
+          "noNoteSelectedHint": "목록에서 노트를 선택하거나 새 노트를 만드세요."
         },
         "desktopEmptyHint": "아직 노트가 없습니다. +를 눌러 만들어 보세요."
       },
@@ -289,19 +296,14 @@
       "save": {
         "failedPending": "노트를 저장하지 못했습니다. 변경 사항이 아직 대기 중입니다.",
         "conflictCopy": "충돌하는 변경 사항을 사본에 저장했습니다",
-        "localEditsKept": "이 기기의 변경 사항을 유지합니다",
-        "peerDeletedDraftOpen": "다른 곳에서 이 노트가 삭제되었습니다. 작성 중인 내용은 계속 열려 있습니다.",
-        "peerChangedDraftOpen": "다른 곳에서 이 노트가 변경되었습니다. 작성 중인 내용은 계속 열려 있습니다.",
-        "refreshFailedDraftOpen": "열린 노트를 새로 고치지 못했습니다. 작성 중인 내용은 계속 열려 있습니다.",
-        "openNoteDeletedKeepingDraft": "열린 노트가 삭제되었습니다. 이 기기에서 작성 중인 내용은 유지합니다"
+        "openNoteDeletedKeepingDraft": "열린 노트가 삭제되었습니다. 이 기기에서 작성 중인 내용은 유지합니다",
+        "retry": "저장 다시 시도",
+        "discard": "편집 내용 버리기",
+        "discardQuestion": "저장하지 않은 편집 내용을 버릴까요?",
+        "discardWarning": "저장하지 않은 변경 사항이 사라집니다."
       },
       "navigation": {
-        "renamePending": "노트 이름을 변경하지 못했습니다. 제목 변경이 대기 중인 동안 화면 이동이 일시 중지됩니다.",
-        "saveFailed": "노트를 저장하지 못했습니다. 변경 사항이 대기 중인 동안 화면 이동이 일시 중지됩니다.",
         "unflushed": "편집기가 최신 변경 사항을 아직 전달하지 않았습니다. 노트에서 나가려면 다시 시도하세요."
-      },
-      "move": {
-        "saveFailed": "노트를 저장하지 못했습니다. 변경 사항이 대기 중인 동안 이동이 일시 중지됩니다."
       },
       "errors": {
         "createFailed": "노트를 만들지 못했습니다. 다시 시도하세요.",
@@ -383,6 +385,31 @@
         "recoverableConfirmation": "이 폴더를 삭제할까요? 안에 있는 노트는 상위 폴더로 이동합니다.",
         "preservingContentsConfirmation": "이 폴더를 삭제할까요? 안에 있는 노트와 다른 파일은 상위 폴더로 이동합니다. 같은 이름의 파일이 있으면 번호가 붙은 사본으로 저장됩니다.",
         "permanentConfirmation": "이 폴더를 삭제할까요? 안에 있는 노트는 상위 폴더로 이동합니다. 그 외의 내용은 영구 삭제됩니다.",
+        "namedTitle": "“{folderName}” 폴더를 삭제할까요?",
+        "emptyMessage": "이 폴더는 비어 있습니다.",
+        "keptNotesMessage": {
+          "plural": "count",
+          "variants": {
+            "other": "폴더 안의 노트 {count}개는 함께 삭제하지 않는 한 유지됩니다."
+          }
+        },
+        "folderOnly": "폴더만 삭제",
+        "folderAndNotes": "폴더와 노트 삭제…",
+        "notesTitle": {
+          "plural": "count",
+          "variants": {
+            "other": "노트 {count}개를 삭제할까요?"
+          }
+        },
+        "notesWarning": "“{folderName}” 폴더와 그 안의 모든 노트가 모든 기기에서 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+        "andMore": "외 {count}개",
+        "deleteAll": "모두 삭제",
+        "keptToast": {
+          "plural": "count",
+          "variants": {
+            "other": "“{folderName}” 폴더의 노트 {count}개를 유지했습니다"
+          }
+        },
         "movedNotes": {
           "plural": "count",
           "variants": {
@@ -480,12 +507,15 @@
         "editLink": "링크 편집"
       },
       "linkPrompt": {
+        "label": "링크 텍스트",
+        "remove": "링크 제거",
         "placeholder": "링크를 붙여 넣거나 입력하세요",
         "urlAccessibilityLabel": "링크 URL",
         "add": "추가",
         "update": "수정",
         "addAccessibilityLabel": "링크 추가",
-        "updateAccessibilityLabel": "링크 수정"
+        "updateAccessibilityLabel": "링크 수정",
+        "failed": "링크를 수정하지 못했습니다. 텍스트가 변경되었을 수 있습니다. 취소한 후 다시 시도하세요."
       },
       "find": {
         "open": "노트에서 찾기",
@@ -536,7 +566,6 @@
       },
       "images": {
         "unsupportedType": "지원하지 않는 이미지 형식입니다",
-        "pasteFailed": "이미지를 붙여 넣지 못했습니다",
         "cameraUnavailable": "사용 가능한 카메라 앱이 없습니다",
         "cameraPermission": {
           "refused": "사진을 찍으려면 FUTO 노트에 카메라 접근 권한이 필요합니다",
@@ -553,32 +582,32 @@
         "insertAfter": "뒤에 삽입",
         "delete": "삭제",
         "columnOptionsAccessibilityLabel": "열 옵션",
-        "rowOptionsAccessibilityLabel": "행 옵션",
-        "headerRowMustStayFirst": "머리글 행은 첫 번째에 있어야 합니다.",
-        "headerRowCannotBeDeleted": "머리글 행은 삭제할 수 없습니다.",
-        "needsAtLeastOneRow": "표에는 행이 하나 이상 있어야 합니다.",
-        "needsAtLeastOneColumn": "표에는 열이 하나 이상 있어야 합니다."
+        "rowOptionsAccessibilityLabel": "행 옵션"
       },
       "progressiveLoad": {
-        "loadingRest": "노트의 나머지 내용을 불러오는 중…"
-      },
-      "loadFailed": {
-        "heading": "이 노트를 표시하지 못했습니다.",
-        "body": "이 버전의 편집기에서 읽을 수 없는 Markdown 내용이 있어 읽기 전용으로 표시합니다. 디스크의 내용은 변경되지 않았습니다."
+        "opening": "노트를 여는 중…"
       },
       "android": {
-        "bridgeVersionMismatch": "브리지 버전 불일치: 편집기 v{editorVersion}, 네이티브 v{nativeVersion}",
-        "legacyWebView": {
-          "heading": "Android 시스템 WebView 업데이트",
-          "body": "이 기기의 WebView에서 편집기를 시작하지 못했습니다. Chromium {minimumVersion} 이상이 필요하지만 현재 버전은 Chromium {currentVersion}입니다. WebView 제공자: {provider}. 앱 스토어에서 시스템 WebView를 업데이트한 후 노트를 다시 여세요.",
-          "bodyWithoutVersion": "이 기기의 WebView에서 편집기를 시작하지 못했습니다. Chromium {minimumVersion} 이상이 필요합니다. WebView 제공자: {provider}. 앱 스토어에서 시스템 WebView를 업데이트한 후 노트를 다시 여세요.",
-          "bodyWithoutProvider": "이 기기의 WebView에서 편집기를 시작하지 못했습니다. Chromium {minimumVersion} 이상이 필요하지만 현재 버전은 Chromium {currentVersion}입니다. 앱 스토어에서 시스템 WebView를 업데이트한 후 노트를 다시 여세요.",
-          "bodyGeneric": "이 기기의 WebView에서 편집기를 시작하지 못했습니다. Chromium {minimumVersion} 이상이 필요합니다. 앱 스토어에서 시스템 WebView를 업데이트한 후 노트를 다시 여세요.",
-          "updateAction": "WebView 업데이트"
-        }
+        "clipboardTooLarge": "복사할 텍스트가 너무 많습니다. 더 적게 선택한 후 다시 시도하세요."
       },
-      "ios": {
-        "bundleMissing": "앱 번들에 editor.html이 없어 편집기를 사용할 수 없습니다."
+      "codeBlock": {
+        "addLineAbove": "위에 줄 추가",
+        "addLineBelow": "아래에 줄 추가",
+        "copied": "클립보드에 복사했습니다",
+        "copyFailed": "코드를 복사하지 못했습니다",
+        "copyTitle": "코드 복사",
+        "namePlaceholder": "이름",
+        "languagePlaceholder": "언어"
+      },
+      "table": {
+        "editCell": "셀 편집",
+        "addRowAbove": "위에 추가",
+        "addRowBelow": "아래에 추가",
+        "deleteRow": "행 삭제",
+        "addColumnLeft": "왼쪽에 추가",
+        "addColumnRight": "오른쪽에 추가",
+        "deleteColumn": "열 삭제",
+        "deleteTable": "표 삭제"
       }
     },
     "sync": {
@@ -614,7 +643,8 @@
         "syncing": "동기화 중…",
         "complete": "동기화 완료",
         "error": "오류",
-        "upToDateAccessibilityLabel": "동기화 상태가 최신입니다"
+        "upToDateAccessibilityLabel": "동기화 상태가 최신입니다",
+        "pausedAccessibilityLabel": "동기화가 일시 중지되었습니다. 동기화를 다시 사용하려면 구독하세요."
       },
       "confirmations": {
         "forgetPasswordTitle": "저장된 비밀번호 삭제",
@@ -642,12 +672,12 @@
         "uploadsTooLargeAndUnsupported": "일부 파일이 서버 또는 프록시의 크기 제한을 초과했습니다: {oversized}. 다른 파일의 경로나 이름은 지원되지 않습니다: {unsupported}.",
         "unsupportedPaths": "경로나 이름이 지원되지 않아 동기화하지 못한 파일: {filenames}",
         "writePausedSubscription": "동기화가 일시 중지되었습니다. 구독이 만료되어 이 기기의 변경 사항은 업로드되지 않습니다. 다른 기기의 노트는 계속 수신됩니다.",
-        "writePausedQuota": "보관함이 가득 찼습니다. 저장 공간을 모두 사용하여 이 기기의 변경 사항은 업로드되지 않습니다.",
         "liveUnavailable": "실시간 동기화를 일시적으로 사용할 수 없습니다. FUTO 노트가 계속 재시도합니다.",
         "hostedOffline": "지금은 FUTO에 연결할 수 없습니다. FUTO 노트가 계속 재시도합니다.",
         "forgetPasswordFailed": "저장된 동기화 비밀번호를 삭제하지 못했습니다.",
         "dismissWithMessageAccessibilityLabel": "동기화 오류: {message}. 클릭하여 닫으세요.",
-        "dismissTitle": "{message} — 클릭하여 닫기"
+        "dismissTitle": "{message} — 클릭하여 닫기",
+        "accountPendingDeletion": "이 FUTO 계정은 삭제 예정이어서 동기화가 중지되었습니다. 동기화 화면에서 복원하세요."
       },
       "hosted": {
         "loading": "계정 확인 중…",
@@ -659,13 +689,39 @@
           "body": "FUTO 계정으로 로그인하여 기기 간에 노트를 동기화하세요. 노트는 업로드되기 전에 이 기기에서 암호화됩니다.",
           "button": "FUTO로 로그인",
           "serverLine": "{server}에서 로그인합니다.",
-          "waiting": "브라우저에서 로그인을 완료하세요."
+          "waiting": "브라우저에서 로그인을 완료하세요.",
+          "returnPage": {
+            "title": "FUTO 노트로 돌아가기",
+            "body": "이 탭은 닫아도 됩니다. FUTO 노트가 로그인을 마무리합니다."
+          },
+          "forgetVault": {
+            "body": "이 기기에는 이전 로그인의 보관함 키가 아직 남아 있습니다. 다른 FUTO 계정으로 로그인하려면 먼저 이 보관함을 잊으세요.",
+            "button": "이 보관함 잊기…",
+            "confirmationTitle": "이 보관함을 잊을까요?",
+            "confirmationBody": "이 기기에서 보관함 키와 로그인 정보가 삭제됩니다. 이 기기의 노트는 그대로 남지만 해당 계정과 더 이상 동기화되지 않습니다. 다시 동기화하려면 로그인한 후 보관함 비밀번호, 복구 키 또는 다른 기기로 잠금을 해제하세요.",
+            "confirmAction": "보관함 잊기"
+          }
         },
         "subscribe": {
           "title": "FUTO 동기화 구독",
           "body": "동기화를 사용하려면 구독이 필요합니다. 브라우저에서 결제 페이지가 열리고 앱이 결과를 자동으로 확인합니다.",
           "button": "구독",
-          "waiting": "브라우저에서 결제를 완료하세요."
+          "waiting": "브라우저에서 결제를 완료하세요.",
+          "checkAgain": "구독했습니다",
+          "unavailable": "이 서버는 웹에서 구독을 판매하지 않으므로 이 컴퓨터에서는 구독할 수 없습니다.",
+          "store": {
+            "body": "암호화된 노트를 FUTO에 보관하려면 동기화 구독이 필요합니다.",
+            "appStoreButton": "App Store에서 구독",
+            "playButton": "Google Play에서 구독",
+            "price": "월 {price}",
+            "termsAppStore": "해지하기 전까지 이 가격으로 매월 자동 갱신됩니다. 결제 금액은 Apple 계정으로 청구됩니다. 다음 결제를 피하려면 갱신 최소 24시간 전에 App Store 계정 설정에서 해지하세요.",
+            "termsPlay": "해지하기 전까지 이 가격으로 매월 자동 갱신됩니다. 결제 금액은 Google Play 계정으로 청구됩니다. Google Play 구독 메뉴에서 언제든지 해지할 수 있습니다.",
+            "privacyPolicy": "개인정보 처리방침",
+            "termsOfUse": "이용 약관",
+            "restore": "구입 항목 복원",
+            "pending": "구매가 승인을 기다리고 있습니다. 스토어에서 확인되면 동기화가 시작됩니다.",
+            "restoreNothing": "복원할 구독을 찾지 못했습니다."
+          }
         },
         "vaultPassword": {
           "label": "보관함 비밀번호",
@@ -796,8 +852,8 @@
         },
         "account": {
           "heading": "FUTO 계정",
-          "storage": "{quota} 중 {used} 사용",
           "manageSubscription": "구독 관리",
+          "manageAccount": "FUTO 계정 관리",
           "changeVaultPassword": "보관함 비밀번호 변경",
           "newRecoveryKey": "새 복구 키",
           "signOut": "로그아웃",
@@ -810,6 +866,26 @@
             "none": "구독 없음",
             "paused": "일시 중지됨",
             "incomplete": "결제 미완료"
+          },
+          "region": "지역: {region}",
+          "manageOnWebsite": "웹 브라우저에서 {site}에 접속하여 구독을 관리하세요.",
+          "devices": "기기",
+          "usage": "{size} 사용 중",
+          "source": {
+            "web": "웹에서 구매함",
+            "appStore": "App Store에서 구매함",
+            "play": "Google Play에서 구매함"
+          },
+          "managedInAppStore": "이 구독은 구매에 사용한 기기의 App Store에서 관리하세요.",
+          "managedInPlay": "이 구독은 구매에 사용한 기기의 Google Play에서 관리하세요.",
+          "delete": {
+            "heading": "계정 삭제",
+            "body": "FUTO 계정과 FUTO에 저장된 노트는 30일 후에 삭제됩니다. 그때까지는 복원할 수 있습니다.",
+            "button": "계정 삭제…",
+            "confirmationTitle": "FUTO 계정을 삭제할까요?",
+            "confirmationBody": "계정과 FUTO에 저장된 암호화된 노트가 30일 후에 삭제되며, 다른 기기는 지금 바로 로그아웃됩니다. 이 기기의 노트는 그대로 남습니다. 확인을 위해 다시 로그인해야 할 수 있습니다. App Store에서 구매한 구독은 App Store에서 직접 해지해야 합니다.",
+            "confirmAction": "계정 삭제",
+            "reauthenticating": "삭제를 확인하려면 브라우저에서 다시 로그인하세요."
           }
         },
         "banner": {
@@ -817,21 +893,16 @@
             "title": "동기화 일시 중지",
             "body": "구독이 만료되어 이 기기의 변경 사항은 업로드되지 않습니다. 다른 기기의 노트는 계속 수신됩니다.",
             "action": "구독"
-          },
-          "vaultFull": {
-            "title": "보관함이 가득 찼습니다",
-            "body": "저장 공간을 모두 사용하여 이 기기의 변경 사항은 업로드되지 않습니다.",
-            "action": "구독 관리"
           }
         },
         "signOut": {
           "confirmationTitle": "로그아웃",
-          "confirmationBody": "이 기기에서 FUTO 동기화를 로그아웃할까요? 노트는 이 컴퓨터에 그대로 남으며 다시 로그인할 때까지 동기화가 중지됩니다.",
+          "confirmationBody": "이 컴퓨터의 FUTO 노트와 브라우저의 FUTO 계정에서 로그아웃할까요? 노트는 이 컴퓨터에 그대로 남으며 다시 로그인할 때까지 동기화가 중지됩니다.",
           "ios": {
-            "confirmationBody": "이 기기에서 FUTO 동기화를 로그아웃할까요? 노트는 이 기기에 그대로 남으며 다시 로그인할 때까지 동기화가 중지됩니다."
+            "confirmationBody": "이 기기의 FUTO 노트와 브라우저의 FUTO 계정에서 로그아웃할까요? 노트는 이 기기에 그대로 남으며 다시 로그인할 때까지 동기화가 중지됩니다."
           },
           "android": {
-            "confirmationBody": "이 기기에서 FUTO 동기화를 로그아웃할까요? 노트는 이 기기에 그대로 남으며 다시 로그인할 때까지 동기화가 중지됩니다."
+            "confirmationBody": "이 기기의 FUTO 노트와 브라우저의 FUTO 계정에서 로그아웃할까요? 노트는 이 기기에 그대로 남으며 다시 로그인할 때까지 동기화가 중지됩니다."
           }
         },
         "errors": {
@@ -853,7 +924,7 @@
           "noRecoveryKey": "이 보관함에는 복구 키가 없습니다.",
           "secretStore": "이 기기의 보안 저장소가 요청을 거부했습니다. 아무것도 저장되지 않았습니다.",
           "crypto": "보관함의 키 데이터를 읽지 못했습니다.",
-          "pairingCodeInvalid": "FUTO 노트 페어링 코드가 아닙니다.",
+          "pairingCodeInvalid": "FUTO 노트 페어링 코드가 아닙니다. FUTO 노트에서 받은 코드라면 두 기기 모두 앱을 업데이트하세요.",
           "pairingRefused": "이 페어링 코드는 더 이상 유효하지 않습니다. 다른 기기에서 새 코드를 표시하세요.",
           "pairingAlreadyKeyed": "다른 기기에서 이미 이 페어링 코드에 응답했습니다. 새 코드를 표시하세요.",
           "pairingExpired": "페어링 코드가 만료되었습니다. 새 코드를 표시하세요.",
@@ -862,7 +933,50 @@
           "checkoutGaveUp": "아직 결제가 확인되지 않았습니다. 잠시 후 다시 시도하세요.",
           "noBrowser": "이 기기에는 로그인에 사용할 브라우저가 없습니다.",
           "unexpected": "문제가 발생했습니다. 다시 시도하세요.",
-          "vaultKeyChangedElsewhere": "다른 기기에서 보관함 키가 변경되었습니다. 다시 시도하세요."
+          "vaultKeyChangedElsewhere": "다른 기기에서 보관함 키가 변경되었습니다. 다시 시도하세요.",
+          "signInMismatch": "이 기기에서 시작한 로그인이 아닙니다. FUTO로 다시 로그인하세요.",
+          "signInTimedOut": "브라우저에서 제때 돌아오지 않았습니다. FUTO로 다시 로그인하세요.",
+          "signInRefused": "로그인이 취소되었거나 거부되었습니다. 다시 시도하세요.",
+          "signUpNotAllowed": "새 FUTO 계정은 승인된 이메일 주소로만 만들 수 있습니다. 승인된 주소 또는 기존 계정으로 로그인하세요.",
+          "signInAccountChanged": "이 기기의 보관함은 다른 FUTO 계정의 것입니다. 해당 계정으로 로그인하거나 먼저 이 보관함을 잊으세요.",
+          "reauthenticationRequired": "본인 확인을 위해 다시 로그인하세요.",
+          "noRegion": "먼저 노트를 저장할 위치를 선택하세요.",
+          "purgeStarted": "이 계정은 더 이상 복원할 수 없습니다.",
+          "accountPendingDeletion": "이 계정은 삭제 예정입니다. 다시 동기화하려면 계정을 복원하세요.",
+          "billingUnavailable": "지금은 구독을 이용할 수 없습니다. 나중에 다시 시도하세요.",
+          "storeSubscriptionOwnedElsewhere": "이 스토어 구독은 다른 FUTO 계정에 연결되어 있습니다. 해당 계정으로 로그인하여 사용하세요.",
+          "invalidPurchase": "스토어에서 해당 구매를 확인하지 못했습니다.",
+          "sessionNotFound": "해당 기기는 이미 로그아웃되었습니다.",
+          "alreadySubscribed": "이 계정은 이미 구독 중입니다.",
+          "managedByStore": "이 구독은 구매한 스토어에서 관리합니다."
+        },
+        "region": {
+          "title": "노트를 저장할 위치 선택",
+          "body": "FUTO는 선택한 지역에 암호화된 노트를 보관합니다.",
+          "permanent": "이 선택은 영구적이며 나중에 변경할 수 없습니다.",
+          "listAccessibilityLabel": "저장 지역",
+          "button": "이 지역 사용"
+        },
+        "pendingDeletion": {
+          "title": "계정이 삭제 예정입니다",
+          "body": "동기화가 중지되었습니다. 복원하지 않으면 {date}에 계정과 FUTO에 저장된 노트가 삭제됩니다. 이 기기의 노트는 그대로 남습니다.",
+          "bodyNoDate": "동기화가 중지되었습니다. 복원하지 않으면 계정과 FUTO에 저장된 노트가 삭제됩니다. 이 기기의 노트는 그대로 남습니다.",
+          "restore": "계정 복원"
+        },
+        "devices": {
+          "thisDevice": "이 기기",
+          "lastUsed": "마지막 사용: {when}",
+          "revoke": {
+            "action": "접근 해제",
+            "confirmationTitle": "기기 로그아웃",
+            "confirmationBody": "{device}을(를) FUTO 동기화에서 로그아웃할까요? 누군가 해당 기기에서 다시 로그인할 때까지 동기화가 중지됩니다. 기기의 노트는 그대로 남습니다."
+          },
+          "done": "완료",
+          "revokeThis": {
+            "confirmationBody": "이 기기를 FUTO 동기화에서 로그아웃할까요? 노트는 이 기기에 그대로 남으며 다시 로그인할 때까지 동기화가 중지됩니다."
+          },
+          "title": "로그인된 기기",
+          "body": "기기를 로그아웃하면 다시 로그인할 때까지 동기화가 중지됩니다. 기기의 노트는 그대로 남습니다."
         }
       }
     },
