@@ -42,6 +42,23 @@ describe('releaseVaultRelation', () => {
     expect(releaseVaultRelation(documentsAlias, home)).toBe('contains');
   });
 
+  // `alias/..` with `alias` a link into the vault is the vault itself, as the OS (and the dev
+  // app) reads it: the link is followed before the `..`, never collapsed away by spelling.
+  it('follows a link before the `..` after it', () => {
+    mkdirSync(join(vault, 'sub'));
+    const alias = join(root, 'alias');
+    symlinkSync(join(vault, 'sub'), alias);
+    expect(canonicalPath(`${alias}/..`)).toBe(canonicalPath(vault));
+    expect(releaseVaultRelation(`${alias}/..`, home)).toBe('is');
+    expect(releaseVaultRelation(`${alias}/../new-notes`, home)).toBe('inside');
+    expect(releaseVaultRefusal(`${alias}/../new-notes`, home)).not.toBeNull();
+    // A link out of the vault, then `..`: apart from it, though the spelling passes through.
+    const out = join(root, 'elsewhere', 'deep');
+    mkdirSync(out, { recursive: true });
+    symlinkSync(out, join(vault, 'out'));
+    expect(releaseVaultRelation(`${vault}/out/..`, home)).toBeNull();
+  });
+
   it('leaves a throwaway folder alone, linked or not', () => {
     const fake = join(home, 'Documents', 'fake-notes');
     const alias = join(root, 'fake-alias');

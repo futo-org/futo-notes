@@ -8,7 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
+import { dirname, isAbsolute, join, parse, posix, resolve, win32 } from 'node:path';
 
 /** The release vault for `home`: `~/Documents/futo-notes`. */
 export function releaseVaultPath(home = homedir()) {
@@ -115,18 +115,38 @@ function pickedVault(overrideFile) {
   }
 }
 
-/** `path` with every symlink of the part of it that exists resolved: the nearest existing
- *  ancestor's real path, then the rest as written. */
+/** `path` with every symlink of the part of it that exists resolved: the folder the OS
+ *  reaches, then the rest as written. Read one component at a time, as the OS does: a `..`
+ *  leaves the real folder reached so far, so `alias/..` with `alias` a link to `vault/sub` is
+ *  `vault`, never the folder holding `alias` (which collapsing the spelling first gives). */
 export function canonicalPath(path) {
-  const rest = [];
-  for (let at = resolve(path); ; at = dirname(at)) {
+  // Not `resolve`: it collapses `..` by spelling. Only a relative path gets the cwd in front.
+  const absolute = isAbsolute(path) ? path : `${process.cwd()}/${path}`;
+  const { root } = parse(absolute);
+  const parts = absolute
+    .slice(root.length)
+    .split(/[\\/]+/)
+    .filter((part) => part !== '' && part !== '.');
+  let at;
+  try {
+    at = realpathSync.native(root);
+  } catch {
+    return resolve(path);
+  }
+  for (const [index, part] of parts.entries()) {
+    if (part === '..') {
+      // `at` is real (no link left in it), so its parent is where the OS's `..` goes.
+      at = dirname(at);
+      continue;
+    }
     try {
-      return join(realpathSync.native(at), ...rest);
+      at = realpathSync.native(join(at, part));
     } catch {
-      if (dirname(at) === at) return resolve(path);
-      rest.unshift(basename(at));
+      // Nothing on disk from here on: the rest as written.
+      return resolve(at, ...parts.slice(index));
     }
   }
+  return at;
 }
 
 /** The folder `path` names, as one value two spellings of it share: its device and inode while
@@ -150,18 +170,24 @@ function upwards(path) {
   }
 }
 
-/** How `path` stands to a release vault of `home`: `'is'` it, `'inside'` it, `'contains'` it
- *  (a folder above it, whose notes a dev app would walk into), or null when apart; with the
- *  vault it stands so to. */
-function relationTo(path, home, options) {
+/** How `path` stands to the folder `vaultPath`, both compared by what they name on disk:
+ *  `'is'` it, `'inside'` it, `'contains'` it (a folder above it, whose notes a dev app would
+ *  walk into), or null when apart. */
+export function pathRelation(path, vaultPath) {
   const [own, ...above] = upwards(path).map(identity);
+  const vault = identity(vaultPath);
+  if (own === vault) return 'is';
+  if (above.includes(vault)) return 'inside';
+  if (upwards(vaultPath).slice(1).map(identity).includes(own)) return 'contains';
+  return null;
+}
+
+/** How `path` stands to a release vault of `home` (`pathRelation`), with the vault it stands
+ *  so to; null when apart from every one. */
+function relationTo(path, home, options) {
   for (const vaultPath of releaseVaultPaths(home, options)) {
-    const vault = identity(vaultPath);
-    if (own === vault) return { relation: 'is', vaultPath };
-    if (above.includes(vault)) return { relation: 'inside', vaultPath };
-    if (upwards(vaultPath).slice(1).map(identity).includes(own)) {
-      return { relation: 'contains', vaultPath };
-    }
+    const relation = pathRelation(path, vaultPath);
+    if (relation) return { relation, vaultPath };
   }
   return null;
 }
