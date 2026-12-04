@@ -48,7 +48,8 @@ const PRINT_TIMEOUT: Duration = Duration::from_secs(120);
 pub(crate) enum Reason {
     /// Not a path a file can be written at.
     InvalidPath,
-    /// A file is already at a path given without the save dialog, which never replaces one.
+    /// A file is at the destination that nobody confirmed replacing: one at a path given
+    /// without the save dialog, or one made there after the dialog chose a free name.
     Exists,
     /// This window's previous export is still printing.
     Busy,
@@ -119,7 +120,8 @@ type Links = serde::de::IgnoredAny;
 /// Prints the main web view as a paginated PDF into a private file beside `path`. The page
 /// must already be in its print-ready state (every picture loaded); the print stylesheet does
 /// the rest. `links` are the web links it printed (none when left out). `replace`: the person
-/// confirmed replacing a file at `path`; without it a file there is never replaced. Answers
+/// confirmed replacing the file that was at `path` when they chose it; without it a file
+/// there is never replaced, one made since the choice included. Answers
 /// the staged job, or `Blank` when the print drew nothing (nothing is left on disk).
 #[tauri::command]
 pub(crate) async fn export_note_pdf(
@@ -163,6 +165,16 @@ pub(crate) async fn export_note_pdf(
     })
     .await
     .map_err(|detail| PdfExportError::new(Reason::PrintFailed, Some(detail)))?
+}
+
+/// Whether something is at `path` now: asked as the save dialog closes, so only a file the
+/// dialog asked before replacing is ever replaced (`export_note_pdf`'s `replace`).
+#[tauri::command]
+pub(crate) async fn note_pdf_destination_exists(path: String) -> Result<bool, PdfExportError> {
+    let destination = jobs::destination(&path)?;
+    crate::background_tasks::blocking(move || Ok(destination.symlink_metadata().is_ok()))
+        .await
+        .map_err(|detail| PdfExportError::new(Reason::InvalidPath, Some(detail)))
 }
 
 /// Where a published PDF went.

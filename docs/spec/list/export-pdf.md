@@ -19,9 +19,14 @@ The open note's menu item "Export to PDF…" ([Note actions](note-actions.md)).
   prints into a hidden file of its own beside it, and only a finished, checked print of the
   note still open replaces the file there, in one step. A failed, blank, unreadable or
   timed-out print, or a note change, removes only that hidden file; a print that answers after
-  the export gave up removes its own file and is never saved. A path given without the dialog
-  (the agent's `ExportNoteToPdf`) never replaces a file, even one made while it printed.
-  _(desktop)_ → `apps/tauri/src-tauri/src/pdf_export/jobs.rs`
+  the export gave up removes its own file and is never saved. _(desktop)_
+  → `apps/tauri/src-tauri/src/pdf_export/jobs.rs`
+- Only the file that was at the chosen path when the save dialog closed (the one the dialog
+  asked before replacing) is ever replaced. A name nothing had when it was chosen, or a path
+  given without the dialog (the agent's `ExportNoteToPdf`), never replaces a file, even one
+  another app made there while the note got ready or printed: the export fails with "Couldn't
+  export to PDF: a file with that name is already there" and that file is left as it is.
+  _(desktop)_ → `src/lib/platform/tauri/exportPdf.ts`
 - One export runs per window, from the dialog until the print has answered (a timed-out
   print included): another asked for meanwhile fails with "Couldn't export to PDF: another
   export is still finishing". _(desktop)_ → `src/lib/platform/tauri/exportPdf.ts`

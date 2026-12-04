@@ -90,6 +90,7 @@ pub(crate) fn run() {
             crate::open_url_behind::open_url_behind,
             crate::image_commands::fs_paste_clipboard_image,
             crate::close_deadline::close_deadline_set_dirty,
+            crate::pdf_export::note_pdf_destination_exists,
             crate::pdf_export::export_note_pdf,
             crate::pdf_export::publish_note_pdf,
             crate::pdf_export::discard_note_pdf,

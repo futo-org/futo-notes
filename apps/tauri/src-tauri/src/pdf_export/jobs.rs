@@ -69,8 +69,8 @@ struct Staged {
 pub(super) struct Request {
     pub window: String,
     pub destination: PathBuf,
-    /// The person confirmed replacing a file there (the save dialog). Otherwise a file already
-    /// there is never replaced.
+    /// The person confirmed replacing the file that was there when they chose the destination
+    /// (the save dialog). Otherwise a file there is never replaced, one made since included.
     pub replace: bool,
     pub timeout: Duration,
 }

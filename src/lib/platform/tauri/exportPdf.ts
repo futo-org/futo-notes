@@ -7,7 +7,8 @@
  * The print goes to a private file beside the destination (`export_note_pdf`); only once the
  * note it printed is known to be still open is it moved onto the destination in one step
  * (`publish_note_pdf`), otherwise removed (`discard_note_pdf`). A file already there is never
- * destroyed or partly written. One export runs at a time.
+ * destroyed or partly written, and only one the save dialog asked about is ever replaced. One
+ * export runs at a time.
  *
  * The dialog opens in Documents the first time, then in the folder the last PDF it saved went
  * to, for as long as the app runs. It never starts in the vault: a PDF saved there would join
@@ -117,14 +118,16 @@ export async function exportPdf(request: ExportPdfRequest): Promise<ExportPdfRes
 
 async function runExport(request: ExportPdfRequest): Promise<ExportPdfResult> {
   const fromDialog = request.path === undefined;
-  const path = request.path ?? (await pickPath(request));
-  if (typeof path !== 'string') return 'canceled';
+  const chosen =
+    request.path === undefined ? await pickPath(request) : { path: request.path, replace: false };
+  if (chosen === null) return 'canceled';
+  const { path, replace } = chosen;
   let ready: PrintReady | null = await request.prepare();
   let job: number | null = null;
   try {
     for (let attempt = 1; ; attempt++) {
       if (!request.stillOpen()) return 'noteChanged';
-      const printed = await printOnce(request, path, ready.links, fromDialog);
+      const printed = await printOnce(request, path, ready.links, replace);
       if (printed.kind === 'staged') job = printed.job;
       if (!request.stillOpen()) return 'noteChanged';
       if (printed.kind === 'staged') break;
@@ -185,14 +188,22 @@ async function typed<T>(call: Promise<T>): Promise<T> {
   }
 }
 
-async function pickPath(request: ExportPdfRequest): Promise<string | null> {
+/** Where the person chose to save, and whether a file was there when they chose it: the
+ *  dialog asked before replacing that one, and only that one may be replaced. A name nothing
+ *  had is never written over a file another app makes there meanwhile. */
+async function pickPath(
+  request: ExportPdfRequest,
+): Promise<{ path: string; replace: boolean } | null> {
   const [{ save }, { documentDir, join }] = await Promise.all([
     import('@tauri-apps/plugin-dialog'),
     import('@tauri-apps/api/path'),
   ]);
   const folder = lastFolder ?? (await documentDir());
-  return save({
+  const path = await save({
     defaultPath: await join(folder, request.suggestedName),
     filters: [{ name: request.filterName, extensions: ['pdf'] }],
   });
+  if (typeof path !== 'string') return null;
+  const replace = await typed(invoke<boolean>('note_pdf_destination_exists', { path }));
+  return { path, replace };
 }

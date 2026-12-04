@@ -56,6 +56,7 @@ function fakeNative() {
       mocks.disk.set(staged.path, 'printed');
       return { folder: staged.path.slice(0, staged.path.lastIndexOf('/')) };
     }
+    if (command === 'note_pdf_destination_exists') return mocks.disk.has(args.path as string);
     if (command === 'discard_note_pdf') {
       mocks.staged.delete(args.job as number);
       return;
@@ -216,6 +217,22 @@ it('replaces a PDF the save dialog confirmed replacing once the print is done', 
     expect.objectContaining({ replace: true }),
   );
   expect(mocks.disk.get(PDF)).toBe('printed');
+});
+
+it('never replaces a file made after the dialog chose a name nothing had', async () => {
+  // Another app saves a file under the chosen name while the note gets ready and prints:
+  // nobody confirmed replacing it.
+  mocks.save.mockResolvedValue(PDF);
+  mocks.duringPrint.mockImplementation(() => {
+    mocks.disk.set(PDF, 'made by another app');
+  });
+
+  await expect(makeActions().exportToPdf()).resolves.toEqual({
+    kind: 'failed',
+    reason: 'a file with that name is already there',
+  });
+  expect(mocks.disk.get(PDF)).toBe('made by another app');
+  expect(mocks.staged.size).toBe(0);
 });
 
 it('never prints over a file at a path given without the dialog', async () => {
