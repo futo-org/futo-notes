@@ -79,9 +79,9 @@
 
 <div class="feedback-form">
   <div>
-    <label class="settings-input-label" for="feedback-message"
-      >{localizedText('feedback.messageLabel')}</label
-    >
+    <label class="settings-input-label" for="feedback-message">
+      {localizedText('feedback.messageLabel')}
+    </label>
     <div class="feedback-message-wrap">
       <textarea
         id="feedback-message"
@@ -126,9 +126,9 @@
   {/if}
 
   <div>
-    <label class="settings-input-label" for="feedback-email"
-      >{localizedText('feedback.emailLabel')}</label
-    >
+    <label class="settings-input-label" for="feedback-email">
+      {localizedText('feedback.emailLabel')}
+    </label>
     <input
       id="feedback-email"
       class="settings-input feedback-email"
