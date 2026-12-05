@@ -131,7 +131,7 @@ beforeEach(() => {
   commands.serverInfo.mockResolvedValue(info());
   commands.pairingLinks.mockResolvedValue(LINKS);
   commands.accessList.mockResolvedValue(list());
-  commands.cancelInvite.mockResolvedValue(undefined);
+  commands.cancelInvite.mockResolvedValue({ kind: 'cancelled' } satisfies InviteStatusOutput);
   commands.removeAccess.mockResolvedValue(undefined);
   commands.inviteStatus.mockResolvedValue({ kind: 'pending' });
   commands.createInvite.mockImplementation(async (access: 'read' | 'write') => ({
@@ -316,6 +316,30 @@ describe('ServerAccessGroups: pairing', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('Cancel invite shows an invite already used, and keeps the screen on error', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+    await render();
+    await verb('OpenPairing').run({});
+    await verb('CreateInvite').run({});
+    await settle();
+
+    commands.cancelInvite.mockRejectedValueOnce({ kind: 'network', reason: 'offline' });
+    await verb('CancelInvite').run({});
+    await settle();
+    expect(document.querySelector('[data-testid="invite-prompt"]')).not.toBeNull();
+    expect(text()).toContain("Couldn't reach your server.");
+
+    commands.cancelInvite.mockResolvedValueOnce({
+      kind: 'used',
+      session: session(),
+    } satisfies InviteStatusOutput);
+    await verb('CancelInvite').run({});
+    await settle();
+    expect(document.querySelector('[data-testid="invite-prompt"]')).toBeNull();
+    expect(text()).toContain('dots agent on jfedora');
+    expect(verbNames()).toContain('RemovePairedAccess');
+  });
+
   it('a server that turns out too old when creating closes the flow and shows the notice', async () => {
     commands.createInvite.mockRejectedValue({ kind: 'serverTooOld' });
     await render();
@@ -451,5 +475,24 @@ describe('ServerAccessGroups: on a hosted account', () => {
     expect(session_.reauthenticated).toBe(before);
     expect(text()).toContain('Log in with FUTO again');
     expect(hosted.sessionRefused).toHaveBeenCalled();
+  });
+
+  it('on hosted, a server from before pairing keeps Devices & access and drops the pair row', async () => {
+    commands.serverInfo.mockResolvedValue(info({ pairing: false }));
+    commands.accessList.mockResolvedValue({ ...hostedList(), pairing: false });
+    await render(true);
+    expect(text()).not.toContain('Pair a device or agent');
+    expect(text()).not.toContain('needs updating');
+    await verb('OpenDevicesAndAccess').run({});
+    await settle();
+    expect(document.querySelector('[data-testid="devices-list"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="invites-list"]')).toBeNull();
+  });
+
+  it('on hosted, pairing is offered whatever GET / says while the access list allows it', async () => {
+    commands.serverInfo.mockResolvedValue(info({ pairing: false }));
+    commands.accessList.mockResolvedValue(hostedList());
+    await render(true);
+    expect(text()).toContain('Pair a device or agent');
   });
 });

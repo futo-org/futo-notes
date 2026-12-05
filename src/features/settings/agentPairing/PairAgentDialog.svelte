@@ -174,6 +174,9 @@
       <span class="pairing-spinner" aria-hidden="true"></span>
       {localizedText('sync.pairing.waiting', { remaining: pairing.remaining })}
     </p>
+    {#if pairing.pairErrorText}
+      <p class="modal-error" role="alert">{pairing.pairErrorText}</p>
+    {/if}
   {:else if pairing.pairPhase === 'used'}
     <div class="pairing-connected">
       <div class="pairing-check" aria-hidden="true">✓</div>

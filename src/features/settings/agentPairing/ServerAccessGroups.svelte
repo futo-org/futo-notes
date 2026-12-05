@@ -22,7 +22,10 @@
   void pairing.load();
   $effect(() => () => pairing.dispose());
 
-  const canPair = $derived(pairing.infoLoaded && pairing.pairingSupported);
+  // Hosted: pairing is offered until the access list says the server predates it.
+  const canPair = $derived(
+    hosted ? pairing.pairingSupported : pairing.infoLoaded && pairing.pairingSupported,
+  );
 
   $effect(() =>
     registerPuppetVerbs(() => [
@@ -44,7 +47,9 @@
         'OpenPairing',
         {},
         () => {
-          if (!pairing.infoLoaded) return puppetRefusal(503, 'the server has not answered yet');
+          if (!hosted && !pairing.infoLoaded) {
+            return puppetRefusal(503, 'the server has not answered yet');
+          }
           if (!canPair) return puppetRefusal(409, 'this server needs updating before it can pair');
           pairing.openPair();
           return undefined;
@@ -55,7 +60,9 @@
         'OpenDevicesAndAccess',
         {},
         () => {
-          if (!canPair) return puppetRefusal(409, 'this server needs updating before it can pair');
+          if (!hosted && !canPair) {
+            return puppetRefusal(409, 'this server needs updating before it can pair');
+          }
           pairing.openDevices();
           return undefined;
         },
@@ -87,14 +94,16 @@
 <section class="settings-section" data-testid="access-group">
   <h3 class="settings-section-title">{localizedText('sync.pairing.sectionHeading')}</h3>
   <div class="settings-card pairing-card-rows">
-    <button
-      class="pairing-row pairing-row-button pairing-row-accent"
-      onclick={() => pairing.openPair()}
-      disabled={!canPair}
-    >
-      <span>{localizedText('sync.pairing.open')}</span>
-      <span class="pairing-row-chevron" aria-hidden="true">›</span>
-    </button>
+    {#if !hosted || canPair}
+      <button
+        class="pairing-row pairing-row-button pairing-row-accent"
+        onclick={() => pairing.openPair()}
+        disabled={!canPair}
+      >
+        <span>{localizedText('sync.pairing.open')}</span>
+        <span class="pairing-row-chevron" aria-hidden="true">›</span>
+      </button>
+    {/if}
     {#if pairing.tooOld}
       <div class="pairing-notice" role="status">
         <p>{localizedText('sync.serverInfo.tooOldForPairing')}</p>
@@ -109,7 +118,7 @@
       <button
         class="pairing-row pairing-row-button"
         onclick={() => pairing.openDevices()}
-        disabled={!canPair}
+        disabled={!hosted && !canPair}
       >
         <span>{localizedText('sync.access.title')}</span>
         <span class="pairing-row-value">

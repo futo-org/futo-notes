@@ -15,7 +15,7 @@
 
   const devices = $derived(pairing.list?.sessions.filter((s) => s.kind === 'device') ?? []);
   const agents = $derived(pairing.list?.sessions.filter((s) => s.kind === 'agent') ?? []);
-  const invites = $derived(pairing.list?.invites ?? []);
+  const invites = $derived(pairing.list?.pairing ? pairing.list.invites : []);
   const agent = $derived(pairing.selectedAgent);
 
   /** A server time, relative to now; verbatim if it cannot be read. */

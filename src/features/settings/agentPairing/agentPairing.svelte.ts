@@ -79,6 +79,18 @@ function overPasswordSession<T>(call: () => Promise<T>): Promise<T> {
   return withSelfHostedSession(call, (error) => pairingErrorKind(error) === 'accessRemoved');
 }
 
+/** The pair screen's message for a failed call. */
+function pairFailure(kind: ReturnType<typeof pairingErrorKind>): LocalizedMessage {
+  return {
+    path:
+      kind === 'signInAgain'
+        ? 'sync.hosted.errors.signInAgain'
+        : kind === 'network'
+          ? 'sync.pairing.errorNetwork'
+          : 'sync.pairing.errorGeneric',
+  };
+}
+
 export class AgentPairing {
   /** Null until the server has answered (or failed to). */
   info = $state<ServerInfoOutput | null>(null);
@@ -86,6 +98,8 @@ export class AgentPairing {
   links = $state<PairingLinksOutput | null>(null);
   /** Sessions plus unused invites, for the Devices & access row. */
   accessCount = $state<number | null>(null);
+  /** The access list's `pairing`: false for a hosted server from before pairing. Null until loaded. */
+  accessPairing = $state<boolean | null>(null);
 
   pairOpen = $state(false);
   pairPhase = $state<PairPhase>('choose');
@@ -131,13 +145,16 @@ export class AgentPairing {
     });
   }
 
-  /** The server can pair; false only once it has said so. */
+  /** The server can pair; false only once it has said so. On hosted the access
+   *  list says (`ServerInfo` is not the gate there); self-hosted, `GET /` does. */
   get pairingSupported(): boolean {
+    if (this.#hosted) return this.accessPairing !== false;
     return this.info?.pairing ?? true;
   }
 
+  /** A self-hosted server too old to pair: the notice and update link. */
   get tooOld(): boolean {
-    return this.info !== null && !this.info.pairing;
+    return !this.#hosted && this.info !== null && !this.info.pairing;
   }
 
   get versionText(): string {
@@ -178,13 +195,14 @@ export class AgentPairing {
     this.info = info.status === 'fulfilled' ? info.value : null;
     if (links.status === 'fulfilled') this.links = links.value;
     this.infoLoaded = true;
-    if (this.info?.pairing) await this.refreshCount();
+    if (this.#hosted || this.info?.pairing) await this.refreshCount();
   }
 
   async refreshCount(): Promise<void> {
     try {
       const list = await this.#overSession(() => accessList());
       this.accessCount = list.sessions.length + list.invites.length;
+      this.accessPairing = list.pairing;
     } catch (error) {
       console.warn('[pairing] could not count devices and access:', pairingErrorKind(error));
     }
@@ -224,14 +242,7 @@ export class AgentPairing {
       const kind = pairingErrorKind(error);
       console.warn('[pairing] could not create an invite:', kind);
       if (kind === 'serverTooOld' && this.info) this.info = { ...this.info, pairing: false };
-      this.pairError = {
-        path:
-          kind === 'signInAgain'
-            ? 'sync.hosted.errors.signInAgain'
-            : kind === 'network'
-              ? 'sync.pairing.errorNetwork'
-              : 'sync.pairing.errorGeneric',
-      };
+      this.pairError = pairFailure(kind);
       this.pairPhase = 'choose';
       if (kind === 'serverTooOld') this.closePair();
     }
@@ -247,16 +258,34 @@ export class AgentPairing {
     this.#copiedTimer = setTimeout(() => (this.copied = false), COPIED_MS);
   }
 
+  /** The screen closes only once the server says the invite is cancelled or
+   *  expired. One used meanwhile shows "Invite used"; a failed call keeps the
+   *  invite on screen with the error. */
   async cancelInvite(): Promise<void> {
     const invite = this.invite;
-    if (invite) {
-      try {
-        await this.#overSession(() => cancelInvite(invite.id));
-      } catch (error) {
-        console.warn('[pairing] could not cancel the invite:', pairingErrorKind(error));
-      }
+    if (!invite) {
+      this.closePair();
+      return;
     }
-    this.closePair();
+    let status;
+    try {
+      status = await this.#overSession(() => cancelInvite(invite.id));
+    } catch (error) {
+      const kind = pairingErrorKind(error);
+      console.warn('[pairing] could not cancel the invite:', kind);
+      if (this.invite?.id === invite.id) this.pairError = pairFailure(kind);
+      return;
+    }
+    if (this.invite?.id !== invite.id) return;
+    this.pairError = null;
+    if (status.kind === 'used') {
+      this.#generation += 1;
+      this.#stopTimers();
+      this.connectedSession = status.session;
+      this.pairPhase = 'used';
+    } else {
+      this.closePair();
+    }
   }
 
   /** From the connected view: the agent that just came in is not who the person meant. */
@@ -350,6 +379,7 @@ export class AgentPairing {
       const list = await this.#overSession(() => accessList());
       this.list = list;
       this.accessCount = list.sessions.length + list.invites.length;
+      this.accessPairing = list.pairing;
     } catch (error) {
       console.warn('[pairing] could not load devices and access:', pairingErrorKind(error));
       this.listFailed = true;
@@ -387,6 +417,7 @@ export class AgentPairing {
     else if (removed === false) this.devicesError = { path: 'sync.access.removeFailed' };
   }
 
+  /** From Devices & access: the reload shows an invite used meanwhile as the session it made. */
   async cancelListedInvite(inviteId: string): Promise<void> {
     try {
       await this.#overSession(() => cancelInvite(inviteId));
