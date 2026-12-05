@@ -301,7 +301,7 @@ async fn a_dead_server_is_a_network_error() {
 }
 
 #[tokio::test]
-async fn cancel_is_a_delete() {
+async fn cancel_deletes_then_reports_the_status_it_left() {
     let server = MockServer::start().await;
     Mock::given(method("DELETE"))
         .and(path("/api/invites/inv-1"))
@@ -309,12 +309,81 @@ async fn cancel_is_a_delete() {
         .expect(1)
         .mount(&server)
         .await;
-    connected(&server)
+    Mock::given(method("GET"))
+        .and(path("/api/invites/inv-1"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"invite": invite_json("inv-1", "cancelled", None)})),
+        )
+        .mount(&server)
+        .await;
+    assert_eq!(
+        connected(&server)
+            .await
+            .cancel_invite("inv-1")
+            .await
+            .unwrap(),
+        InviteStatus::Cancelled
+    );
+    server.verify().await;
+}
+
+/// The agent redeemed it first: the server's 204 changes nothing, and the
+/// answer is the used invite with its session, so the screen shows it.
+#[tokio::test]
+async fn a_cancel_that_lost_to_redemption_reports_the_used_invite() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/api/invites/inv-1"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/invites/inv-1"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"invite": invite_json(
+                "inv-1",
+                "used",
+                Some(session_json("agent-1", "agent", "write", false)),
+            )})),
+        )
+        .mount(&server)
+        .await;
+    let InviteStatus::Used {
+        session: Some(session),
+    } = connected(&server)
         .await
         .cancel_invite("inv-1")
         .await
-        .unwrap();
-    server.verify().await;
+        .unwrap()
+    else {
+        panic!("a redeemed invite reads as used");
+    };
+    assert_eq!(session.id, "agent-1");
+}
+
+/// A cancel that never reached the server is an error, not a dismissal.
+#[tokio::test]
+async fn a_failed_cancel_is_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/api/invites/inv-1"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        connected(&server)
+            .await
+            .cancel_invite("inv-1")
+            .await
+            .unwrap_err(),
+        PairingError::Server(_)
+    ));
+    let offline = hosted_to("http://127.0.0.1:1".into()).await;
+    assert!(matches!(
+        offline.cancel_invite("inv-1").await.unwrap_err(),
+        PairingError::Network(_)
+    ));
 }
 
 #[test]

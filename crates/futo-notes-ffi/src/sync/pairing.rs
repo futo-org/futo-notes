@@ -319,10 +319,14 @@ impl SyncClient {
         .await
     }
 
-    pub async fn cancel_invite(self: Arc<Self>, id: String) -> Result<(), PairingError> {
+    /// Cancels, then answers the invite's status after the cancel:
+    /// `Cancelled`, or `Used` when the agent redeemed it first. Close the
+    /// invite screen only on `Cancelled`/`Expired`; show "Invite used" on
+    /// `Used`; keep the screen on an error.
+    pub async fn cancel_invite(self: Arc<Self>, id: String) -> Result<InviteStatus, PairingError> {
         off_caller(async move {
             let (session, _) = self.parts();
-            Ok(session.cancel_invite(&id).await?)
+            Ok(session.cancel_invite(&id).await?.into())
         })
         .await
     }

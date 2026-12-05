@@ -42,12 +42,14 @@ pub async fn e2ee_invite_status(
     Ok(state.sync.invite_status(&id).await?.into())
 }
 
+/// Cancels, then answers the invite's status after the cancel: `cancelled`,
+/// or `used` when the agent redeemed it first.
 #[tauri::command]
 pub async fn e2ee_invite_cancel(
     state: State<'_, AppState>,
     id: String,
-) -> Result<(), PairingErrorOutput> {
-    Ok(state.sync.cancel_invite(&id).await?)
+) -> Result<InviteStatusOutput, PairingErrorOutput> {
+    Ok(state.sync.cancel_invite(&id).await?.into())
 }
 
 #[tauri::command]

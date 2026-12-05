@@ -52,8 +52,9 @@ export function inviteStatus(id: string): Promise<InviteStatusOutput> {
   return invoke<InviteStatusOutput>('e2ee_invite_status', { id });
 }
 
-export function cancelInvite(id: string): Promise<void> {
-  return invoke<void>('e2ee_invite_cancel', { id });
+/** Cancels, then answers the invite's status after the cancel: `cancelled`, or `used` if redemption won. */
+export function cancelInvite(id: string): Promise<InviteStatusOutput> {
+  return invoke<InviteStatusOutput>('e2ee_invite_cancel', { id });
 }
 
 export function accessList(): Promise<AccessListOutput> {

@@ -45,15 +45,25 @@ impl SyncSession {
         status(invite, client.hosted)
     }
 
-    /// Cancels a pending invite. One already used, expired, or cancelled is
-    /// left as it is, and that is not an error.
-    pub async fn cancel_invite(&self, id: &str) -> Result<(), PairingError> {
+    /// Cancels a pending invite, then answers with the invite's status as it
+    /// stands after the cancel: `Cancelled`, or `Used` (with its session) when
+    /// the agent redeemed it first — the server answers a cancel of a used,
+    /// expired, or cancelled invite with success and leaves it as it is. A
+    /// shell closes the invite screen only on `Cancelled` (or `Expired`),
+    /// shows "Invite used" on `Used`, and keeps the screen on any error.
+    pub async fn cancel_invite(&self, id: &str) -> Result<InviteStatus, PairingError> {
         let client = self.pairing_client().await?;
-        client
+        match client.http.cancel_invite(id).await {
+            Err(error) if !error.is(404) => return Err(client.failure(error)),
+            // Gone or never there: the status read below says which.
+            _ => {}
+        }
+        let invite = client
             .http
-            .cancel_invite(id)
+            .invite(id)
             .await
-            .map_err(|error| on_404(error, PairingError::InviteInvalid, client.hosted))
+            .map_err(|error| on_404(error, PairingError::InviteInvalid, client.hosted))?;
+        status(invite, client.hosted)
     }
 
     /// Devices & access, on either kind of server: on hosted it replaces the
