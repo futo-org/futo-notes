@@ -127,24 +127,29 @@ impl Http {
         Self::json(self.request(Method::GET, "/").timeout(PROBE_TIMEOUT)).await
     }
 
-    /// `POST /api/invites`.
+    /// `POST /api/invites`. `collection_id` names the collection whose key
+    /// `sealed_key` holds, so the agent is bound to that vault and not to
+    /// whichever one the server would pick.
     pub(crate) async fn create_invite(
         &self,
         token: &str,
         access: PairingAccess,
         sealed_key: &str,
+        collection_id: &str,
     ) -> Result<WireInvite, HttpError> {
         #[derive(Serialize)]
         struct Body<'a> {
             token: &'a str,
             access: PairingAccess,
             sealed_key: &'a str,
+            collection_id: &'a str,
         }
         Ok(
             Self::json::<InviteBody>(self.request(Method::POST, "/api/invites").json(&Body {
                 token,
                 access,
                 sealed_key,
+                collection_id,
             }))
             .await?
             .invite,

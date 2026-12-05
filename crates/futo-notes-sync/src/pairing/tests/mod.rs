@@ -112,7 +112,9 @@ async fn an_invite_carries_a_link_whose_secret_the_server_never_sees() {
     Mock::given(method("POST"))
         .and(path("/api/invites"))
         .and(header("authorization", "Bearer device-token"))
-        .and(body_partial_json(json!({"access": "read"})))
+        .and(body_partial_json(
+            json!({"access": "read", "collection_id": "collection"}),
+        ))
         .respond_with(
             ResponseTemplate::new(201)
                 .set_body_json(json!({"invite": invite_json("inv-1", "pending", None)})),

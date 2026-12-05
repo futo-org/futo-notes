@@ -23,7 +23,7 @@ impl SyncSession {
             .map_err(|error| PairingError::Crypto(error.to_string()))?;
         let created = client
             .http
-            .create_invite(&keys.token, access, &sealed)
+            .create_invite(&keys.token, access, &sealed, &client.collection_id)
             .await
             .map_err(|error| client.failure(error))?;
         Ok(Invite {
@@ -123,6 +123,7 @@ impl SyncSession {
             http,
             base_url: state.base_url,
             vault_key: state.vault_key,
+            collection_id: state.collection_id,
             hosted,
         })
     }
@@ -134,6 +135,9 @@ struct PairingClient {
     http: Http,
     base_url: String,
     vault_key: [u8; 32],
+    /// The collection `vault_key` belongs to: an invite seals that key, so it
+    /// names that collection.
+    collection_id: String,
     /// Signed in with hosted credentials: see [`SyncSession::connect_hosted`].
     hosted: bool,
 }
