@@ -45,7 +45,10 @@ class SyncPairingTest {
     private class StandInClient : SyncClient(NoHandle) {
         var createFails: PairingException? = null
         var status: InviteStatus = InviteStatus.Pending
-        var list = AccessList(emptyList(), emptyList())
+        /** What cancelling answers; null throws [cancelFails]. */
+        var cancelAnswer: InviteStatus = InviteStatus.Cancelled
+        var cancelFails: PairingException? = null
+        var list = AccessList(emptyList(), emptyList(), true)
         var removeFails = false
         var listFails: PairingException? = null
         val cancelled = mutableListOf<String>()
@@ -57,7 +60,11 @@ class SyncPairingTest {
             return Invite("i-$created", "http://10.0.2.2:3113/pair/t#s", access, "2026-11-19T22:14:00Z", "2026-11-19T22:44:00Z")
         }
         override suspend fun inviteStatus(id: String): InviteStatus = status
-        override suspend fun cancelInvite(id: String) { cancelled += id }
+        override suspend fun cancelInvite(id: String): InviteStatus {
+            cancelFails?.let { throw it }
+            cancelled += id
+            return cancelAnswer
+        }
         var listReads = 0
         override suspend fun accessList(): AccessList {
             listReads += 1
@@ -125,6 +132,39 @@ class SyncPairingTest {
     }
 
     @Test
+    fun `Cancel invite closes the screen only on Cancelled or Expired, and shows Used or the error`() = runTest {
+        val client = StandInClient()
+        val model = pairing(client)
+
+        model.createInvite()
+        client.cancelAnswer = InviteStatus.Expired
+        model.cancelInvite()
+        assertEquals(Step.CHOOSE, model.step)
+
+        model.createInvite()
+        client.cancelAnswer = InviteStatus.Used(agent)
+        model.cancelInvite()
+        assertEquals("a used invite is not hidden", Step.CONNECTED, model.step)
+        assertEquals("dots agent on jfedora", model.connected?.deviceName)
+
+        model.startPairing()
+        model.createInvite()
+        client.cancelFails = PairingException.Network("offline")
+        model.cancelInvite()
+        assertEquals("a failed cancel keeps the invite open", Step.READY, model.step)
+        assertEquals("sync.pairing.errorNetwork", model.pairError)
+    }
+
+    @Test
+    fun `an access list without invites support hides pairing`() = runTest {
+        val client = StandInClient().apply { list = AccessList(listOf(phone), emptyList(), false) }
+        val model = pairing(client)
+        assertTrue("offered until the list says otherwise", model.pairingAvailable)
+        model.loadAccess()
+        assertFalse(model.pairingAvailable)
+    }
+
+    @Test
     fun `a server too old to pair turns the pair row off, from GET or from the invite`() = runTest {
         val old = pairing(StandInClient()) { ServerInfo("0.7.1", "password", false) }
         old.loadServerInfo()
@@ -147,7 +187,7 @@ class SyncPairingTest {
 
     @Test
     fun `devices and agents are the server's sessions split by kind, and removing an agent reloads`() = runTest {
-        val client = StandInClient().apply { list = AccessList(listOf(agent, phone), listOf(pending)) }
+        val client = StandInClient().apply { list = AccessList(listOf(agent, phone), listOf(pending), true) }
         val model = pairing(client)
         model.loadAccess()
         val list = model.accessList!!
@@ -169,7 +209,7 @@ class SyncPairingTest {
     @Test
     fun `a session the server forgot is logged in again and the call retried once`() = runTest {
         val expired = StandInClient().apply { listFails = PairingException.AccessRemoved() }
-        val fresh = StandInClient().apply { list = AccessList(listOf(phone), emptyList()) }
+        val fresh = StandInClient().apply { list = AccessList(listOf(phone), emptyList(), true) }
         var current: SyncClient = expired
         var logins = 0
         val model = SyncPairing(
@@ -208,7 +248,7 @@ class SyncPairingTest {
 
     @Test
     fun `on hosted Remove revokes through the hosted account, and removing this device ends there`() = runTest {
-        val client = StandInClient().apply { list = AccessList(listOf(agent, phone), emptyList()) }
+        val client = StandInClient().apply { list = AccessList(listOf(agent, phone), emptyList(), true) }
         val revoked = mutableListOf<String>()
         var outcome = RevokeOutcome.REVOKED
         val model = hostedPairing(client, revoke = { revoked += it; outcome })

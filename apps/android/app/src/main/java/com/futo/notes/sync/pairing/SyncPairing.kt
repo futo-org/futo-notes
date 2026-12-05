@@ -67,6 +67,12 @@ class SyncPairing(
     val tooOldForPairing: Boolean
         get() = serverInfo?.pairing == false
 
+    /** Whether the server can pair agents, as its access list said. True until
+     *  that list is loaded: a hosted server from before pairing answers its
+     *  sessions with `pairing = false`, and then there is nothing to pair with. */
+    val pairingAvailable: Boolean
+        get() = accessList?.pairing != false
+
     // ── Pair screen ────────────────────────────────────────────────────────
     var step by mutableStateOf(Step.CHOOSE)
         private set
@@ -167,14 +173,27 @@ class SyncPairing(
         }
     }
 
+    /** Cancel the invite on the Pair screen. The screen closes only when the
+     *  server says it is Cancelled or Expired; an invite someone already used
+     *  moves to the "Invite used" step, and a failed call keeps the screen
+     *  open with the error. */
     suspend fun cancelInvite() {
         val current = invite ?: return
-        try {
+        val status = try {
             call { it.cancelInvite(current.id) }
-        } catch (_: PairingException) {
-            // Unreachable now, it still expires on its own.
+        } catch (e: PairingException) {
+            pairError = pairingErrorKey(e)
+            return
         }
-        startPairing()
+        pairError = null
+        if (invite?.id != current.id) return
+        when (status) {
+            is InviteStatus.Used -> {
+                connected = status.session
+                step = Step.CONNECTED
+            }
+            else -> startPairing()
+        }
     }
 
     suspend fun loadAccess() {
@@ -187,7 +206,8 @@ class SyncPairing(
         }
     }
 
-    /** Cancel an unused invite from Devices & access, then reload the list. */
+    /** Cancel an unused invite from Devices & access, then reload the list:
+     *  an invite that was used meanwhile shows there as the session it made. */
     suspend fun cancelPendingInvite(id: String) {
         try {
             call { it.cancelInvite(id) }

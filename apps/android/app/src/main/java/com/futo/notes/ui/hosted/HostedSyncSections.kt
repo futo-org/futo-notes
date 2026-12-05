@@ -314,23 +314,28 @@ fun ColumnScope.HostedSyncSections(
             onCancelPairing = { model.cancelPairing() },
             scope = scope,
         )
-        HostedScreen.ACCOUNT -> HostedAccountCard(
-            email = model.email,
-            regionName = model.account?.region?.name,
-            billing = model.billing,
-            manageLine = manageLine(model, localization),
-            syncStatus = sync.localizedStatus(localization),
-            busy = model.busy,
-            onManage = if (model.mayOpenPortal || model.managesInStore) suspend { model.manageSubscription() } else null,
-            onManageAccount = { model.manageFutoAccount() },
-            onChangeVaultPassword = { model.beginChangeVaultPassword() },
-            onNewRecoveryKey = { model.newRecoveryKey() },
-            onScanAnotherDevice = { model.openScanner() },
-            onOpenPair = onOpenPair,
-            onOpenAccess = onOpenAccess,
-            onDeleteAccount = { model.deleteAccount() },
-            onSignOut = { model.signOut() },
-        )
+        HostedScreen.ACCOUNT -> {
+            // The access list says whether this server can pair at all.
+            LaunchedEffect(Unit) { sync.pairing.loadAccess() }
+            HostedAccountCard(
+                email = model.email,
+                regionName = model.account?.region?.name,
+                billing = model.billing,
+                manageLine = manageLine(model, localization),
+                syncStatus = sync.localizedStatus(localization),
+                busy = model.busy,
+                onManage = if (model.mayOpenPortal || model.managesInStore) suspend { model.manageSubscription() } else null,
+                onManageAccount = { model.manageFutoAccount() },
+                onChangeVaultPassword = { model.beginChangeVaultPassword() },
+                onNewRecoveryKey = { model.newRecoveryKey() },
+                onScanAnotherDevice = { model.openScanner() },
+                pairingAvailable = sync.pairing.pairingAvailable,
+                onOpenPair = onOpenPair,
+                onOpenAccess = onOpenAccess,
+                onDeleteAccount = { model.deleteAccount() },
+                onSignOut = { model.signOut() },
+            )
+        }
     }
 
     // The scanner fills the screen rather than sitting in this scrolling form:

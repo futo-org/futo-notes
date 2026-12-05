@@ -62,7 +62,7 @@ fun DevicesAccessScreen(pairing: SyncPairing, onOpenAgent: (String) -> Unit, onB
                 },
             )
             val invites = list?.invites.orEmpty()
-            if (invites.isNotEmpty()) {
+            if (list?.pairing == true && invites.isNotEmpty()) {
                 add(
                     PuppetVerb("CancelPendingInvite", required = listOf("inviteId"), controls = listOf("common.actions.cancel")) { arguments ->
                         val id = arguments.getString("inviteId")
@@ -128,7 +128,7 @@ fun DevicesAccessScreen(pairing: SyncPairing, onOpenAgent: (String) -> Unit, onB
             }
         }
 
-        if (list.invites.isNotEmpty()) {
+        if (list.pairing && list.invites.isNotEmpty()) {
             SettingsGroup(localization.localizedText("sync.access.invitesHeading")) {
                 list.invites.forEachIndexed { index, invite ->
                     if (index > 0) Divider()

@@ -57,6 +57,8 @@ fun ColumnScope.HostedAccountCard(
     onChangeVaultPassword: () -> Unit,
     onNewRecoveryKey: suspend () -> Unit,
     onScanAnotherDevice: () -> Unit,
+    /** False on a hosted server from before pairing: no pair row, no invites. */
+    pairingAvailable: Boolean,
     onOpenPair: () -> Unit,
     onOpenAccess: () -> Unit,
     onDeleteAccount: suspend () -> Unit,
@@ -114,9 +116,13 @@ fun ColumnScope.HostedAccountCard(
                     refuseWhileBusy(busy)
                     onScanAnotherDevice()
                 },
-                PuppetVerb("OpenPairing", controls = listOf("sync.pairing.open")) {
-                    refuseWhileBusy(busy)
-                    onOpenPair()
+                if (pairingAvailable) {
+                    PuppetVerb("OpenPairing", controls = listOf("sync.pairing.open")) {
+                        refuseWhileBusy(busy)
+                        onOpenPair()
+                    }
+                } else {
+                    null
                 },
                 PuppetVerb("OpenDevicesAccess", controls = listOf("sync.access.title")) {
                     refuseWhileBusy(busy)
@@ -236,12 +242,14 @@ fun ColumnScope.HostedAccountCard(
         Text(manageLine, style = FutoType.small, color = c.textSecondary)
     }
 
-    OutlinedButton(
-        enabled = !busy,
-        shape = RoundedCornerShape(FutoRadius.md),
-        onClick = onOpenPair,
-    ) {
-        Text(localization.localizedText("sync.pairing.open"), color = c.textSecondary)
+    if (pairingAvailable) {
+        OutlinedButton(
+            enabled = !busy,
+            shape = RoundedCornerShape(FutoRadius.md),
+            onClick = onOpenPair,
+        ) {
+            Text(localization.localizedText("sync.pairing.open"), color = c.textSecondary)
+        }
     }
     OutlinedButton(
         enabled = !busy,
