@@ -14,11 +14,14 @@ use crate::config::{self, Auth};
 use crate::credentials;
 use crate::error::{CliError, CliResult, Code};
 use crate::i18n::{t, tf};
+use crate::lock;
 use crate::output::stdout_line;
 use crate::password;
 use crate::vault;
 
 pub async fn login(ctx: &Context, server: &str, password_command: Option<&str>) -> CliResult<()> {
+    // Read and changed under the configuration lock: see `lock::config_lock`.
+    let _binding = lock::config_lock()?;
     let mut config = config::load()?;
     let root = vault::select_configured(&config, ctx.vault.as_deref())?;
     if !(server.starts_with("http://") || server.starts_with("https://")) {
@@ -65,6 +68,8 @@ const MAX_NAME_CHARS: usize = 100;
 
 /// Redeems an invite link, keeps the credential, and runs the first sync.
 pub async fn pair(ctx: &Context, link: &str, name: Option<&str>) -> CliResult<()> {
+    // Read and changed under the configuration lock: see `lock::config_lock`.
+    let _binding = lock::config_lock()?;
     let mut config = config::load()?;
     let root = vault::select_configured(&config, ctx.vault.as_deref())?;
     if let Some(current) = config.server.as_deref() {
@@ -153,6 +158,8 @@ fn hostname() -> String {
 }
 
 pub async fn logout(ctx: &Context) -> CliResult<()> {
+    // Read and changed under the configuration lock: see `lock::config_lock`.
+    let _binding = lock::config_lock()?;
     let mut config = config::load()?;
     let root = vault::select_configured(&config, ctx.vault.as_deref())?;
     {

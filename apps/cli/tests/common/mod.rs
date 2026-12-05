@@ -180,6 +180,7 @@ pub fn detach_from_terminal(command: &mut Command) {
     }
 }
 
+#[derive(Debug)]
 pub struct Run {
     pub status: i32,
     pub stdout: String,

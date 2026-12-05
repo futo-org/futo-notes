@@ -27,6 +27,7 @@ pub enum SignIn {
 }
 
 pub async fn run(ctx: &Context) -> CliResult<()> {
+    let _binding = crate::lock::config_lock()?;
     let config = config::load()?;
     let root = vault::select_configured(&config, ctx.vault.as_deref())?;
     let server = config

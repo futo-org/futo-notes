@@ -18,6 +18,7 @@ use crate::output::{display, stdout_line};
 use crate::vault;
 
 pub fn run(ctx: &Context, path: &Path) -> CliResult<()> {
+    let _binding = crate::lock::config_lock()?;
     let mut config = config::load()?;
     let root = vault::create_root(path)?;
     let changed = config.vault.as_deref() != Some(root.as_path());

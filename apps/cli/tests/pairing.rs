@@ -199,3 +199,41 @@ fn a_read_only_pairing_downloads_and_refuses_writes() {
     reader.run(&["auth", "logout"]).assert_ok();
     assert!(!reader.credentials_file().exists());
 }
+
+/// Two `auth pair` runs started together on one unconnected vault: the
+/// configuration lock lets exactly one bind it, and the other, seeing the
+/// binding once it gets the lock, refuses before redeeming — its invite stays
+/// unspent instead of replacing the first one's credential.
+#[test]
+#[ignore = "needs a pairing-capable sync server; run `just test-cli`"]
+fn two_concurrent_pairs_bind_the_vault_once() {
+    let Some(server) = pairing_server() else {
+        return;
+    };
+    let app = App::connect(&server);
+    let agent = Env::new("racer");
+    agent.init();
+    let links = [
+        app.invite(PairingAccess::Read),
+        app.invite(PairingAccess::Write),
+    ];
+    let runs: Vec<_> = std::thread::scope(|scope| {
+        let handles: Vec<_> = links
+            .iter()
+            .map(|link| scope.spawn(|| agent.run(&["--json", "auth", "pair", link])))
+            .collect();
+        handles.into_iter().map(|run| run.join().unwrap()).collect()
+    });
+
+    let (won, lost): (Vec<_>, Vec<_>) = runs.iter().partition(|run| run.status == 0);
+    assert_eq!(won.len(), 1, "{runs:?}");
+    assert_eq!(lost[0].error_code(), "invalid_argument");
+    let pending = app
+        .runtime
+        .block_on(app.session.access_list())
+        .unwrap()
+        .invites;
+    assert_eq!(pending.len(), 1, "the losing invite was spent");
+    let access = agent.run(&["--json", "status"]).json()["data"]["access"].clone();
+    assert_eq!(access, won[0].json()["data"]["access"]);
+}
