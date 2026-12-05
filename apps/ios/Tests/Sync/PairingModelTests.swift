@@ -10,8 +10,11 @@ private final class StandInPairingService: PairingService {
     var createError: Error?
     var statuses: [InviteStatus] = []
     var cancelled: [String] = []
+    /// What cancelling answers, or fails with.
+    var cancelAnswer: InviteStatus = .cancelled
+    var cancelError: Error?
     var removed: [String] = []
-    var list = AccessList(sessions: [], invites: [])
+    var list = AccessList(sessions: [], invites: [], pairing: true)
     /// The server answers 401 to this session (its 7 days ran out).
     var expired = false
     /// What a refused session answers with: a self-hosted password session's
@@ -28,7 +31,11 @@ private final class StandInPairingService: PairingService {
         statuses.isEmpty ? .pending : statuses.removeFirst()
     }
 
-    func cancelInvite(id: String) async throws { cancelled.append(id) }
+    func cancelInvite(id: String) async throws -> InviteStatus {
+        if let cancelError { throw cancelError }
+        cancelled.append(id)
+        return cancelAnswer
+    }
 
     func accessList() async throws -> AccessList {
         if expired { throw expiredError }
@@ -38,7 +45,8 @@ private final class StandInPairingService: PairingService {
     func removeAccess(sessionId: String) async throws {
         removed.append(sessionId)
         list = AccessList(
-            sessions: list.sessions.filter { $0.id != sessionId }, invites: list.invites)
+            sessions: list.sessions.filter { $0.id != sessionId }, invites: list.invites,
+            pairing: list.pairing)
     }
 }
 
@@ -163,7 +171,7 @@ struct PairingModelTests {
                 PendingInvite(
                     id: "inv-2", access: .read, createdAt: "2026-11-19T20:14:00Z",
                     expiresAt: "2026-11-19T20:44:00Z")
-            ])
+            ], pairing: true)
         let model = PairingModel(
             session: PairingSession(service: { server }),
             fetchInfo: { _ in ServerInfo(version: "", authMode: "password", pairing: true) })
@@ -215,7 +223,8 @@ struct PairingModelTests {
         stale.expired = true
         let fresh = StandInPairingService()
         fresh.list = AccessList(
-            sessions: [session("s-phone", kind: .device, current: true)], invites: [])
+            sessions: [session("s-phone", kind: .device, current: true)], invites: [],
+            pairing: true)
         var current = stale
         var signIns = 0
         let model = PairingModel(
@@ -271,7 +280,7 @@ struct PairingModelTests {
             sessions: [
                 session("s-mac", kind: .device, name: "Mac", removable: true),
                 session("s-agent", kind: .agent, name: "dots"),
-            ], invites: [])
+            ], invites: [], pairing: true)
         var revoked: [String] = []
         let model = PairingModel(
             session: PairingSession(
@@ -285,5 +294,64 @@ struct PairingModelTests {
         #expect(removed)
         #expect(revoked == ["s-mac"])
         #expect(server.removed.isEmpty)
+    }
+
+    @Test("a hosted removal refused with 401 ends the hosted session, like the pairing calls")
+    func hostedRemovalSignInAgain() async {
+        var endedHosted = 0
+        let model = PairingModel(
+            session: PairingSession(
+                service: { StandInPairingService() },
+                signInAgain: { endedHosted += 1 },
+                removeHosted: { _ in throw HostedError.SignInAgain }))
+        let removed = await model.remove(sessionId: "s-mac")
+        #expect(!removed)
+        #expect(endedHosted == 1)
+        #expect(model.actionError == "sync.access.removeFailed")
+    }
+
+    @Test("cancelling closes the screen on cancelled or expired, shows used, and keeps it on error")
+    func cancelAnswers() async {
+        let server = StandInPairingService()
+        let flow = InviteFlow(session: PairingSession(service: { server }))
+        await flow.create()
+        server.cancelAnswer = .expired
+        await flow.cancel()
+        guard case .cancelled = flow.phase else {
+            Issue.record("expected the screen to close, got \(flow.phase)")
+            return
+        }
+
+        flow.startOver()
+        await flow.create()
+        let agent = session("s-agent", kind: .agent, access: .write, name: "dots")
+        server.cancelAnswer = .used(session: agent)
+        await flow.cancel()
+        guard case .connected(_, let used?) = flow.phase else {
+            Issue.record("expected Invite used, got \(flow.phase)")
+            return
+        }
+        #expect(used.id == "s-agent")
+
+        flow.startOver()
+        await flow.create()
+        server.cancelError = PairingError.Network(reason: "offline")
+        await flow.cancel()
+        #expect(flow.waitingID == "inv-1")
+        #expect(flow.error == "sync.pairing.errorNetwork")
+    }
+
+    @Test("on hosted, pairing is offered until the access list says the server predates it")
+    func hostedPairingFlag() async {
+        let server = StandInPairingService()
+        let model = PairingModel(
+            session: PairingSession(service: { server }, hosted: { true }),
+            fetchInfo: { _ in throw PairingError.Network(reason: "no GET /") })
+        #expect(model.canPair && model.pairRowShown)
+        await model.refresh(serverURL: "https://hosted.example.com")
+        #expect(model.canPair && model.pairRowShown)
+        server.list = AccessList(sessions: [], invites: [], pairing: false)
+        await model.loadAccess()
+        #expect(!model.canPair && !model.pairRowShown)
     }
 }

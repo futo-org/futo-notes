@@ -108,7 +108,7 @@ struct DevicesAccessView: View {
                 }
             }
         }
-        if !list.invites.isEmpty {
+        if list.pairing, !list.invites.isEmpty {
             Section(localization.localizedText("sync.access.invitesHeading")) {
                 ForEach(list.invites, id: \.id) { invite in
                     HStack {
@@ -199,7 +199,7 @@ struct DevicesAccessView: View {
                         return ["remaining": pairing.accessCount ?? 0]
                     })
             }
-            if !list.invites.isEmpty {
+            if list.pairing, !list.invites.isEmpty {
                 verbs.append(
                     PuppetVerbs.Verb(
                         "CancelUnusedInvite", optional: ["index"], integers: ["index"],

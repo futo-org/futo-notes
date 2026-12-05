@@ -68,13 +68,15 @@ struct PairingAccessSection: View {
 
     var body: some View {
         Section(localization.localizedText("sync.pairing.sectionHeading")) {
-            NavigationLink(value: SyncRoute.pair) {
-                Text(localization.localizedText("sync.pairing.open"))
-                    .foregroundStyle(pairing.canPair ? Theme.primary : .secondary)
+            if pairing.pairRowShown {
+                NavigationLink(value: SyncRoute.pair) {
+                    Text(localization.localizedText("sync.pairing.open"))
+                        .foregroundStyle(pairing.canPair ? Theme.primary : .secondary)
+                }
+                .disabled(!pairing.canPair)
+                .accessibilityIdentifier("sync-pair-open")
             }
-            .disabled(!pairing.canPair)
-            .accessibilityIdentifier("sync-pair-open")
-            if pairing.info != nil, !pairing.canPair {
+            if !pairing.session.hosted(), pairing.info != nil, !pairing.canPair {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(localization.localizedText("sync.serverInfo.tooOldForPairing"))
                         .font(.callout)

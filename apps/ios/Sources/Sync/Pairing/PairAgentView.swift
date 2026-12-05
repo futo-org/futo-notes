@@ -211,6 +211,12 @@ struct PairAgentView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .accessibilityIdentifier("pair-cancel-invite")
+                if let error = flow.error {
+                    Text(localization.localizedText(error))
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("pair-error")
+                }
             }
             .padding()
         }
@@ -390,6 +396,7 @@ struct PairAgentView: View {
                 },
                 PuppetVerbs.Verb("CancelInvite", controls: ["sync.pairing.cancelInvite"]) {
                     await flow.cancel()
+                    if let error = flow.error { throw PuppetVerbRefusal(502, error) }
                 },
             ]
         case .connected(_, let session?):

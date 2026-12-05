@@ -7,7 +7,8 @@ import Foundation
 protocol PairingService: AnyObject {
     func createInvite(access: PairingAccess) async throws -> Invite
     func inviteStatus(id: String) async throws -> InviteStatus
-    func cancelInvite(id: String) async throws
+    /// The invite's status once cancelled: `.used` when someone got there first.
+    func cancelInvite(id: String) async throws -> InviteStatus
     func accessList() async throws -> AccessList
     func removeAccess(sessionId: String) async throws
 }
@@ -29,6 +30,8 @@ struct PairingSession {
     /// Hosted only: removes a row through the hosted account (this device's own
     /// row signs it out). Answers false when this is not a hosted session.
     var removeHosted: (String) async throws -> Bool = { _ in false }
+    /// Whether the connected session is the hosted account's.
+    var hosted: () -> Bool = { false }
 
     var isAvailable: Bool { service() != nil }
 
@@ -48,9 +51,15 @@ struct PairingSession {
     }
 
     /// Removes one row: through the hosted account on hosted, else the
-    /// connected client. Rust refuses a row that is not `removable`.
+    /// connected client. Rust refuses a row that is not `removable`. The hosted
+    /// route bypasses `call`, so its refused token ends the session here too.
     func remove(sessionId: String) async throws {
-        if try await removeHosted(sessionId) { return }
+        do {
+            if try await removeHosted(sessionId) { return }
+        } catch HostedError.SignInAgain {
+            await signInAgain()
+            throw HostedError.SignInAgain
+        }
         try await call { try await $0.removeAccess(sessionId: sessionId) }
     }
 
@@ -78,7 +87,8 @@ struct PairingSession {
                     NotificationCenter.default.post(name: .hostedSessionChanged, object: nil)
                 }
                 return true
-            })
+            },
+            hosted: { [weak sync] in sync?.sessionMode == .hosted })
     }
 }
 
@@ -120,9 +130,23 @@ final class PairingModel: ObservableObject {
         PairingModel(session: .live(sync: sync))
     }
 
-    /// Whether the server speaks pairing v1. Unknown until it answers, and an
-    /// unknown server is not offered a button that may fail.
-    var canPair: Bool { info?.pairing == true }
+    /// Whether the server speaks pairing v1. On self-hosted, unknown until
+    /// `GET /` answers, and an unknown server is not offered a button that may
+    /// fail. On hosted, `ServerInfo` is not the gate: the access list says
+    /// (`pairing`), and pairing is offered until it says otherwise.
+    var canPair: Bool {
+        if session.hosted() { return accessPairing != false }
+        return info?.pairing == true
+    }
+
+    /// Hosted only: the pair row and the invites are hidden for a server from
+    /// before pairing.
+    var pairRowShown: Bool { !session.hosted() || accessPairing != false }
+
+    private var accessPairing: Bool? {
+        guard case .loaded(let list) = access else { return nil }
+        return list.pairing
+    }
 
     /// Sessions plus unused invites, for the Devices & access row.
     var accessCount: Int? {
@@ -162,7 +186,7 @@ final class PairingModel: ObservableObject {
     @discardableResult
     func cancel(inviteId: String) async -> Bool {
         await act("sync.pairing.errorGeneric") {
-            try await $0.call { try await $0.cancelInvite(id: inviteId) }
+            _ = try await $0.call { try await $0.cancelInvite(id: inviteId) }
         }
     }
 
@@ -262,12 +286,22 @@ final class InviteFlow: ObservableObject {
         error = nil
     }
 
+    /// Cancels the invite. The screen closes only when the server says it is
+    /// cancelled or expired; an invite used meanwhile shows "Invite used", and
+    /// a failed call keeps the invite on screen with the error.
     func cancel() async {
         guard let invite = invite, case .waiting = phase else { return }
-        // Cancelling an invite that was used meanwhile is the server's to sort
-        // out (204 either way); the screen closes whatever it answers.
-        try? await session.call { try await $0.cancelInvite(id: invite.id) }
-        phase = .cancelled
+        do {
+            let status = try await session.call { try await $0.cancelInvite(id: invite.id) }
+            error = nil
+            if case .used(let used) = status {
+                phase = .connected(invite, used)
+            } else {
+                phase = .cancelled
+            }
+        } catch {
+            self.error = Self.createFailure(error)
+        }
     }
 
     /// Polls the invite every `pollInterval` until it is no longer pending. Runs
