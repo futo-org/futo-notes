@@ -376,6 +376,10 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     if (outcome.kind === 'signedOut') await this.#signedOut();
   }
 
+  async sessionRefused(): Promise<void> {
+    await this.#step(() => this.#readStep());
+  }
+
   async signOut(): Promise<void> {
     if (!(await confirmSignOut())) return;
     await this.#step(async () => {

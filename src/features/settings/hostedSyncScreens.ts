@@ -146,6 +146,8 @@ export interface HostedSyncSettings {
   /** Removes a row of Devices & access (asked there). This device's own row signs this device
       out. Rejects with the reason. */
   revokeSession(sessionId: string): Promise<void>;
+  /** A pairing call found the hosted session refused: read the step again (it lands on sign-in). */
+  sessionRefused(): Promise<void>;
   /** Asks first; then signs the browser out of the FUTO account too. */
   signOut(): Promise<void>;
   /** Asks first. Forgets this vault's key, account and tokens; notes stay. */

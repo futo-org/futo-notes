@@ -86,6 +86,7 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     deleteAccount: vi.fn(async () => {}),
     restoreAccount: vi.fn(async () => {}),
     revokeSession: vi.fn(async () => {}),
+    sessionRefused: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
     forgetVault: vi.fn(async () => {}),
     ...overrides,

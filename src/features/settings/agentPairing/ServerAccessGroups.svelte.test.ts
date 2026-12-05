@@ -155,7 +155,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const hosted = { revokeSession: vi.fn(async (_sessionId: string) => {}) };
+const hosted = {
+  revokeSession: vi.fn(async (_sessionId: string) => {}),
+  sessionRefused: vi.fn(),
+};
 
 async function render(onHosted = false): Promise<void> {
   app = mount(ServerAccessGroups, {
@@ -445,5 +448,6 @@ describe('ServerAccessGroups: on a hosted account', () => {
     expect(commands.createInvite).toHaveBeenCalledTimes(1);
     expect(session_.reauthenticated).toBe(before);
     expect(text()).toContain('Log in with FUTO again');
+    expect(hosted.sessionRefused).toHaveBeenCalled();
   });
 });

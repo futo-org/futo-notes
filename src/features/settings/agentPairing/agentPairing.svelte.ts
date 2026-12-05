@@ -59,6 +59,8 @@ export function sessionName(
 export interface HostedPairing {
   /** Removes a row through the hosted revoke; this device's own row signs this device out. */
   revokeSession(sessionId: string): Promise<void>;
+  /** The server refused the hosted session: the hosted screen reads its step again (sign in). */
+  sessionRefused(): void;
 }
 
 /** An RFC 3339 time from the server as epoch ms, or null when unreadable. */
@@ -121,7 +123,10 @@ export class AgentPairing {
   /** Self-hosted: heal an expired password session once. Hosted: the call as it is. */
   #overSession<T>(call: () => Promise<T>): Promise<T> {
     return (this.#hosted ? call() : overPasswordSession(call)).catch((error: unknown) => {
-      if (pairingErrorKind(error) === 'signInAgain') this.signInAgain = true;
+      if (pairingErrorKind(error) === 'signInAgain') {
+        this.signInAgain = true;
+        this.#hosted?.sessionRefused();
+      }
       throw error;
     });
   }

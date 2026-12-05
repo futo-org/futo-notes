@@ -305,7 +305,10 @@
   {#key hosted.serverUrl}
     <ServerAccessGroups
       serverUrl={hosted.serverUrl}
-      hosted={{ revokeSession: (sessionId) => hosted.revokeSession(sessionId) }}
+      hosted={{
+        revokeSession: (sessionId) => hosted.revokeSession(sessionId),
+        sessionRefused: () => void hosted.sessionRefused(),
+      }}
     />
   {/key}
 {/if}
