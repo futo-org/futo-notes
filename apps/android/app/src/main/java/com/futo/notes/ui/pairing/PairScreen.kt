@@ -361,4 +361,8 @@ private fun ColumnScope.InviteReady(pairing: SyncPairing, invite: Invite) {
     ) {
         Text(localization.localizedText("sync.pairing.cancelInvite"), color = c.danger, style = FutoType.small)
     }
+    // A cancel that failed keeps the invite on screen; say why here.
+    pairing.pairError?.let {
+        Text(localization.localizedText(it), style = FutoType.small, color = c.danger)
+    }
 }
