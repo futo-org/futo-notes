@@ -8,9 +8,9 @@
 # tests run in test:rust:workspace; apps/cli/README.md is the install page.
 #
 # They run in every release pipeline and prerelease tag pipeline (release:gate
-# needs them there), on a main push that changes the CLI or how it is built, so
-# a build break shows up before release day (M13), and by hand on any other
-# main pipeline.
+# needs them there), on a main push that changes the CLI, its dependencies or
+# how it is built, so a build break shows up before release day (M13), and by
+# hand on any other main pipeline.
 .cli-build-rules:
   rules:
     - if: $CI_COMMIT_TAG
@@ -23,6 +23,12 @@
         - ci/cirrus/cli-build.yml
         - .cirrus.star
         - rust-toolchain.toml
+        # Dependency and toolchain inputs the CLI links: a crate update can
+        # break musl or a cross target while every Linux test stays green.
+        # Shared crates' source is not here; test:rust:workspace covers it.
+        - Cargo.lock
+        - Cargo.toml
+        - crates/*/Cargo.toml
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
       allow_failure: true
