@@ -5,7 +5,7 @@
 //! token sits beside it in `storage.rs`'s file.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use base64::engine::general_purpose::STANDARD;
@@ -166,6 +166,7 @@ fn load_from(dir: &Path) -> CliResult<Option<Stored>> {
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
 
     use super::*;
 

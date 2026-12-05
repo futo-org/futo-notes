@@ -1344,7 +1344,7 @@
     },
     "cli": {
       "help": {
-        "about": "FUTO Notes from the command line: one local Markdown vault, search, and end-to-end encrypted sync with a self-hosted server.",
+        "about": "FUTO Notes from the command line: one local Markdown vault, search, and end-to-end encrypted sync with a self-hosted server or the hosted service.",
         "afterHelp": "Commands that change notes print the final note ID. A failed command may already have saved its change, so do not automatically repeat create or append.",
         "usageHeading": "Usage:",
         "commandsHeading": "Commands",
