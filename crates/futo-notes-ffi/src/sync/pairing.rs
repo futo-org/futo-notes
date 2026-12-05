@@ -109,6 +109,9 @@ pub struct PendingInvite {
 pub struct AccessList {
     pub sessions: Vec<AccessSession>,
     pub invites: Vec<PendingInvite>,
+    /// The server can pair. False on a hosted server from before pairing:
+    /// still show the sessions (and Remove), but no invites and no pair row.
+    pub pairing: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -245,6 +248,7 @@ impl From<sync::AccessList> for AccessList {
         Self {
             sessions: list.sessions.into_iter().map(Into::into).collect(),
             invites: list.invites.into_iter().map(Into::into).collect(),
+            pairing: list.pairing,
         }
     }
 }

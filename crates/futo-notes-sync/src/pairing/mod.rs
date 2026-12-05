@@ -151,6 +151,10 @@ pub struct PendingInvite {
 pub struct AccessList {
     pub sessions: Vec<AccessSession>,
     pub invites: Vec<PendingInvite>,
+    /// The server has the invite routes (pairing v1). `false` is a hosted
+    /// server from before pairing: the sessions are still there to show and
+    /// remove, but there is nothing to pair with.
+    pub pairing: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

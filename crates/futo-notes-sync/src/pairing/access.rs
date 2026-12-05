@@ -63,14 +63,22 @@ impl SyncSession {
         let client = self.pairing_client().await?;
         let (sessions, invites) =
             tokio::join!(client.http.sessions(), client.http.pending_invites());
+        let sessions = sessions
+            .map_err(|error| client.failure(error))?
+            .into_iter()
+            .map(|session| session.into_session(client.hosted))
+            .collect();
+        // A hosted server from before pairing lists sessions but has no
+        // invites route: its devices stay listed and removable, with no
+        // invites and nothing to pair with.
+        let (invites, pairing) = match invites {
+            Ok(invites) => (invites, true),
+            Err(error) if error.is(404) => (Vec::new(), false),
+            Err(error) => return Err(client.failure(error)),
+        };
         Ok(AccessList {
-            sessions: sessions
-                .map_err(|error| client.failure(error))?
-                .into_iter()
-                .map(|session| session.into_session(client.hosted))
-                .collect(),
+            sessions,
             invites: invites
-                .map_err(|error| client.failure(error))?
                 .into_iter()
                 .map(|invite| PendingInvite {
                     id: invite.id,
@@ -79,6 +87,7 @@ impl SyncSession {
                     expires_at: invite.expires_at,
                 })
                 .collect(),
+            pairing,
         })
     }
 

@@ -100,6 +100,7 @@ function list(): AccessListOutput {
         expiresAt: new Date(Date.now() + 12 * 60_000).toISOString(),
       },
     ],
+    pairing: true,
   };
 }
 
@@ -405,6 +406,7 @@ describe('ServerAccessGroups: on a hosted account', () => {
         session(),
       ],
       invites: [],
+      pairing: true,
     };
   }
 

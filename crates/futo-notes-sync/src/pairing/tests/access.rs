@@ -116,6 +116,7 @@ async fn an_old_hosted_session_row_is_a_full_device() {
 
     let list = hosted(&server).await.access_list().await.unwrap();
 
+    assert!(list.pairing);
     assert_eq!(list.sessions[0].kind, SessionKind::Device);
     assert_eq!(list.sessions[0].access, SessionAccess::Full);
     assert_eq!(list.sessions[0].ip, None);
@@ -179,4 +180,23 @@ async fn a_refused_token_is_access_removed_or_sign_in_again_by_session_kind() {
             .unwrap_err(),
         PairingError::SignInAgain
     );
+}
+
+/// A hosted server from before pairing has no invites route: Devices &
+/// access still lists its devices, removable, with no invites.
+#[tokio::test]
+async fn a_server_without_invites_still_lists_its_sessions() {
+    let server = server_with_sessions().await;
+    Mock::given(method("GET"))
+        .and(path("/api/invites"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+
+    let list = hosted(&server).await.access_list().await.unwrap();
+
+    assert!(!list.pairing);
+    assert!(list.invites.is_empty());
+    assert_eq!(list.sessions.len(), 2);
+    assert!(list.sessions.iter().all(|session| session.removable));
 }

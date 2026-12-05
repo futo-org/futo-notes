@@ -7,6 +7,11 @@ export type AccessListOutput = {
 	sessions: AccessSessionOutput[],
 	// Newest first.
 	invites: PendingInviteOutput[],
+	/**
+	 *  The server can pair. False on a hosted server from before pairing:
+	 *  still show the sessions (and Remove), but no invites and no pair row.
+	 */
+	pairing: boolean,
 };
 
 export type AccessSessionOutput = {

@@ -188,6 +188,9 @@ pub(crate) struct AccessListOutput {
     pub(crate) sessions: Vec<AccessSessionOutput>,
     /// Newest first.
     pub(crate) invites: Vec<PendingInviteOutput>,
+    /// The server can pair. False on a hosted server from before pairing:
+    /// still show the sessions (and Remove), but no invites and no pair row.
+    pub(crate) pairing: bool,
 }
 
 impl From<futo_notes_sync::AccessList> for AccessListOutput {
@@ -204,6 +207,7 @@ impl From<futo_notes_sync::AccessList> for AccessListOutput {
                     expires_at: invite.expires_at,
                 })
                 .collect(),
+            pairing: list.pairing,
         }
     }
 }

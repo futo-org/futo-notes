@@ -250,6 +250,7 @@ fn pairing_records_and_calls_keep_the_full_semantic_shape() {
     let AccessList {
         sessions: _,
         invites: _,
+        pairing: _,
     } = AccessList {
         sessions: vec![session.clone()],
         invites: vec![PendingInvite {
@@ -258,6 +259,7 @@ fn pairing_records_and_calls_keep_the_full_semantic_shape() {
             created_at: "c".to_owned(),
             expires_at: "e".to_owned(),
         }],
+        pairing: true,
     };
     let Invite {
         id: _,
