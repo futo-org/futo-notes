@@ -5,8 +5,8 @@ import {
   beginHostedSignIn,
   cancelHostedSignIn,
   cancelHostedWait,
-  changeVaultPassword,
   chooseHostedRegion,
+  confirmRecoveryKeySaved,
   createHostedVault,
   debugFinishHostedSignIn,
   deleteHostedAccount,
@@ -20,14 +20,13 @@ import {
   hostedRegions,
   hostedServerUrl,
   hostedSignOut,
-  minVaultPasswordLength,
   newRecoveryKey,
   probeSignInFlow,
+  recoveryKeyToSave,
   restoreHostedAccount,
   resumeHostedSignIn,
   revokeHostedSession,
   unlockWithRecoveryKey,
-  unlockWithVaultPassword,
   type AccountOutput,
   type BillingStatusOutput,
   type RegionOutput,
@@ -43,7 +42,12 @@ import { connectHostedE2ee, forgetHostedE2ee } from '$features/sync/syncServiceE
 import { showGlobalToast } from '$shared/notifications/toastBus.svelte';
 import { resolveLocalizedMessage, type LocalizedMessage } from '$shared/localization';
 
-import { confirmDeleteAccount, confirmForgetVault, confirmSignOut } from './hostedConfirmations';
+import {
+  confirmDeleteAccount,
+  confirmForgetVault,
+  confirmNewRecoveryKey,
+  confirmSignOut,
+} from './hostedConfirmations';
 import { HostedPairing } from './hostedPairing.svelte';
 import { saveRecoveryKeyFile } from './hostedRecoveryKeyFile';
 import { returnPage } from './hostedReturnPage';
@@ -68,15 +72,17 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   regions = $state<RegionOutput[]>([]);
   purgeAt = $state<string | null>(null);
   holdsVault = $state(false);
-  minVaultPasswordLength = $state(12);
+  /** On the unlock screen: the vault opens with a recovery key. A vault set up
+      by an earlier test build may not, and then only pairing is offered. */
+  hasRecoveryKey = $state(true);
   recoveryKeySaved = $state(false);
-  unlockDoor = $state<UnlockDoor>('vaultPassword');
+  unlockDoor = $state<UnlockDoor>('scan');
   selfHostedOpen = $state(false);
 
-  // The recovery key is the one value here that must not outlive its screen:
-  // nothing persists it, nothing else reads it, and `continueAfterRecoveryKey`
-  // is the only thing that clears it. Rust hands it over once and keeps no
-  // copy, so once this is null there is no way to show it again.
+  // The recovery key waiting to be confirmed saved, read from Rust's secret
+  // store for the save screen and dropped as soon as the step moves on. Rust
+  // is what keeps it until the person confirms, so a restart shows it again;
+  // nothing on this side persists it.
   #recoveryKey = $state<string | null>(null);
   #recoveryKeyReplaced = $state(false);
   #error = $state<LocalizedMessage | null>(null);
@@ -137,7 +143,6 @@ class HostedSyncSettingsState implements HostedSyncSettings {
         this.screen = 'unavailable';
         return;
       }
-      this.minVaultPasswordLength = await minVaultPasswordLength();
       await this.#readStep();
     });
     // A sign-in begun before the app last quit, its browser maybe still open:
@@ -206,12 +211,12 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     });
   }
 
-  async createVault(vaultPassword: string): Promise<void> {
+  /** Creates the vault; the step that follows is the recovery-key save
+      screen, read from Rust like every other. */
+  async createVault(): Promise<void> {
     await this.#step(async () => {
-      this.#recoveryKey = await createHostedVault(vaultPassword);
-      this.#recoveryKeyReplaced = false;
-      this.recoveryKeySaved = false;
-      this.screen = 'recoveryKey';
+      await createHostedVault();
+      await this.#readStep();
     });
   }
 
@@ -235,16 +240,15 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     });
   }
 
+  /**
+   * "I saved my recovery key". Only once the box is ticked: Rust forgets the
+   * key, nothing can show it again, and the step moves on (to `ready`, which
+   * starts the first sync after a create).
+   */
   async continueAfterRecoveryKey(): Promise<void> {
-    this.#recoveryKey = null;
-    this.#recoveryKeyReplaced = false;
-    this.recoveryKeySaved = false;
-    await this.#step(() => this.#readStep());
-  }
-
-  async unlockWithPassword(vaultPassword: string): Promise<void> {
+    if (!this.recoveryKeySaved) return;
     await this.#step(async () => {
-      await unlockWithVaultPassword(vaultPassword);
+      await confirmRecoveryKeySaved();
       await this.#readStep();
     });
   }
@@ -266,47 +270,17 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   }
 
   /**
-   * Opens the new-password screen. No round trip and no current secret asked:
-   * this device holds the vault key already, and a device paired by QR never
-   * knew the old password (ADR 0014, decision 11).
-   */
-  beginChangeVaultPassword(): void {
-    this.screen = 'changeVaultPassword';
-  }
-
-  /**
-   * Re-wraps the password envelope and goes back to the account card.
-   *
-   * Rust re-wraps the same vault key, so every other device carries on with
-   * what it already holds and is never told anything happened. A
-   * `vaultKeyChangedElsewhere` rejection leaves the screen where it is with
-   * that sentence on it, because pressing the button again is the whole
-   * remedy.
-   */
-  async changeVaultPassword(newPassword: string): Promise<void> {
-    await this.#step(async () => {
-      await changeVaultPassword(newPassword);
-      showGlobalToast({ path: 'sync.hosted.vaultPassword.change.changed' });
-      await this.#readStep();
-    });
-  }
-
-  /**
-   * Issues a new recovery key and shows it on the same save screen the wizard
-   * uses — the old one has stopped working by the time it appears.
+   * Issues a new recovery key, from the account card, after asking. The old one stops
+   * working at once; the step becomes the same save screen the wizard uses,
+   * marked as a replacement. `vaultKeyChangedElsewhere` leaves the card as it
+   * was with that sentence on it, because pressing again is the remedy.
    */
   async newRecoveryKey(): Promise<void> {
+    if (!(await confirmNewRecoveryKey())) return;
     await this.#step(async () => {
-      this.#recoveryKey = await newRecoveryKey();
-      this.#recoveryKeyReplaced = true;
-      this.recoveryKeySaved = false;
-      this.screen = 'recoveryKey';
+      await newRecoveryKey();
+      await this.#readStep();
     });
-  }
-
-  /** Leaves an account-card detour without doing anything. */
-  async backToAccount(): Promise<void> {
-    await this.#step(() => this.#readStep());
   }
 
   /**
@@ -409,8 +383,6 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   /** What this side forgets once Rust has signed this device out. */
   async #signedOut(): Promise<void> {
     await forgetHostedE2ee();
-    this.#recoveryKey = null;
-    this.#recoveryKeyReplaced = false;
     this.#startedSyncing = false;
     this.#pairingFlow.reset();
     await this.#readStep();
@@ -496,6 +468,7 @@ class HostedSyncSettingsState implements HostedSyncSettings {
   async #readStep(): Promise<void> {
     const current = await hostedCurrentStep();
     this.purgeAt = current.kind === 'pendingDeletion' ? current.purgeAt : null;
+    await this.#readRecoveryKeyToSave(current.kind === 'saveRecoveryKey');
     if (current.kind === 'signIn') {
       // Signed out, here or elsewhere: whatever sync ran belonged to a session
       // that is gone, so the next `ready` starts its own.
@@ -509,6 +482,10 @@ class HostedSyncSettingsState implements HostedSyncSettings {
     if (current.kind === 'chooseRegion') this.regions = await hostedRegions();
     this.account = await hostedAccount();
     this.billing = await hostedBillingStatus();
+    if (current.kind === 'unlock') {
+      this.hasRecoveryKey = current.hasRecoveryKey;
+      if (!this.hasRecoveryKey) this.unlockDoor = 'scan';
+    }
     this.screen = SCREEN_FOR_STEP[current.kind];
     if (current.kind === 'pendingDeletion') {
       // Sync stopped on the deletion's refusal; restoring is a new arrival.
@@ -516,6 +493,19 @@ class HostedSyncSettingsState implements HostedSyncSettings {
       return;
     }
     if (current.kind === 'ready') await this.#startSyncing();
+  }
+
+  /**
+   * Holds the key the save screen shows while the step is `saveRecoveryKey`,
+   * and nothing otherwise. A different key (a new one issued) starts with the
+   * box unticked.
+   */
+  async #readRecoveryKeyToSave(onSaveScreen: boolean): Promise<void> {
+    const toSave = onSaveScreen ? await recoveryKeyToSave() : null;
+    const key = toSave?.recoveryKey ?? null;
+    if (key !== this.#recoveryKey) this.recoveryKeySaved = false;
+    this.#recoveryKey = key;
+    this.#recoveryKeyReplaced = toSave?.replacesOld ?? false;
   }
 
   /**

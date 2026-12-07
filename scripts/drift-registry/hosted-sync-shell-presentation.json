@@ -21,10 +21,6 @@
       "pattern": "export function hostedWebsiteName"
     },
     {
-      "location": "src/features/sync/vaultPasswordStrength.ts",
-      "pattern": "export function vaultPasswordStrength"
-    },
-    {
       "location": "apps/ios/Sources/Sync/Hosted/HostedSyncErrors.swift",
       "pattern": "func hostedErrorMessage"
     },

@@ -46,3 +46,12 @@ export function confirmForgetVault(): Promise<boolean> {
     confirmLabelKey: 'sync.hosted.signIn.forgetVault.confirmAction',
   });
 }
+
+/** A new recovery key ends the old one the moment it appears. */
+export function confirmNewRecoveryKey(): Promise<boolean> {
+  return confirmDialog(localizedText('sync.hosted.account.newRecoveryKeyConfirmation.body'), {
+    title: localizedText('sync.hosted.account.newRecoveryKeyConfirmation.title'),
+    kind: 'warning',
+    confirmLabelKey: 'sync.hosted.account.newRecoveryKeyConfirmation.confirmAction',
+  });
+}

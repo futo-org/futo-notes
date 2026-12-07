@@ -62,13 +62,6 @@ export function hostedErrorMessage(error: unknown): LocalizedMessage {
       return { path: 'sync.hosted.errors.vaultAlreadyExists' };
     case 'noVault':
       return { path: 'sync.hosted.errors.noVault' };
-    case 'vaultPasswordTooShort':
-      return {
-        path: 'sync.hosted.errors.vaultPasswordTooShort',
-        arguments: { minimum: variant.minimum },
-      };
-    case 'wrongVaultPassword':
-      return { path: 'sync.hosted.errors.wrongVaultPassword' };
     case 'recoveryKeyFormat':
       return { path: 'sync.hosted.errors.recoveryKeyFormat' };
     case 'recoveryKeyTypo':

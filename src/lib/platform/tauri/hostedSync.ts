@@ -21,6 +21,7 @@ import type {
   HostedSessionOutput,
   PairingCodeOutput,
   PairingOutcomeOutput,
+  RecoveryKeyToSaveOutput,
   RegionOutput,
   ReturnPageInput,
   RevokeOutcomeOutput,
@@ -37,6 +38,7 @@ export type {
   HostedSessionOutput,
   PairingCodeOutput,
   PairingOutcomeOutput,
+  RecoveryKeyToSaveOutput,
   RegionOutput,
   ReturnPageInput,
   RevokeOutcomeOutput,
@@ -174,24 +176,13 @@ export function hostedCurrentStep(serverUrl?: string): Promise<SetupStepOutput> 
   return invoke<SetupStepOutput>('e2ee_hosted_current_step', { serverUrl: serverUrl ?? null });
 }
 
-/** The shortest vault password Rust will create a vault with. */
-export function minVaultPasswordLength(): Promise<number> {
-  return invoke<number>('e2ee_hosted_min_vault_password_length');
-}
-
 /**
- * Creates the vault and answers with its recovery key.
- *
- * **The only time that key exists.** Nothing in Rust keeps a copy and a second
- * call is refused, so whatever the caller does with this string is the only
- * chance a person gets to save it.
+ * Creates the vault. Answers nothing: the step becomes `saveRecoveryKey`, and
+ * the save screen reads the key with `recoveryKeyToSave`. A second call is
+ * refused.
  */
-export function createHostedVault(vaultPassword: string): Promise<string> {
-  return invoke<string>('e2ee_hosted_create_vault', { vaultPassword });
-}
-
-export function unlockWithVaultPassword(vaultPassword: string): Promise<void> {
-  return invoke<void>('e2ee_hosted_unlock_with_vault_password', { vaultPassword });
+export function createHostedVault(): Promise<void> {
+  return invoke<void>('e2ee_hosted_create_vault');
 }
 
 export function unlockWithRecoveryKey(typed: string): Promise<void> {
@@ -199,28 +190,38 @@ export function unlockWithRecoveryKey(typed: string): Promise<void> {
 }
 
 /**
- * Sets a new vault password, from the account card.
- *
- * Asks for no current secret: this device already holds the vault key, and a
- * device paired by QR never knew the old password. The vault key itself does
- * not change, so every other device carries on untouched.
+ * Issues a new recovery key, from the account card. **The old key stops
+ * working.** The step becomes `saveRecoveryKey` with `replacesOld` set.
  *
  * Rejects with `vaultKeyChangedElsewhere` when another device re-wrapped in
  * between. Nothing was overwritten; calling this again lands.
  */
-export function changeVaultPassword(newPassword: string): Promise<void> {
-  return invoke<void>('e2ee_hosted_change_vault_password', { newPassword });
+export function newRecoveryKey(): Promise<void> {
+  return invoke<void>('e2ee_hosted_new_recovery_key');
 }
 
 /**
- * Issues a new recovery key and answers with it, for the same save screen the
- * wizard uses.
- *
- * **The old key stops working.** Like `createHostedVault`, nothing in Rust
- * keeps a copy, so this string is the only chance a person gets to save it.
+ * The recovery key this device issued and the person has not yet confirmed
+ * saving, read from the secret store; `null` when there is none. The caller
+ * shows it and keeps no copy.
  */
-export function newRecoveryKey(): Promise<string> {
-  return invoke<string>('e2ee_hosted_new_recovery_key');
+export function recoveryKeyToSave(): Promise<RecoveryKeyToSaveOutput | null> {
+  return invoke<RecoveryKeyToSaveOutput | null>('e2ee_hosted_recovery_key_to_save');
+}
+
+/** "I saved my recovery key". After it nothing can show the key again. */
+export function confirmRecoveryKeySaved(): Promise<void> {
+  return invoke<void>('e2ee_hosted_confirm_recovery_key_saved');
+}
+
+/**
+ * Whether a recovery key is waiting to be confirmed saved, read locally with
+ * no request — what a cold start asks to bring the save screen back.
+ */
+export function hasUnsavedRecoveryKey(serverUrl?: string): Promise<boolean> {
+  return invoke<boolean>('e2ee_hosted_has_unsaved_recovery_key', {
+    serverUrl: serverUrl ?? null,
+  });
 }
 
 /**
