@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- lintVital, the only lint CI runs, reports fatal issues alone, and a call above minSdk crashes
+     Android 9 (crash report #1879). The generated uniffi bindings reach java.lang.ref.Cleaner only
+     after a runtime class lookup. -->
+<lint>
+    <issue id="NewApi" severity="fatal">
+        <ignore path="src/main/java/uniffi/futo_notes_ffi/futo_notes_ffi.kt" />
+    </issue>
+</lint>

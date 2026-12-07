@@ -126,5 +126,6 @@ internal fun photoBesideCaret(layout: android.text.Layout, text: android.text.Sp
 
 /** The caret beside a photo, which the TextView left for the note to draw over everything (TextHeightCaret). */
 internal fun TextFirstEditText.drawCaretBesidePhoto(canvas: android.graphics.Canvas) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
     (textCursorDrawable as? TextHeightCaret)?.drawDue(canvas)
 }

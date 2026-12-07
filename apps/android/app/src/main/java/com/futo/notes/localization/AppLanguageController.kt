@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.LocaleList
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,9 +14,11 @@ import com.futo.notes.Prefs
 internal class AppLanguageController(
     private val context: Context,
     private val preferences: SharedPreferences,
-    private val usesOperatingSystemLocales: Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+    usesOperatingSystemLocales: Boolean = true,
 ) {
+    private val usesOperatingSystemLocales =
+        usesOperatingSystemLocales && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
     var selectedLanguageTag by mutableStateOf(readSelectedLanguageTag())
         private set
 
@@ -39,6 +42,7 @@ internal class AppLanguageController(
         selectedLanguageTag = readSelectedLanguageTag()
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun localeManager(): LocaleManager =
         context.getSystemService(LocaleManager::class.java)
 

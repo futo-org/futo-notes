@@ -22,6 +22,7 @@ class TextFirstTapRowTest {
         "after"
 
     /** Mason, 2026-11-17 (P329): the caret in code is as tall as the caret in body text. */
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     @Test fun theCaretInCodeIsAsTallAsInBodyText() = textFirstSession(note) { c ->
         val view = c.view
         view.isFocusableInTouchMode = true
