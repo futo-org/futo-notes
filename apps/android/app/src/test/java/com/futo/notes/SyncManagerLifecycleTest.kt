@@ -65,8 +65,12 @@ class SyncManagerLifecycleTest {
             disconnects += 1
             stopFinished.await()
         }
-        override suspend fun connect(password: String): ConnectInfo =
+        /** When set, a connect refuses only once the test completes it. */
+        var connectReturns: CompletableDeferred<Unit>? = null
+        override suspend fun connect(password: String): ConnectInfo {
+            connectReturns?.await()
             throw SyncException.Http("stand-in refuses")
+        }
     }
 
     private val vault = "/vault"
@@ -288,21 +292,43 @@ class SyncManagerLifecycleTest {
         mgr.finishReset()
     }
 
-    /** Leaving a vault for another root and coming back returns the vault's
-     *  own manager, however often it happens while a cycle drains, so no
-     *  root ever has two restores or two sessions. */
+    /** A, B, A, B while A's cycle drains: the first B manager is retired with
+     *  its restore in flight, and the second B manager opens its session
+     *  only once that restore is over. Each root's manager is fresh, so none
+     *  keeps an old server or session. */
     @Test
-    fun aRevisitedVaultGetsItsOwnManagerBack() = runTest {
-        val first = SyncManager.forVault(vault, null, null)
-        val client = StandInClient()
-        first.client = client
-        first.connected = true
-        first.activityStarted("first activity")
-        first.activityStopped("first activity") // graceful stop, still finishing
-        val other = SyncManager.forVault("/elsewhere", null, null)
-        assertSame(first, SyncManager.forVault(vault, null, null))
-        assertSame(other, SyncManager.forVault("/elsewhere", null, null))
-        client.stopFinished.complete(Unit)
+    fun aReplacedManagersRestoreFinishesBeforeTheNextOneOpens() = runTest {
+        val a = SyncManager.forVault(vault, null, null)
+        val drainingA = StandInClient()
+        a.client = drainingA
+        a.connected = true
+        a.activityStarted("first activity")
+        a.activityStopped("first activity") // graceful stop, still finishing
+        val b1 = SyncManager.forVault("/b", null, null)
+        val firstLogin = CompletableDeferred<Unit>()
+        var builtByB1 = 0
+        b1.makeClient = { _, _ -> builtByB1 += 1; StandInClient().also { it.connectReturns = firstLogin } }
+        val restore1 = launch { b1.connectAndSync("/b", "password") }
+        testScheduler.runCurrent()
+
+        val a2 = SyncManager.forVault(vault, null, null)
+        assertTrue("a revisited root kept its old manager", a2 !== a)
+        val b2 = SyncManager.forVault("/b", null, null)
+        var builtByB2 = 0
+        b2.makeClient = { _, _ -> builtByB2 += 1; StandInClient() }
+        val queued = launch { b1.connectAndSync("/b", "password") } // on a retired manager
+        val restore2 = launch { b2.connectAndSync("/b", "password") }
+        drainingA.stopFinished.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals("the first restore did not reach its login", 1, builtByB1)
+        assertEquals("a second restore opened on the vault mid-login", 0, builtByB2)
+
+        firstLogin.complete(Unit)
+        restore1.join()
+        restore2.join()
+        queued.join()
+        assertEquals("a retired manager ran a queued restore", 1, builtByB1)
+        assertEquals(1, builtByB2)
     }
 
     /** Codex case 4: the recreated activity holds the session already open,

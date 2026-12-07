@@ -27,11 +27,13 @@
   starts it. → `SyncManager.syncNow` (`manualSyncRestartsLive`)
 - _(Android)_ One sync manager and session per vault per process: a recreated activity
   (Back at the root, fold, split-screen, keyboard attached, "Don't keep activities")
-  re-attaches to its predecessor's session and opens no second one, and a return to a
-  root opened earlier gets that root's manager back; a reset there waits for the cycle
-  the backgrounding stop is finishing. → `SyncManagerProcess.kt` `forVault`
-  (`aRecreatedActivityOpensNoSecondSession`, `aRevisitedVaultGetsItsOwnManagerBack`,
-  `aResetAfterRecreationWaitsForTheDrainingCycle`)
+  re-attaches to its predecessor's session and opens no second one; a reset there waits
+  for the cycle the backgrounding stop is finishing. → `SyncManagerProcess.kt` `forVault`
+  (`aRecreatedActivityOpensNoSecondSession`, `aResetAfterRecreationWaitsForTheDrainingCycle`)
+- _(Android)_ Opening another vault root gets a fresh manager, which reads the stored server
+  and credentials anew; the old one is retired: work queued on it is refused, and a new
+  session on its vault opens only after its operation in flight ends and its session stops.
+  → `SyncManagerProcess.kt` `retire` (`aReplacedManagersRestoreFinishesBeforeTheNextOneOpens`)
 - _(Android)_ Every activity with the vault open receives each sync summary; one that lands
   while none is attached is held and handed to the next store that attaches. →
   `SyncManagerProcess.kt` `attachStore` (`aDrainingCyclesSummaryReachesTheRecreatedStore`,

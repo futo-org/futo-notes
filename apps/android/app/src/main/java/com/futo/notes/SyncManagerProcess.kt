@@ -6,60 +6,78 @@ import kotlinx.coroutines.launch
 import uniffi.futo_notes_ffi.SyncClient
 import uniffi.futo_notes_ffi.SyncSummary
 
-/** Each vault root's manager, kept for the life of the process, and the
- *  root the app has open now. */
-private val managers = HashMap<String, SyncManager>()
-private var openRoot: String? = null
+/** The process's one manager and the vault it syncs. */
+private var process: Pair<String, SyncManager>? = null
 
 /**
- * The manager for [notesRoot], one per vault per process. A recreated
- * activity (Back at the root, a fold, split-screen, a keyboard attached,
- * "Don't keep activities") gets the manager its predecessor used, and so
- * does a return to a root opened earlier, so one vault never has two
- * restores or two Rust sessions with separate cycle gates: the cycle a
- * backgrounding stop is still finishing, a reset, a heal and a new
- * connect all wait on the same gate. Opening another root stops the
- * previous one's live sync gracefully. Main thread only. → live-sync.md
+ * The manager for [notesRoot], one per process. A recreated activity
+ * (Back at the root, a fold, split-screen, a keyboard attached, "Don't
+ * keep activities") gets the manager its predecessor used, so one
+ * vault never has two Rust sessions with separate cycle gates: the
+ * cycle a backgrounding stop is still finishing, a reset, a heal and a
+ * new connect all wait on the same gate. A different root gets a fresh
+ * manager, which reads the stored server and credentials anew, and the
+ * old one is retired. Main thread only. → live-sync.md
  */
 internal fun SyncManager.Companion.forVault(
     notesRoot: String,
     secure: SecureStore?,
     prefs: SharedPreferences?,
 ): SyncManager {
-    val previous = openRoot?.takeIf { it != notesRoot }?.let(managers::get)
-    previous?.client?.let { c -> previous.launchGracefulStop(c) }
-    openRoot = notesRoot
-    return managers.getOrPut(notesRoot) { SyncManager(secure, prefs) }
+    process?.let { (root, manager) ->
+        if (root == notesRoot) return manager
+        manager.retire()
+    }
+    return SyncManager(secure, prefs).also { process = notesRoot to it }
 }
 
-/** Forgets the process's managers. Tests only. */
+/** Ends a replaced manager for good: work queued on it is refused at once,
+ *  and once the operation in flight (a restore, a connect) is done its
+ *  session stops gracefully and is forgotten. The next manager's connect
+ *  waits for that, so the two never write one vault at the same time. */
+internal fun SyncManager.retire() {
+    storageMigrationGate.beginMigration()
+    track(this, scope.launch {
+        storageMigrationGate.runMigration {
+            client?.stopLiveAndWait()
+            forgetSession()
+        }
+    })
+}
+
+/** Forgets the process's manager. Tests only. */
 internal fun SyncManager.Companion.forgetProcessManager() {
-    managers.clear()
-    openRoot = null
+    process = null
     synchronized(drainingStops) { drainingStops.clear() }
 }
 
 /** Graceful stops still finishing, whichever manager or client began
  *  them. A client can be forgotten (a cancelled disconnect, a revoked
- *  hosted session) or a manager replaced (another root, then back) while
- *  its cycle still writes to the vault, so the wait cannot go through
- *  `client`. */
-private val drainingStops = mutableListOf<Job>()
+ *  hosted session) or a manager replaced while its cycle still writes to
+ *  the vault, so the wait cannot go through `client`. A retirement is
+ *  owned by its manager, which never waits for its own. */
+private val drainingStops = mutableListOf<Pair<SyncManager?, Job>>()
+
+private fun track(owner: SyncManager?, job: Job) {
+    synchronized(drainingStops) {
+        drainingStops.removeAll { it.second.isCompleted }
+        drainingStops += owner to job
+    }
+}
 
 /** Stops [c]'s live sync gracefully without waiting; [awaitDrainingStops]
  *  waits for it. */
 internal fun SyncManager.launchGracefulStop(c: SyncClient) {
-    val job = scope.launch { c.stopLiveAndWait() }
-    synchronized(drainingStops) {
-        drainingStops.removeAll { it.isCompleted }
-        drainingStops += job
-    }
+    track(null, scope.launch { c.stopLiveAndWait() })
 }
 
-/** Returns once every graceful stop begun so far has finished: a reset,
- *  a new session or a storage move waits here before touching the vault. */
-internal suspend fun awaitDrainingStops() {
-    synchronized(drainingStops) { drainingStops.toList() }.forEach { it.join() }
+/** Returns once every graceful stop and retirement begun so far has
+ *  finished, except this manager's own retirement (which waits for the
+ *  operation calling this): a reset, a new session or a storage move
+ *  waits here before touching the vault. */
+internal suspend fun SyncManager.awaitDrainingStops() {
+    synchronized(drainingStops) { drainingStops.filter { it.first !== this } }
+        .forEach { it.second.join() }
 }
 
 /**
