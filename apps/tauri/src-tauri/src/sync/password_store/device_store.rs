@@ -330,12 +330,12 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
                 self.file.delete(&deleted_while_away(account))
             }
             Err(e) if self.no_os_store(&e) => {
-                let held = if self.file.get(account)?.is_some() {
-                    HELD_IN_FILE
-                } else {
-                    "1"
-                };
-                self.file.set(&deleted_while_away(account), held)
+                // A repeated delete keeps the record that the file held it.
+                let tombstone = deleted_while_away(account);
+                let held = self.file.get(account)?.is_some()
+                    || self.file.get(&tombstone)?.as_deref() == Some(HELD_IN_FILE);
+                self.file
+                    .set(&tombstone, if held { HELD_IN_FILE } else { "1" })
             }
             Err(e) => Err(e),
         };

@@ -120,6 +120,9 @@ fn a_keyring_less_device_that_forgot_its_self_hosted_password_can_still_sign_in_
     let root = Path::new("/vault");
     set_impl(&store, root, "self-hosted-password").unwrap();
     delete_impl(&store, root).unwrap();
+    // A launch retries the delete (its session-token half failed): the
+    // record that the file held the password must survive it.
+    delete_impl(&store, root).unwrap();
 
     let secrets = KeyringVaultSecrets {
         root: root.into(),
