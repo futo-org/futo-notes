@@ -59,10 +59,6 @@
     {
       "location": "apps/android/app/src/main/java/com/futo/notes/sync/hosted/SubscriptionState.kt",
       "pattern": "fun hostedWebsiteName"
-    },
-    {
-      "location": "apps/android/app/src/main/java/com/futo/notes/sync/hosted/VaultPasswordStrength.kt",
-      "pattern": "fun vaultPasswordStrength"
     }
   ],
   "locks": [
@@ -72,10 +68,6 @@
     },
     {
       "path": "apps/android/app/src/test/java/com/futo/notes/sync/hosted/SubscriptionStateTest.kt",
-      "kind": "test"
-    },
-    {
-      "path": "apps/android/app/src/test/java/com/futo/notes/sync/hosted/VaultPasswordStrengthTest.kt",
       "kind": "test"
     }
   ]

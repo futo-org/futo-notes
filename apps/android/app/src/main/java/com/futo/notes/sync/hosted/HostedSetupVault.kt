@@ -1,37 +1,14 @@
 package com.futo.notes.sync.hosted
 
 import com.futo.notes.localization.LocalizedMessage
-import uniffi.futo_notes_ffi.HostedException
-
-suspend fun HostedSetupModel.createVault(vaultPassword: String) = step { setup ->
-    recoveryKey = setup.createVault(vaultPassword)
-    recoveryKeyReplaced = false
-    recoveryKeySaved = false
-    screen = HostedScreen.RECOVERY_KEY
-}
 
 /**
- * Opens the new-password screen. No round trip and no current secret asked:
- * this device holds the vault key already, and a device paired by QR never
- * knew the old password (ADR 0003, decision 10).
+ * Creates the vault. No password: Rust makes the vault key and a recovery
+ * key, keeps the recovery key in the secret store until it is confirmed, and
+ * the step read that follows lands on the save screen.
  */
-fun HostedSetupModel.beginChangeVaultPassword() {
-    errorMessage = null
-    screen = HostedScreen.CHANGE_VAULT_PASSWORD
-}
-
-/**
- * Re-wraps the password envelope and goes back to the account card.
- *
- * Rust re-wraps the same vault key, so every other device carries on with
- * what it already holds and is never told anything happened (parent spec
- * user story 33). A [HostedException.VaultKeyChangedElsewhere] leaves this
- * screen up with that sentence on it, because pressing the button again is
- * the whole remedy.
- */
-suspend fun HostedSetupModel.changeVaultPassword(newPassword: String) = step { setup ->
-    setup.changeVaultPassword(newPassword)
-    shell.announce(LocalizedMessage("sync.hosted.vaultPassword.change.changed"))
+suspend fun HostedSetupModel.createVault() = step { setup ->
+    setup.createVault()
     readStep(setup)
 }
 
@@ -40,14 +17,9 @@ suspend fun HostedSetupModel.changeVaultPassword(newPassword: String) = step { s
  * uses — the old one has stopped working by the time it appears.
  */
 suspend fun HostedSetupModel.newRecoveryKey() = step { setup ->
-    recoveryKey = setup.newRecoveryKey()
-    recoveryKeyReplaced = true
-    recoveryKeySaved = false
-    screen = HostedScreen.RECOVERY_KEY
+    setup.newRecoveryKey()
+    readStep(setup)
 }
-
-/** Leaves an account-card detour without doing anything. */
-suspend fun HostedSetupModel.backToAccount() = step { setup -> readStep(setup) }
 
 fun HostedSetupModel.copyRecoveryKey() {
     val key = recoveryKey ?: return
@@ -61,15 +33,12 @@ fun HostedSetupModel.shareRecoveryKey() {
     shell.share(key)
 }
 
-suspend fun HostedSetupModel.continueAfterRecoveryKey() {
-    recoveryKey = null
-    recoveryKeyReplaced = false
-    recoveryKeySaved = false
-    step { setup -> readStep(setup) }
-}
-
-suspend fun HostedSetupModel.unlockWithPassword(vaultPassword: String) = step { setup ->
-    setup.unlockWithVaultPassword(vaultPassword)
+/**
+ * The person ticked that they saved the key. Rust forgets it, and the step
+ * read lands on `Ready`, which starts the first sync as every door does.
+ */
+suspend fun HostedSetupModel.confirmRecoveryKeySaved() = step { setup ->
+    setup.confirmRecoveryKeySaved()
     readStep(setup)
 }
 

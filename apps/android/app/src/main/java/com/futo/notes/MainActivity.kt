@@ -81,6 +81,10 @@ class MainActivity : ComponentActivity() {
     // reacts when the off-main scan lands.
     internal val pendingCrashReports = mutableStateOf<List<CrashReporter.PendingCrashReport>>(emptyList())
 
+    // True once the launch check finds a hosted recovery key not yet confirmed
+    // saved: the shell opens the Sync screen, whose step read shows it again.
+    internal val unsavedRecoveryKey = mutableStateOf(false)
+
     // Vault wiring is DEFERRED until the storage location is known [app.md].
     // `store` is null while the first-run picker / lost-permission screen is up;
     // setContent shows the shell only once initVault has run. Resolved early in

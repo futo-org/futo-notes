@@ -29,7 +29,6 @@ import uniffi.futo_notes_ffi.hostedPortalSurface
 import uniffi.futo_notes_ffi.hostedPurchaseSurface
 import uniffi.futo_notes_ffi.hostedRedirectUri
 import uniffi.futo_notes_ffi.hostedReturnUri
-import uniffi.futo_notes_ffi.minVaultPasswordLength
 import uniffi.futo_notes_ffi.probeSignInFlow
 
 /**
@@ -65,9 +64,9 @@ class HostedSetupModel(
     internal val forgetEffect: suspend (HostedSetupClientInterface) -> Unit,
     /**
      * Started the moment this wizard reaches `READY`: the vault is unlocked, so
-     * a sync can run. Every door ends here — a vault password, a recovery key,
-     * or a paired device — because all three end with the same two secrets in
-     * the same place.
+     * a sync can run. Every door ends here — a created vault once its recovery
+     * key is saved, a recovery key, or a paired device — because all three end
+     * with the same two secrets in the same place.
      *
      * Run outside the step, because it is a whole sync cycle and the account
      * card must not wait behind one. Fired once per reached session (see
@@ -129,14 +128,9 @@ class HostedSetupModel(
      */
     internal val parseScanned: (HostedSetupClientInterface, String) -> ScannedPairing =
         { setup, code -> RustScannedPairing(setup.completePairing(code), setup) },
-    /** Rust's own minimum, so the Continue button and the engine agree. */
-    private val readMinimumVaultPasswordLength: () -> Int = {
-        minVaultPasswordLength().toInt()
-    },
     /**
      * The redirect this build signs in through, from the engine's rule. A
-     * parameter for the same reason as the password length: a JVM test has no
-     * native library to ask.
+     * parameter because a JVM test has no native library to ask.
      */
     internal val redirectUri: () -> String = { hostedRedirectUri(BuildConfig.HOSTED_DEV_REDIRECT) },
     /**
@@ -195,10 +189,10 @@ class HostedSetupModel(
         private set
 
     /**
-     * Non-null only while the save-it-now screen is up. Nothing persists it,
-     * nothing else reads it, and [continueAfterRecoveryKey] is the only thing
-     * that clears it. Rust hands it over once and keeps no copy, so once this is
-     * null there is no way to show it again.
+     * Non-null only while the save screen is up: Rust's `recoveryKeyToSave`,
+     * read each time the step lands there. Rust keeps the key in the secret
+     * store until [confirmRecoveryKeySaved], and forgets it then, so this is a
+     * view of Rust's record and never the only copy.
      */
     var recoveryKey by mutableStateOf<String?>(null)
         internal set
@@ -207,8 +201,19 @@ class HostedSetupModel(
     var recoveryKeyReplaced by mutableStateOf(false)
         internal set
 
-    var minimumVaultPasswordLength by mutableStateOf(12)
-        private set
+    /**
+     * The "I saved my recovery key" box, which alone enables Continue. View
+     * state: losing it only unticks the box.
+     */
+    var recoveryKeySaved by mutableStateOf(false)
+
+    /**
+     * False when the vault has no recovery-key wrapping (one set up by an
+     * earlier test version with a password only): the unlock screen then
+     * offers only the scan door.
+     */
+    var hasRecoveryKey by mutableStateOf(true)
+        internal set
 
     /**
      * The show side of pairing: this device is the new one, drawing a code for
@@ -239,14 +244,12 @@ class HostedSetupModel(
     var scannedPairing by mutableStateOf<ScannedPairing?>(null)
         internal set
 
-    var recoveryKeySaved by mutableStateOf(false)
-
     /**
      * Which door the unlock screen is showing. Set through [chooseDoor] rather
      * than written directly, because leaving the scan door has to stop a live
      * pairing wait — which only this object can do.
      */
-    var unlockDoor by mutableStateOf(UnlockDoor.VAULT_PASSWORD)
+    var unlockDoor by mutableStateOf(UnlockDoor.SCAN)
         internal set
 
     var selfHostedOpen by mutableStateOf(false)
@@ -309,19 +312,19 @@ class HostedSetupModel(
             screen = HostedScreen.UNAVAILABLE
             return@step
         }
-        minimumVaultPasswordLength = readMinimumVaultPasswordLength()
         readStep(setup)
     }
 
     /**
      * Whether hosted sync is still being set up, which is when "Use my own
-     * server" is offered. The account card and its detours are past that.
+     * server" is offered. The account card is past that, and so is the save
+     * screen: the vault exists by then, and that screen offers no way off it
+     * but Continue.
      */
     val settingUp: Boolean
         get() = when (screen) {
-            HostedScreen.ACCOUNT, HostedScreen.CHANGE_VAULT_PASSWORD,
+            HostedScreen.ACCOUNT, HostedScreen.RECOVERY_KEY,
             HostedScreen.PENDING_DELETION -> false
-            HostedScreen.RECOVERY_KEY -> !recoveryKeyReplaced
             else -> true
         }
 
@@ -334,7 +337,9 @@ class HostedSetupModel(
      * the server (ADR 0003, decision 3).
      */
     internal suspend fun readStep(setup: HostedSetupClientInterface) {
-        when (val current = setup.currentStep()) {
+        val current = setup.currentStep()
+        if (current !is SetupStep.SaveRecoveryKey) forgetShownRecoveryKey()
+        when (current) {
             is SetupStep.SignIn -> {
                 // Nothing below applies before there is a session, and asking
                 // for it would be a round trip that answers "not signed in". A
@@ -370,7 +375,21 @@ class HostedSetupModel(
             }
             is SetupStep.Subscribe -> screen = HostedScreen.SUBSCRIBE
             is SetupStep.CreateVault -> screen = HostedScreen.CREATE_VAULT
-            is SetupStep.Unlock -> screen = HostedScreen.UNLOCK
+            is SetupStep.SaveRecoveryKey -> {
+                // Rust answered this step because it holds the record, so a
+                // missing one is a race with another device, not a state.
+                val toSave = setup.recoveryKeyToSave()
+                    ?: throw IllegalStateException("SaveRecoveryKey with no recovery key to save")
+                if (toSave.recoveryKey != recoveryKey) recoveryKeySaved = false
+                recoveryKey = toSave.recoveryKey
+                recoveryKeyReplaced = toSave.replacesOld
+                screen = HostedScreen.RECOVERY_KEY
+            }
+            is SetupStep.Unlock -> {
+                hasRecoveryKey = current.hasRecoveryKey
+                if (!hasRecoveryKey && unlockDoor == UnlockDoor.RECOVERY_KEY) unlockDoor = UnlockDoor.SCAN
+                screen = HostedScreen.UNLOCK
+            }
             is SetupStep.Ready -> screen = HostedScreen.ACCOUNT
         }
         email = setup.session()?.email ?: ""
@@ -382,6 +401,13 @@ class HostedSetupModel(
             account = runCatching { setup.account() }.getOrNull()
             startConnect(setup)
         }
+    }
+
+    /** Drops the key this screen showed, once Rust's step has moved past it. */
+    private fun forgetShownRecoveryKey() {
+        recoveryKey = null
+        recoveryKeyReplaced = false
+        recoveryKeySaved = false
     }
 
     /**

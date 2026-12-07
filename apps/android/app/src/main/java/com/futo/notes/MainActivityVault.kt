@@ -67,6 +67,7 @@ internal fun MainActivity.initVault(root: File) {
     lifecycleScope.launch {
         withContext(Dispatchers.IO) { runCatching { announceDeviceIdentity(contentResolver) } }
         sync.restoreSession(s.rootPath)
+        reopenUnsavedRecoveryKey(s.rootPath)
     }
 
     // Crash-log scan [settings.md:43] — backgrounded, never gates render. Each
@@ -90,6 +91,20 @@ internal fun MainActivity.initVault(root: File) {
 
     store.value = s
     restoreStorePurchases()
+}
+
+/**
+ * A recovery key shown but not yet confirmed saved — the app was killed on the
+ * save screen — brings that screen back at launch, every launch, until it is
+ * confirmed. A local read, no network: Rust answers from the secret store.
+ * Sync itself is not held back; the vault key is already kept.
+ */
+private suspend fun MainActivity.reopenUnsavedRecoveryKey(root: String) {
+    if (!HostedSyncBuild.isEnabled) return
+    val unsaved = withContext(Dispatchers.IO) {
+        runCatching { hostedSetupForVault(secure, root).hasUnsavedRecoveryKey() }.getOrDefault(false)
+    }
+    if (unsaved) unsavedRecoveryKey.value = true
 }
 
 /**

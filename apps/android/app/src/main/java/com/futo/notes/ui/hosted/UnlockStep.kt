@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbRefusal
@@ -38,8 +37,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * The three doors into an existing vault, all on one screen so a person picks
- * whichever they can do right now (parent spec user story 19).
+ * The two doors into an existing vault, all on one screen so a person picks
+ * whichever they can do right now (parent spec user story 19): show a code for
+ * a device that already has the notes (the default), or type the recovery key.
+ * A vault with no recovery key — set up by an earlier test version with only a
+ * password — offers the first door alone and says why.
  *
  * The door is chosen through a callback rather than written directly because
  * leaving the scan door has to stop a live pairing wait, which only the model
@@ -48,12 +50,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun ColumnScope.UnlockStep(
     door: UnlockDoor,
+    /** False hides the recovery-key door: this vault has no recovery-key wrapping. */
+    hasRecoveryKey: Boolean,
     busy: Boolean,
     pairing: PairingState,
     pairingPayload: String?,
     pairingExpiresAt: String?,
     onDoor: (UnlockDoor) -> Unit,
-    onVaultPassword: suspend (String) -> Unit,
     onRecoveryKey: suspend (String) -> Unit,
     onShowPairingCode: suspend () -> Unit,
     onCancelPairing: () -> Unit,
@@ -62,43 +65,40 @@ fun ColumnScope.UnlockStep(
 ) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
-    var vaultPassword by remember { mutableStateOf("") }
     var typedRecoveryKey by remember { mutableStateOf("") }
 
-    // The open door's field is the Unlock button's one argument, typed in as a person
-    // would. The scan door's own controls are ShowPairingCode's.
+    val doors = if (hasRecoveryKey) UnlockDoor.entries else listOf(UnlockDoor.SCAN)
+
+    // The recovery-key door's field is the Unlock button's one argument, typed in as a
+    // person would. The scan door's own controls are ShowPairingCode's.
     PuppetVerbScope {
         buildList {
             add(
                 PuppetVerb("SelectUnlockMethod", required = listOf("method")) { arguments ->
                     val method = arguments.getString("method")
-                    val chosen = UnlockDoor.entries.firstOrNull { unlockMethod(it) == method }
-                        ?: throw PuppetVerbRefusal(400, "method is vaultPassword, recoveryKey or anotherDevice")
+                    val chosen = doors.firstOrNull { unlockMethod(it) == method }
+                        ?: throw PuppetVerbRefusal(
+                            400,
+                            "method is one of ${doors.joinToString { unlockMethod(it) }}",
+                        )
                     onDoor(chosen)
                 },
             )
-            if (door != UnlockDoor.SCAN) {
-                val field = if (door == UnlockDoor.VAULT_PASSWORD) "vaultPassword" else "recoveryKey"
+            if (door == UnlockDoor.RECOVERY_KEY) {
                 add(
                     PuppetVerb(
                         "UnlockVault",
-                        required = listOf(field),
+                        required = listOf("recoveryKey"),
                         controls = listOf(
-                            "sync.hosted.unlock.vaultPasswordLabel",
                             "sync.hosted.unlock.recoveryKeyLabel",
                             "sync.hosted.unlock.button",
                             "sync.working",
                         ),
                     ) { arguments ->
                         refuseWhileBusy(busy)
-                        val typed = arguments.getString(field)
-                        if (door == UnlockDoor.VAULT_PASSWORD) {
-                            vaultPassword = typed
-                            onVaultPassword(typed)
-                        } else {
-                            typedRecoveryKey = typed
-                            onRecoveryKey(typed)
-                        }
+                        val typed = arguments.getString("recoveryKey")
+                        typedRecoveryKey = typed
+                        onRecoveryKey(typed)
                     },
                 )
             }
@@ -110,7 +110,7 @@ fun ColumnScope.UnlockStep(
         explanation = "sync.hosted.unlock.body",
     )
 
-    UnlockDoor.entries.forEach { option ->
+    if (doors.size > 1) doors.forEach { option ->
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -131,31 +131,15 @@ fun ColumnScope.UnlockStep(
         }
     }
 
+    if (!hasRecoveryKey) {
+        Text(
+            localization.localizedText("sync.hosted.unlock.noRecoveryKey"),
+            style = FutoType.body,
+            color = c.textPrimary,
+        )
+    }
+
     when (door) {
-        UnlockDoor.VAULT_PASSWORD -> {
-            OutlinedTextField(
-                value = vaultPassword,
-                onValueChange = { vaultPassword = it },
-                label = {
-                    Text(localization.localizedText("sync.hosted.unlock.vaultPasswordLabel"))
-                },
-                placeholder = {
-                    Text(localization.localizedText("sync.hosted.unlock.vaultPasswordPlaceholder"))
-                },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    autoCorrectEnabled = false,
-                    capitalization = KeyboardCapitalization.None,
-                ),
-                shape = RoundedCornerShape(FutoRadius.md),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            UnlockButton(busy = busy, enabled = vaultPassword.isNotEmpty()) {
-                scope.launch { onVaultPassword(vaultPassword) }
-            }
-        }
         UnlockDoor.SCAN -> ShowPairingCode(
             pairing = pairing,
             payload = pairingPayload,
@@ -223,7 +207,6 @@ private fun UnlockButton(busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
 /** What the agent calls each door: SCAN is THIS device showing a code for another to
  *  scan, which a name with "scan" in it would read backwards. */
 private fun unlockMethod(door: UnlockDoor): String = when (door) {
-    UnlockDoor.VAULT_PASSWORD -> "vaultPassword"
     UnlockDoor.RECOVERY_KEY -> "recoveryKey"
     UnlockDoor.SCAN -> "anotherDevice"
 }

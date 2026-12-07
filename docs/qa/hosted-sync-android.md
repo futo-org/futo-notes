@@ -12,8 +12,9 @@ Five things in this flow only exist on a device:
 - the **process dying while the browser is in front**, which Rust survives because the
   sign-in in progress is in the Keystore-backed store before the tab opens;
 - the **Keystore-backed `SecureStore`**: the vault key, the session token, the rotating
-  storage refresh token, the sign-in in progress and the vault's account, every write a
-  `commit()` that raises when it did not reach disk;
+  storage refresh token, the sign-in in progress, the vault's account and a recovery key
+  not yet confirmed saved, every write a `commit()` that raises when it did not reach
+  disk;
 - the **flavor**: `direct` links to the web checkout and portal, `play` never does and
   always sells through Play Billing (Rust's `hosted_purchase_surface`, ADR 0005 and
   0007), whose sheet and Google's verdict need a license tester and a server with the
@@ -80,18 +81,34 @@ Clean up: `adb reverse --remove` each port you added, stop the stack, `just qa-r
    already says the choice is permanent).
 4. **Subscribe**: on `direct`, the button opens checkout in a tab; on `play` (until M5's
    Play Billing), the website is named in plain text with **I've subscribed**.
-5. Vault password, recovery key, **Continue** → the account card: email, _Stored in
-   <region>_, subscription, sync status, Change vault password, New recovery key, Scan
-   another device, Manage subscription (only where the portal may be linked), Devices,
-   Sign out, Delete account.
+5. **Create your vault**: no field, one **Create vault** button (`CreateVault`).
+   **Save your recovery key**: the key in 14 groups of 4, **Copy**, **Share**, the
+   warning, and **Continue** disabled until **I've saved my recovery key** is ticked
+   (`SetRecoveryKeySaved`). System Back does nothing and the Sync screen has no back
+   arrow; "Use my own server" is not offered.
+5a. **Killed before Continue.** Kill the app on that screen (`adb shell am force-stop
+    com.futo.notes.dev`) and launch it again with the `futo_hosted_server` extra. It
+    opens on the Sync screen by itself, on the same key, unticked.
+5b. Tick, **Continue** (`ContinueRecoveryKey`) → the account card: email, _Stored in
+    <region>_, subscription, sync status, New recovery key, Scan another device, Manage
+    subscription (only where the portal may be linked), Devices, Sign out, Delete
+    account. No Change vault password. A note written now syncs. Relaunching no longer
+    opens Sync.
+5c. **New recovery key** (`ReplaceRecoveryKey`) asks first (**Replace key**,
+    `ConfirmDialog`), then shows the save screen with _Your old recovery key stopped
+    working the moment this one appeared._
 
 ### 2. The other doors
 
-6. On an account that already has a vault: **Unlock your vault** with no region or
-   subscribe step. Vault password, recovery key (lower case, no dashes) and **Scan from
-   another device** each unlock it.
+6. On an account that already has a vault (or after **Forget this vault…** and signing
+   in again): **Unlock your vault** with no region or subscribe step, two doors, **Scan
+   from another device** selected and no code shown until its button is pressed. The
+   recovery key (lower case, no dashes) and **Scan from another device** each unlock it,
+   and neither shows a recovery key to save. A vault from an earlier test version with no
+   recovery key shows only the scan door and says why (`sync.hosted.unlock.noRecoveryKey`).
 7. **Scan another device** from the card reads another device's code, names it, and
-   **Send** unlocks it.
+   **Send** unlocks it. With no camera, or the camera refused, the screen says to type
+   the recovery key on the other device, or issue a new one here first.
 
 ### 3. A lapsed subscription
 
@@ -176,7 +193,7 @@ pointed at it. Test subscriptions renew every 5 minutes.
 17. **A new account.** On `play`, sign in as a new staging account and choose a region.
     The subscribe step shows **Subscribe on Google Play**, Play's price _$5.75 a month_
     and the renewal terms, and no website. Buy with the tester's test card
-    (`SubscribeInStore`). Expect: the wizard moves to **Choose a vault password**; on the
+    (`SubscribeInStore`). Expect: the wizard moves to **Create your vault**; on the
     server the entitlement is `play`, `sandbox`, bound to this account and
     **acknowledged by the server** — Play Console shows it acknowledged, and it is not
     refunded after three days (5 minutes on a test track).
