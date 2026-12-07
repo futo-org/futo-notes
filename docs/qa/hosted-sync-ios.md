@@ -106,7 +106,8 @@ Clean up: `hosted-stack.sh down` with the same variables, remove the server work
    (`CreateVault`) → **Save your recovery key**: the key in 14 groups of 4, **Copy**,
    **Share**, the warning, _Once you continue, you will not be shown this key again._,
    the toggle **I've saved my recovery key** and **Continue**, which stays disabled until
-   the toggle is on. No Cancel, no Back, no "Use my own server".
+   the toggle is on. No Cancel, no Done, no "Use my own server", and a swipe down leaves
+   the sheet up (`GoBack` answers 409).
    - Before turning the toggle on, kill the app and launch it again (keep
      `SIMCTL_CHILD_FUTO_HOSTED_SERVER` set). The Sync sheet opens by itself on the same
      screen with the same key. Opening Sync by hand shows it too.
