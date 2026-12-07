@@ -36,6 +36,7 @@ fn render_typescript_contract() -> String {
         .register::<PortalSurfaceOutput>()
         .register::<EntitlementOutcomeOutput>()
         .register::<SetupStepOutput>()
+        .register::<RecoveryKeyToSaveOutput>()
         .register::<PairingCodeOutput>()
         .register::<ScannedPairingOutput>()
         .register::<PairingOutcomeOutput>()

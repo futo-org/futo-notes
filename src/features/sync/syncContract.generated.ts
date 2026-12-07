@@ -175,9 +175,7 @@ export type HostedErrorOutput =
 // Creating a vault is an entitlement-gated write: subscribe first.
 { kind: "notEntitled" } | 
 // This account already has a vault. Unlock it rather than replacing it.
-{ kind: "vaultAlreadyExists" } | { kind: "noVault" } | { kind: "vaultPasswordTooShort"; minimum: number } | 
-// The one failure a person fixes by typing again.
-{ kind: "wrongVaultPassword" } | 
+{ kind: "vaultAlreadyExists" } | { kind: "noVault" } | 
 // Not a recovery key at all; caught on the device.
 { kind: "recoveryKeyFormat" } | 
 /**
@@ -320,6 +318,15 @@ export type PendingInviteOutput = {
 // `futo_notes_sync::HostedPortalSurface`.
 export type PortalSurfaceOutput = "linkOut" | "nameWebsite";
 
+/**
+ *  What the recovery-key save screen shows: the key, and whether it replaced an
+ *  older one (issued from the account card rather than at vault creation).
+ */
+export type RecoveryKeyToSaveOutput = {
+	recoveryKey: string,
+	replacesOld: boolean,
+};
+
 // A storage region. The choice is permanent.
 export type RegionOutput = {
 	id: string,
@@ -380,7 +387,19 @@ export type SetupStepOutput = { kind: "signIn" } |
 // The account is scheduled for deletion; offer restore.
 { kind: "pendingDeletion"; purgeAt: string } | 
 // Choose the storage region. The choice is permanent.
-{ kind: "chooseRegion" } | { kind: "subscribe" } | { kind: "createVault" } | { kind: "unlock" } | { kind: "ready" };
+{ kind: "chooseRegion" } | { kind: "subscribe" } | { kind: "createVault" } | 
+/**
+ *  This device holds a recovery key the person has not yet confirmed
+ *  saving. The key is read with `e2ee_hosted_recovery_key_to_save`, never
+ *  carried in the step.
+ */
+{ kind: "saveRecoveryKey" } | 
+/**
+ *  The vault exists and this device does not hold its key. A vault set up
+ *  by an earlier test build may have no recovery key, so only pairing opens
+ *  it here.
+ */
+{ kind: "unlock"; hasRecoveryKey: boolean } | { kind: "ready" };
 
 // How the app should log in to a server, read from its capability document.
 export type SignInFlowOutput = { kind: "hosted"; 

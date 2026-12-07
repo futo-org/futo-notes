@@ -393,7 +393,17 @@ pub(crate) enum SetupStepOutput {
     ChooseRegion,
     Subscribe,
     CreateVault,
-    Unlock,
+    /// This device holds a recovery key the person has not yet confirmed
+    /// saving. The key is read with `e2ee_hosted_recovery_key_to_save`, never
+    /// carried in the step.
+    SaveRecoveryKey,
+    /// The vault exists and this device does not hold its key. A vault set up
+    /// by an earlier test build may have no recovery key, so only pairing opens
+    /// it here.
+    #[serde(rename_all = "camelCase")]
+    Unlock {
+        has_recovery_key: bool,
+    },
     Ready,
 }
 
@@ -406,8 +416,38 @@ impl From<futo_notes_sync::SetupStep> for SetupStepOutput {
             SetupStep::ChooseRegion => Self::ChooseRegion,
             SetupStep::Subscribe => Self::Subscribe,
             SetupStep::CreateVault => Self::CreateVault,
-            SetupStep::Unlock => Self::Unlock,
+            SetupStep::SaveRecoveryKey => Self::SaveRecoveryKey,
+            SetupStep::Unlock { has_recovery_key } => Self::Unlock { has_recovery_key },
             SetupStep::Ready => Self::Ready,
+        }
+    }
+}
+
+/// What the recovery-key save screen shows: the key, and whether it replaced an
+/// older one (issued from the account card rather than at vault creation).
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RecoveryKeyToSaveOutput {
+    pub(crate) recovery_key: String,
+    pub(crate) replaces_old: bool,
+}
+
+/// Redacts the key, like the engine's record, so no log line can carry it.
+impl std::fmt::Debug for RecoveryKeyToSaveOutput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RecoveryKeyToSaveOutput")
+            .field("recovery_key", &"<redacted>")
+            .field("replaces_old", &self.replaces_old)
+            .finish()
+    }
+}
+
+impl From<futo_notes_sync::RecoveryKeyToSave> for RecoveryKeyToSaveOutput {
+    fn from(to_save: futo_notes_sync::RecoveryKeyToSave) -> Self {
+        Self {
+            recovery_key: to_save.recovery_key,
+            replaces_old: to_save.replaces_old,
         }
     }
 }
