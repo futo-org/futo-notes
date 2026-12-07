@@ -156,6 +156,25 @@ struct KeychainVaultSecretStoreTests {
         try store.deleteStorageRefreshToken()
     }
 
+    @Test("an unsaved recovery key is kept as Rust wrote it until Rust deletes it")
+    func pendingRecoveryKey() throws {
+        let store = makeStore(uniqueRoot())
+        defer { try? store.deletePendingRecoveryKey() }
+        #expect(try store.pendingRecoveryKey() == nil)
+
+        // Opaque to this shell: what Rust wrote is what it reads back.
+        let pending = #"{"key":"ABCD-EFGH","replaces_old":false}"#
+        try store.setPendingRecoveryKey(pending: pending)
+        #expect(try store.pendingRecoveryKey() == pending)
+        let replacement = #"{"key":"JKMN-PQRS","replaces_old":true}"#
+        try store.setPendingRecoveryKey(pending: replacement)
+        #expect(try store.pendingRecoveryKey() == replacement)
+
+        try store.deletePendingRecoveryKey()
+        #expect(try store.pendingRecoveryKey() == nil)
+        try store.deletePendingRecoveryKey()
+    }
+
     @Test("the fresh-sign-in flag is kept until cleared, and clearing it twice succeeds")
     func freshSignInFlag() throws {
         let store = makeStore(uniqueRoot())
@@ -178,13 +197,20 @@ struct KeychainVaultSecretStoreTests {
             try? store.deleteSessionToken()
             try? store.deleteStorageRefreshToken()
             try? store.deleteVaultAccount()
+            try? store.deletePendingRecoveryKey()
         }
         try store.setVaultKey(key: Data(repeating: 5, count: 32))
         try store.setSessionToken(token: "session")
         try store.setStorageRefreshToken(token: "refresh")
         try store.setVaultAccount(userId: "user-1")
+        try store.setPendingRecoveryKey(pending: #"{"key":"K","replaces_old":true}"#)
 
-        for slot in [Keychain.HostedSlot.vaultKey, .session, .storageRefreshToken, .vaultAccount] {
+        // An unsaved recovery key opens the vault as the vault key does, so it
+        // gets exactly the vault key's protection.
+        for slot in [
+            Keychain.HostedSlot.vaultKey, .session, .storageRefreshToken, .vaultAccount,
+            .pendingRecoveryKey,
+        ] {
             let item = try attributes(.hosted(slot, server: Self.server, notesRoot: root))
             #expect(
                 item[kSecAttrAccessible as String] as? String

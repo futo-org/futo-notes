@@ -1,15 +1,19 @@
 import Foundation
 
 /// Where this device keeps its hosted secrets — the vault key, the session
-/// token, the rotating storage refresh token, the sign-in in progress and the
-/// vault's account: the iOS Keychain, scoped to one notes root and the hosted
-/// server that issued them (`Keychain.Secret.hosted`).
+/// token, the rotating storage refresh token, the sign-in in progress, the
+/// vault's account and a recovery key not yet confirmed saved: the iOS
+/// Keychain, scoped to one notes root and the hosted server that issued them
+/// (`Keychain.Secret.hosted`).
 ///
 /// The engine names the secrets and decides when to read or write them
-/// (ADR 0003, decision 4); this only says where they live. The vault password
-/// is never among them — a device set up by password and one set up by a
-/// recovery key are indistinguishable afterwards, and neither is asked for
-/// anything again.
+/// (ADR 0003, decision 4); this only says where they live. A hosted vault has
+/// no password, so there is none among them.
+///
+/// The pending recovery key is opaque engine JSON holding the key itself, so
+/// it gets the vault key's protection and is never logged. Its presence is
+/// what "not yet confirmed" means; the engine deletes it on confirmation and
+/// when it forgets the vault.
 ///
 /// A missing entry is `nil`, never an error, because a device that has not
 /// been set up is the ordinary case. A refusal to *keep* a secret is an error,
@@ -120,6 +124,18 @@ final class KeychainVaultSecretStore: VaultSecretStore {
                 try Keychain.forget(secret(.freshSignIn))
             }
         }
+    }
+
+    func pendingRecoveryKey() throws -> String? {
+        try read { try Keychain.keptString(secret(.pendingRecoveryKey)) }
+    }
+
+    func setPendingRecoveryKey(pending: String) throws {
+        try write { try Keychain.keep(pending, secret(.pendingRecoveryKey)) }
+    }
+
+    func deletePendingRecoveryKey() throws {
+        try write { try Keychain.forget(secret(.pendingRecoveryKey)) }
     }
 
     func deleteSyncPassword() throws {

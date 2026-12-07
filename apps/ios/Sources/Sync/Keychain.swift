@@ -81,10 +81,11 @@ enum Keychain {
     }
 
     /// The hosted secrets: the vault key, the session token, the rotating
-    /// storage refresh token, the account the vault key belongs to and the
-    /// sign-in in progress (its PKCE verifier and `state`). Beside them, not a
-    /// secret: whether the next sign-in must ask for credentials, which signing
-    /// out sets and a completed sign-in clears.
+    /// storage refresh token, the account the vault key belongs to, the
+    /// sign-in in progress (its PKCE verifier and `state`) and a recovery key
+    /// the person has not yet confirmed saving. Beside them, not a secret:
+    /// whether the next sign-in must ask for credentials, which signing out
+    /// sets and a completed sign-in clears.
     enum HostedSlot: CaseIterable {
         case vaultKey
         case session
@@ -92,6 +93,7 @@ enum Keychain {
         case vaultAccount
         case pendingSignIn
         case freshSignIn
+        case pendingRecoveryKey
 
         /// Matches the desktop keyring's slot names (`password_store/mod.rs`).
         var prefix: String {
@@ -102,6 +104,7 @@ enum Keychain {
             case .vaultAccount: return "vault-account"
             case .pendingSignIn: return "sign-in-pending"
             case .freshSignIn: return "sign-in-fresh"
+            case .pendingRecoveryKey: return "recovery-key-pending"
             }
         }
 
@@ -113,6 +116,7 @@ enum Keychain {
             case .vaultAccount: return "vaultAccount"
             case .pendingSignIn: return "pendingSignIn"
             case .freshSignIn: return "freshSignIn"
+            case .pendingRecoveryKey: return "pendingRecoveryKey"
             }
         }
     }
