@@ -33,7 +33,7 @@ fn present() -> bool {
 
 /// A vault with no live sync checkpoint.
 fn never_connected() -> VaultConnected {
-    Box::new(|| false)
+    Box::new(|| Ok(false))
 }
 
 fn device<K: SecretStore>(keyring: K, os_store_present: fn() -> bool) -> DeviceStore<K, MemStore> {

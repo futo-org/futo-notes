@@ -18,7 +18,9 @@ fn hosted_vault(
             keyring,
             file: MemStore::default(),
             os_store_present: absent,
-            vault_connected: Box::new(move || connected.load(std::sync::atomic::Ordering::SeqCst)),
+            vault_connected: Box::new(move || {
+                Ok(connected.load(std::sync::atomic::Ordering::SeqCst))
+            }),
         }),
     }
 }
@@ -87,7 +89,7 @@ fn a_sign_in_begun_on_an_upgraded_vault_does_not_clear_the_account_check() {
             os_store_present: absent,
             vault_connected: {
                 let connected = connected.clone();
-                Box::new(move || connected.load(std::sync::atomic::Ordering::SeqCst))
+                Box::new(move || Ok(connected.load(std::sync::atomic::Ordering::SeqCst)))
             },
         }),
     };
@@ -97,4 +99,53 @@ fn a_sign_in_begun_on_an_upgraded_vault_does_not_clear_the_account_check() {
 
     assert!(this_vault.vault_key().is_err());
     assert!(this_vault.vault_account().is_err());
+}
+
+#[test]
+fn a_keyring_less_device_that_forgot_its_self_hosted_password_can_still_sign_in_to_hosted() {
+    // No keyring, ever: the vault connected to a self-hosted server (its
+    // password in the file), then Forget password left only that password's
+    // tombstone. The vault is still connected; its hosted secrets were never
+    // anywhere, so a first hosted sign-in must read them as absent.
+    let keyring = Switchable::new();
+    keyring.set_up(false);
+    let connected = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let file = std::sync::Arc::new(MemStore::default());
+    let store = DeviceStore {
+        keyring,
+        file: file.clone(),
+        os_store_present: absent,
+        vault_connected: Box::new(move || Ok(connected.load(std::sync::atomic::Ordering::SeqCst))),
+    };
+    let root = Path::new("/vault");
+    set_impl(&store, root, "self-hosted-password").unwrap();
+    delete_impl(&store, root).unwrap();
+
+    let secrets = KeyringVaultSecrets {
+        root: root.into(),
+        server: "https://hosted.example".to_owned(),
+        store: Box::new(store),
+    };
+    assert_eq!(secrets.vault_key().unwrap(), None);
+    assert_eq!(secrets.vault_account().unwrap(), None);
+}
+
+#[test]
+fn a_vault_whose_checkpoint_cannot_be_inspected_reads_as_out_of_reach() {
+    // The vault folder cannot be searched, so whether it is connected is
+    // unknown: with no keyring to ask, a hosted lookup is an error, not
+    // "nothing there".
+    let keyring = Switchable::new();
+    keyring.set_up(false);
+    let secrets = KeyringVaultSecrets {
+        root: "/vault".into(),
+        server: "https://hosted.example".to_owned(),
+        store: Box::new(DeviceStore {
+            keyring,
+            file: MemStore::default(),
+            os_store_present: absent,
+            vault_connected: Box::new(|| Err("permission denied".to_owned())),
+        }),
+    };
+    assert!(secrets.vault_key().is_err());
 }

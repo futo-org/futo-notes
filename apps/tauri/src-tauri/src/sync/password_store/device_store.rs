@@ -183,7 +183,7 @@ pub(super) struct DeviceStore<K, F> {
 }
 
 /// [`DeviceStore::vault_connected`]'s answer, asked when needed.
-pub(super) type VaultConnected = Box<dyn Fn() -> bool + Send + Sync>;
+pub(super) type VaultConnected = Box<dyn Fn() -> Result<bool, String> + Send + Sync>;
 
 impl<K: SecretStore, F: SecretStore> DeviceStore<K, F> {
     /// Whether a keyring error means there is no OS secret store to ask. One
@@ -226,18 +226,21 @@ impl<K: SecretStore, F: SecretStore> DeviceStore<K, F> {
     /// Whether `account`'s vault is connected but keeps none of its secrets in
     /// the file: an install that kept them in a keyring before this version,
     /// launched without one. Only this vault's own key or self-hosted password
-    /// shows the file is where it keeps them; a pending sign-in or another
-    /// vault's secret does not, or a sign-in to another account would pass
-    /// the account check.
+    /// (or the tombstone a forget left of it) shows the file is where it keeps
+    /// them; a pending sign-in or another vault's secret does not, or a
+    /// sign-in to another account would pass the account check. A connection
+    /// that cannot be checked is an error.
     fn kept_in_a_keyring_before(&self, account: &str) -> Result<bool, String> {
         let Some(evidence) = hosted_vault_evidence(account) else {
             return Ok(false);
         };
-        if !(self.vault_connected)() {
+        if !(self.vault_connected)()? {
             return Ok(false);
         }
         for kept in evidence {
-            if self.file.get(&kept)?.is_some() {
+            if self.file.get(&kept)?.is_some()
+                || self.file.get(&deleted_while_away(&kept))?.is_some()
+            {
                 return Ok(false);
             }
         }
@@ -409,7 +412,7 @@ pub(crate) fn secrets_dir(base: &Path) -> PathBuf {
 
 /// The store for this build, its fallback file under `base`.
 fn device_store_at(base: &Path) -> DeviceSecretStore {
-    with_vault_connected(base, Box::new(|| false))
+    with_vault_connected(base, Box::new(|| Ok(false)))
 }
 
 /// [`device_store_at`] for the hosted secrets of the vault at `root`, which
@@ -417,7 +420,10 @@ fn device_store_at(base: &Path) -> DeviceSecretStore {
 pub(super) fn hosted_device_store_at(base: &Path, root: PathBuf) -> DeviceSecretStore {
     with_vault_connected(
         base,
-        Box::new(move || futo_notes_sync::has_live_checkpoint(&root)),
+        Box::new(move || {
+            futo_notes_sync::has_live_checkpoint(&root)
+                .map_err(|error| format!("cannot tell whether this vault is connected: {error}"))
+        }),
     )
 }
 

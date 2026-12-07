@@ -275,8 +275,9 @@ fn ancestry_from_object_map(object_map: HashMap<String, ObjectState>) -> HashMap
 
 /// Whether `root` holds a live sync checkpoint: it is connected to a sync
 /// server, self-hosted or hosted. [`demote`] (sign out, disconnect) removes it.
-pub fn has_live_checkpoint(root: &Path) -> bool {
-    state_path(root).exists()
+/// An error is "cannot tell" (a folder that cannot be searched), never "no".
+pub fn has_live_checkpoint(root: &Path) -> std::io::Result<bool> {
+    state_path(root).try_exists()
 }
 
 pub fn demote(root: &Path) -> Result<(), String> {
