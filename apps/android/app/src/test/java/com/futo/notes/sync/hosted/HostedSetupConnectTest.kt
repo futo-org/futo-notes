@@ -28,9 +28,13 @@ class HostedSetupConnectTest {
         val wizard = model(setup, session = session)
 
         wizard.load()
-        // Every account-card detour ends in another read of the same step.
-        wizard.backToAccount()
-        wizard.backToAccount()
+        // The account card's one detour — a new recovery key, saved — ends in
+        // another read of the same step.
+        repeat(2) {
+            wizard.newRecoveryKey()
+            wizard.recoveryKeySaved = true
+            wizard.confirmRecoveryKeySaved()
+        }
 
         assertEquals(HostedScreen.ACCOUNT, wizard.screen)
         assertEquals(1, session.connects)
@@ -38,7 +42,7 @@ class HostedSetupConnectTest {
 
     @Test
     fun `a door landing on ready starts the sync`() = runBlocking {
-        for (door in listOf("vaultPassword", "recoveryKey", "pairing")) {
+        for (door in listOf("recoveryKey", "pairing")) {
             val setup = lockedSetup()
             val session = StandInSession()
             val wizard = model(setup, session = session)
@@ -48,8 +52,10 @@ class HostedSetupConnectTest {
             assertEquals("a locked device started a sync it cannot run", 0, session.connects)
 
             when (door) {
-                "vaultPassword" -> wizard.unlockWithPassword("a long enough one")
-                "recoveryKey" -> wizard.unlockWithRecoveryKey(setup.recoveryKey)
+                "recoveryKey" -> {
+                    wizard.chooseDoor(UnlockDoor.RECOVERY_KEY)
+                    wizard.unlockWithRecoveryKey(setup.recoveryKey)
+                }
                 else -> {
                     wizard.chooseDoor(UnlockDoor.SCAN)
                     wizard.showPairingCode()
@@ -62,7 +68,7 @@ class HostedSetupConnectTest {
     }
 
     @Test
-    fun `creating a vault starts the sync only once the key is saved`() = runBlocking {
+    fun `creating a vault starts the sync only once the recovery key is confirmed`() = runBlocking {
         val setup = StandInSetup()
         val session = StandInSession()
         val wizard = model(setup, session = session)
@@ -70,12 +76,18 @@ class HostedSetupConnectTest {
         wizard.load()
         wizard.signInThroughTheBrowser(setup)
         wizard.subscribe()
-        wizard.createVault("a long enough one")
+        wizard.createVault()
         assertEquals(HostedScreen.RECOVERY_KEY, wizard.screen)
         assertEquals("a sync started before the key was saved", 0, session.connects)
 
+        // Re-reading the step (a relaunch) stays on the save screen and still
+        // does not connect.
+        wizard.load()
+        assertEquals(HostedScreen.RECOVERY_KEY, wizard.screen)
+        assertEquals(0, session.connects)
+
         wizard.recoveryKeySaved = true
-        wizard.continueAfterRecoveryKey()
+        wizard.confirmRecoveryKeySaved()
 
         assertEquals(HostedScreen.ACCOUNT, wizard.screen)
         assertEquals(1, session.connects)
@@ -121,7 +133,6 @@ class HostedSetupConnectTest {
             },
             effectScope = effectScope(),
             probe = { SignInFlow.Hosted(sellsSubscriptions = true) },
-            readMinimumVaultPasswordLength = { 12 },
             redirectUri = { "tech.futo.notes.dev:/sign-in" },
             log = {},
         )

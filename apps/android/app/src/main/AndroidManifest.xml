@@ -23,7 +23,7 @@
     <!-- Reading a pairing QR code on an already-unlocked device (ADR 0003
          decision 5). Requested at the moment of use, on the scanner screen; a
          refusal is not a dead end, because the device being set up can still be
-         unlocked by typing the vault password. Declaring it also makes Android
+         unlocked by typing the recovery key. Declaring it also makes Android
          refuse the editor's ACTION_IMAGE_CAPTURE hand-off with a
          SecurityException unless it is held, so ImagePicker asks for it when
          the person takes a photo. -->

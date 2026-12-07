@@ -42,12 +42,6 @@ fun hostedErrorMessage(error: Throwable): LocalizedMessage = when (error) {
     is HostedException.VaultAlreadyExists ->
         LocalizedMessage("sync.hosted.errors.vaultAlreadyExists")
     is HostedException.NoVault -> LocalizedMessage("sync.hosted.errors.noVault")
-    is HostedException.VaultPasswordTooShort -> LocalizedMessage(
-        "sync.hosted.errors.vaultPasswordTooShort",
-        mapOf("minimum" to error.minimum.toLong()),
-    )
-    is HostedException.WrongVaultPassword ->
-        LocalizedMessage("sync.hosted.errors.wrongVaultPassword")
     is HostedException.RecoveryKeyFormat ->
         LocalizedMessage("sync.hosted.errors.recoveryKeyFormat")
     is HostedException.RecoveryKeyTypo -> LocalizedMessage("sync.hosted.errors.recoveryKeyTypo")

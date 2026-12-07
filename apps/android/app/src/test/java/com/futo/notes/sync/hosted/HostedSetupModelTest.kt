@@ -26,7 +26,7 @@ class HostedSetupModelTest {
     // ── The two wizard shapes ────────────────────────────────────────────
 
     @Test
-    fun `a fresh account walks sign in, subscribe, vault password, recovery key, account`() =
+    fun `a fresh account walks sign in, subscribe, create vault, recovery key, account`() =
         runBlocking {
             val setup = StandInSetup()
             val shell = StandInShell()
@@ -43,51 +43,57 @@ class HostedSetupModelTest {
             assertEquals(HostedScreen.CREATE_VAULT, wizard.screen)
             assertEquals(2, shell.openedUrls.size)
 
-            wizard.createVault("a long enough one")
+            wizard.createVault()
             assertEquals(HostedScreen.RECOVERY_KEY, wizard.screen)
             assertEquals(setup.recoveryKey, wizard.recoveryKey)
+            assertFalse(wizard.recoveryKeyReplaced)
 
             wizard.recoveryKeySaved = true
-            wizard.continueAfterRecoveryKey()
+            wizard.confirmRecoveryKeySaved()
             assertEquals(HostedScreen.ACCOUNT, wizard.screen)
             assertEquals("person@futo.org", wizard.email)
             assertNull(wizard.errorMessage)
         }
 
     @Test
-    fun `an account that already has a vault walks sign in, unlock, account`() = runBlocking {
-        val setup = StandInSetup().apply {
-            vaultHasKeyMaterial = true
-            entitled = true
+    fun `an account that already has a vault walks sign in, unlock by recovery key, account`() =
+        runBlocking {
+            val setup = StandInSetup().apply {
+                vaultHasKeyMaterial = true
+                entitled = true
+            }
+            val wizard = model(setup)
+
+            wizard.load()
+            wizard.signInThroughTheBrowser(setup)
+            assertEquals(HostedScreen.UNLOCK, wizard.screen)
+            // Scan is the default door: choosing it mints nothing until pressed.
+            assertEquals(UnlockDoor.SCAN, wizard.unlockDoor)
+            assertTrue(wizard.hasRecoveryKey)
+            assertFalse(setup.calls.contains("beginPairing"))
+
+            wizard.chooseDoor(UnlockDoor.RECOVERY_KEY)
+            wizard.unlockWithRecoveryKey("abcd efgh jkmn pqrs tvwx yz01 2345")
+
+            assertEquals(HostedScreen.ACCOUNT, wizard.screen)
+            assertTrue(setup.calls.contains("unlockWithRecoveryKey"))
+            // Unlocking issues no key, so there is nothing to save.
+            assertNull(wizard.recoveryKey)
+            // No subscribe step in this shape: reads are never entitlement-gated.
+            assertFalse(setup.calls.contains("beginCheckout"))
         }
-        val wizard = model(setup)
-
-        wizard.load()
-        wizard.signInThroughTheBrowser(setup)
-        assertEquals(HostedScreen.UNLOCK, wizard.screen)
-
-        wizard.unlockWithPassword("a long enough one")
-        assertEquals(HostedScreen.ACCOUNT, wizard.screen)
-        assertTrue(setup.calls.contains("unlockWithVaultPassword"))
-        // No subscribe step in this shape: reads are never entitlement-gated.
-        assertFalse(setup.calls.contains("beginCheckout"))
-    }
 
     @Test
-    fun `the recovery-key door reaches the same account screen`() = runBlocking {
-        val setup = StandInSetup().apply {
-            vaultHasKeyMaterial = true
-            entitled = true
-        }
+    fun `a vault with no recovery key offers only the scan door`() = runBlocking {
+        val setup = lockedSetup().apply { vaultOpensWithRecoveryKey = false }
         val wizard = model(setup)
+        wizard.chooseDoor(UnlockDoor.RECOVERY_KEY)
 
         wizard.load()
-        wizard.signInThroughTheBrowser(setup)
-        wizard.chooseDoor(UnlockDoor.RECOVERY_KEY)
-        wizard.unlockWithRecoveryKey("abcd efgh jkmn pqrs tvwx yz01 2345")
 
-        assertEquals(HostedScreen.ACCOUNT, wizard.screen)
-        assertTrue(setup.calls.contains("unlockWithRecoveryKey"))
+        assertEquals(HostedScreen.UNLOCK, wizard.screen)
+        assertFalse(wizard.hasRecoveryKey)
+        assertEquals(UnlockDoor.SCAN, wizard.unlockDoor)
     }
 
     // ── Where the wizard's position comes from ───────────────────────────
@@ -217,15 +223,17 @@ class HostedSetupModelTest {
     // ── The recovery key ─────────────────────────────────────────────────
 
     @Test
-    fun `the recovery key is shown once and there is no way back to it`() = runBlocking {
+    fun `the recovery key is shown until confirmed and never after`() = runBlocking {
         val setup = StandInSetup().apply { entitled = true }
         val shell = StandInShell()
         val wizard = model(setup, shell)
 
         wizard.load()
         wizard.signInThroughTheBrowser(setup)
-        wizard.createVault("a long enough one")
+        wizard.createVault()
         assertEquals(setup.recoveryKey, wizard.recoveryKey)
+        assertFalse(wizard.recoveryKeySaved)
+        assertFalse(wizard.settingUp)
 
         wizard.copyRecoveryKey()
         assertEquals(setup.recoveryKey, shell.clipboard)
@@ -234,16 +242,26 @@ class HostedSetupModelTest {
         wizard.shareRecoveryKey()
         assertEquals(setup.recoveryKey, shell.shared)
 
-        wizard.recoveryKeySaved = true
-        wizard.continueAfterRecoveryKey()
-        assertNull(wizard.recoveryKey)
-        assertFalse(wizard.recoveryKeySaved)
+        // Killed before confirming: a new model over the same engine — a cold
+        // start — lands on the same key, unticked.
+        val reopened = model(setup, shell)
+        reopened.load()
+        assertEquals(HostedScreen.RECOVERY_KEY, reopened.screen)
+        assertEquals(setup.recoveryKey, reopened.recoveryKey)
+        assertFalse(reopened.recoveryKeySaved)
+
+        reopened.recoveryKeySaved = true
+        reopened.confirmRecoveryKeySaved()
+        assertEquals(HostedScreen.ACCOUNT, reopened.screen)
+        assertNull(reopened.recoveryKey)
+        assertFalse(reopened.recoveryKeySaved)
+        assertFalse(setup.hasUnsavedRecoveryKey())
 
         // Asking the engine again is refused, so there is no second showing
         // even if a shell tried.
-        wizard.createVault("a long enough one")
-        assertNull(wizard.recoveryKey)
-        assertEquals("sync.hosted.errors.vaultAlreadyExists", wizard.errorMessage?.path)
+        reopened.createVault()
+        assertNull(reopened.recoveryKey)
+        assertEquals("sync.hosted.errors.vaultAlreadyExists", reopened.errorMessage?.path)
     }
 
     // ── Banners ──────────────────────────────────────────────────────────
