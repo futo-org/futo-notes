@@ -11,6 +11,8 @@
  *   - `hosted_stack` drives the hosted service — OIDC sign-in through
  *     mock-oidc, regions, receipts, billing — so it needs futo-notes-server's
  *     hosted test stack ($HOSTED_STACK_API_URL; scripts/lib/hosted-stack.mjs).
+ *     `hosted_agent_pairing` runs against the same stack: agent invites,
+ *     redemption and removal on the hosted service.
  *
  * This starts both on this worktree's own slot-derived ports, runs the suites
  * once, and stops what it started. The dev-mode server is the release
@@ -81,6 +83,8 @@ async function main() {
       'sse_live',
       '--test',
       'hosted_stack',
+      '--test',
+      'hosted_agent_pairing',
       '--no-run',
     ],
     { cwd: REPO_ROOT, stdio: 'inherit' },
@@ -126,6 +130,8 @@ async function main() {
       'futo-notes-sync',
       '--test',
       'hosted_stack',
+      '--test',
+      'hosted_agent_pairing',
       '--',
       '--ignored',
       ...extraTestArgs,
