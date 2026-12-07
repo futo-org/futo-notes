@@ -44,10 +44,10 @@ against_the_stub! {
     a_sign_in_to_another_account_is_refused_while_the_vault_key_is_held,
     // The vault doors.
     a_fresh_account_creates_a_vault,
-    the_recovery_key_cannot_be_asked_for_twice,
+    the_recovery_key_is_shown_until_confirmed_and_never_after,
     creating_a_vault_without_a_subscription_is_refused,
-    a_short_vault_password_is_refused_before_anything_is_written,
-    a_second_device_unlocks_with_the_vault_password,
+    a_killed_create_resumes_on_the_save_screen,
+    a_create_killed_before_its_write_starts_over,
     a_second_device_unlocks_with_the_recovery_key,
     quitting_mid_wizard_resumes_at_the_right_step,
     signing_out_forgets_the_key_the_token_and_the_live_state,
@@ -67,15 +67,18 @@ against_the_stub! {
     another_accounts_live_pairing_is_refused,
     // Stub-only: the real relay's window is a fixed five minutes.
     an_expired_pairing_code_is_its_own_error,
-    // Changing the vault password, and issuing a new recovery key.
-    a_new_vault_password_replaces_the_old_one,
-    changing_the_vault_password_keeps_the_recovery_key_working,
+    // Issuing a new recovery key.
     a_new_recovery_key_invalidates_the_old_one,
-    a_stale_key_revision_is_refused_and_clears_on_retry,
     a_stale_recovery_key_revision_is_refused,
-    a_locked_device_cannot_change_the_vault_password,
-    changing_the_vault_password_leaves_another_device_untouched,
-    changing_the_vault_password_leaves_another_device_syncing,
+    a_pending_key_replaced_elsewhere_is_dropped,
+    a_locked_device_cannot_issue_a_new_recovery_key,
+    a_new_recovery_key_leaves_another_device_untouched,
+    // Vaults an earlier client wrapped under a vault password.
+    a_legacy_vault_unlocks_by_its_recovery_key_and_is_moved,
+    a_legacy_vault_without_a_recovery_key_offers_only_pairing,
+    an_unlocked_device_gives_a_bare_password_vault_a_recovery_key,
+    a_lapsed_legacy_vault_still_reaches_ready,
+    a_lapsed_bare_password_vault_still_reaches_ready,
     // The regional transport: blobs in the region, rotating storage tokens,
     // receipts, batches, billing, and the account states that stop sync.
     a_note_round_trips_through_the_region,

@@ -111,17 +111,17 @@ impl Http {
     }
 
     /// `PUT …/key` carrying the revision token the material was last read at:
-    /// the **re-wrap** shape, which a change of vault password and a new
-    /// recovery key both take.
+    /// the **re-wrap** shape, which a new recovery key and the move of an
+    /// earlier client's vault onto its recovery key both take.
     ///
     /// A stale token comes back as [`KeyRewrap::Stale`] rather than as an
     /// error, because the server sends the authoritative material with the
     /// `409` and the whole remedy is to re-wrap from that one instead.
     ///
-    /// The body is the material plus `previous_key_updated_at`. Both envelopes
-    /// go in every write — there is no way to address one on its own, and
-    /// omitting the recovery fields deletes the recovery envelope rather than
-    /// leaving it alone (server ADR 0006, rule 2).
+    /// The body is the material plus `previous_key_updated_at`. The write
+    /// replaces all of the key material: omitting the recovery fields deletes a
+    /// stored recovery envelope rather than leaving it alone (server ADR 0006,
+    /// rule 2).
     pub async fn rewrap_key(
         &self,
         collection: &str,

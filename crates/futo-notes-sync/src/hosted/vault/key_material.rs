@@ -65,9 +65,9 @@ impl HostedSetup {
         *self.key_material.lock().expect("hosted key material lock") = material;
     }
 
-    /// Writes both envelopes in one request, which is the only shape the
-    /// server offers: omitting the recovery fields would delete the recovery
-    /// envelope rather than leave it alone (server ADR 0006, rule 2).
+    /// Claims the vault: writes its whole key material, with no revision
+    /// token. Recovery fields are never sent; a write without them deletes any
+    /// recovery envelope an earlier client stored (server ADR 0006, rule 2).
     ///
     /// The answer is the **authoritative** material, which is not always what
     /// was sent — a claim that loses a race gets the winner's back.
@@ -127,8 +127,8 @@ pub(super) fn crypto(error: E2eeError) -> HostedError {
     HostedError::Crypto(error.to_string())
 }
 
-/// Runs crypto off the async runtime. Argon2id at 64 MiB is tens of
-/// milliseconds of solid CPU; on the runtime it would stall every other task.
+/// Runs crypto off the async runtime, where a key derivation would stall
+/// every other task.
 /// The work's own failure stays inside `T`, so each caller names the one
 /// `E2eeError` that is a person's mistake rather than the engine's.
 pub(super) async fn blocking<T, F>(work: F) -> Result<T, HostedError>

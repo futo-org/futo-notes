@@ -1,5 +1,5 @@
 //! Hosted sync setup: sign in with FUTO, choose a region, subscribe, and the
-//! three vault doors.
+//! two vault doors.
 //!
 //! [`HostedSetup`] owns the whole sequence. A shell calls the steps this type
 //! hands out and does only what Rust cannot: open a URL in a browser or auth
@@ -48,7 +48,7 @@ pub use secrets::VaultSecrets;
 pub use sign_in::{
     app_redirect_uri, loopback_redirect_uri, DEV_REDIRECT_SCHEME, RELEASE_REDIRECT_SCHEME,
 };
-pub use vault::{SetupStep, MIN_VAULT_PASSWORD_CHARS};
+pub use vault::{RecoveryKeyToSave, SetupStep};
 
 /// Who is signed in, and the token that proves it.
 ///
@@ -107,14 +107,14 @@ pub struct HostedSetup {
     /// wizard remembers anything: it is re-resolved by a fresh setup.
     collection_id: Mutex<Option<String>>,
     /// Where this device keeps the vault key, the session and storage refresh
-    /// tokens, and a sign-in in progress. Absent on a setup built only to
+    /// tokens, a sign-in in progress, and a recovery key still to save. Absent on a setup built only to
     /// probe or list regions.
     secrets: Option<std::sync::Arc<dyn VaultSecrets>>,
     /// The vault's key material as this device last saw it, holding the
     /// revision token that read came with. A re-wrap is guarded by the
     /// revision the *person* was looking at when they pressed the button —
     /// re-reading at the moment of the write instead would quietly overwrite a
-    /// change another device made while they were typing.
+    /// change another device made meanwhile.
     key_material: Mutex<Option<futo_notes_core::e2ee::KeyMaterial>>,
 
     /// The pairing this device is showing a code for, if any: its one-time

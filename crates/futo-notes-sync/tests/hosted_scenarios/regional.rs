@@ -13,6 +13,8 @@ use super::*;
 /// A device signed in, holding the vault key, and connected to sync.
 pub(crate) struct Connected {
     pub(crate) secrets: Arc<DeviceSecrets>,
+    /// The vault's recovery key, on the device that created it.
+    pub(crate) recovery_key: Option<String>,
     pub(crate) setup: Arc<HostedSetup>,
     pub(crate) sync: SyncSession,
     pub(crate) root: PathBuf,
@@ -38,25 +40,31 @@ impl Drop for Connected {
     }
 }
 
-/// The first device: subscribes, creates the vault, and connects. Every
-/// scenario is a new account, on the stub and on the real stack alike.
+/// The first device: subscribes, creates the vault, saves its recovery key,
+/// and connects. Every scenario is a new account, on the stub and on the real
+/// stack alike.
 pub(crate) async fn first_device(base: &str) -> Connected {
     let secrets = DeviceSecrets::new();
     let setup = device_signed_in(base, &secrets).await;
     entitled(&setup).await;
-    setup
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
-    connect(setup, secrets).await
+    let recovery_key = create_and_save(&setup).await;
+    let mut connected = connect(setup, secrets).await;
+    connected.recovery_key = Some(recovery_key);
+    connected
 }
 
-/// Another device on the same account: unlocks with the vault password.
-pub(crate) async fn second_device(base: &str) -> Connected {
+/// Another device on the same account: unlocks with the first device's
+/// recovery key.
+pub(crate) async fn second_device(base: &str, first: &Connected) -> Connected {
     let secrets = DeviceSecrets::new();
     let setup = device_signed_in(base, &secrets).await;
     setup
-        .unlock_with_vault_password(VAULT_PASSWORD)
+        .unlock_with_recovery_key(
+            first
+                .recovery_key
+                .as_deref()
+                .expect("the first device's key"),
+        )
         .await
         .expect("unlock");
     connect(setup, secrets).await
@@ -71,6 +79,7 @@ async fn connect(setup: Arc<HostedSetup>, secrets: Arc<DeviceSecrets>) -> Connec
         .expect("connect sync");
     Connected {
         secrets,
+        recovery_key: None,
         setup,
         sync,
         root,
@@ -116,7 +125,7 @@ pub async fn a_note_round_trips_through_the_region(base: &str) {
         "the region endpoint was not kept beside the token"
     );
 
-    let laptop = second_device(base).await;
+    let laptop = second_device(base, &phone).await;
     let pulled = laptop.sync().await.expect("laptop sync");
     assert!(pulled.failures.is_empty(), "{:?}", pulled.failures);
     assert_eq!(
@@ -254,7 +263,7 @@ pub async fn stub_no_region_is_its_own_error(base: &str) {
     let secrets = DeviceSecrets::new();
     let setup = signed_in_device(base, &secrets).await;
     entitled(&setup).await;
-    setup.create_vault(VAULT_PASSWORD).await.unwrap();
+    create_and_save(&setup).await;
     let phone = connect(setup, secrets).await;
     phone.write("note.md", "hello");
     let error = phone.sync().await.unwrap_err();
@@ -341,7 +350,7 @@ pub async fn a_pending_deletion_stops_sync_until_restored(base: &str) {
 /// same notes through on the next cycle, with no sign-in and no new device.
 pub async fn a_lapsed_account_reads_and_writes_again_once_resubscribed(base: &str) {
     let phone = first_device(base).await;
-    let laptop = second_device(base).await;
+    let laptop = second_device(base, &phone).await;
     phone.write("before.md", "paid for");
     assert_eq!(
         phone.sync().await.expect("sync while subscribed").uploaded,
@@ -393,7 +402,7 @@ pub async fn a_first_sync_of_many_notes_goes_up_as_a_batch(base: &str) {
     assert_eq!(pushed.uploaded, 12, "{pushed:?}");
     assert!(pushed.failures.is_empty(), "{:?}", pushed.failures);
 
-    let laptop = second_device(base).await;
+    let laptop = second_device(base, &phone).await;
     laptop.sync().await.expect("laptop sync");
     for index in 0..12 {
         assert_eq!(

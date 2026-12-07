@@ -25,9 +25,9 @@ pub use hosted::{
     hosted_server, loopback_redirect_uri, probe_sign_in_flow, Account, AccountDeletion,
     AccountUsage, BillingRails, BillingSource, BillingStatus, EntitlementOutcome,
     HostedDistribution, HostedError, HostedPortalSurface, HostedPurchaseSurface, HostedSession,
-    HostedSetup, PairingCode, PairingOutcome, PairingRequest, PollSchedule, Region, RevokeOutcome,
-    SetupStep, SignInFlow, VaultSecrets, WaitRequest, DEV_REDIRECT_SCHEME, HOSTED_SERVER,
-    HOSTED_SUBSCRIPTION_PRODUCT_ID, MIN_VAULT_PASSWORD_CHARS, RELEASE_REDIRECT_SCHEME,
+    HostedSetup, PairingCode, PairingOutcome, PairingRequest, PollSchedule, RecoveryKeyToSave,
+    Region, RevokeOutcome, SetupStep, SignInFlow, VaultSecrets, WaitRequest, DEV_REDIRECT_SCHEME,
+    HOSTED_SERVER, HOSTED_SUBSCRIPTION_PRODUCT_ID, RELEASE_REDIRECT_SCHEME,
 };
 pub use journal::SyncTrigger;
 pub use open_note::{classify_open_note, KeepDraftReason, OpenNoteDisposition, OpenNoteFacts};
