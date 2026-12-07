@@ -170,12 +170,19 @@ impl<K: SecretStore, F: SecretStore> DeviceStore<K, F> {
         !error.starts_with(KEYRING_REFUSED) && !(self.os_store_present)()
     }
 
-    /// Notes, once, that the keyring answered: from then on its absence is an
-    /// unknown, not an empty store. Best effort.
-    fn note_keyring_reached(&self) {
-        if matches!(self.file.get(KEYRING_USED), Ok(None)) {
-            let _ = self.file.set(KEYRING_USED, "1");
+    /// Records, once, that the keyring answered: from then on its absence is
+    /// an unknown, not an empty store. Required before a file copy is moved
+    /// out, or a later launch with no keyring would read it as absent.
+    fn record_keyring_reached(&self) -> Result<(), String> {
+        if self.file.get(KEYRING_USED)?.is_none() {
+            self.file.set(KEYRING_USED, "1")?;
         }
+        Ok(())
+    }
+
+    /// [`Self::record_keyring_reached`], best effort.
+    fn note_keyring_reached(&self) {
+        let _ = self.record_keyring_reached();
     }
 
     /// What this device knows of `account` with no keyring to ask.
@@ -223,7 +230,9 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
                     return Ok(if deleted_since { None } else { found });
                 };
                 // Best effort: if the move fails the file still has it.
-                if self.keyring.set(account, &secret).is_ok() {
+                if self.keyring.set(account, &secret).is_ok()
+                    && self.record_keyring_reached().is_ok()
+                {
                     let _ = self.file.delete(account);
                 }
                 Ok(Some(secret))
@@ -243,6 +252,7 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
         if let Some(saved) = self.file.get(account)? {
             match self.keyring.set(account, &saved) {
                 Ok(()) => {
+                    self.record_keyring_reached()?;
                     self.file.delete(&deleted_while_away(account))?;
                     self.file.delete(account)?;
                 }

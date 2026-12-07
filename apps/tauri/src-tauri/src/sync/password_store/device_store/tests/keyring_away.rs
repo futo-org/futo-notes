@@ -288,3 +288,54 @@ fn a_keyring_write_never_lands_beside_an_older_file_copy() {
         Some("saved-while-away".to_owned())
     );
 }
+
+/// A file that cannot record that a keyring answered.
+struct MarkerRefusingFile(MemStore);
+
+impl SecretStore for MarkerRefusingFile {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        self.0.get(account)
+    }
+    fn set(&self, account: &str, secret: &str) -> Result<(), String> {
+        if account == KEYRING_USED {
+            return Err("disk full".to_owned());
+        }
+        self.0.set(account, secret)
+    }
+    fn delete(&self, account: &str) -> Result<(), String> {
+        self.0.delete(account)
+    }
+}
+
+#[test]
+fn a_file_copy_stays_until_the_file_records_that_a_keyring_answered() {
+    // A device that has only used the file meets a keyring for the first
+    // time. If the file copy went before the file noted that a keyring now
+    // holds secrets, a later launch with no keyring would read the account
+    // as absent (a hosted vault as unclaimed) rather than out of reach.
+    let account = account_for(Path::new("/vault")).unwrap();
+    let saved = Some("saved-while-away".to_owned());
+    let file_only_device = || {
+        let keyring = Switchable::new();
+        let file = MarkerRefusingFile(MemStore::default());
+        file.set(&account, "saved-while-away").unwrap();
+        let store = DeviceStore {
+            keyring: keyring.clone(),
+            file,
+            os_store_present: absent,
+        };
+        (keyring, store)
+    };
+
+    // A write with the keyring back.
+    let (keyring, store) = file_only_device();
+    assert!(store.set(&account, "rotated").is_err());
+    keyring.set_up(false);
+    assert_eq!(store.get(&account), Ok(saved.clone()));
+
+    // A read with the keyring back.
+    let (keyring, store) = file_only_device();
+    assert_eq!(store.get(&account), Ok(saved.clone()));
+    keyring.set_up(false);
+    assert_eq!(store.get(&account), Ok(saved));
+}
