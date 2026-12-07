@@ -63,8 +63,8 @@ against_the_stack! {
 /// The person's device: signed in, subscribed, with a vault, connected.
 ///
 /// The one place this file makes a vault. It goes through the scenarios'
-/// own `first_device`, so whatever that helper needs to make one (a vault
-/// password today) is its concern, not this file's.
+/// own `first_device`, so whatever that helper needs to make one (creating
+/// the vault and confirming its recovery key) is its concern, not this file's.
 async fn owner_with_a_vault(base: &str) -> Connected {
     hosted_scenarios::first_device(base).await
 }
