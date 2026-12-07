@@ -1014,6 +1014,87 @@
           "title": "Appareils connectés",
           "body": "Déconnecter un appareil l’empêche de se synchroniser jusqu’à ce qu’il se reconnecte. Ses notes restent sur l’appareil."
         }
+      },
+      "serverInfo": {
+        "heading": "Votre serveur",
+        "version": "Version du serveur",
+        "versionUnknown": "Inconnue",
+        "updateLink": "Comment mettre à jour votre serveur",
+        "tooOldForPairing": "Votre serveur doit être mis à jour avant que vous puissiez associer des agents. Les notes continuent de se synchroniser normalement."
+      },
+      "pairing": {
+        "sectionHeading": "Accès",
+        "open": "Associer un appareil ou un agent",
+        "title": "Associer un appareil ou un agent",
+        "intro": "Vous obtiendrez un prompt à coller dans votre agent. Il laisse entrer un seul agent, une seule fois.",
+        "accessHeading": "Que peut-il faire ?",
+        "accessRead": "Lire toutes les notes",
+        "accessReadDetail": "Il ne peut rien modifier",
+        "accessWrite": "Lire et écrire toutes les notes",
+        "accessWriteDetail": "Il peut ajouter, modifier, renommer et déplacer des notes",
+        "createInvite": "Créer une invitation",
+        "creating": "Création de l’invitation…",
+        "finePrint": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Fonctionne une seule fois. Expire au bout de {minutes} minute si elle n’est pas utilisée.",
+            "other": "Fonctionne une seule fois. Expire au bout de {minutes} minutes si elle n’est pas utilisée."
+          }
+        },
+        "readyTitle": "Invitation prête",
+        "pasteHint": "Collez ceci dans votre agent.",
+        "copyPrompt": "Copier le prompt",
+        "copied": "Copié",
+        "waiting": "En attente de connexion · {remaining}",
+        "cancelInvite": "Annuler l’invitation",
+        "connectedTitle": "{deviceName} connecté",
+        "accessLabel": "Accès",
+        "connectedLabel": "Connecté",
+        "connectedValue": "{time} · {ipAddress}",
+        "serverSaw": "votre serveur a vu",
+        "notExpected": "Ce n’est pas ce que vous attendiez ? Retirez-le maintenant.",
+        "expiredTitle": "Cette invitation a expiré",
+        "expiredBody": "Personne ne l’a utilisée. Créez-en une nouvelle quand votre agent est prêt.",
+        "newInvite": "Créer une nouvelle invitation",
+        "promptRead": "Connecte-toi à mon FUTO Notes. Si le client en ligne de commande futo-notes n’est pas installé, installe-le d’abord (marche à suivre : {cliUrl}). Exécute ensuite :\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nChoisis un nom que je reconnaîtrai : il apparaît dans ma liste d’appareils. Le lien ne fonctionne qu’une fois et expire dans {minutes} minutes. Il donne un accès en lecture seule à toutes mes notes.",
+        "promptWrite": "Connecte-toi à mon FUTO Notes. Si le client en ligne de commande futo-notes n’est pas installé, installe-le d’abord (marche à suivre : {cliUrl}). Exécute ensuite :\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nChoisis un nom que je reconnaîtrai : il apparaît dans ma liste d’appareils. Le lien ne fonctionne qu’une fois et expire dans {minutes} minutes. Il donne un accès en lecture et écriture à toutes mes notes.",
+        "errorNetwork": "Impossible de joindre votre serveur. Vérifiez votre connexion et réessayez.",
+        "errorGeneric": "Impossible de créer l’invitation. Réessayez.",
+        "usedTitle": "Invitation utilisée",
+        "expiredScreenTitle": "Invitation expirée"
+      },
+      "access": {
+        "title": "Appareils et accès",
+        "devicesHeading": "Vos appareils",
+        "agentsHeading": "Agents IA",
+        "invitesHeading": "Invitations inutilisées",
+        "thisDevice": "Cet appareil",
+        "unnamedDevice": "Appareil sans nom",
+        "lastUsed": "Dernière utilisation : {time}",
+        "agentRead": "Lecture · toutes les notes · Dernière utilisation : {time}",
+        "agentWrite": "Lecture et écriture · toutes les notes · Dernière utilisation : {time}",
+        "accessRead": "Lecture · toutes les notes",
+        "accessWrite": "Lecture et écriture · toutes les notes",
+        "inviteRead": "Invitation · Lire toutes les notes",
+        "inviteWrite": "Invitation · Lire et écrire toutes les notes",
+        "inviteExpires": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Expire dans {minutes} minute",
+            "other": "Expire dans {minutes} minutes"
+          }
+        },
+        "noAgents": "Aucun agent pour le moment.",
+        "connectedLabel": "Connecté",
+        "fromLabel": "Depuis",
+        "lastUsedLabel": "Dernière utilisation",
+        "remove": "Retirer l’accès",
+        "removeTitle": "Retirer {deviceName} ?",
+        "removeBody": "Il ne pourra plus se synchroniser. Les notes qu’il a déjà téléchargées restent sur cette machine.",
+        "removeConfirm": "Retirer",
+        "loadFailed": "Impossible de charger les appareils et les accès. Réessayez.",
+        "removeFailed": "Impossible de retirer l’accès. Réessayez.",
+        "retry": "Réessayer"
       }
     },
     "storage": {

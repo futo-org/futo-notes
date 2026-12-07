@@ -1014,6 +1014,87 @@
           "title": "Angemeldete Geräte",
           "body": "Wenn du ein Gerät abmeldest, synchronisiert es nicht mehr, bis es sich wieder anmeldet. Seine Notizen bleiben darauf erhalten."
         }
+      },
+      "serverInfo": {
+        "heading": "Dein Server",
+        "version": "Serverversion",
+        "versionUnknown": "Unbekannt",
+        "updateLink": "So aktualisierst du deinen Server",
+        "tooOldForPairing": "Dein Server muss aktualisiert werden, bevor du Agenten koppeln kannst. Notizen werden weiterhin wie bisher synchronisiert."
+      },
+      "pairing": {
+        "sectionHeading": "Zugriff",
+        "open": "Gerät oder Agent koppeln",
+        "title": "Gerät oder Agent koppeln",
+        "intro": "Du erhältst einen Prompt, den du in deinen Agenten einfügst. Er lässt genau einen Agenten ein, einmalig.",
+        "accessHeading": "Was darf er tun?",
+        "accessRead": "Alle Notizen lesen",
+        "accessReadDetail": "Er kann nichts ändern",
+        "accessWrite": "Alle Notizen lesen und schreiben",
+        "accessWriteDetail": "Er kann Notizen hinzufügen, bearbeiten, umbenennen und verschieben",
+        "createInvite": "Einladung erstellen",
+        "creating": "Einladung wird erstellt…",
+        "finePrint": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Funktioniert einmal. Läuft nach {minutes} Minute ab, wenn sie unbenutzt bleibt.",
+            "other": "Funktioniert einmal. Läuft nach {minutes} Minuten ab, wenn sie unbenutzt bleibt."
+          }
+        },
+        "readyTitle": "Einladung bereit",
+        "pasteHint": "Füge dies in deinen Agenten ein.",
+        "copyPrompt": "Prompt kopieren",
+        "copied": "Kopiert",
+        "waiting": "Warten auf die Verbindung · {remaining}",
+        "cancelInvite": "Einladung abbrechen",
+        "connectedTitle": "{deviceName} verbunden",
+        "accessLabel": "Zugriff",
+        "connectedLabel": "Verbunden",
+        "connectedValue": "{time} · {ipAddress}",
+        "serverSaw": "dein Server hat gesehen",
+        "notExpected": "Nicht, was du erwartet hast? Entferne es jetzt.",
+        "expiredTitle": "Diese Einladung ist abgelaufen",
+        "expiredBody": "Niemand hat sie benutzt. Erstelle eine neue, wenn dein Agent bereit ist.",
+        "newInvite": "Neue Einladung erstellen",
+        "promptRead": "Verbinde dich mit meinem FUTO Notes. Falls der futo-notes-Kommandozeilenclient nicht installiert ist, installiere ihn zuerst (Anleitung: {cliUrl}). Führe dann Folgendes aus:\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nWähle einen Namen, den ich wiedererkenne: Er erscheint in meiner Geräteliste. Der Link funktioniert einmal und läuft in {minutes} Minuten ab. Er gewährt Lesezugriff auf alle meine Notizen.",
+        "promptWrite": "Verbinde dich mit meinem FUTO Notes. Falls der futo-notes-Kommandozeilenclient nicht installiert ist, installiere ihn zuerst (Anleitung: {cliUrl}). Führe dann Folgendes aus:\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nWähle einen Namen, den ich wiedererkenne: Er erscheint in meiner Geräteliste. Der Link funktioniert einmal und läuft in {minutes} Minuten ab. Er gewährt Lese- und Schreibzugriff auf alle meine Notizen.",
+        "errorNetwork": "Dein Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
+        "errorGeneric": "Die Einladung konnte nicht erstellt werden. Versuche es erneut.",
+        "usedTitle": "Einladung verwendet",
+        "expiredScreenTitle": "Einladung abgelaufen"
+      },
+      "access": {
+        "title": "Geräte & Zugriff",
+        "devicesHeading": "Deine Geräte",
+        "agentsHeading": "Agenten",
+        "invitesHeading": "Unbenutzte Einladungen",
+        "thisDevice": "Dieses Gerät",
+        "unnamedDevice": "Gerät ohne Namen",
+        "lastUsed": "Zuletzt verwendet: {time}",
+        "agentRead": "Lesen · alle Notizen · Zuletzt verwendet: {time}",
+        "agentWrite": "Lesen und Schreiben · alle Notizen · Zuletzt verwendet: {time}",
+        "accessRead": "Lesen · alle Notizen",
+        "accessWrite": "Lesen und Schreiben · alle Notizen",
+        "inviteRead": "Einladung · Alle Notizen lesen",
+        "inviteWrite": "Einladung · Alle Notizen lesen und schreiben",
+        "inviteExpires": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Läuft in {minutes} Minute ab",
+            "other": "Läuft in {minutes} Minuten ab"
+          }
+        },
+        "noAgents": "Noch keine Agenten.",
+        "connectedLabel": "Verbunden",
+        "fromLabel": "Von",
+        "lastUsedLabel": "Zuletzt verwendet",
+        "remove": "Zugriff entfernen",
+        "removeTitle": "{deviceName} entfernen?",
+        "removeBody": "Es kann ab sofort nicht mehr synchronisieren. Notizen, die es bereits heruntergeladen hat, bleiben auf diesem Rechner.",
+        "removeConfirm": "Entfernen",
+        "loadFailed": "Geräte und Zugriff konnten nicht geladen werden. Versuche es erneut.",
+        "removeFailed": "Der Zugriff konnte nicht entfernt werden. Versuche es erneut.",
+        "retry": "Erneut versuchen"
       }
     },
     "storage": {
