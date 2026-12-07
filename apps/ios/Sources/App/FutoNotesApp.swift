@@ -24,6 +24,12 @@ struct FutoNotesApp: App {
         // Install the crash hooks before ANY other work — a crash during app
         // init must still be captured for the next launch.
         CrashReporter.install()
+        // Every later sync login names this device, so Devices & access can
+        // tell "this iPhone" from the others and a re-login replaces its own
+        // session instead of piling up a new one.
+        setDeviceIdentity(
+            name: UIDevice.current.name,
+            id: UIDevice.current.identifierForVendor?.uuidString ?? "")
     }
 
     var body: some Scene {

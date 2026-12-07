@@ -106,6 +106,32 @@ internal fun SyncManager.healSession(fallbackMessage: String) {
     }
 }
 
+/**
+ * Log the self-hosted session in again with the stored password and wait for
+ * it, for a pairing call the server answered 401 (a password session expires
+ * after 7 days). The same rebuild [healSession] runs, awaited, so the caller
+ * can retry once. False when there is no password to log in with or the login
+ * did not produce a session.
+ */
+internal suspend fun SyncManager.reauthenticate(): Boolean {
+    val root = notesRoot ?: return false
+    if (sessionMode != SyncManager.SessionMode.SELF_HOSTED || healing) return false
+    val before = client
+    healing = true
+    try {
+        storageMigrationGate.runAccessIfAvailable {
+            val password = withContext(Dispatchers.IO) {
+                runCatching { secure?.loadPassword() }.getOrNull()
+            } ?: return@runAccessIfAvailable
+            client?.stopLive()
+            connectAndSyncLocked(root, password)
+        }
+    } finally {
+        healing = false
+    }
+    return connected && client != null && client !== before
+}
+
 internal fun SyncManager.handleLiveError(message: String) {
     // Auth expiry and collection-gone are terminal for the old live loop,
     // but recoverable from the securely stored password.

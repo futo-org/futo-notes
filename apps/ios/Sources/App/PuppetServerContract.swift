@@ -189,11 +189,17 @@
         /// moves while the pushed route keeps the old one.
         static func screen(
             path: [Route], sheet: PresentedSheet? = nil, searchQuery: String = "",
-            openNote: String? = nil
+            openNote: String? = nil, syncPath: [SyncRoute] = []
         ) -> String {
             switch sheet {
             case .settings: return "settings"
-            case .sync, .settingsSync: return "sync"
+            case .sync, .settingsSync:
+                switch syncPath.last {
+                case .none: return "sync"
+                case .pair: return "sync:pair"
+                case .access: return "sync:access"
+                case .agent: return "sync:agent"
+                }
             case .settingsFeedback: return "feedback"
             case .none: break
             }

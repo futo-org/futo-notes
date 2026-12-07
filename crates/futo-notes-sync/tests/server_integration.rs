@@ -120,6 +120,8 @@ mod held_reply_proxy;
 mod name_collisions;
 #[path = "server_integration/oversize_blob.rs"]
 mod oversize_blob;
+#[path = "server_integration/pairing.rs"]
+mod pairing;
 #[path = "server_integration/perf.rs"]
 mod perf;
 #[path = "server_integration/push_first.rs"]

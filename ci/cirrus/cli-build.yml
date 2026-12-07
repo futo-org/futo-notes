@@ -1,0 +1,30 @@
+# Appended to .cirrus.yml by .cirrus.star: the macOS futo-notes CLI binaries.
+# Invoked only by build:cli:macos (ci/cli.yml), which passes CI_* and
+# RELEASE_TAG in .cienv and no secret.
+
+build_cli_macos_task:
+  name: buildCliMacOS
+  macos_instance:
+    image: ghcr.io/cirruslabs/macos-tahoe-xcode:27.2
+  env:
+    CARGO_INCREMENTAL: "0"
+  # Only the crate registry is cached, shared with the other macOS tasks. A
+  # restored target/ brings back the mtime hazard .cirrus.yml describes, and a
+  # release binary is built cold rather than trusting it; the CLI's dependency
+  # tree builds in a few minutes per target.
+  cargo_registry_cache:
+    folder: $HOME/.cargo/registry
+    fingerprint_key: futo-notes-cargo-registry-xcode27-$CIRRUS_OS-v1
+    reupload_on_changes: true
+  buildCliMacOS_script:
+    - curl https://sh.rustup.rs -sSf | sh -s -- -y
+    - export PATH="$HOME/.cargo/bin:$PATH"
+    - bash scripts/ci-build-cli.sh aarch64-apple-darwin macos arm64
+    - bash scripts/ci-build-cli.sh x86_64-apple-darwin macos x86_64
+  # See the note on testRustMacOS's upload_caches (.cirrus.yml): naming any
+  # cache disables the automatic upload for all of them.
+  always:
+    upload_caches:
+      - cargo_registry
+  cli_artifacts:
+    path: "cli-dist/*"

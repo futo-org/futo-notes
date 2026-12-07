@@ -39,6 +39,20 @@ describe('a row names the verb that does what clicking it does', () => {
     expect(verbs).toEqual(['CloseFind', 'SetTitle']);
   });
 
+  it('by a label longer than a row shows: matched whole, before the row is shortened', () => {
+    registerPuppetVerbs(() => [
+      puppetVerb('OpenServerUpdateInstructions', {}, () => {}, {
+        controls: ['sync.serverInfo.updateLink'],
+      }),
+    ]);
+    const link = document.createElement('button');
+    link.textContent = localizedText('sync.serverInfo.updateLink');
+    document.body.append(link);
+    const [row] = collectElements({ all: true });
+    expect(row.text.endsWith('…')).toBe(true);
+    expect(row.verb).toBe('OpenServerUpdateInstructions');
+  });
+
   it('by selector, before any label, for a row the user named: a note row reads OpenNote', () => {
     registerPuppetVerbs(() => [
       puppetVerb('OpenNote', { noteId: 'string' }, () => {}, {

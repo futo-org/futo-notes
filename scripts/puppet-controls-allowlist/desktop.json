@@ -83,6 +83,10 @@
     "src/features/settings/hosted/RegionStep.svelte": {
       "count": 1,
       "why": "the region radio rows, each labelled with the server's own region name (GET /api/regions): ChooseRegion"
+    },
+    "src/features/settings/agentPairing/DevicesAccessDialog.svelte": {
+      "count": 1,
+      "why": "an agent's row in Devices & access, labelled by the name the agent gave itself: OpenAgent"
     }
   },
   "noControl": {
@@ -122,7 +126,8 @@
     "desktop:SelectUnlockMethod": "the three unlock-method buttons are labelled from the method's name, so no one key names them",
     "desktop:SpinCoin": "a click on the supporter coin, a 3D canvas with no label",
     "desktop:ToggleNoteActionsMenu": "the note's ⋯ button, labelled through DropdownMenu's label prop, which the source scan does not follow",
-    "desktop:SetSortOrder": "a row of the sort menu, labelled from its entries (DropdownMenu.svelte)"
+    "desktop:SetSortOrder": "a row of the sort menu, labelled from its entries (DropdownMenu.svelte)",
+    "desktop:OpenAgent": "an agent's row in Devices & access, labelled by the agent's own name; its row carries data-agent-session-id"
   },
   "unclaimed": {
     "desktop:editor.tags.removeAccessibilityLabel": "RemoveTag, whose label takes the tag's name",

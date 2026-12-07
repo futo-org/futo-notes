@@ -33,7 +33,8 @@ internal fun licenseLandingRoute(screen: Screen, modalUp: Boolean): LicenseLandi
         when (screen) {
             Screen.Settings -> LicenseLanding.SETTINGS_TAKES_IT
             is Screen.Folder, is Screen.Editor, Screen.Search -> LicenseLanding.OPEN_SETTINGS
-            Screen.Sync, Screen.StorageLocation, Screen.Feedback -> LicenseLanding.DROP
+            Screen.Sync, Screen.SyncPair, Screen.SyncAccess, is Screen.SyncAgent,
+            Screen.StorageLocation, Screen.Feedback -> LicenseLanding.DROP
         }
     }
 

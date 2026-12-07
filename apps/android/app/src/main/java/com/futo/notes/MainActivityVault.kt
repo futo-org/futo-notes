@@ -4,6 +4,7 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.StorageMode
+import com.futo.notes.sync.announceDeviceIdentity
 import com.futo.notes.sync.hosted.HostedStoreBilling
 import com.futo.notes.sync.hosted.HostedSyncBuild
 import com.futo.notes.sync.hosted.hostedSetupForVault
@@ -59,8 +60,14 @@ internal fun MainActivity.initVault(root: File) {
     s.onSortOrderChanged = { order -> NoteSortPreference.write(prefs, order) }
 
     // Silent sync-session restore [sync.md:91] — off-main, fire-and-forget,
-    // never gates render. No-op when no password is stored.
-    sync.restoreSession(s.rootPath)
+    // never gates render. No-op when no password is stored. The device
+    // identity goes first, off-main (its FFI call can load the library): the
+    // server keys this phone's session row on it, and Devices & access names
+    // the phone with it.
+    lifecycleScope.launch {
+        withContext(Dispatchers.IO) { runCatching { announceDeviceIdentity(contentResolver) } }
+        sync.restoreSession(s.rootPath)
+    }
 
     // Crash-log scan [settings.md:43] — backgrounded, never gates render. Each
     // report is scrubbed through the store `s` already owns (no bootstrap

@@ -7,7 +7,6 @@
 import type {
   AccountOutput,
   BillingStatusOutput,
-  DeviceSessionOutput,
   RegionOutput,
   SetupStepOutput,
 } from '$lib/platform/tauri';
@@ -93,8 +92,6 @@ export interface HostedSyncSettings {
   readonly billing: BillingStatusOutput | null;
   /** The account card's reading of `GET /api/account`: region and usage. */
   readonly account: AccountOutput | null;
-  /** The devices list; `null` until it has been read. */
-  readonly devices: DeviceSessionOutput[] | null;
   /** The regions to choose from, on the region screen. */
   readonly regions: RegionOutput[];
   /** RFC 3339: when a pending deletion purges the account. */
@@ -146,8 +143,11 @@ export interface HostedSyncSettings {
   /** Asks first; signs in again when the server wants a recent sign-in. */
   deleteAccount(): Promise<void>;
   restoreAccount(): Promise<void>;
-  /** Asks first. This device's own session signs this device out. */
-  revokeDevice(sessionId: string): Promise<void>;
+  /** Removes a row of Devices & access (asked there). This device's own row signs this device
+      out. Rejects with the reason. */
+  revokeSession(sessionId: string): Promise<void>;
+  /** A pairing call found the hosted session refused: read the step again (it lands on sign-in). */
+  sessionRefused(): Promise<void>;
   /** Asks first; then signs the browser out of the FUTO account too. */
   signOut(): Promise<void>;
   /** Asks first. Forgets this vault's key, account and tokens; notes stay. */

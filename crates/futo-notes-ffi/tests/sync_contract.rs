@@ -223,3 +223,82 @@ async fn disconnected_sync_client_has_stable_lifecycle_semantics() {
     ));
     client.disconnect().await.unwrap();
 }
+
+/// Compile-time only, like the test at the top: the pairing records keep
+/// every field, and the exported calls keep their shapes.
+#[test]
+fn pairing_records_and_calls_keep_the_full_semantic_shape() {
+    use futo_notes_ffi::{
+        pairing_cli_info_url, pairing_invite_minutes, pairing_server_update_url, server_info,
+        set_device_identity, AccessList, AccessSession, Invite, InviteStatus, PairingAccess,
+        PairingError, PendingInvite, ServerInfo, SessionAccess, SessionKind,
+    };
+
+    let session = AccessSession {
+        id: "s".to_owned(),
+        kind: SessionKind::Agent,
+        access: SessionAccess::Write,
+        device_name: None,
+        created_at: "c".to_owned(),
+        last_used_at: "l".to_owned(),
+        expires_at: "e".to_owned(),
+        ip: None,
+        user_agent: String::new(),
+        current: false,
+        removable: true,
+    };
+    let AccessList {
+        sessions: _,
+        invites: _,
+        pairing: _,
+    } = AccessList {
+        sessions: vec![session.clone()],
+        invites: vec![PendingInvite {
+            id: "i".to_owned(),
+            access: PairingAccess::Read,
+            created_at: "c".to_owned(),
+            expires_at: "e".to_owned(),
+        }],
+        pairing: true,
+    };
+    let Invite {
+        id: _,
+        link: _,
+        access: _,
+        created_at: _,
+        expires_at: _,
+    } = Invite {
+        id: "i".to_owned(),
+        link: "l".to_owned(),
+        access: PairingAccess::Write,
+        created_at: "c".to_owned(),
+        expires_at: "e".to_owned(),
+    };
+    let ServerInfo {
+        version: _,
+        auth_mode: _,
+        pairing: _,
+    } = ServerInfo {
+        version: "v".to_owned(),
+        auth_mode: "password".to_owned(),
+        pairing: true,
+    };
+    for status in [
+        InviteStatus::Pending,
+        InviteStatus::Used {
+            session: Some(session),
+        },
+        InviteStatus::Cancelled,
+        InviteStatus::Expired,
+    ] {
+        let _ = status;
+    }
+    let _: fn(String, String) = set_device_identity;
+    let _ = server_info;
+    let _: Result<(), PairingError> = Err(PairingError::Network {
+        reason: "r".to_owned(),
+    });
+    assert!(pairing_cli_info_url().starts_with("https://"));
+    assert!(pairing_server_update_url().ends_with("#updating"));
+    assert_eq!(pairing_invite_minutes(), 30);
+}

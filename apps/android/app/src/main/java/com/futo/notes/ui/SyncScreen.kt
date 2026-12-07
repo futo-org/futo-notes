@@ -41,6 +41,8 @@ fun SyncScreen(
     store: NotesStore,
     sync: SyncManager,
     secure: SecureStore,
+    onOpenPair: () -> Unit,
+    onOpenAccess: () -> Unit,
     onBack: () -> Unit,
 ) {
     val c = FutoTheme.colors
@@ -78,9 +80,9 @@ fun SyncScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (HostedSyncBuild.isEnabled) {
-                HostedSyncSections(store = store, sync = sync, secure = secure)
+                HostedSyncSections(store, sync, secure, onOpenPair, onOpenAccess)
             } else {
-                SelfHostedSyncSections(store = store, sync = sync)
+                SelfHostedSyncSections(store, sync, onOpenPair, onOpenAccess)
             }
             // No "Done" button — the top app bar's back arrow dismisses the
             // screen (iOS keeps a nav-bar "Done"; Android uses the back affordance).

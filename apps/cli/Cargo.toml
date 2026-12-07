@@ -14,6 +14,8 @@ futo-notes-model = { path = "../../crates/futo-notes-model" }
 futo-notes-store = { path = "../../crates/futo-notes-store" }
 futo-notes-sync = { path = "../../crates/futo-notes-sync" }
 # `string` lets every help line come from the language catalog at runtime.
+# The paired credential file stores the vault key as standard base64.
+base64 = "0.23"
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
 dirs = "7"
 hex = "0.4"

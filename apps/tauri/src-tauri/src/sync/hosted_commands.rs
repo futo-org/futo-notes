@@ -328,40 +328,12 @@ pub async fn e2ee_hosted_new_recovery_key(
     setup.new_recovery_key().await.map_err(Into::into)
 }
 
-/// What this computer calls itself: on the other device's pairing
-/// confirmation sheet, and in the account's devices list.
-///
-/// The shell's job, not the engine's: iOS and Android read a name a person set
-/// in Settings, and a desktop's equivalent is its hostname, without the local
-/// domain a network appends (`giantmac.localdomain` reads as `giantmac`). The
-/// OS follows, since one person's laptop often runs two. A machine with no
-/// readable hostname still says something, because both places name the
-/// device a vault key or a session belongs to.
-fn desktop_device_name() -> String {
-    let host = gethostname::gethostname()
-        .into_string()
-        .ok()
-        .and_then(|name| name.trim().split('.').next().map(str::to_owned))
-        .filter(|name| !name.is_empty());
-    let os = if cfg!(target_os = "macos") {
-        "macOS"
-    } else if cfg!(target_os = "windows") {
-        "Windows"
-    } else {
-        "Linux"
-    };
-    match host {
-        Some(host) => format!("{host} ({os})"),
-        None => format!("Desktop ({os})"),
-    }
-}
-
 /// The name a person gave, or this computer's own.
 fn named_or_this_computer(device_name: Option<String>) -> String {
     device_name
         .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(desktop_device_name)
+        .unwrap_or_else(crate::device_identity::computer_name)
 }
 
 /// Opens a pairing and returns the code for this device to show as a QR.

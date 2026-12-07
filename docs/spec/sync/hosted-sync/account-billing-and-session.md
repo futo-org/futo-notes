@@ -3,7 +3,7 @@
 - **The account card reads the account and billing** (`GET /api/account`,
   `GET /api/billing`) and shows the email, the region, how much is stored, the
   subscription state in words ("Active", "Payment failed. In 4 days, sync
-  pauses.", "Expired"), where it was bought, the signed-in devices, "Manage
+  pauses.", "Expired"), where it was bought, "Manage
   subscription", "Manage FUTO account", "Change vault password", "New recovery
   key", Sign out and Delete account. The app writes no billing state. One bought in the App Store
   or on Play is managed in that store: the build that sells through it opens the
@@ -124,12 +124,14 @@
   connected" until a relaunch. → `createHostedSyncSettings.svelte.ts`
   _(desktop)_, `HostedSetupModel` `sessionEndedEffect` _(iOS, Android)_;
   `HostedSetupModelTest.kt`
-- **The devices list names every signed-in session and can sign any of them
-  out.** Each row is the name the device signed in with, or its
-  User-Agent when it gave none, with "This device" or when it was last used.
+- **Devices & access is the account's one list of signed-in sessions, and can
+  sign any removable one out.** The account card shows "Pair a device or agent"
+  and "Devices & access" (agent-pairing.md) in place of a separate devices list.
+  Each device row is the name the device signed in with, or its User-Agent when
+  it gave none, with "This device" or when it was last used.
   Every platform's name carries its OS: "giantmac (macOS)", "iPhone (iOS)",
   "Pixel 9 (Android)". Revoking asks first _(desktop)_; revoking this device
-  signs it out exactly as Sign out does. → HostedAccountCard.svelte, `hosted/account.rs` `revoke_session`;
+  signs it out exactly as Sign out does. → `ServerAccessGroups.svelte`, `hosted/account.rs` `revoke_session`;
   `tests/cross-platform-sync.mjs` (`hosted revoking a device signs it out`)
 - **Changing the vault password and issuing a new recovery key ask for no
   current secret.** This device already holds the vault key, and a device set up

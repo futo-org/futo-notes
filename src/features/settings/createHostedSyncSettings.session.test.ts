@@ -15,7 +15,6 @@ vi.mock('$lib/platform/tauri', async (importOriginal) => ({
   hostedCurrentStep: async () => ({ kind: step.kind }),
   hostedAccount: async () => ({ email: 'a@example.test', region: 'eu-central' }),
   hostedBillingStatus: async () => null,
-  hostedSessions: async () => [],
   hostedHoldsVault: async () => true,
 }));
 vi.mock('$features/sync/syncServiceE2ee', () => ({

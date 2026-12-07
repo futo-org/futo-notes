@@ -1,5 +1,6 @@
 //! The hosted service's own routes: capability discovery, the OIDC code swap,
-//! the account and its devices, billing, and the pairing relay.
+//! the account, billing, and the pairing relay. Its sessions list is the
+//! shared one in `server::pairing`.
 //!
 //! These carry their own error type rather than [`HttpError`], because a
 //! hosted client has to tell apart refusals that share a status: a `409` is a
@@ -16,7 +17,7 @@ use serde_json::json;
 use super::{transport_error, Http, HttpError, PROBE_TIMEOUT};
 use crate::hosted::{
     Account, AccountDeletion, AccountUsage, BillingRails, BillingSource, BillingStatus,
-    DeviceSession, HostedError, Region,
+    HostedError, Region,
 };
 
 /// The fields of the capability document that decide how to log in and
@@ -232,7 +233,7 @@ impl Http {
 /// Ids reach us as strings a caller could have mangled; percent-encode
 /// anything that is not already safe in a path segment rather than splicing
 /// it in raw.
-fn urlencoding(value: &str) -> String {
+pub(super) fn urlencoding(value: &str) -> String {
     value
         .bytes()
         .map(|byte| match byte {

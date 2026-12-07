@@ -15,7 +15,6 @@ import uniffi.futo_notes_ffi.Account
 import uniffi.futo_notes_ffi.BillingRails
 import uniffi.futo_notes_ffi.BillingSource
 import uniffi.futo_notes_ffi.BillingStatus
-import uniffi.futo_notes_ffi.DeviceSession
 import uniffi.futo_notes_ffi.EntitlementOutcome
 import uniffi.futo_notes_ffi.HostedException
 import uniffi.futo_notes_ffi.HostedPortalSurface
@@ -23,7 +22,6 @@ import uniffi.futo_notes_ffi.HostedPurchaseSurface
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.PairingOutcome
 import uniffi.futo_notes_ffi.Region
-import uniffi.futo_notes_ffi.RevokeOutcome
 import uniffi.futo_notes_ffi.SetupStep
 import uniffi.futo_notes_ffi.SignInFlow
 import uniffi.futo_notes_ffi.WriteRefusal
@@ -77,12 +75,6 @@ class HostedSetupModel(
      * same session from the same facts.
      */
     private val connectEffect: suspend (HostedSetupClientInterface) -> Unit,
-    /**
-     * Revokes one device's session through the app's [com.futo.notes.SyncManager],
-     * which must forget its own session when the device revoked is this one.
-     */
-    internal val revokeEffect: suspend (HostedSetupClientInterface, String) -> RevokeOutcome =
-        { _, _ -> RevokeOutcome.REVOKED },
     /**
      * Stops the running sync without demoting anything: a pending deletion
      * refuses every sync request until it is restored, so retrying is noise.
@@ -201,10 +193,6 @@ class HostedSetupModel(
      */
     var holdsVault by mutableStateOf(false)
         private set
-
-    /** The devices list, read when it opens. */
-    var devices by mutableStateOf<List<DeviceSession>>(emptyList())
-        internal set
 
     /**
      * Non-null only while the save-it-now screen is up. Nothing persists it,
@@ -331,7 +319,7 @@ class HostedSetupModel(
      */
     val settingUp: Boolean
         get() = when (screen) {
-            HostedScreen.ACCOUNT, HostedScreen.CHANGE_VAULT_PASSWORD, HostedScreen.DEVICES,
+            HostedScreen.ACCOUNT, HostedScreen.CHANGE_VAULT_PASSWORD,
             HostedScreen.PENDING_DELETION -> false
             HostedScreen.RECOVERY_KEY -> !recoveryKeyReplaced
             else -> true

@@ -1,32 +1,33 @@
 # CLI — Spec
 
-`futo-notes` is a terminal client for one Markdown vault on a headless Linux machine, syncing
-with a self-hosted server in password mode. Every line in this file is about the CLI unless it
+`futo-notes` is a terminal client for one Markdown vault on a headless Linux or macOS machine, syncing
+with a self-hosted server in password mode or through an invite from the app (agent pairing). Every line in this file is about the CLI unless it
 names shared engine behavior.
 
 ## Scope
 
 - The CLI runs with no graphical session, no FUTO Notes app, no Tauri runtime, no WebView, and no Node.js.
 - Local note commands need no account and no network.
-- The first version supports Linux x86_64 only; it is built and tested there and nowhere else.
-- Sync uses the existing server protocol and encryption formats in password mode; the CLI needs no server changes.
+- Every release ships it for Linux x86_64 and arm64 and macOS arm64 and x86_64: [cli/releases.md](cli/releases.md). Its test suite runs on Linux only.
+- Sync uses the existing server protocol and encryption formats in password mode; that needs no server changes. Agent pairing (`auth pair`) needs a server that speaks pairing v1.
 - The CLI must not be pointed at a vault that a desktop or mobile app also has open. Its lock coordinates CLI processes only; the engine's write locks are per-process and do not see each other across processes.
-- Out of scope for the first version: hosted (FUTO account) sign-in, OS keychain storage, continuous or watch-mode sync, note and folder deletion, more than one configured vault, macOS and Windows builds, and a terminal UI.
+- Out of scope for the first version: hosted (FUTO account) sign-in, OS keychain storage, continuous or watch-mode sync, note and folder deletion, more than one configured vault, Windows builds, and a terminal UI.
 
 ## Vault selection
 
 - `init <path>` creates the directory if it is missing, records its canonical path as the CLI's vault, and contacts no server.
 - `init` on a directory that already holds notes registers it without renaming, rewriting, or migrating anything.
 - `init` on the vault already configured changes nothing.
-- `init` on a different path replaces the configured vault and clears the server and password command, so the new directory never syncs into the account until `auth login`.
+- `init` on a different path replaces the configured vault, clears the server and password command, and deletes a paired credential, so the new directory never syncs into the account until `auth login` or `auth pair`.
 - The CLI never seeds a welcome note and never runs the store's launch bootstrap or `.txt` migration; it opens the vault with `LocalNoteStore::new`. → `crates/futo-notes-store/src/bootstrap.rs`
 - Every vault command uses the configured vault, or the path given with the global `--vault <path>` for that one command.
-- `sync`, `auth login`, and `auth logout` act only on the configured vault; `--vault` naming another directory fails with `invalid_argument`, so no directory but the one `init` set can sync into the account.
+- `sync`, `auth login`, `auth pair`, and `auth logout` act only on the configured vault; `--vault` naming another directory fails with `invalid_argument`, so no directory but the one `init` set can sync into the account.
 - With no configured vault and no `--vault`, vault commands fail and name `init`; the CLI never guesses a location, uses the working directory, or finds a GUI app's vault.
 - A configured vault directory that no longer exists is an error; only `init` creates a vault directory.
 - `--help` and `--version` need no vault, no password, and no network.
 - Configuration is one versioned JSON file in the per-user config directory under `futo-notes-cli` (`futo-notes-cli-dev` for development builds), written atomically.
-- Configuration holds the vault path, the server URL, and the password command. It never holds a password, session token, or vault key.
+- Configuration holds the vault path, the server URL, the password command, and, for a paired vault, `"auth": "paired"`. It never holds a password, session token, or vault key.
+- A paired credential lives in its own 0600 file, never in configuration: [cli/agent-pairing.md](cli/agent-pairing.md).
 - A configuration file with a newer version than the CLI understands is an error, not something to rewrite.
 - The search index lives in the per-user cache directory, keyed by the canonical vault path, never inside the vault, and is safe to delete.
 
@@ -34,21 +35,22 @@ names shared engine behavior.
 
 Global options, accepted before or after the command: `--vault <path>` and `--json`.
 
-| Command                                                | Behavior                                                                                                                                               |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `init <path>`                                          | Configure the vault as above and print its canonical path.                                                                                             |
-| `status`                                               | Print the vault path, the server URL or "local only", and whether a password command is set. No network.                                               |
-| `auth login --server <url> [--password-command <cmd>]` | Sign in, record the server (and command), and run the first sync.                                                                                      |
-| `auth logout`                                          | Disconnect through the engine and remove the server and password command from configuration.                                                           |
-| `list [--folder <folder>] [--limit <n>]`               | Print note IDs in the engine's default order; `--folder` matches that exact folder, `--folder ''` the root.                                            |
-| `read <id>`                                            | Print the note's exact bytes with nothing added.                                                                                                       |
-| `search <query> [--limit <n>]`                         | Run the shared search engine; default limit 20.                                                                                                        |
-| `create <id> (--body <text> \| --stdin)`               | Create a note, never overwriting; print the ID the engine allocated.                                                                                   |
-| `append <id> (--body <text> \| --stdin)`               | Append the text verbatim to an existing note; print its ID. Like every authored save, the note then ends in a line ending, added if the text has none. |
-| `edit <id>`                                            | Edit an existing note in `$VISUAL` / `$EDITOR` and save it back safely.                                                                                |
-| `rename <id> <new-title>`                              | Rename within the note's folder; print the final ID.                                                                                                   |
-| `move <id> --folder <folder>`                          | Move to a folder, creating it if needed; print the final ID.                                                                                           |
-| `sync`                                                 | Run one complete sync cycle and exit.                                                                                                                  |
+| Command                                                | Behavior                                                                                                                                           |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `init <path>`                                          | Configure the vault as above and print its canonical path.                                                                                         |
+| `status`                                               | Print the vault, the server URL or "local only", and the sign-in: password command or not, `paired (read)`, `paired (read and write)`. No network. |
+| `auth login --server <url> [--password-command <cmd>]` | Sign in, record the server (and command), and run the first sync.                                                                                  |
+| `auth pair [--name <name>] <link>`                     | Redeem a one-time invite link from the app, keep the credential, and run the first sync. No password.                                              |
+| `auth logout`                                          | Disconnect through the engine and remove the server, password command, and any paired credential.                                                  |
+| `list [--folder <folder>] [--limit <n>]`               | Print note IDs in the engine's default order; `--folder` matches that exact folder, `--folder ''` the root.                                        |
+| `read <id>`                                            | Print the note's exact bytes with nothing added.                                                                                                   |
+| `search <query> [--limit <n>]`                         | Run the shared search engine; default limit 20.                                                                                                    |
+| `create <id> (--body <text> \| --stdin)`               | Create a note, never overwriting; print the ID the engine allocated.                                                                               |
+| `append <id> (--body <text> \| --stdin)`               | Append the text verbatim to an existing note; print its ID. Nothing is added: no separator and no line ending.                                     |
+| `edit <id>`                                            | Edit an existing note in `$VISUAL` / `$EDITOR` and save it back safely.                                                                            |
+| `rename <id> <new-title>`                              | Rename within the note's folder; print the final ID.                                                                                               |
+| `move <id> --folder <folder>`                          | Move to a folder, creating it if needed; print the final ID.                                                                                       |
+| `sync`                                                 | Run one complete sync cycle and exit.                                                                                                              |
 
 - An ID is the vault-relative note path with `/` separators and no `.md` suffix: `release checklist`, `work/release checklist`.
 - The filename is the title. The CLI never prettifies a title, strips a suffix it guesses at, or matches an ID fuzzily.
@@ -93,6 +95,11 @@ Global options, accepted before or after the command: `--vault <path>` and `--js
 - A wrong password fails as `auth_failed` and changes no local state.
 - A password never appears in arguments, configuration, environment variables the CLI defines, logs, or output.
 - `auth logout` calls `SyncSession::disconnect`, which keeps the ancestry records later syncs need, then clears the server and password command from configuration. It never deletes local notes or anything on the server.
+- `auth login` on a paired vault fails and names `auth logout`.
+
+## Agent pairing
+
+`auth pair`, the paired credential, paired sync, and read-only refusal: [cli/agent-pairing.md](cli/agent-pairing.md).
 
 ## Sync
 
@@ -106,7 +113,7 @@ Global options, accepted before or after the command: `--vault <path>` and `--js
 
 ## Locking
 
-- Each command that touches the vault holds one exclusive OS file lock for its whole run, keyed by the canonical vault path and stored in the per-user state directory, never in the vault.
+- Each command that touches the vault holds one exclusive OS file lock for its whole run, keyed by the canonical vault path and stored in the per-user state directory (on macOS, which has none, the local data directory), never in the vault.
 - `edit` holds the lock only while reading the note and while saving it, never while the editor is open.
 - A command waits up to 30 seconds for the lock, so a timer-driven `sync` and an interactive command wait for each other, then fails with `vault_busy`.
 - The OS releases the lock when the process exits, including on a crash. The CLI never deletes a lock file or kills a process to take one over.
@@ -120,7 +127,7 @@ Global options, accepted before or after the command: `--vault <path>` and `--js
 - `--json` prints one object on stdout. Success: `{"schemaVersion":1,"ok":true,"data":{…}}`. Failure: `{"schemaVersion":1,"ok":false,"error":{"code":"note_not_found","message":"…"}}`.
 - `--json` never prompts; a command that would need to prompt fails with `auth_failed`.
 - `read --json` returns `{id, content}`; `list --json` and `search --json` return `{notes: [{id, title, folder}]}`; writes return at least `{id}`; `sync --json` returns the engine's counts and never a token or key.
-- Error codes: `invalid_argument`, `vault_not_configured`, `vault_missing`, `note_not_found`, `vault_busy`, `draft_parked`, `auth_failed`, `network_error`, `sync_incomplete`, `io_error`. Codes are chosen from typed engine outcomes, never by matching message text.
+- Error codes: `invalid_argument`, `vault_not_configured`, `vault_missing`, `note_not_found`, `vault_busy`, `draft_parked`, `auth_failed`, `network_error`, `sync_incomplete`, `io_error`, `access_removed`, `invite_invalid`, `server_too_old`, `read_only`. Codes are chosen from typed engine outcomes, never by matching message text.
 - Exit status is 0 on success, 2 for invalid usage, and 1 for every other failure.
 - Schema version 1 may gain fields and error codes; removing or renaming one needs a new version.
 
@@ -131,8 +138,7 @@ Global options, accepted before or after the command: `--vault <path>` and `--js
 - Sync goes through `SyncSession`. The CLI keeps no sync state of its own.
 - Building the CLI does not build Tauri, the editor bundle, or the mobile bindings.
 - Root `just` recipes build, run, and test the CLI, and a CI job runs its tests and is listed in `release:gate.needs`.
-- The CLI is dogfood, not a release product: no tag job builds it and no GitLab Release or package carries it.
-- `just build-cli-static` builds a static x86_64 binary that runs on any Linux distribution; the manual CI job `build:cli:linux` builds the same binary as a download.
+- Release binaries, their CI jobs, and the install page: [cli/releases.md](cli/releases.md). `just build-cli-static` builds the static Linux x86_64 binary locally.
 - Sync over HTTPS verifies the server against the system's CA certificates, so the machine needs them installed (`ca-certificates` on Debian and Ubuntu).
 
 ## Acceptance
@@ -155,3 +161,4 @@ Automated tests use scratch vaults and the server pinned in `scripts/sync-server
 | CLI-12 | `auth logout` leaves note bytes untouched; logging in again does not bring back notes deleted elsewhere or lose edits made while logged out.                                                             |
 | CLI-13 | Every command in `--json` mode prints one valid object and nothing else on stdout.                                                                                                                       |
 | CLI-14 | Removing the vault directory makes commands fail without recreating it; a development build reads and writes only `futo-notes-cli-dev`.                                                                  |
+| CLI-15 | Agent pairing end to end, as [cli/agent-pairing.md](cli/agent-pairing.md) states it. → `apps/cli/tests/pairing.rs`                                                                                       |

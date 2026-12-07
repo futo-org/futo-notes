@@ -14,13 +14,16 @@ import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.localization.Localization
 import com.futo.notes.sync.hosted.HostedSyncBuild
 import com.futo.notes.sync.hosted.hostedSetupForVault
+import com.futo.notes.sync.pairing.SyncPairing
 import uniffi.futo_notes_ffi.HostedException
 import uniffi.futo_notes_ffi.HostedSetupClientInterface
+import uniffi.futo_notes_ffi.PairingException
 import uniffi.futo_notes_ffi.SyncClient
 import uniffi.futo_notes_ffi.SyncEventListener
 import uniffi.futo_notes_ffi.SyncException
 import uniffi.futo_notes_ffi.SyncSummary
 import uniffi.futo_notes_ffi.WriteRefusal
+import uniffi.futo_notes_ffi.serverInfo
 
 /**
  * Thin wrapper over the Rust `SyncClient` (UniFFI) — the counterpart of the iOS
@@ -87,6 +90,22 @@ class SyncManager(
     var onLocalTreeChanged: ((SyncSummary) -> Unit)? = null
 
     internal var client: SyncClient? = null
+
+    /** Agent pairing and Devices & access for the self-hosted session in
+     *  [client]. Held here so an invite outlives the screen it was made on. */
+    val pairing = SyncPairing(
+        client = { client },
+        serverUrl = { serverUrl },
+        fetchServerInfo = { url -> serverInfo(url) },
+        reauthenticate = { reauthenticate() },
+        hosted = { sessionMode == SessionMode.HOSTED },
+        revokeHosted = { id ->
+            val root = notesRoot ?: throw PairingException.NotConnected()
+            val setup = makeHostedSetup(root) ?: throw PairingException.NotConnected()
+            this.revokeHosted(root, setup, id)
+        },
+        signInAgain = { endHostedSession() },
+    )
 
     /** Vault root of the current session, stashed at connect so an expired or
      *  collapsed session can be rebuilt without the Sync screen. */

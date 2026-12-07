@@ -25,7 +25,7 @@ pub use types::{
     hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri, hosted_return_uri,
     hosted_server_url, hosted_subscription_product_id, min_vault_password_length,
     probe_sign_in_flow, Account, AccountDeletion, AccountUsage, BillingRails, BillingSource,
-    BillingStatus, DeviceSession, EntitlementOutcome, HostedDistribution, HostedPortalSurface,
+    BillingStatus, EntitlementOutcome, HostedDistribution, HostedPortalSurface,
     HostedPurchaseSurface, HostedSession, PairingCode, PairingOutcome, PairingRequest, Region,
     RevokeOutcome, SetupStep, SignInFlow,
 };
@@ -149,21 +149,9 @@ impl HostedSetupClient {
         off_caller(async move { Ok(self.setup.restore_account().await?.into()) }).await
     }
 
-    /// Every device signed in to this account.
-    pub async fn sessions(self: Arc<Self>) -> Result<Vec<DeviceSession>, HostedError> {
-        off_caller(async move {
-            Ok(self
-                .setup
-                .sessions()
-                .await?
-                .into_iter()
-                .map(Into::into)
-                .collect())
-        })
-        .await
-    }
-
-    /// Signs a device out; this device's own session signs this device out.
+    /// Removes a device or an agent from Devices & access on the hosted
+    /// service (list it with `SyncClient.access_list`). This device's own
+    /// session signs this device out, exactly as `sign_out` does.
     pub async fn revoke_session(
         self: Arc<Self>,
         sync: Arc<SyncClient>,

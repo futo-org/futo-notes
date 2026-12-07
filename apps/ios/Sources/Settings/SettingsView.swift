@@ -267,9 +267,10 @@ struct SettingsView: View {
                 }
             }
             .sheet(isPresented: navigation.isPresenting(.settingsSync)) {
-                SyncView()
+                SyncView(sync: sync)
                     .environmentObject(sync)
                     .environmentObject(store)
+                    .environmentObject(navigation)
             }
             .overlay {
                 if resetting {

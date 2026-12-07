@@ -146,6 +146,9 @@ internal object PuppetContract {
         Screen.Settings -> "settings"
         Screen.StorageLocation -> "storage"
         Screen.Sync -> "sync"
+        Screen.SyncPair -> "sync-pair"
+        Screen.SyncAccess -> "sync-access"
+        is Screen.SyncAgent -> "sync-agent:${screen.sessionId}"
         Screen.Feedback -> "feedback"
     }
 

@@ -32,7 +32,7 @@ use tokio::sync::watch;
 
 use crate::server::{Http, HttpClients, HttpError};
 
-pub use account::{Account, AccountDeletion, AccountUsage, DeviceSession, Region, RevokeOutcome};
+pub use account::{Account, AccountDeletion, AccountUsage, Region, RevokeOutcome};
 pub use address::{hosted_server, HOSTED_SERVER};
 pub use billing::{
     hosted_portal_surface, hosted_purchase_surface, BillingRails, BillingSource, BillingStatus,

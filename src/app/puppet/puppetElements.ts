@@ -174,10 +174,10 @@ function roleOf(element: Element): string {
   return tag;
 }
 
-function collapse(text: string | null | undefined): string {
+function collapse(text: string | null | undefined, limit = TEXT_LIMIT): string {
   // U+FFFC is the desktop editor's unit for an object it draws (a list marker, a divider).
   const collapsed = (text ?? '').replace(/[\s\uFFFC]+/g, ' ').trim();
-  return collapsed.length > TEXT_LIMIT ? `${collapsed.slice(0, TEXT_LIMIT - 1)}…` : collapsed;
+  return collapsed.length > limit ? `${collapsed.slice(0, limit - 1)}…` : collapsed;
 }
 
 /** The next node after `walker`'s current one and everything inside it, null past its root. */
@@ -211,17 +211,21 @@ function textAroundEditor(element: Element, editorDom: Element, onScreen: () => 
   return text;
 }
 
-function textOf(element: Element): string {
+/** `limit` shortens it for a row; a verb's label is matched against the whole of it. */
+function textOf(element: Element, limit = TEXT_LIMIT): string {
   const labelled = element.getAttribute('aria-label') ?? element.getAttribute('title');
-  if (labelled) return collapse(labelled);
+  if (labelled) return collapse(labelled, limit);
   if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-    return collapse(element.value || element.placeholder);
+    return collapse(element.value || element.placeholder, limit);
   }
   const textView = puppetProviders.textEditor?.view();
   if (textView && element.contains(textView.dom)) {
-    return collapse(textAroundEditor(element, textView.dom, () => textOnScreen(textView)));
+    return collapse(
+      textAroundEditor(element, textView.dom, () => textOnScreen(textView)),
+      limit,
+    );
   }
-  return collapse(element.textContent);
+  return collapse(element.textContent, limit);
 }
 
 function flagsOf(element: Element): string[] {
@@ -297,8 +301,10 @@ export function describeElement(
   const text = textOf(element);
   const role = roleOf(element);
   // A field reads as its value; what it is called is its label or placeholder.
+  // Matched whole: a label longer than a row shows ("How to update your server") would
+  // otherwise never equal the shortened text.
   const names = [
-    text,
+    textOf(element, Number.POSITIVE_INFINITY),
     ...['aria-label', 'placeholder', 'title'].map((name) => element.getAttribute(name)),
   ];
   // A dialog and its backdrop hold controls rather than being one: their text opens with the

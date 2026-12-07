@@ -70,7 +70,6 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
     var region: Region? = Region(
         id: "us-east", name: "United States", description: "", endpoint: "https://us.example")
     var deletion: AccountDeletion?
-    var devices: [DeviceSession] = []
 
     private var accountNow: Account {
         Account(
@@ -102,10 +101,6 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
         try record("restoreAccount")
         deletion = nil
         return accountNow
-    }
-    func sessions() async throws -> [DeviceSession] {
-        try record("sessions")
-        return devices
     }
     func revokeSession(sync: SyncClient, sessionId: String) async throws -> RevokeOutcome {
         try record("revokeSession")

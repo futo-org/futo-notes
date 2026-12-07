@@ -12,7 +12,6 @@ import com.futo.notes.sync.hosted.manageSubscription
 import com.futo.notes.sync.hosted.rereadAccount
 import com.futo.notes.sync.hosted.managesInStore
 import com.futo.notes.sync.hosted.deleteAccount
-import com.futo.notes.sync.hosted.openDevices
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -104,7 +103,13 @@ import com.futo.notes.sync.hosted.unlockWithRecoveryKey
  * through setup and reopening land on the right step (ADR 0003, decision 3).
  */
 @Composable
-fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure: SecureStore) {
+fun ColumnScope.HostedSyncSections(
+    store: NotesStore,
+    sync: SyncManager,
+    secure: SecureStore,
+    onOpenPair: () -> Unit,
+    onOpenAccess: () -> Unit,
+) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
     val scope = rememberCoroutineScope()
@@ -119,7 +124,13 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
         LiveHostedSetupShell(activity) { currentLocalization.value }
     }
     val model = remember(store.rootPath) {
-        liveHostedSetupModel(store.rootPath, secure, shell, sync, HostedStoreBilling.purchase(activity))
+        liveHostedSetupModel(store.rootPath, secure, shell, sync, HostedStoreBilling.purchase(activity)).also {
+            // A connected self-hosted session opens with its rows showing, so
+            // coming back from Pair or Devices & access lands where it left.
+            if (sync.connected && sync.sessionMode == SyncManager.SessionMode.SELF_HOSTED) {
+                it.selfHostedOpen = true
+            }
+        }
     }
 
     // A Custom Tab has no dismissal callback, so leaving and returning to the
@@ -303,23 +314,28 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
             onCancelPairing = { model.cancelPairing() },
             scope = scope,
         )
-        HostedScreen.ACCOUNT -> HostedAccountCard(
-            email = model.email,
-            regionName = model.account?.region?.name,
-            billing = model.billing,
-            manageLine = manageLine(model, localization),
-            syncStatus = sync.localizedStatus(localization),
-            busy = model.busy,
-            onManage = if (model.mayOpenPortal || model.managesInStore) suspend { model.manageSubscription() } else null,
-            onManageAccount = { model.manageFutoAccount() },
-            onChangeVaultPassword = { model.beginChangeVaultPassword() },
-            onNewRecoveryKey = { model.newRecoveryKey() },
-            onScanAnotherDevice = { model.openScanner() },
-            onDevices = { model.openDevices() },
-            onDeleteAccount = { model.deleteAccount() },
-            onSignOut = { model.signOut() },
-        )
-        HostedScreen.DEVICES -> DevicesStep(model, scope)
+        HostedScreen.ACCOUNT -> {
+            // The access list says whether this server can pair at all.
+            LaunchedEffect(Unit) { sync.pairing.loadAccess() }
+            HostedAccountCard(
+                email = model.email,
+                regionName = model.account?.region?.name,
+                billing = model.billing,
+                manageLine = manageLine(model, localization),
+                syncStatus = sync.localizedStatus(localization),
+                busy = model.busy,
+                onManage = if (model.mayOpenPortal || model.managesInStore) suspend { model.manageSubscription() } else null,
+                onManageAccount = { model.manageFutoAccount() },
+                onChangeVaultPassword = { model.beginChangeVaultPassword() },
+                onNewRecoveryKey = { model.newRecoveryKey() },
+                onScanAnotherDevice = { model.openScanner() },
+                pairingAvailable = sync.pairing.pairingAvailable,
+                onOpenPair = onOpenPair,
+                onOpenAccess = onOpenAccess,
+                onDeleteAccount = { model.deleteAccount() },
+                onSignOut = { model.signOut() },
+            )
+        }
     }
 
     // The scanner fills the screen rather than sitting in this scrolling form:
@@ -388,7 +404,7 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
             }
         }
         if (model.selfHostedOpen) {
-            SelfHostedSyncSections(store = store, sync = sync)
+            SelfHostedSyncSections(store, sync, onOpenPair, onOpenAccess)
         }
     }
 }

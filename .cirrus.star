@@ -8,6 +8,7 @@ TASK_FILES = [
     "ci/cirrus/ios-test.yml",
     "ci/cirrus/macos-build.yml",
     "ci/cirrus/ios-build.yml",
+    "ci/cirrus/cli-build.yml",
 ]
 
 def main(ctx):

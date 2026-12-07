@@ -122,6 +122,7 @@ include:
   - local: ci/test-rust.yml
   - local: ci/test-sync.yml
   - local: ci/build-linux.yml
+  - local: ci/cli.yml
   - local: ci/build-desktop-internal.yml
   - local: ci/build-images.yml
   - local: ci/android.yml

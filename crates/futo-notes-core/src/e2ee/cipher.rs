@@ -1,4 +1,4 @@
-use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use rand::rngs::SysRng;
 use rand::TryRng;
@@ -41,6 +41,64 @@ fn aes_gcm_encrypt_with_iv(
     encrypted.extend_from_slice(iv);
     encrypted.extend_from_slice(&ciphertext);
     Ok(encrypted)
+}
+
+/// [`aes_gcm_encrypt`] with associated data: `aad` is authenticated but not
+/// encrypted, so the ciphertext opens only next to the same bytes. The output
+/// is the same `IV ‖ ciphertext ‖ tag` frame.
+pub fn aes_gcm_encrypt_with_aad(
+    key: &[u8; KEY_BYTES],
+    plaintext: &[u8],
+    aad: &[u8],
+) -> Result<Vec<u8>, E2eeError> {
+    let iv = generate_iv();
+    aes_gcm_encrypt_with_iv_and_aad(key, &iv, plaintext, aad)
+}
+
+pub(super) fn aes_gcm_encrypt_with_iv_and_aad(
+    key: &[u8; KEY_BYTES],
+    iv: &[u8; IV_BYTES],
+    plaintext: &[u8],
+    aad: &[u8],
+) -> Result<Vec<u8>, E2eeError> {
+    let cipher = Aes256Gcm::new(&Key::<Aes256Gcm>::from(*key));
+    let ciphertext = cipher
+        .encrypt(
+            &Nonce::from(*iv),
+            Payload {
+                msg: plaintext,
+                aad,
+            },
+        )
+        .map_err(|_| E2eeError::Encrypt)?;
+    let mut encrypted = Vec::with_capacity(IV_BYTES + ciphertext.len());
+    encrypted.extend_from_slice(iv);
+    encrypted.extend_from_slice(&ciphertext);
+    Ok(encrypted)
+}
+
+/// Opens a frame sealed by [`aes_gcm_encrypt_with_aad`]. Different associated
+/// data fails exactly like a wrong key.
+pub fn aes_gcm_decrypt_with_aad(
+    key: &[u8; KEY_BYTES],
+    data: &[u8],
+    aad: &[u8],
+) -> Result<Vec<u8>, E2eeError> {
+    if data.len() < IV_BYTES + TAG_BYTES {
+        return Err(E2eeError::CipherTooShort);
+    }
+    let (iv, ciphertext) = data.split_at(IV_BYTES);
+    let nonce = Nonce::try_from(iv).expect("split_at yields exactly IV_BYTES");
+    let cipher = Aes256Gcm::new(&Key::<Aes256Gcm>::from(*key));
+    cipher
+        .decrypt(
+            &nonce,
+            Payload {
+                msg: ciphertext,
+                aad,
+            },
+        )
+        .map_err(|_| E2eeError::Decrypt)
 }
 
 pub fn aes_gcm_decrypt(key: &[u8; KEY_BYTES], data: &[u8]) -> Result<Vec<u8>, E2eeError> {
@@ -110,6 +168,36 @@ mod tests {
             aes_gcm_decrypt(&key, &[0u8; 27]),
             Err(E2eeError::CipherTooShort)
         ));
+    }
+
+    #[test]
+    fn aes_gcm_with_aad_round_trips_and_binds_the_aad() {
+        let key = [7u8; KEY_BYTES];
+        let sealed = aes_gcm_encrypt_with_aad(&key, b"secret", b"context one").unwrap();
+        assert_eq!(sealed.len(), IV_BYTES + 6 + TAG_BYTES);
+        assert_eq!(
+            aes_gcm_decrypt_with_aad(&key, &sealed, b"context one").unwrap(),
+            b"secret"
+        );
+        assert!(matches!(
+            aes_gcm_decrypt_with_aad(&key, &sealed, b"context two"),
+            Err(E2eeError::Decrypt)
+        ));
+        assert!(matches!(
+            aes_gcm_decrypt(&key, &sealed),
+            Err(E2eeError::Decrypt)
+        ));
+    }
+
+    /// Empty associated data is plain AES-GCM: the two functions agree.
+    #[test]
+    fn empty_aad_matches_the_plain_frame() {
+        let key = [9u8; KEY_BYTES];
+        let iv = [4u8; IV_BYTES];
+        assert_eq!(
+            aes_gcm_encrypt_with_iv_and_aad(&key, &iv, b"same", b"").unwrap(),
+            aes_gcm_encrypt_with_iv(&key, &iv, b"same").unwrap()
+        );
     }
 
     /// Known answer from an independent AES-256-GCM (Python `cryptography`
