@@ -543,6 +543,7 @@ fn only_this_user_can_read_the_secrets_file() {
 // and compare with `busctl --user status org.freedesktop.secrets`.
 #[test]
 #[ignore = "depends on this machine's session bus"]
+#[allow(clippy::print_stdout)] // Its whole output is this line, read by hand.
 fn secret_store_probe_reports_this_session() {
     println!("os_secret_store_present = {}", os_secret_store_present());
 }
