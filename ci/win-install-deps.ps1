@@ -41,6 +41,20 @@ function Get-PythonExe {
     return $null
 }
 
+# A fresh VM can come up with a winget package index it cannot read: every
+# install below then fails with "0x8a15000f : Data required by the source is
+# missing" (v2.0.6-3). Rebuild the index first. Neither step may stop the
+# script: on a healthy VM they are no-ops, and the installs report for
+# themselves. The clock is printed because a wrong clock breaks the index
+# download the same way.
+Write-Host "VM clock (UTC): $((Get-Date).ToUniversalTime().ToString('o'))"
+try {
+    winget source reset --force
+    winget source update
+} catch {
+    Write-Host "winget source repair failed: $_"
+}
+
 # Python (needed by node-gyp for native modules like better-sqlite3)
 $pythonExe = Get-PythonExe
 if (-not $pythonExe) {
