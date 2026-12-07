@@ -149,3 +149,29 @@ fn a_vault_whose_checkpoint_cannot_be_inspected_reads_as_out_of_reach() {
     };
     assert!(secrets.vault_key().is_err());
 }
+
+#[test]
+fn a_delete_of_a_password_the_file_never_held_is_no_evidence() {
+    // The upgraded, connected vault: launch retries a self-hosted password
+    // delete with no keyring, leaving a tombstone for later. The file never
+    // held that password, so the hosted key still reads as out of reach.
+    let keyring = Switchable::new();
+    keyring.set_up(false);
+    let connected = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let file = std::sync::Arc::new(MemStore::default());
+    let store = DeviceStore {
+        keyring,
+        file: file.clone(),
+        os_store_present: absent,
+        vault_connected: Box::new(move || Ok(connected.load(std::sync::atomic::Ordering::SeqCst))),
+    };
+    let root = Path::new("/vault");
+    delete_impl(&store, root).unwrap();
+
+    let secrets = KeyringVaultSecrets {
+        root: root.into(),
+        server: "https://hosted.example".to_owned(),
+        store: Box::new(store),
+    };
+    assert!(secrets.vault_key().is_err());
+}

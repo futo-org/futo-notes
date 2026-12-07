@@ -229,9 +229,9 @@
   keyring has answered on this device, so a lookup it can't reach is an error
   rather than "no account". An install upgraded from a keyring-only version
   has no marker: with no Secret Service, a connected hosted vault (live
-  `.e2ee-state.json`) with neither its key nor its self-hosted password (or
-  its tombstone) in the file reads its hosted secrets as unreachable, never
-  unclaimed. A keyring-less
+  `.e2ee-state.json`; a vault folder it cannot read counts) with neither its
+  key nor its self-hosted password in the file (or forgotten from it) reads
+  its hosted secrets as unreachable, never unclaimed. A keyring-less
   device keeps one of those in the file from its first connect. Limit: a vault
   keyed but never connected by an earlier version reads as new.
   The webview's file-system scope denies `.sync-secrets/`. A failed keyring _delete_ on disconnect/forget/Full

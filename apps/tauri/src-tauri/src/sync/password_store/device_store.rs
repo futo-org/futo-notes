@@ -133,6 +133,11 @@ fn device_lock() -> std::sync::MutexGuard<'static, ()> {
 /// The file key that records "this account was deleted while the keyring
 /// could not be reached". It holds no secret. A real account is an absolute
 /// path or starts with a slot name, so none can spell it.
+/// A tombstone's value when the file itself held what was deleted, so the
+/// vault kept its secrets here; a delete only recorded for a keyring to replay
+/// later is "1".
+const HELD_IN_FILE: &str = "held";
+
 fn deleted_while_away(account: &str) -> String {
     format!("~deleted|{account}")
 }
@@ -226,7 +231,7 @@ impl<K: SecretStore, F: SecretStore> DeviceStore<K, F> {
     /// Whether `account`'s vault is connected but keeps none of its secrets in
     /// the file: an install that kept them in a keyring before this version,
     /// launched without one. Only this vault's own key or self-hosted password
-    /// (or the tombstone a forget left of it) shows the file is where it keeps
+    /// (or the tombstone a forget of it in the file left) shows the file is where it keeps
     /// them; a pending sign-in or another vault's secret does not, or a
     /// sign-in to another account would pass the account check. A connection
     /// that cannot be checked is an error.
@@ -238,9 +243,8 @@ impl<K: SecretStore, F: SecretStore> DeviceStore<K, F> {
             return Ok(false);
         }
         for kept in evidence {
-            if self.file.get(&kept)?.is_some()
-                || self.file.get(&deleted_while_away(&kept))?.is_some()
-            {
+            let forgotten = self.file.get(&deleted_while_away(&kept))?;
+            if self.file.get(&kept)?.is_some() || forgotten.as_deref() == Some(HELD_IN_FILE) {
                 return Ok(false);
             }
         }
@@ -325,7 +329,14 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
                 self.note_keyring_reached();
                 self.file.delete(&deleted_while_away(account))
             }
-            Err(e) if self.no_os_store(&e) => self.file.set(&deleted_while_away(account), "1"),
+            Err(e) if self.no_os_store(&e) => {
+                let held = if self.file.get(account)?.is_some() {
+                    HELD_IN_FILE
+                } else {
+                    "1"
+                };
+                self.file.set(&deleted_while_away(account), held)
+            }
             Err(e) => Err(e),
         };
         let file = self.file.delete(account);

@@ -430,3 +430,16 @@ fn an_identical_save_syncs_the_directory_only_after_a_failed_write() {
     save(root.path(), &current).unwrap();
     assert!(!is_unsynced(root.path()));
 }
+
+#[test]
+fn a_vault_is_connected_only_while_it_holds_a_checkpoint_and_a_missing_vault_cannot_tell() {
+    let root = TempRoot::new();
+    assert!(!has_live_checkpoint(root.path()).unwrap());
+    std::fs::write(state_path(root.path()), "{}").unwrap();
+    assert!(has_live_checkpoint(root.path()).unwrap());
+    demote(root.path()).unwrap();
+    assert!(!has_live_checkpoint(root.path()).unwrap());
+
+    // A vault folder that is gone (an unplugged drive) is not "not connected".
+    assert!(has_live_checkpoint(&root.path().join("unplugged")).is_err());
+}
