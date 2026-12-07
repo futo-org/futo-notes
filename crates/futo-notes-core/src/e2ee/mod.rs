@@ -19,14 +19,14 @@ pub use password_key::{
     derive_argon2id_key, derive_password_key, generate_salt, ARGON2ID_LANES, ARGON2ID_MEMORY_KIB,
     ARGON2ID_PASSES, PBKDF2_ITERATIONS, SALT_BYTES,
 };
-pub use recovery_key::{RecoveryKey, RECOVERY_KEY_BYTES};
+pub use recovery_key::{RecoveryKey, RECOVERY_KEY_BYTES, V1_RECOVERY_KEY_BYTES};
 pub use sealed_box::{
     generate_pairing_code_secret, open_sealed_vault_key, seal_vault_key, PairingKeyPair,
     PAIRING_CODE_SECRET_BYTES, PAIRING_KEY_BYTES,
 };
 pub use vault_key::{
     generate_vault_key, unwrap_vault_key, unwrap_vault_key_with_recovery_key, wrap_vault_key,
-    wrap_vault_key_argon2id, KeyKdf, KeyMaterial, RecoveryKdf,
+    wrap_vault_key_with_recovery_key, KeyKdf, KeyMaterial, RecoveryKdf,
 };
 
 #[derive(Debug, thiserror::Error)]
