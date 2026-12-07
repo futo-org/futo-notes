@@ -6,34 +6,36 @@ import kotlinx.coroutines.launch
 import uniffi.futo_notes_ffi.SyncClient
 import uniffi.futo_notes_ffi.SyncSummary
 
-/** The process's one manager and the vault it syncs. */
-private var process: Pair<String, SyncManager>? = null
+/** Each vault root's manager, kept for the life of the process, and the
+ *  root the app has open now. */
+private val managers = HashMap<String, SyncManager>()
+private var openRoot: String? = null
 
 /**
- * The manager for [notesRoot], one per process. A recreated activity
- * (Back at the root, a fold, split-screen, a keyboard attached, "Don't
- * keep activities") gets the manager its predecessor used, so one
- * vault never has two Rust sessions with separate cycle gates: the
- * cycle a backgrounding stop is still finishing, a reset, a heal and a
- * new connect all wait on the same gate. A different root replaces the
- * manager, stopping the old one's live sync gracefully. Main thread
- * only. → live-sync.md
+ * The manager for [notesRoot], one per vault per process. A recreated
+ * activity (Back at the root, a fold, split-screen, a keyboard attached,
+ * "Don't keep activities") gets the manager its predecessor used, and so
+ * does a return to a root opened earlier, so one vault never has two
+ * restores or two Rust sessions with separate cycle gates: the cycle a
+ * backgrounding stop is still finishing, a reset, a heal and a new
+ * connect all wait on the same gate. Opening another root stops the
+ * previous one's live sync gracefully. Main thread only. → live-sync.md
  */
 internal fun SyncManager.Companion.forVault(
     notesRoot: String,
     secure: SecureStore?,
     prefs: SharedPreferences?,
 ): SyncManager {
-    process?.let { (root, manager) ->
-        if (root == notesRoot) return manager
-        manager.client?.let { c -> manager.launchGracefulStop(c) }
-    }
-    return SyncManager(secure, prefs).also { process = notesRoot to it }
+    val previous = openRoot?.takeIf { it != notesRoot }?.let(managers::get)
+    previous?.client?.let { c -> previous.launchGracefulStop(c) }
+    openRoot = notesRoot
+    return managers.getOrPut(notesRoot) { SyncManager(secure, prefs) }
 }
 
-/** Forgets the process's manager. Tests only. */
+/** Forgets the process's managers. Tests only. */
 internal fun SyncManager.Companion.forgetProcessManager() {
-    process = null
+    managers.clear()
+    openRoot = null
     synchronized(drainingStops) { drainingStops.clear() }
 }
 

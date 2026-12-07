@@ -27,9 +27,11 @@
   starts it. → `SyncManager.syncNow` (`manualSyncRestartsLive`)
 - _(Android)_ One sync manager and session per vault per process: a recreated activity
   (Back at the root, fold, split-screen, keyboard attached, "Don't keep activities")
-  re-attaches to its predecessor's session and opens no second one; a reset there waits
-  for the cycle the backgrounding stop is finishing. → `SyncManagerProcess.kt` `forVault`
-  (`aRecreatedActivityOpensNoSecondSession`, `aResetAfterRecreationWaitsForTheDrainingCycle`)
+  re-attaches to its predecessor's session and opens no second one, and a return to a
+  root opened earlier gets that root's manager back; a reset there waits for the cycle
+  the backgrounding stop is finishing. → `SyncManagerProcess.kt` `forVault`
+  (`aRecreatedActivityOpensNoSecondSession`, `aRevisitedVaultGetsItsOwnManagerBack`,
+  `aResetAfterRecreationWaitsForTheDrainingCycle`)
 - _(Android)_ Every activity with the vault open receives each sync summary; one that lands
   while none is attached is held and handed to the next store that attaches. →
   `SyncManagerProcess.kt` `attachStore` (`aDrainingCyclesSummaryReachesTheRecreatedStore`,
@@ -46,10 +48,8 @@
   `SyncManager.retireClient` (`aHealAfterRecreationWaitsForTheDrainingCycle`)
 - _(Android)_ A reset, a new session or a storage move waits for every backgrounding stop
   still finishing in the process, even one whose client was since forgotten (a Disconnect
-  cancelled by leaving Settings) or whose manager was replaced (another root, then back). →
-  `SyncManagerProcess.kt` `awaitDrainingStops`
-  (`aResetAfterACancelledDisconnectStillWaitsForTheDrainingCycle`,
-  `aRevisitedVaultWaitsForItsOldSessionToDrain`)
+  cancelled by leaving Settings, a revoked hosted session). → `SyncManagerProcess.kt`
+  `awaitDrainingStops` (`aResetAfterACancelledDisconnectStillWaitsForTheDrainingCycle`)
 - A graceful stop also waits for every live task an earlier graceful stop took and is
   still finishing, so no stop returns while one could still start a cycle. →
   `session/mod.rs` (`a_second_graceful_stop_waits_for_the_task_the_first_one_took`)

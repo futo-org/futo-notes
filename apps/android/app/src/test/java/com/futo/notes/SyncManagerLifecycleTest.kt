@@ -4,9 +4,9 @@ import com.futo.notes.localization.LocalizedMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -278,9 +278,9 @@ class SyncManagerLifecycleTest {
             resetWhileDraining = !client.stopFinished.isCompleted
         }
         testScheduler.runCurrent()
-        // The password clear hops to a real IO thread; give it time to land.
-        withContext(Dispatchers.Default) { delay(200) }
-        testScheduler.runCurrent()
+        // Without the wait the reset finishes on its own once the password
+        // clear's real IO hop lands; with it, it never does before the release.
+        withContext(Dispatchers.Default) { withTimeoutOrNull(2_000) { reset.join() } }
 
         client.stopFinished.complete(Unit)
         reset.join()
@@ -288,28 +288,21 @@ class SyncManagerLifecycleTest {
         mgr.finishReset()
     }
 
-    /** Leaving a vault for another root and coming back builds a new manager;
-     *  its session opens only after the first manager's cycle is done. */
+    /** Leaving a vault for another root and coming back returns the vault's
+     *  own manager, however often it happens while a cycle drains, so no
+     *  root ever has two restores or two sessions. */
     @Test
-    fun aRevisitedVaultWaitsForItsOldSessionToDrain() = runTest {
+    fun aRevisitedVaultGetsItsOwnManagerBack() = runTest {
         val first = SyncManager.forVault(vault, null, null)
         val client = StandInClient()
         first.client = client
         first.connected = true
         first.activityStarted("first activity")
         first.activityStopped("first activity") // graceful stop, still finishing
-        SyncManager.forVault("/elsewhere", null, null)
-        val back = SyncManager.forVault(vault, null, null)
-        var built = 0
-        back.makeClient = { _, _ -> built += 1; StandInClient() }
-
-        val restore = launch { back.connectAndSyncLocked(vault, "password") }
-        testScheduler.runCurrent()
-        assertEquals("a second session opened on the vault mid-cycle", 0, built)
-
+        val other = SyncManager.forVault("/elsewhere", null, null)
+        assertSame(first, SyncManager.forVault(vault, null, null))
+        assertSame(other, SyncManager.forVault("/elsewhere", null, null))
         client.stopFinished.complete(Unit)
-        restore.join()
-        assertEquals(1, built)
     }
 
     /** Codex case 4: the recreated activity holds the session already open,

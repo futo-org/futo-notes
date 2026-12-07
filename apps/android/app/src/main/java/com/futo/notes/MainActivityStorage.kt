@@ -164,8 +164,9 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
     // recreation mid-switch (a fold, a density change) must not cancel it
     // part-way. It ends as designed, restarting into the destination or
     // keeping the source; a source edit during the copy aborts it there.
-    // Locals only, so the coroutine holds no reference to this activity and
-    // a recreation does not keep the destroyed one in memory until it ends.
+    // Locals rather than this activity's fields. The store's callbacks still
+    // reach the activity, so a recreated one stays in memory until the
+    // switch ends.
     val app = applicationContext
     val manager = sync
     val journal = storageMigrationJournal
