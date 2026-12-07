@@ -138,6 +138,31 @@ describe('a main push', () => {
   });
 });
 
+describe('a prerelease tag', () => {
+  const TAG = { CI_COMMIT_TAG: 'v2.0.6-1', CI_DEFAULT_BRANCH: 'main', CI_PIPELINE_SOURCE: 'push' };
+
+  it('uploads its IPA to TestFlight after the full gate', () => {
+    for (const name of ['build:ios-native', 'release:gate', 'publish:ios:prerelease']) {
+      expect(outcome(config[name], TAG), name).toBe('on_success');
+    }
+    const job = config['publish:ios:prerelease'];
+    expect(job.needs).toContainEqual({ job: 'release:gate', artifacts: false });
+    expect(job.needs).toContainEqual({ job: 'build:ios-native', artifacts: true });
+    // resource_group (one altool upload at a time) comes from publish:ios:main.
+    expect(job.extends).toBe('publish:ios:main');
+    expect(config['publish:ios:main'].resource_group).toBe('ios-testflight');
+  });
+
+  it('never uploads from main or a release pipeline', () => {
+    for (const env of [PUSH, RELEASE_PUSH, RELEASE_BUILD, { ...MAIN, CI_PIPELINE_SOURCE: 'web' }]) {
+      expect(outcome(config['publish:ios:prerelease'], env)).toBe('never');
+    }
+    for (const name of ['publish:ios:main', ...PUBLISH_JOBS]) {
+      expect(outcome(config[name], TAG), name).toBe('never');
+    }
+  });
+});
+
 describe('a release pipeline', () => {
   it('starts from the push that adds release-notes, or RELEASE_BUILD=1', () => {
     for (const env of [RELEASE_PUSH, RELEASE_BUILD]) {

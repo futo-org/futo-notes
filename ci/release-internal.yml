@@ -1,4 +1,5 @@
-# Included by .gitlab-ci.yml: the internal GitLab release.
+# Included by .gitlab-ci.yml: what a prerelease tag publishes: the internal
+# GitLab release and an internal TestFlight build.
 
 # ─────────────────────────────────────────────────────────────
 # Internal release — hosted-enabled Android + desktop builds, prerelease
@@ -99,7 +100,7 @@ release:internal:
         --released-at "2000-01-01T00:00:00Z" \
         --name "FUTO Notes ${CI_COMMIT_TAG} (INTERNAL — hosted sync, staging server)" \
         --tag-name "${CI_COMMIT_TAG}" \
-        --description "INTERNAL FUTO-only build. Hosted sync (\"Log in with FUTO\") is ON and points at the STAGING server (notes-staging.futo.cloud), never production. Desktop builds are unsigned (Linux, Windows) or un-notarized (macOS) — bypass Gatekeeper/SmartScreen/right-click Open as needed. Not for external distribution, and not reachable from the in-app updater (no manifest exists for this release)." \
+        --description "INTERNAL FUTO-only build. Hosted sync (\"Log in with FUTO\") is ON and points at the STAGING server (notes-staging.futo.cloud), never production. Desktop builds are unsigned (Linux, Windows) or un-notarized (macOS) — bypass Gatekeeper/SmartScreen/right-click Open as needed. Not for external distribution, and not reachable from the in-app updater (no manifest exists for this release). iOS: no download here; publish:ios:prerelease uploads this tag to TestFlight as build ${CI_PIPELINE_IID}." \
         --assets-link "{\"name\":\"futo-notes-internal-${VERSION}.apk\",\"url\":\"${REGISTRY_URL}/futo-notes-internal-${VERSION}.apk\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"futo-notes-internal_${VERSION}_amd64.deb\",\"url\":\"${REGISTRY_URL}/futo-notes-internal_${VERSION}_amd64.deb\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"futo-notes-internal-${VERSION}-1.x86_64.rpm\",\"url\":\"${REGISTRY_URL}/futo-notes-internal-${VERSION}-1.x86_64.rpm\",\"link_type\":\"package\"}" \
@@ -108,3 +109,41 @@ release:internal:
         --assets-link "{\"name\":\"FUTO-Notes-Internal-${VERSION}-x64-setup.exe\",\"url\":\"${REGISTRY_URL}/FUTO-Notes-Internal-${VERSION}-x64-setup.exe\",\"link_type\":\"package\"}"
   rules:
     - if: '$CI_COMMIT_TAG && $CI_COMMIT_TAG !~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+
+# A prerelease tag (v2.0.6-1) ships its dogfood IPA (hosted sync on, staging
+# baked, marketing version 2.0.6, build CI_PIPELINE_IID) to TestFlight the way
+# publish:ios:main ships main's. Approved 2026-12-07 so a branch can reach iOS
+# testers without merging to main.
+# Gated on release:gate, not just `test`: a tag runs the whole suite anyway,
+# and release:internal waits for the same gate, so the TestFlight build and the
+# internal GitLab release ship together or not at all.
+publish:ios:prerelease:
+  extends: publish:ios:main
+  needs:
+    - job: release:gate
+      artifacts: false
+    - job: build:ios-native
+      artifacts: true
+  script:
+    - |
+      # Apple takes a build of a version only above every earlier build of it.
+      # Once main holds release-notes/vX.Y.Z.md, a release of X.Y.Z may be
+      # waiting at `ship` with a LOWER pipeline IID than this one; uploading
+      # X.Y.Z here first would make that release IPA unuploadable. Main's
+      # dogfood avoids this by moving to X.Y.Z+1 (scripts/ios-marketing-
+      # version.mjs); a tag cannot, so it refuses. Tag the next version.
+      CORE="${CI_COMMIT_TAG#v}"
+      CORE="${CORE%%-*}"
+      git fetch --quiet --depth 1 "$CI_REPOSITORY_URL" "$CI_DEFAULT_BRANCH" ||
+        { echo "could not read $CI_DEFAULT_BRANCH" >&2; exit 1; }
+      if git cat-file -e "FETCH_HEAD:release-notes/v$CORE.md" 2>/dev/null; then
+        echo "$CI_DEFAULT_BRANCH already has release-notes/v$CORE.md: v$CORE is being or has been released." >&2
+        echo "Not uploading $CORE to TestFlight. Cut a prerelease of the next version instead." >&2
+        exit 1
+      fi
+    - !reference [publish:ios:main, script]
+  rules:
+    # Numeric prerelease tags only (vX.Y.Z-N), so CORE above is the marketing
+    # version build:ios-native stamped. A stable tag starts no pipeline, and
+    # a main pipeline has no CI_COMMIT_TAG.
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+-/
