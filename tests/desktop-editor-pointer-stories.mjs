@@ -293,6 +293,40 @@ await story('a caret at a soft wrap stays on the row it was put on', () =>
   }),
 );
 
+await story('End on a full row goes to its end, the row shown under the menu or off the pane', () =>
+  inNewNote(async () => {
+    // A run of narrow letters, twice as many as the window is px wide (no letter is under
+    // 1 px), wraps with a full first row; the rows after it overflow the pane, so its
+    // scrollbar shows and the paste leaves the first row above the pane.
+    const run = read('elements').viewport.w * 2;
+    act('clipboard', { text: `${'i'.repeat(run)}\n${rowsPastThePane()}` });
+    act('do', 'Paste');
+    await untilIdle();
+    const caret = () => read('state').editor.caret;
+    act('do', 'PlaceCaret', { at: 0 });
+    const top = caret().top;
+    act('do', 'PlaceCaret', { at: run });
+    assert.ok(caret().top > top + 1, 'the run wraps');
+    // The first row's end: the first offset whose caret draws a row lower.
+    let low = 1;
+    for (let high = run; low < high;) {
+      const middle = (low + high) >> 1;
+      act('do', 'PlaceCaret', { at: middle });
+      if (caret().top > top + 1) high = middle;
+      else low = middle + 1;
+    }
+    // From off the pane End reveals the row at the pane's top, under the note menu's button,
+    // and from the top of the note its last letters run under the scrollbar.
+    for (const atTop of [false, true]) {
+      act('do', 'PlaceCaret', { at: 0 });
+      if (atTop) await scrollPaneToTop();
+      act('press', { key: ROW_END });
+      assert.deepEqual(selection(), [low, low], `End ${atTop ? 'at the top' : 'off the pane'}`);
+      assert.ok(Math.abs(caret().top - top) < 1, `End stays on the first row: ${caret().top}`);
+    }
+  }),
+);
+
 await story('Up and Down past the pane scroll it one row a press', () =>
   inNewNote(async () => {
     pasted(rowsPastThePane('.'));
