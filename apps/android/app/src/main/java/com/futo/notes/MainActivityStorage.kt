@@ -164,8 +164,14 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
     // recreation mid-switch (a fold, a density change) must not cancel it
     // part-way. It ends as designed, restarting into the destination or
     // keeping the source; a source edit during the copy aborts it there.
+    // Locals only, so the coroutine holds no reference to this activity and
+    // a recreation does not keep the destroyed one in memory until it ends.
     val app = applicationContext
     val manager = sync
+    val journal = storageMigrationJournal
+    val appPrefs = prefs
+    val switching = storageSwitching
+    val strings = localization
     RunningStorageSwitch.job = manager.scope.launch {
         val prepared = PendingStorageMigration(
             from = previousMode,
@@ -176,7 +182,7 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
         val outcome = runCatching {
             manager.quiesceForStorageMigration()
             withContext(Dispatchers.IO) {
-                storageMigrationJournal.write(prepared).getOrThrow()
+                journal.write(prepared).getOrThrow()
             }
             current.migrateVault(to)
         }.getOrElse {
@@ -191,7 +197,7 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
             decision = decision,
             writeJournal = { record ->
                 withContext(Dispatchers.IO) {
-                    storageMigrationJournal.write(record).isSuccess
+                    journal.write(record).isSuccess
                 }
             },
             finalizeSource = {
@@ -204,11 +210,11 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
             },
             commitPreference = { mode ->
                 withContext(Dispatchers.IO) {
-                    prefs.edit().putString(Prefs.STORAGE_MODE, mode.name).commit()
+                    appPrefs.edit().putString(Prefs.STORAGE_MODE, mode.name).commit()
                 }
             },
             clearJournal = {
-                withContext(Dispatchers.IO) { storageMigrationJournal.clear() }
+                withContext(Dispatchers.IO) { journal.clear() }
             },
         )
         if (activation == StorageActivationOutcome.Restart) {
@@ -220,19 +226,19 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
         // Clearing is best effort: a surviving PREPARED record also selects
         // the source on the next launch.
         withContext(Dispatchers.IO) {
-            storageMigrationJournal.clear()
-            prefs.edit()
+            journal.clear()
+            appPrefs.edit()
                 .putString(Prefs.STORAGE_MODE, previousMode.name)
                 .commit()
         }
         current.suppressAutoPush = false
         current.resumeAfterStorageMigrationFailure()
-        storageSwitching.value = false
+        switching.value = false
         manager.resumeAfterStorageMigrationFailure()
         showToast(
             app,
             storageSwitchFailureMessage(failureStage).let {
-                localization.localizedText(it.path, it.arguments)
+                strings.localizedText(it.path, it.arguments)
             },
             long = true,
         )

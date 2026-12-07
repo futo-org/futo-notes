@@ -84,9 +84,11 @@ internal suspend fun SyncManager.connectAndSyncLocked(notesRoot: String, passwor
 }
 
 /** Before a connect opens a new session on this vault, the one this manager
- *  holds (a heal's expired session) stops and finishes any cycle it is
- *  running, so two sessions never write the vault at once. → live-sync.md */
+ *  holds (a heal's expired session) and any a backgrounding stop is still
+ *  draining stop and finish their cycles, so two sessions never write the
+ *  vault at once. → live-sync.md */
 internal suspend fun SyncManager.retireClient() {
+    awaitDrainingStops()
     client?.stopLiveAndWait()
 }
 

@@ -4,13 +4,16 @@ import com.futo.notes.localization.LocalizedMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -254,6 +257,58 @@ class SyncManagerLifecycleTest {
 
         client.stopFinished.complete(Unit)
         heal.join()
+        assertEquals(1, built)
+    }
+
+    /** A Disconnect cancelled by leaving Settings forgets the client while
+     *  the backgrounding stop is still draining it; a reset after that must
+     *  still wait for that cycle before it wipes the vault. */
+    @Test
+    fun aResetAfterACancelledDisconnectStillWaitsForTheDrainingCycle() = runTest {
+        val client = StandInClient()
+        val mgr = recreatedAfterBackgrounding(client)
+        val disconnect = launch { mgr.disconnect() }
+        testScheduler.runCurrent()
+        disconnect.cancel()
+        disconnect.join()
+
+        var resetWhileDraining = false
+        val reset = launch {
+            mgr.disconnectForReset()
+            resetWhileDraining = !client.stopFinished.isCompleted
+        }
+        testScheduler.runCurrent()
+        // The password clear hops to a real IO thread; give it time to land.
+        withContext(Dispatchers.Default) { delay(200) }
+        testScheduler.runCurrent()
+
+        client.stopFinished.complete(Unit)
+        reset.join()
+        assertFalse("the reset wiped the vault while the old pull was still writing", resetWhileDraining)
+        mgr.finishReset()
+    }
+
+    /** Leaving a vault for another root and coming back builds a new manager;
+     *  its session opens only after the first manager's cycle is done. */
+    @Test
+    fun aRevisitedVaultWaitsForItsOldSessionToDrain() = runTest {
+        val first = SyncManager.forVault(vault, null, null)
+        val client = StandInClient()
+        first.client = client
+        first.connected = true
+        first.activityStarted("first activity")
+        first.activityStopped("first activity") // graceful stop, still finishing
+        SyncManager.forVault("/elsewhere", null, null)
+        val back = SyncManager.forVault(vault, null, null)
+        var built = 0
+        back.makeClient = { _, _ -> built += 1; StandInClient() }
+
+        val restore = launch { back.connectAndSyncLocked(vault, "password") }
+        testScheduler.runCurrent()
+        assertEquals("a second session opened on the vault mid-cycle", 0, built)
+
+        client.stopFinished.complete(Unit)
+        restore.join()
         assertEquals(1, built)
     }
 

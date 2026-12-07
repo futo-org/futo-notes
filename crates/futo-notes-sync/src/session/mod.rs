@@ -273,6 +273,7 @@ impl SyncSession {
                 live.draining.retain(live::still_running);
                 let task = live.task.take();
                 if let Some(task) = task.as_ref() {
+                    task.request_stop();
                     live.draining.push(task.finished());
                 }
                 (task, live.draining.clone())
@@ -529,5 +530,28 @@ mod tests {
         second.await;
         assert!(ended.load(std::sync::atomic::Ordering::SeqCst));
         first.await.unwrap();
+    }
+
+    /// A stop takes effect when it is called, not when its future is first
+    /// polled: a second stop awaited before the first one's future runs
+    /// still ends the task instead of waiting on it forever.
+    #[tokio::test]
+    async fn a_stop_not_yet_awaited_does_not_block_a_later_one() {
+        let session = SyncSession::new();
+        session.live.lock().unwrap().task = Some(live::spawn_for_test(|mut cancel| async move {
+            cancel.recv().await;
+        }));
+
+        let first = session.stop_live_and_wait();
+        let second = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            session.stop_live_and_wait(),
+        )
+        .await;
+        assert!(
+            second.is_ok(),
+            "the second stop waited on a task nobody had told to stop"
+        );
+        first.await;
     }
 }

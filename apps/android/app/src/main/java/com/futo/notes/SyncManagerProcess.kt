@@ -1,7 +1,9 @@
 package com.futo.notes
 
 import android.content.SharedPreferences
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import uniffi.futo_notes_ffi.SyncClient
 import uniffi.futo_notes_ffi.SyncSummary
 
 /** The process's one manager and the vault it syncs. */
@@ -24,13 +26,39 @@ internal fun SyncManager.Companion.forVault(
 ): SyncManager {
     process?.let { (root, manager) ->
         if (root == notesRoot) return manager
-        manager.client?.let { c -> manager.scope.launch { c.stopLiveAndWait() } }
+        manager.client?.let { c -> manager.launchGracefulStop(c) }
     }
     return SyncManager(secure, prefs).also { process = notesRoot to it }
 }
 
 /** Forgets the process's manager. Tests only. */
-internal fun SyncManager.Companion.forgetProcessManager() { process = null }
+internal fun SyncManager.Companion.forgetProcessManager() {
+    process = null
+    synchronized(drainingStops) { drainingStops.clear() }
+}
+
+/** Graceful stops still finishing, whichever manager or client began
+ *  them. A client can be forgotten (a cancelled disconnect, a revoked
+ *  hosted session) or a manager replaced (another root, then back) while
+ *  its cycle still writes to the vault, so the wait cannot go through
+ *  `client`. */
+private val drainingStops = mutableListOf<Job>()
+
+/** Stops [c]'s live sync gracefully without waiting; [awaitDrainingStops]
+ *  waits for it. */
+internal fun SyncManager.launchGracefulStop(c: SyncClient) {
+    val job = scope.launch { c.stopLiveAndWait() }
+    synchronized(drainingStops) {
+        drainingStops.removeAll { it.isCompleted }
+        drainingStops += job
+    }
+}
+
+/** Returns once every graceful stop begun so far has finished: a reset,
+ *  a new session or a storage move waits here before touching the vault. */
+internal suspend fun awaitDrainingStops() {
+    synchronized(drainingStops) { drainingStops.toList() }.forEach { it.join() }
+}
 
 /**
  * The activities borrowing the process's manager. Live sync runs while at

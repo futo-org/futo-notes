@@ -76,7 +76,7 @@ fun SyncManager.pauseLive() {
     val c = client
     live = false
     liveListener = null // retired: its late callbacks no longer count
-    if (c != null) scope.launch { c.stopLiveAndWait() }
+    if (c != null) launchGracefulStop(c)
 }
 
 /** Synchronously reject new sync work before migration starts. The later
@@ -88,6 +88,7 @@ fun SyncManager.beginStorageMigration() {
 /** Stop live sync and wait for any connect/manual cycle already in flight. */
 suspend fun SyncManager.quiesceForStorageMigration() {
     storageMigrationGate.runMigration {
+        awaitDrainingStops()
         client?.stopLiveAndWait()
         live = false
         liveListener = null
@@ -138,6 +139,7 @@ fun SyncManager.restoreSession(notesRoot: String) {
 suspend fun SyncManager.disconnectForReset() {
     storageMigrationGate.beginMigration()
     storageMigrationGate.runMigration {
+        awaitDrainingStops()
         client?.stopLiveAndWait()
         disconnect()
     }

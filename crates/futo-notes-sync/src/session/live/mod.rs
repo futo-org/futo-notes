@@ -50,8 +50,15 @@ impl LiveTask {
         self.finished.clone()
     }
 
+    /// Asks the task to stop after its current cycle, at once rather than
+    /// when a future is polled, so a later stop never waits on a task that
+    /// was never told to stop.
+    pub(super) fn request_stop(&self) {
+        let _ = self.cancel.try_send(());
+    }
+
     pub(super) async fn stop_and_wait(self) {
-        let _ = self.cancel.send(()).await;
+        self.request_stop();
         let _ = self.task.await;
     }
 }

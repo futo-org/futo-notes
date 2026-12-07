@@ -75,6 +75,7 @@ internal fun SyncManager.healSession(fallbackMessage: String) {
     }
     healing = true
     client?.stopLive()
+    live = false
     liveListener = null
     scope.launch {
         try {
