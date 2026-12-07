@@ -718,7 +718,7 @@
             "body": "此设备仍保存着之前登录时的保险库密钥。要使用其他 FUTO 账户登录，请先忘记它。",
             "button": "忘记此保险库…",
             "confirmationTitle": "忘记此保险库？",
-            "confirmationBody": "此设备将忘记该保险库的密钥及其登录信息。此设备上的笔记会保留，但不再与该账户同步。要重新同步，请登录该账户，并使用保险库密码、恢复密钥或另一台设备解锁。",
+            "confirmationBody": "此设备将忘记该保险库的密钥及其登录信息。此设备上的笔记会保留，但不再与该账户同步。要重新同步，请登录该账户，并使用恢复密钥或另一台设备解锁。",
             "confirmAction": "忘记保险库"
           }
         },
@@ -742,6 +742,11 @@
             "pending": "你的购买正在等待批准。商店确认后同步就会开始。",
             "restoreNothing": "没有找到可恢复的订阅。"
           }
+        },
+        "createVault": {
+          "title": "创建你的笔记库",
+          "body": "你的笔记在离开此设备之前就已在设备上加密。接下来你会得到一个恢复密钥：在没有其他设备可用时，只有凭它才能在新设备上打开你的笔记。",
+          "button": "创建笔记库"
         },
         "vaultPassword": {
           "label": "笔记库密码",
@@ -770,9 +775,9 @@
         },
         "recoveryKey": {
           "title": "保存你的恢复密钥",
-          "body": "如果你丢失了所有设备并忘记了笔记库密码，这个密钥是你找回笔记的途径。",
+          "body": "如果你丢失了所有设备，这个密钥是你找回笔记的唯一途径。",
           "warning": "没有它，FUTO 无法恢复你的笔记库。FUTO 的任何人都没有副本。",
-          "shownOnce": "此密钥不会再次显示。",
+          "shownOnce": "继续后，将不会再次显示此密钥。",
           "accessibilityLabel": "你的恢复密钥",
           "copy": "复制",
           "saveFile": "保存文件",
@@ -796,8 +801,9 @@
           "vaultPasswordLabel": "笔记库密码",
           "vaultPasswordPlaceholder": "你的笔记库密码",
           "recoveryKeyLabel": "恢复密钥",
-          "recoveryKeyPlaceholder": "例如 ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345",
+          "recoveryKeyPlaceholder": "例如 ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01",
           "recoveryKeyHint": "短横线和大小写均不影响。",
+          "noRecoveryKey": "此笔记库由早期测试版本设置，没有恢复密钥。请在已有你笔记的设备上扫描，以在此处打开它。",
           "button": "解锁"
         },
         "pairing": {
@@ -859,7 +865,7 @@
               "title": "此设备没有相机",
               "body": "此设备无法读取配对码。"
             },
-            "fallback": "你可以在没有相机的情况下设置另一台设备：在那台设备上选择“笔记库密码”并输入密码。",
+            "fallback": "你可以在没有相机的情况下设置另一台设备：在那台设备上选择“恢复密钥”并输入。如果你没有它，请先在此设备上选择“新的恢复密钥”。",
             "openSettings": "打开设置",
             "android": {
               "rationale": {
@@ -876,6 +882,11 @@
           "manageAccount": "管理 FUTO 账户",
           "changeVaultPassword": "更改笔记库密码",
           "newRecoveryKey": "新的恢复密钥",
+          "newRecoveryKeyConfirmation": {
+            "title": "替换你的恢复密钥？",
+            "body": "新密钥出现的那一刻，当前的恢复密钥就会失效。你的笔记保持不变。",
+            "confirmAction": "替换密钥"
+          },
           "signOut": "退出登录",
           "state": {
             "active": "有效",

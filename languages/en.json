@@ -723,7 +723,7 @@
             "body": "This device still holds the key to a vault from an earlier sign-in. To sign in with a different FUTO account, forget it first.",
             "button": "Forget this vault…",
             "confirmationTitle": "Forget this vault?",
-            "confirmationBody": "This device forgets the vault's key and its sign-in. The notes on this device stay, but they stop syncing with that account. To sync them with it again, sign in and unlock with the vault password, the recovery key or another device.",
+            "confirmationBody": "This device forgets the vault's key and its sign-in. The notes on this device stay, but they stop syncing with that account. To sync them with it again, sign in and unlock with the recovery key or another device.",
             "confirmAction": "Forget vault"
           }
         },
@@ -747,6 +747,11 @@
             "pending": "Your purchase is waiting for approval. Sync starts once the store confirms it.",
             "restoreNothing": "No subscription was found to restore."
           }
+        },
+        "createVault": {
+          "title": "Create your vault",
+          "body": "Your notes are encrypted on this device before they leave it. Next you get a recovery key: with it, and only with it, you can open your notes on a new device when no other device is at hand.",
+          "button": "Create vault"
         },
         "vaultPassword": {
           "label": "Vault password",
@@ -775,9 +780,9 @@
         },
         "recoveryKey": {
           "title": "Save your recovery key",
-          "body": "This key is the way back into your notes if you lose every device and forget your vault password.",
+          "body": "This key is the only way back into your notes if you lose every device.",
           "warning": "FUTO cannot recover your vault without it. Nobody at FUTO has a copy.",
-          "shownOnce": "You will not be shown this key again.",
+          "shownOnce": "Once you continue, you will not be shown this key again.",
           "accessibilityLabel": "Your recovery key",
           "copy": "Copy",
           "saveFile": "Save file",
@@ -801,8 +806,9 @@
           "vaultPasswordLabel": "Vault password",
           "vaultPasswordPlaceholder": "Your vault password",
           "recoveryKeyLabel": "Recovery key",
-          "recoveryKeyPlaceholder": "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345",
+          "recoveryKeyPlaceholder": "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01",
           "recoveryKeyHint": "Dashes and capitals do not matter.",
+          "noRecoveryKey": "This vault was set up by an earlier test version and has no recovery key. Open it here by scanning from a device that already has your notes.",
           "button": "Unlock"
         },
         "pairing": {
@@ -864,7 +870,7 @@
               "title": "This device has no camera",
               "body": "There is nothing here to read a pairing code with."
             },
-            "fallback": "You can set the other device up without a camera: on that device choose “Vault password” and type it.",
+            "fallback": "You can set the other device up without a camera: on that device choose “Recovery key” and type it. If you don’t have it, choose “New recovery key” on this device first.",
             "openSettings": "Open Settings",
             "android": {
               "rationale": {
@@ -881,6 +887,11 @@
           "manageAccount": "Manage FUTO account",
           "changeVaultPassword": "Change vault password",
           "newRecoveryKey": "New recovery key",
+          "newRecoveryKeyConfirmation": {
+            "title": "Replace your recovery key?",
+            "body": "Your current recovery key stops working as soon as the new one appears. Your notes stay as they are.",
+            "confirmAction": "Replace key"
+          },
           "signOut": "Sign out",
           "state": {
             "active": "Active",

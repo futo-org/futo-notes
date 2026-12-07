@@ -723,7 +723,7 @@
             "body": "Este dispositivo aún tiene la clave de una bóveda de un inicio de sesión anterior. Para iniciar sesión con otra cuenta de FUTO, primero olvídala.",
             "button": "Olvidar esta bóveda…",
             "confirmationTitle": "¿Olvidar esta bóveda?",
-            "confirmationBody": "Este dispositivo olvida la clave de la bóveda y su inicio de sesión. Las notas de este dispositivo se quedan, pero dejan de sincronizarse con esa cuenta. Para volver a sincronizarlas con ella, inicia sesión y desbloquea con la contraseña de la bóveda, la clave de recuperación u otro dispositivo.",
+            "confirmationBody": "Este dispositivo olvida la clave de la bóveda y su inicio de sesión. Las notas de este dispositivo se quedan, pero dejan de sincronizarse con esa cuenta. Para volver a sincronizarlas con ella, inicia sesión y desbloquea con la clave de recuperación u otro dispositivo.",
             "confirmAction": "Olvidar bóveda"
           }
         },
@@ -747,6 +747,11 @@
             "pending": "Tu compra está esperando aprobación. La sincronización comienza cuando la tienda la confirme.",
             "restoreNothing": "No se encontró ninguna suscripción para restaurar."
           }
+        },
+        "createVault": {
+          "title": "Crea tu bóveda",
+          "body": "Tus notas se cifran en este dispositivo antes de salir de él. A continuación recibirás una clave de recuperación: con ella, y solo con ella, podrás abrir tus notas en un dispositivo nuevo cuando no tengas otro a mano.",
+          "button": "Crear bóveda"
         },
         "vaultPassword": {
           "label": "Contraseña de la bóveda",
@@ -775,9 +780,9 @@
         },
         "recoveryKey": {
           "title": "Guarda tu clave de recuperación",
-          "body": "Esta clave es la forma de volver a acceder a tus notas si pierdes todos tus dispositivos y olvidas la contraseña de la bóveda.",
+          "body": "Esta clave es la única forma de volver a acceder a tus notas si pierdes todos tus dispositivos.",
           "warning": "FUTO no puede recuperar tu bóveda sin ella. Nadie en FUTO tiene una copia.",
-          "shownOnce": "No volverás a ver esta clave.",
+          "shownOnce": "Una vez que continúes, no volverás a ver esta clave.",
           "accessibilityLabel": "Tu clave de recuperación",
           "copy": "Copiar",
           "saveFile": "Guardar archivo",
@@ -801,8 +806,9 @@
           "vaultPasswordLabel": "Contraseña de la bóveda",
           "vaultPasswordPlaceholder": "Tu contraseña de la bóveda",
           "recoveryKeyLabel": "Clave de recuperación",
-          "recoveryKeyPlaceholder": "p. ej., ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345",
+          "recoveryKeyPlaceholder": "p. ej., ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01",
           "recoveryKeyHint": "No importan los guiones ni las mayúsculas.",
+          "noRecoveryKey": "Esta bóveda fue configurada por una versión de prueba anterior y no tiene clave de recuperación. Ábrela aquí escaneando desde un dispositivo que ya tenga tus notas.",
           "button": "Desbloquear"
         },
         "pairing": {
@@ -864,7 +870,7 @@
               "title": "Este dispositivo no tiene cámara",
               "body": "No hay forma de leer un código de emparejamiento aquí."
             },
-            "fallback": "Puedes configurar el otro dispositivo sin cámara: en ese dispositivo, elige “Contraseña de la bóveda” y escríbela.",
+            "fallback": "Puedes configurar el otro dispositivo sin cámara: en ese dispositivo, elige “Clave de recuperación” y escríbela. Si no la tienes, elige primero “Nueva clave de recuperación” en este dispositivo.",
             "openSettings": "Abrir Configuración",
             "android": {
               "rationale": {
@@ -881,6 +887,11 @@
           "manageAccount": "Administrar cuenta de FUTO",
           "changeVaultPassword": "Cambiar la contraseña de la bóveda",
           "newRecoveryKey": "Nueva clave de recuperación",
+          "newRecoveryKeyConfirmation": {
+            "title": "¿Reemplazar tu clave de recuperación?",
+            "body": "Tu clave de recuperación actual dejará de funcionar en cuanto aparezca la nueva. Tus notas no cambian.",
+            "confirmAction": "Reemplazar clave"
+          },
           "signOut": "Cerrar sesión",
           "state": {
             "active": "Activa",

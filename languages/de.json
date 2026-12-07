@@ -723,7 +723,7 @@
             "body": "Dieses Gerät besitzt noch den Schlüssel zu einem Tresor aus einer früheren Anmeldung. Um dich mit einem anderen FUTO-Konto anzumelden, musst du ihn zuerst vergessen.",
             "button": "Diesen Tresor vergessen…",
             "confirmationTitle": "Diesen Tresor vergessen?",
-            "confirmationBody": "Dieses Gerät vergisst den Schlüssel des Tresors und die zugehörige Anmeldung. Die Notizen auf diesem Gerät bleiben erhalten, werden aber nicht mehr mit diesem Konto synchronisiert. Um sie wieder damit zu synchronisieren, melde dich an und entsperre sie mit dem Tresorpasswort, dem Wiederherstellungsschlüssel oder einem anderen Gerät.",
+            "confirmationBody": "Dieses Gerät vergisst den Schlüssel des Tresors und die zugehörige Anmeldung. Die Notizen auf diesem Gerät bleiben erhalten, werden aber nicht mehr mit diesem Konto synchronisiert. Um sie wieder damit zu synchronisieren, melde dich an und entsperre sie mit dem Wiederherstellungsschlüssel oder einem anderen Gerät.",
             "confirmAction": "Tresor vergessen"
           }
         },
@@ -747,6 +747,11 @@
             "pending": "Dein Kauf wartet auf Genehmigung. Die Synchronisierung startet, sobald der Store ihn bestätigt.",
             "restoreNothing": "Es wurde kein Abo zum Wiederherstellen gefunden."
           }
+        },
+        "createVault": {
+          "title": "Erstelle deinen Tresor",
+          "body": "Deine Notizen werden auf diesem Gerät verschlüsselt, bevor sie es verlassen. Als Nächstes erhältst du einen Wiederherstellungsschlüssel: Nur damit kannst du deine Notizen auf einem neuen Gerät öffnen, wenn kein anderes Gerät zur Hand ist.",
+          "button": "Tresor erstellen"
         },
         "vaultPassword": {
           "label": "Tresorpasswort",
@@ -775,9 +780,9 @@
         },
         "recoveryKey": {
           "title": "Speichere deinen Wiederherstellungsschlüssel",
-          "body": "Mit diesem Schlüssel kommst du wieder an deine Notizen, wenn du alle Geräte verlierst und dein Tresorpasswort vergisst.",
+          "body": "Dieser Schlüssel ist dein einziger Weg zurück zu deinen Notizen, wenn du alle Geräte verlierst.",
           "warning": "Ohne ihn kann FUTO deinen Tresor nicht wiederherstellen. Niemand bei FUTO hat eine Kopie.",
-          "shownOnce": "Dieser Schlüssel wird dir nicht noch einmal angezeigt.",
+          "shownOnce": "Sobald du fortfährst, wird dir dieser Schlüssel nicht noch einmal angezeigt.",
           "accessibilityLabel": "Dein Wiederherstellungsschlüssel",
           "copy": "Kopieren",
           "saveFile": "Datei speichern",
@@ -801,8 +806,9 @@
           "vaultPasswordLabel": "Tresorpasswort",
           "vaultPasswordPlaceholder": "Dein Tresorpasswort",
           "recoveryKeyLabel": "Wiederherstellungsschlüssel",
-          "recoveryKeyPlaceholder": "z. B. ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345",
+          "recoveryKeyPlaceholder": "z. B. ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01",
           "recoveryKeyHint": "Bindestriche und Großschreibung spielen keine Rolle.",
+          "noRecoveryKey": "Dieser Tresor wurde von einer früheren Testversion eingerichtet und hat keinen Wiederherstellungsschlüssel. Öffne ihn hier, indem du von einem Gerät scannst, auf dem deine Notizen bereits sind.",
           "button": "Entsperren"
         },
         "pairing": {
@@ -864,7 +870,7 @@
               "title": "Dieses Gerät hat keine Kamera",
               "body": "Hier gibt es nichts, womit ein Kopplungscode gelesen werden kann."
             },
-            "fallback": "Du kannst das andere Gerät auch ohne Kamera einrichten: Wähle dort „Tresorpasswort“ und gib es ein.",
+            "fallback": "Du kannst das andere Gerät auch ohne Kamera einrichten: Wähle dort „Wiederherstellungsschlüssel“ und gib ihn ein. Wenn du ihn nicht hast, wähle zuerst auf diesem Gerät „Neuer Wiederherstellungsschlüssel“.",
             "openSettings": "Einstellungen öffnen",
             "android": {
               "rationale": {
@@ -881,6 +887,11 @@
           "manageAccount": "FUTO-Konto verwalten",
           "changeVaultPassword": "Tresorpasswort ändern",
           "newRecoveryKey": "Neuer Wiederherstellungsschlüssel",
+          "newRecoveryKeyConfirmation": {
+            "title": "Wiederherstellungsschlüssel ersetzen?",
+            "body": "Dein aktueller Wiederherstellungsschlüssel funktioniert nicht mehr, sobald der neue erscheint. Deine Notizen bleiben unverändert.",
+            "confirmAction": "Schlüssel ersetzen"
+          },
           "signOut": "Abmelden",
           "state": {
             "active": "Aktiv",
