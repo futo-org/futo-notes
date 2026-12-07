@@ -15,11 +15,11 @@ pub use contract::{
 pub use events::SyncEventListener;
 pub use hosted::{
     hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri, hosted_return_uri,
-    hosted_server_url, hosted_subscription_product_id, min_vault_password_length,
-    probe_sign_in_flow, Account, AccountDeletion, AccountUsage, BillingRails, BillingSource,
-    BillingStatus, EntitlementOutcome, HostedDistribution, HostedError, HostedPortalSurface,
-    HostedPurchaseSurface, HostedSession, HostedSetupClient, Region, RevokeOutcome,
-    SecretStoreError, SetupStep, SignInFlow, VaultSecretStore,
+    hosted_server_url, hosted_subscription_product_id, probe_sign_in_flow, Account,
+    AccountDeletion, AccountUsage, BillingRails, BillingSource, BillingStatus, EntitlementOutcome,
+    HostedDistribution, HostedError, HostedPortalSurface, HostedPurchaseSurface, HostedSession,
+    HostedSetupClient, RecoveryKeyToSave, Region, RevokeOutcome, SecretStoreError, SetupStep,
+    SignInFlow, VaultSecretStore,
 };
 
 pub use pairing::{
