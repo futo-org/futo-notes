@@ -9,6 +9,7 @@ import { sweepDevAppStorage } from './dev-app-storage.mjs';
 import { collect, fmtDate, git, info, listWorktrees, primaryRoot } from './worktree-git.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const PUSHED_GRACE_MS = DAY_MS;
 
 function removalProtection(wt, primary, current, idle) {
   if (wt.bare) return 'bare';
@@ -55,29 +56,71 @@ function lastEditTime(wt) {
   return latest;
 }
 
+/**
+ * Whether `head` is on any remote-tracking ref, and when this clone first saw it
+ * there: per containing ref, the oldest reflog entry of the newest unbroken run that
+ * contains it; the earliest across refs. `atMs` is null when no reflog entry says.
+ */
+function remotePush(head, primary) {
+  const refs = git(
+    ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/remotes'],
+    primary,
+    {
+      check: false,
+    },
+  );
+  const names = (refs ?? '').split('\n').filter(Boolean);
+  let atMs = null;
+  for (const ref of names) {
+    const log = git(['log', '-g', '--date=unix', '--format=%H %gd', ref], primary, {
+      check: false,
+    });
+    let arrived = null;
+    for (const line of (log ?? '').split('\n').filter(Boolean)) {
+      const [hash, selector] = line.split(' ');
+      const seconds = Number(selector?.match(/@\{(\d+)\}$/)?.[1]);
+      const contains =
+        spawnSync('git', ['merge-base', '--is-ancestor', head, hash], { cwd: primary }).status ===
+        0;
+      if (!contains || !Number.isFinite(seconds)) break;
+      arrived = seconds * 1000;
+    }
+    if (arrived !== null && (atMs === null || arrived < atMs)) atMs = arrived;
+  }
+  return { onRemote: names.length > 0, atMs };
+}
+
 function classifyWorktree(wt, { now, idleDays, primary, current }) {
   const lastEditMs = lastEditTime(wt);
   const ageDays = lastEditMs === null ? null : (now - lastEditMs) / DAY_MS;
   const idle = ageDays !== null && ageDays >= idleDays;
   const protectedBy = removalProtection(wt, primary, current, idle);
-  const pushed = Boolean(
-    !wt.bare &&
-    !wt.missing &&
-    wt.dirty === 0 &&
-    wt.head &&
-    (wt.merged ||
-      git(
-        ['for-each-ref', '--count=1', '--format=%(refname)', '--contains', wt.head, 'refs/remotes'],
-        primary,
-        { check: false },
-      )),
-  );
-  const candidate = protectedBy === null && (wt.missing || wt.merged || idle);
+  const clean = !wt.bare && !wt.missing && wt.dirty === 0 && Boolean(wt.head);
+  const remote =
+    clean && !wt.merged ? remotePush(wt.head, primary) : { onRemote: false, atMs: null };
+  const pushed = clean && (wt.merged || remote.onRemote);
+  const pushedLongAgo = remote.atMs !== null && now - remote.atMs >= PUSHED_GRACE_MS;
+  const candidate = protectedBy === null && (wt.missing || wt.merged || pushedLongAgo || idle);
   const reasons = [];
-  if (pushed) reasons.push('pushed');
+  if (wt.merged && clean) reasons.push('merged');
+  else if (remote.atMs !== null) reasons.push(`pushed ${fmtAge(now - remote.atMs)}`);
+  else if (pushed) reasons.push('pushed ?');
   if (idle) reasons.push(`idle ${Math.floor(ageDays)}d`);
   if (wt.missing) reasons.push('missing');
-  return { ...wt, lastEditMs, pushed, idle, candidate, reason: reasons.join(', '), protectedBy };
+  return {
+    ...wt,
+    lastEditMs,
+    pushed,
+    pushedAtMs: remote.atMs,
+    idle,
+    candidate,
+    reason: reasons.join(', '),
+    protectedBy,
+  };
+}
+
+function fmtAge(ms) {
+  return ms < DAY_MS ? `${Math.floor(ms / (60 * 60 * 1000))}h` : `${Math.floor(ms / DAY_MS)}d`;
 }
 
 export function cmdGc(flags) {
@@ -113,13 +156,13 @@ export function cmdGc(flags) {
       `worktree gc (${apply ? 'APPLY' : 'dry run'}) — ${shown.length} shown of ${decided.length} worktrees; idle threshold ${idleDays}d\n`,
     );
     process.stdout.write(
-      `  REASON             LAST EDIT   ACTION          SIZE    BRANCH                            PATH\n`,
+      `  REASON               LAST EDIT   ACTION          SIZE    BRANCH                            PATH\n`,
     );
     for (const d of shown) {
       const size = flags.sizes && !d.missing ? duHuman(d.path) : '';
       const action = d.candidate ? 'remove' : d.protectedBy ? `keep (${d.protectedBy})` : 'keep';
       process.stdout.write(
-        `  ${d.reason.padEnd(18)} ${fmtDate(d.lastEditMs).padEnd(11)} ${action.padEnd(15)} ${size.padEnd(7)} ${(d.branch ?? '(detached)').slice(0, 33).padEnd(33)} ${d.path}\n`,
+        `  ${d.reason.padEnd(20)} ${fmtDate(d.lastEditMs).padEnd(11)} ${action.padEnd(15)} ${size.padEnd(7)} ${(d.branch ?? '(detached)').slice(0, 33).padEnd(33)} ${d.path}\n`,
       );
     }
     const prot = Object.entries(protectedCounts)
@@ -151,6 +194,10 @@ export function cmdGc(flags) {
         if (lastEditMs === null || (Date.now() - lastEditMs) / DAY_MS < idleDays) {
           throw new Error('edited since inspection');
         }
+      }
+      // A commit made since inspection may be reachable only from this tree's HEAD.
+      if (!d.missing && d.head && git(['rev-parse', 'HEAD'], d.path, { check: false }) !== d.head) {
+        throw new Error('HEAD moved since inspection');
       }
       git(['worktree', 'remove', ...(force ? ['--force'] : []), d.path], primary);
       if (d.branch && d.merged) git(['branch', '-d', d.branch], primary, { check: false });

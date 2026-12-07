@@ -23,8 +23,13 @@
 //       worktrees idle for at least --idle-days, including dirty worktrees.
 //       Idle time uses file modification times, checkout creation, and the latest commit.
 //       Ignored untracked files are skipped. --no-fetch uses cached remote refs.
-//       --apply removes clean worktrees merged into origin/main, and any worktree
-//       idle for --idle-days — DISCARDING its uncommitted edits. The primary checkout, current worktree, and locked worktrees stay.
+//       --apply removes clean worktrees merged into origin/main, clean worktrees
+//       whose HEAD has been on a remote-tracking ref for 24 hours (the local
+//       branch stays), and any worktree idle for --idle-days — DISCARDING its
+//       uncommitted edits. The primary checkout, current worktree, and locked worktrees stay.
+//       Push time is when this clone's remote-tracking reflog first recorded the
+//       commit (a push or a fetch), so it is never earlier than the real push; a
+//       ref with no reflog entry gives no push time and keeps the worktree.
 //       On macOS it also sweeps the ~/Library/{WebKit,Caches} folders of
 //       `just tauri-dev` branches no worktree has checked out (lib/dev-app-storage.mjs).
 import { spawnSync } from 'node:child_process';
