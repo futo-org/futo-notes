@@ -113,7 +113,8 @@ fun ColumnScope.RecoveryKeyStep(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            recoveryKey,
+            // Four groups a line, so a line never breaks inside a group.
+            recoveryKey.split("-").chunked(4).joinToString("\n") { it.joinToString("-") },
             style = FutoType.body.copy(fontFamily = FontFamily.Monospace),
             color = c.textPrimary,
             modifier = Modifier
