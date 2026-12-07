@@ -1014,6 +1014,87 @@
           "title": "Dispositivos con sesión iniciada",
           "body": "Al cerrar la sesión de un dispositivo, este deja de sincronizarse hasta que vuelva a iniciar sesión. Sus notas se quedan en él."
         }
+      },
+      "serverInfo": {
+        "heading": "Tu servidor",
+        "version": "Versión",
+        "versionUnknown": "Desconocida",
+        "updateLink": "Cómo actualizar tu servidor",
+        "tooOldForPairing": "Tu servidor necesita actualizarse antes de que puedas vincular agentes. Las notas siguen sincronizándose como hasta ahora."
+      },
+      "pairing": {
+        "sectionHeading": "Acceso",
+        "open": "Vincular un dispositivo o agente",
+        "title": "Vincular un dispositivo o agente",
+        "intro": "Recibirás un prompt para pegar en tu agente. Deja entrar a un agente, una sola vez.",
+        "accessHeading": "¿Qué puede hacer?",
+        "accessRead": "Leer todas las notas",
+        "accessReadDetail": "No puede cambiar nada",
+        "accessWrite": "Leer y escribir todas las notas",
+        "accessWriteDetail": "Puede añadir, editar, renombrar y mover notas",
+        "createInvite": "Crear invitación",
+        "creating": "Creando invitación…",
+        "finePrint": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Funciona una sola vez. Vence en {minutes} minuto si no se usa.",
+            "other": "Funciona una sola vez. Vence en {minutes} minutos si no se usa."
+          }
+        },
+        "readyTitle": "Invitación lista",
+        "pasteHint": "Pega esto en tu agente.",
+        "copyPrompt": "Copiar prompt",
+        "copied": "Copiado",
+        "waiting": "Esperando a que se conecte · {remaining}",
+        "cancelInvite": "Cancelar invitación",
+        "connectedTitle": "{deviceName} conectado",
+        "accessLabel": "Acceso",
+        "connectedLabel": "Conectado",
+        "connectedValue": "{time} · {ipAddress}",
+        "serverSaw": "tu servidor vio",
+        "notExpected": "¿No es lo que esperabas? Quítalo ahora.",
+        "expiredTitle": "Esta invitación venció",
+        "expiredBody": "Nadie la usó. Crea una nueva cuando tu agente esté listo.",
+        "newInvite": "Crear una invitación nueva",
+        "promptRead": "Conéctate a mi FUTO Notes. Si el cliente de línea de comandos futo-notes no está instalado, instálalo primero (cómo: {cliUrl}). Luego ejecuta:\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nElige un nombre que yo reconozca: aparece en mi lista de dispositivos. El enlace funciona una sola vez y vence en {minutes} minutos. Da acceso de solo lectura a todas mis notas.",
+        "promptWrite": "Conéctate a mi FUTO Notes. Si el cliente de línea de comandos futo-notes no está instalado, instálalo primero (cómo: {cliUrl}). Luego ejecuta:\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nElige un nombre que yo reconozca: aparece en mi lista de dispositivos. El enlace funciona una sola vez y vence en {minutes} minutos. Da acceso de lectura y escritura a todas mis notas.",
+        "errorNetwork": "No se pudo conectar con tu servidor. Revisa tu conexión e inténtalo de nuevo.",
+        "errorGeneric": "No se pudo crear la invitación. Inténtalo de nuevo.",
+        "usedTitle": "Invitación usada",
+        "expiredScreenTitle": "Invitación vencida"
+      },
+      "access": {
+        "title": "Dispositivos y acceso",
+        "devicesHeading": "Tus dispositivos",
+        "agentsHeading": "Agentes",
+        "invitesHeading": "Invitaciones sin usar",
+        "thisDevice": "Este dispositivo",
+        "unnamedDevice": "Dispositivo sin nombre",
+        "lastUsed": "Último uso: {time}",
+        "agentRead": "Lectura · todas las notas · Último uso: {time}",
+        "agentWrite": "Lectura y escritura · todas las notas · Último uso: {time}",
+        "accessRead": "Lectura · todas las notas",
+        "accessWrite": "Lectura y escritura · todas las notas",
+        "inviteRead": "Invitación · Leer todas las notas",
+        "inviteWrite": "Invitación · Leer y escribir todas las notas",
+        "inviteExpires": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Vence en {minutes} minuto",
+            "other": "Vence en {minutes} minutos"
+          }
+        },
+        "noAgents": "Aún no hay agentes.",
+        "connectedLabel": "Conectado",
+        "fromLabel": "Desde",
+        "lastUsedLabel": "Último uso",
+        "remove": "Quitar acceso",
+        "removeTitle": "¿Quitar {deviceName}?",
+        "removeBody": "Dejará de sincronizarse a partir de ahora. Las notas que ya descargó se quedan en esa máquina.",
+        "removeConfirm": "Quitar",
+        "loadFailed": "No se pudieron cargar los dispositivos y el acceso. Inténtalo de nuevo.",
+        "removeFailed": "No se pudo quitar el acceso. Inténtalo de nuevo.",
+        "retry": "Reintentar"
       }
     },
     "storage": {
