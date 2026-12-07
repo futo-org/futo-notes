@@ -245,3 +245,46 @@ fn a_secret_replaced_while_the_keyring_is_away_wins_when_it_returns() {
     assert_eq!(keyring.get(&account).unwrap(), Some("new".to_owned()));
     assert_eq!(store.file.get(&account).unwrap(), None);
 }
+
+/// A file whose deletes fail, as if the app died before clearing it.
+struct UndeletableFile(MemStore);
+
+impl SecretStore for UndeletableFile {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        self.0.get(account)
+    }
+    fn set(&self, account: &str, secret: &str) -> Result<(), String> {
+        self.0.set(account, secret)
+    }
+    fn delete(&self, _: &str) -> Result<(), String> {
+        Err("the app stopped here".to_owned())
+    }
+}
+
+#[test]
+fn a_keyring_write_never_lands_beside_an_older_file_copy() {
+    // The file holds the token saved during an outage; the keyring is back
+    // and the token rotates again. Had the new token reached the keyring with
+    // the old one still on disk (the app dying before clearing it), the next
+    // read would answer the old one and overwrite the new: so the file copy
+    // is moved into the keyring and cleared first, and only then written.
+    let account = account_for(Path::new("/vault")).unwrap();
+    let file = UndeletableFile(MemStore::default());
+    file.set(&account, "saved-while-away").unwrap();
+    let store = DeviceStore {
+        keyring: MemStore::default(),
+        file,
+        os_store_present: absent,
+    };
+
+    assert!(store.set(&account, "rotated").is_err());
+    assert_eq!(
+        store.keyring.get(&account).unwrap(),
+        Some("saved-while-away".to_owned()),
+        "the keyring holds the file's copy, never a newer one the file would overrule"
+    );
+    assert_eq!(
+        store.get(&account).unwrap(),
+        Some("saved-while-away".to_owned())
+    );
+}

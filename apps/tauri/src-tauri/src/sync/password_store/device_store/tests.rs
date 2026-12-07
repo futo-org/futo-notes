@@ -182,8 +182,10 @@ fn only_a_missing_session_bus_counts_as_no_os_secret_store() {
     assert!(no_session_bus(&connect(ErrorKind::NotFound)));
     assert!(no_session_bus(&connect(ErrorKind::ConnectionRefused)));
     assert!(!no_session_bus(&connect(ErrorKind::PermissionDenied)));
-    assert!(no_session_bus(&io(ErrorKind::NotFound)));
-    assert!(no_session_bus(&io(ErrorKind::ConnectionRefused)));
+    // The same error kind after the bus answered (zbus reading a nonce file
+    // the bus asked for) is not a missing bus.
+    assert!(!no_session_bus(&io(ErrorKind::NotFound)));
+    assert!(!no_session_bus(&io(ErrorKind::ConnectionRefused)));
     assert!(!no_session_bus(&io(ErrorKind::PermissionDenied)));
     assert!(!no_session_bus(&zbus::Error::Handshake(
         "authentication failed".to_owned()

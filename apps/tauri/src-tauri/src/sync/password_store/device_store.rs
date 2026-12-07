@@ -235,14 +235,26 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
 
     fn set(&self, account: &str, secret: &str) -> Result<(), String> {
         let _guard = device_lock();
+        // A file copy wins every read with the keyring back, so `secret` must
+        // never reach the keyring while an older one sits on disk: one left
+        // there by a crash between the two writes would overrule it. Move the
+        // file copy into the keyring and clear it first; stopping anywhere in
+        // between leaves the two stores agreeing.
+        if let Some(saved) = self.file.get(account)? {
+            match self.keyring.set(account, &saved) {
+                Ok(()) => {
+                    self.file.delete(&deleted_while_away(account))?;
+                    self.file.delete(account)?;
+                }
+                Err(e) if self.no_os_store(&e) => return self.file.set(account, secret),
+                Err(e) => return Err(e),
+            }
+        }
         match self.keyring.set(account, secret) {
             Ok(()) => {
                 self.note_keyring_reached();
-                // A file copy wins every read with the keyring back, so the
-                // older one on disk must go; and a tombstone from before this
-                // write must not drop it.
-                self.file.delete(&deleted_while_away(account))?;
-                self.file.delete(account)
+                // A tombstone from before this write must not drop it.
+                self.file.delete(&deleted_while_away(account))
             }
             Err(e) if self.no_os_store(&e) => self.file.set(account, secret),
             Err(e) => Err(e),
@@ -297,7 +309,9 @@ fn os_secret_store_present() -> bool {
 /// its Secret Service possibly there, so it is not "no OS secret store".
 #[cfg(target_os = "linux")]
 fn no_session_bus(error: &zbus::Error) -> bool {
-    let (zbus::Error::Connection(io, _) | zbus::Error::InputOutput(io)) = error else {
+    // Only a failure to reach the address itself: zbus reports other I/O
+    // (a nonce file a reachable bus wants read, say) as `InputOutput`.
+    let zbus::Error::Connection(io, _) = error else {
         return false;
     };
     matches!(
