@@ -19,6 +19,9 @@ the engine's; shells only render. → `crates/futo-notes-sync/src/pairing/`
 - On a server whose capability document says `"blob_storage": "regional"` (hosted), redemption also yields the `storage_refresh_token` a hosted sign-in gets; the agent keeps it in a secret store and connects with it, so its blobs move through the region's storage like the app's. A regional server that hands none is `ServerTooOld`, and the session it created is logged out. → `pairing/redeem.rs`
 - The invite, status, cancel, list, and remove calls work over either kind of connected session: a self-hosted password login, or a hosted sign-in (`connect_hosted`). → `pairing/access.rs`
 - Session refusals map to what a shell acts on: 403 is `Forbidden`, a transport failure is `Network`, and a 401 depends on how the session signed in: `AccessRemoved` for a password session (its token expired; the shell signs in again with the stored password and retries once), `SignInAgain` for a hosted one (the hosted "sign in again" state; never a password retry).
+
+> **Gap:** on hosted, a read agent's sync that has a local change to push gets storage's `403 write_not_allowed`, which the storage broker takes for a lapsed subscription: the cycle reports `write_refusal: SubscriptionRequired` (a synthesized 402) rather than a read-only refusal, which `futo-notes sync` passes on to the agent as `writeRefusal: subscriptionRequired` (`apps/cli/src/commands/sync.rs`). The note never reaches the account. → `server/storage_token/writes.rs`, observed by `tests/hosted_agent_pairing.rs`
+
 - `access_list` returns the account's live sessions (devices and agents, most recently used first) and its unused invites (newest first). One `GET /api/sessions` client serves both server kinds; a hosted server from before pairing, which sends no `kind` or `access`, reads as full-access devices, and one with no invites route (404) still yields its sessions, with no invites and `pairing: false` on the list. Each row carries `current` (the asking session) and `removable`: agents always; devices only over a hosted session (a self-hosted password device would silently sign back in).
 - On hosted, Devices & access replaces the account's devices list; there is no second list. A row is removed with `HostedSetup::revoke_session`: the server revokes the session and its storage refresh token, and removing this device's own session signs this device out exactly as sign-out does (`RevokeOutcome::SignedOut`). → `hosted/account.rs`
 - `remove_access` ends a `removable` session other than this device's own; anything else is `Forbidden`, and a session already gone counts as removed. It is the self-hosted remove.
@@ -26,8 +29,9 @@ the engine's; shells only render. → `crates/futo-notes-sync/src/pairing/`
 - Each shell sets a device identity once at startup (`set_device_identity`); every later password or dev login sends it as `device_name`/`device_id`, trimmed and cut to 100 characters, so Devices & access names the device and the server keeps one session per device. Older servers ignore both fields.
 
 Guarding tests: `crates/futo-notes-sync/src/pairing/tests/` (in-process stub of
-the routes), `crates/futo-notes-core/src/e2ee/invite.rs`, and the end-to-end
-`apps/cli/tests/pairing.rs` against a pairing-capable server.
+the routes), `crates/futo-notes-core/src/e2ee/invite.rs`, the end-to-end
+`apps/cli/tests/pairing.rs` against a pairing-capable self-hosted server, and
+`crates/futo-notes-sync/tests/hosted_agent_pairing.rs` against the hosted test stack.
 
 ### In the apps
 
