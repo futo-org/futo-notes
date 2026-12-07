@@ -47,7 +47,7 @@ ships (archive rule).
   credentials, then retries.
 - **Hosts:**
   - Prod: `https://notes.futo.cloud`
-  - Staging: `https://notes-staging.apps.futo.network`
+  - Staging: `https://notes-staging.futo.cloud`
 
   The baked default in `crates/futo-notes-sync/src/hosted/address.rs` and the internal builds'
   `FUTO_HOSTED_SERVER_BAKED` moved from `notes-sync.futo.org` and `staging-notes-sync.futo.org`

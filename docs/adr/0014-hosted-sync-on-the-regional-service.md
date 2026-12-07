@@ -35,7 +35,7 @@ and `docs/Hosted launch plan.md` ("the launch plan").
    - Supersedes ADR 0003 decisions 1 and 11's hand-off and polling.
 
 2. **The hosted address.** Production `https://notes.futo.cloud`, staging
-   `https://notes-staging.apps.futo.network` (launch plan, Decisions). The baked default and the
+   `https://notes-staging.futo.cloud` (launch plan, Decisions). The baked default and the
    internal builds' `FUTO_HOSTED_SERVER_BAKED` name them. Supersedes ADR 0003 decision 2's names.
 
 3. **The step is derived from the account, billing and the vault, never remembered.** In order:

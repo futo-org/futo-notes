@@ -100,7 +100,7 @@ class SubscriptionStateTest {
             "https://notes.futo.cloud" to "notes.futo.cloud",
             "https://notes.futo.cloud/" to "notes.futo.cloud",
             "http://127.0.0.1:3325" to "127.0.0.1:3325",
-            "https://notes-staging.apps.futo.network:8443/api" to "notes-staging.apps.futo.network:8443",
+            "https://notes-staging.futo.cloud:8443/api" to "notes-staging.futo.cloud:8443",
             "https://notes.futo.cloud:443" to "notes.futo.cloud",
             "http://localhost:80" to "localhost",
             "not a url" to "not a url",

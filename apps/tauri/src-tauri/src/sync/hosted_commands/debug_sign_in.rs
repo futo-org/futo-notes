@@ -134,7 +134,7 @@ mod tests {
         assert!(parse_loopback("http://localhost:8292/authorize").is_ok());
         for refused in [
             "https://notes.futo.cloud/api/auth/oidc/start",
-            "https://notes-staging.apps.futo.network/api/auth/oidc/start",
+            "https://notes-staging.futo.cloud/api/auth/oidc/start",
             "http://192.168.1.4:3225/api/auth/oidc/start",
             "https://127.0.0.1:3225/api/auth/oidc/start",
         ] {
