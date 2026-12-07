@@ -111,6 +111,7 @@
         "memoryVault": "Coffre de test en mémoire",
         "unableToRead": "Impossible de lire le dossier des notes",
         "useFolderFailed": "Impossible d’utiliser ce dossier.",
+        "appDataFolderRefused": "Ce dossier contient les données de l’application FUTO Notes. Choisissez un dossier en dehors de celui-ci.",
         "changeDirectory": "Changer de dossier",
         "resetToDefault": "Rétablir l’emplacement par défaut"
       },
@@ -652,6 +653,7 @@
       "restartPasswordPlaceholder": "Requis après le redémarrage",
       "passwordSaved": "Mot de passe enregistré",
       "passwordSavedOnDevice": "Mot de passe enregistré sur cet appareil.",
+      "secretsInFile": "Enregistré dans un fichier, car aucun trousseau de clés du système n’est en cours d’exécution.",
       "working": "Traitement en cours…",
       "connect": "Connecter",
       "lastSyncValue": "Dernière synchronisation : {time}",
