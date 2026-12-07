@@ -9,7 +9,8 @@ Six things in this flow only exist on a device:
   the redirect to this build's own scheme (`tech.futo.notes` in release builds,
   `tech.futo.notes.dev` in dev builds) and handing it back;
 - the **Keychain** items: the vault key, the session token, the rotating storage refresh
-  token, the sign-in in progress and the vault's account, each under
+  token, the sign-in in progress, the vault's account and a recovery key not yet
+  confirmed saved, each under
   `<slot>|<server>|<root>`. All are written in place (`SecItemUpdate`, adding only when
   absent), `kSecAttrAccessibleAfterFirstUnlock` and never synchronizable, so they come
   back from an encrypted backup (ADR 0014, decision 17);
@@ -22,8 +23,9 @@ Everything downstream of those is automated: the engine's steps in
 `crates/futo-notes-sync/tests/hosted_scenarios/` (against the stub and, with
 `HOSTED_STACK_API_URL` set, the server's own test stack in
 `crates/futo-notes-sync/tests/hosted_stack.rs`), the
-wizard model in Kotlin's `HostedSetupModelTest.kt` (the iOS model mirrors it), and the
-Keychain slots in `KeychainVaultSecretStoreTests.swift`.
+wizard model in Kotlin's `HostedSetupModelTest.kt` (the iOS model mirrors it; the save
+screen and the unlock doors also in `HostedRecoveryKeyTests.swift`), and the Keychain
+slots in `KeychainVaultSecretStoreTests.swift`.
 
 ## Setup
 
@@ -100,20 +102,43 @@ Clean up: `hosted-stack.sh down` with the same variables, remove the server work
 4. **Subscribe to FUTO sync.** **Subscribe in the App Store** with its price, the renewal
    terms and **Restore Purchases**, on every storefront; no web checkout and no word of
    the website. **I've subscribed** re-reads.
-5. **Choose a vault password**, **Create vault**, the recovery key once, the saved
-   toggle, **Continue** → the account card: email, _Stored in <region>_, the
-   subscription in words, the sync status, then Change vault password, New recovery key,
-   Scan another device, Devices, Sign out, Delete account. **Manage subscription** only
-   for an App Store subscription (Apple's sheet); a web one gets a line naming the
-   website.
+5. **Create your vault**: a paragraph and one button, nothing to type. **Create vault**
+   (`CreateVault`) → **Save your recovery key**: the key in 14 groups of 4, **Copy**,
+   **Share**, the warning, _Once you continue, you will not be shown this key again._,
+   the toggle **I've saved my recovery key** and **Continue**, which stays disabled until
+   the toggle is on. No Cancel, no Back, no "Use my own server".
+   - Before turning the toggle on, kill the app and launch it again (keep
+     `SIMCTL_CHILD_FUTO_HOSTED_SERVER` set). The Sync sheet opens by itself on the same
+     screen with the same key. Opening Sync by hand shows it too.
+   - Toggle on (`SetRecoveryKeySaved {"saved": true}`), **Continue**
+     (`ContinueRecoveryKey`) → the account card: email, _Stored in <region>_, the
+     subscription in words, the sync status, then New recovery key, Scan another device,
+     Devices, Sign out, Delete account; no vault-password button. **Manage subscription**
+     only for an App Store subscription (Apple's sheet); a web one gets a line naming the
+     website. Write a note; it syncs. Kill and relaunch: the Sync sheet no longer opens
+     by itself.
+   - **New recovery key** (`ReplaceRecoveryKey`) → _Replace your recovery key?_ →
+     **Replace key** (`ConfirmDialog`) → the save screen again with a new key and _Your
+     old recovery key stopped working the moment this one appeared._ Confirm it as
+     above.
 
 ### 2. Another device, then this one again
 
-6. On another device of the same account: **Unlock your vault** with three doors and no
-   region or subscribe step. The vault password unlocks it; the note written here
-   arrives.
+6. On another device of the same account (or this one after **Forget this vault…**,
+   12c): **Unlock your vault** with two doors, **Scan from another device** selected and
+   no code shown until **Show a pairing code** is pressed, and no region or subscribe
+   step. **Recovery key** (`SelectUnlockMethod {"method": "recoveryKey"}`), type the key
+   saved in 5 (`UnlockVault {"recoveryKey": "…"}`): it unlocks with no save screen, and
+   the note written here arrives. A key with one character changed says it has a typo
+   and sends nothing.
 7. Here: **Sign out** → sign in again → **Unlock**. **Scan from another device** →
    **Show a pairing code**; scan it from the other device; this one unlocks.
+   - A vault set up by an earlier test version with a password and no recovery key:
+     **Unlock your vault** offers no door choice, only the pairing code, with _This vault
+     was set up by an earlier test version and has no recovery key…_ above it.
+   - On a device with no camera (a simulator), **Scan another device** on the account
+     card says so and points at the recovery key: _…on that device choose “Recovery key”
+     and type it. If you don’t have it, choose “New recovery key” on this device first._
 
 ### 3. A lapsed subscription
 
@@ -177,13 +202,13 @@ Never run: the server pages ship with the Clerk move (2026-12-01).
 16. **A restored backup.** Restore a phone from an encrypted backup of a set-up one,
     with the original phone wiped or put away. Every hosted item travels
     (`AfterFirstUnlock`, not `…ThisDeviceOnly`), so the restored phone opens straight onto
-    the account card and syncs with no sign-in and no vault password.
+    the account card and syncs with no sign-in and nothing to unlock.
 17. **The trade-off: one backup on two phones.** Restore the same backup onto a *second*
     phone while the first is still in use. The two hold one refresh-token chain: the
     first to exchange spends the token the other holds, and the server's reuse detection
     (`refresh_token_reused`) signs **both** out. Expect each to land on **Log in with
     FUTO**, keep its notes, and sync again after signing in (the vault key is still
-    held, so no vault password is asked). This is the decided cost of decision 17, not a
+    held, so nothing is asked to unlock it). This is the decided cost of decision 17, not a
     bug.
 18. **A dev install from before this change.** A dev build that ran M4 kept its items
     per notes root only, the rotating ones `…ThisDeviceOnly`. After upgrading the dev

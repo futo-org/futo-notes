@@ -26,7 +26,7 @@ every 5 minutes.
     region. The subscribe step shows **Subscribe in the App Store** alone (no web button),
     the store's caption _$5.75 a month_ under it, the renewal terms, **Privacy Policy**,
     **Terms of Use** and **Restore Purchases**. Tap the App Store button (`SubscribeInStore`), buy with the US sandbox
-    account. The wizard moves to **Choose a vault password** with no **I've subscribed**
+    account. The wizard moves to **Create your vault** with no **I've subscribed**
     tap; on the server the entitlement row is `app_store`, `sandbox`, bound to this
     account. Expect: the account card says _Bought in the App Store_ and **Manage
     subscription** opens Apple's subscriptions sheet.
