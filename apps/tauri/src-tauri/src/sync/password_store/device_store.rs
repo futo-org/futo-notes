@@ -150,7 +150,8 @@ const KEYRING_USED: &str = "~keyring-in-use";
 /// `os_store_present` decides between "nothing to talk to" (use the file) and
 /// "it refused" (report the error). A secret left in the file is moved into
 /// the keyring the first time it is read with a working keyring, so a user who
-/// starts a Secret Service later ends up with nothing on disk. A delete clears
+/// starts a Secret Service later ends up with nothing on disk; being newer
+/// than the keyring's copy of the same account, it replaces it. A delete clears
 /// both, so a forgotten secret cannot come back from either: a delete made
 /// while the keyring cannot be reached leaves a tombstone in the file, and the
 /// next working keyring access drops its copy of that account first, so a
@@ -215,11 +216,11 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
             Ok(found) => {
                 self.note_keyring_reached();
                 let deleted_since = self.settle_tombstone(account, found.is_some())?;
-                if found.is_some() && !deleted_since {
-                    return Ok(found);
-                }
+                // A file copy was written while the keyring was away, so after
+                // whatever the keyring holds (a keyring write removes the
+                // file's copy): it wins, and replaces the keyring's.
                 let Some(secret) = self.file.get(account)? else {
-                    return Ok(None);
+                    return Ok(if deleted_since { None } else { found });
                 };
                 // Best effort: if the move fails the file still has it.
                 if self.keyring.set(account, &secret).is_ok() {
@@ -237,12 +238,11 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
         match self.keyring.set(account, secret) {
             Ok(()) => {
                 self.note_keyring_reached();
-                // The keyring copy wins every read; this only stops an older
-                // value lingering on disk, and a tombstone from before this
+                // A file copy wins every read with the keyring back, so the
+                // older one on disk must go; and a tombstone from before this
                 // write must not drop it.
                 self.file.delete(&deleted_while_away(account))?;
-                let _ = self.file.delete(account);
-                Ok(())
+                self.file.delete(account)
             }
             Err(e) if self.no_os_store(&e) => self.file.set(account, secret),
             Err(e) => Err(e),
@@ -271,8 +271,9 @@ impl<K: SecretStore, F: SecretStore> SecretStore for DeviceStore<K, F> {
 #[cfg(target_os = "linux")]
 fn os_secret_store_present() -> bool {
     const SECRET_SERVICE: &str = "org.freedesktop.secrets";
-    let Ok(connection) = zbus::blocking::Connection::session() else {
-        return false;
+    let connection = match zbus::blocking::Connection::session() {
+        Ok(connection) => connection,
+        Err(error) => return !no_session_bus(&error),
     };
     let Ok(dbus) = zbus::blocking::fdo::DBusProxy::new(&connection) else {
         return true;
@@ -288,6 +289,21 @@ fn os_secret_store_present() -> bool {
             .iter()
             .any(|activatable| activatable.as_str() == SECRET_SERVICE)
     })
+}
+
+/// Whether connecting to the session bus failed because there is none: no
+/// socket where its address points, or nothing listening on it. Any other
+/// failure (authentication, permissions, a transport error) leaves a bus and
+/// its Secret Service possibly there, so it is not "no OS secret store".
+#[cfg(target_os = "linux")]
+fn no_session_bus(error: &zbus::Error) -> bool {
+    let (zbus::Error::Connection(io, _) | zbus::Error::InputOutput(io)) = error else {
+        return false;
+    };
+    matches!(
+        io.kind(),
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+    )
 }
 
 /// Keychain and Credential Manager are part of the OS.

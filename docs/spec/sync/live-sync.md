@@ -214,7 +214,9 @@
   (tauri-shell.md): with no secret
   store there is nowhere to keep an encryption key, and a user who wants the
   secrets protected runs a Secret Service. Once one appears, the next read moves
-  each secret into it and off disk. A Secret Service that is present but
+  each secret into it and off disk; a secret replaced while it was away (a
+  rotated refresh token) is read as the file's newer copy, which replaces the
+  keyring's. A Secret Service that is present but
   refuses (a locked keyring, a cancelled unlock prompt) never sends a secret to
   that file: the session runs password-less, with no proactive prompt on the
   next launch — the connection metadata still marks sync as configured, so

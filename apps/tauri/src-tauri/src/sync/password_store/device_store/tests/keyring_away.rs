@@ -225,3 +225,23 @@ fn a_sign_out_during_a_file_to_keyring_move_is_not_undone_by_it() {
     assert_eq!(keyring.get(&account).unwrap(), None);
     assert_eq!(file.entries.get(&account).unwrap(), None);
 }
+
+#[test]
+fn a_secret_replaced_while_the_keyring_is_away_wins_when_it_returns() {
+    // The storage refresh token rotates while the Secret Service is stopped:
+    // the replacement lands in the file and the keyring keeps its
+    // predecessor. When the service returns, the newer file copy is the one
+    // read, and it replaces the keyring's.
+    let keyring = Switchable::new();
+    let store = device(keyring.clone(), absent);
+    let account = account_for(Path::new("/vault")).unwrap();
+    store.set(&account, "old").unwrap();
+
+    keyring.set_up(false);
+    store.set(&account, "new").unwrap();
+
+    keyring.set_up(true);
+    assert_eq!(store.get(&account).unwrap(), Some("new".to_owned()));
+    assert_eq!(keyring.get(&account).unwrap(), Some("new".to_owned()));
+    assert_eq!(store.file.get(&account).unwrap(), None);
+}

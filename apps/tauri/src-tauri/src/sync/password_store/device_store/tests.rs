@@ -165,6 +165,32 @@ fn a_delete_clears_the_keyring_and_the_file() {
     assert_eq!(store.file.get(&account).unwrap(), None);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn only_a_missing_session_bus_counts_as_no_os_secret_store() {
+    // A session bus that cannot be connected to for any other reason may
+    // still have a Secret Service behind it: that must never send a secret
+    // to the plain file.
+    use std::io::{Error, ErrorKind};
+    use std::sync::Arc;
+    let io = |kind: ErrorKind| zbus::Error::InputOutput(Arc::new(Error::from(kind)));
+    // What `Connection::session()` returns for a socket that is not there.
+    let connect = |kind: ErrorKind| {
+        let address: zbus::Address = "unix:path=/nonexistent/bus".parse().unwrap();
+        zbus::Error::Connection(Arc::new(Error::from(kind)), address)
+    };
+    assert!(no_session_bus(&connect(ErrorKind::NotFound)));
+    assert!(no_session_bus(&connect(ErrorKind::ConnectionRefused)));
+    assert!(!no_session_bus(&connect(ErrorKind::PermissionDenied)));
+    assert!(no_session_bus(&io(ErrorKind::NotFound)));
+    assert!(no_session_bus(&io(ErrorKind::ConnectionRefused)));
+    assert!(!no_session_bus(&io(ErrorKind::PermissionDenied)));
+    assert!(!no_session_bus(&zbus::Error::Handshake(
+        "authentication failed".to_owned()
+    )));
+    assert!(!no_session_bus(&zbus::Error::Address("garbled".to_owned())));
+}
+
 // The probe against a real session bus. `#[ignore]` because the answer
 // depends on the machine; run it by hand both ways:
 //   cargo test -p futo-notes-tauri --lib -- --ignored secret_store_probe
