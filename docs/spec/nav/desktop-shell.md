@@ -115,7 +115,7 @@
   tao reports no ThemeChanged for the app's own unpin. The reported change and
   then the media query are fallbacks only where nothing answers. → theme.ts
   `resolveAutoTheme`, windowAppearance.ts `releaseNativeWindowAppearance`,
-  platform_integration.rs `read_desktop_color_scheme`
+  platform_integration/desktop_color_scheme.rs `read_desktop_color_scheme`
 - One desktop light/dark change can arrive alongside unrelated portal signals
   on the same `SettingChanged` stream, and only an exact
   `org.freedesktop.appearance` / `color-scheme` namespace+key match re-resolves

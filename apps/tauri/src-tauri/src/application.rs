@@ -57,9 +57,9 @@ pub(crate) fn run() {
 
     // Reopen where the user left the window. VISIBLE and DECORATIONS are
     // deliberately excluded from the restored set: a persisted `visible: false`
-    // would relaunch the app invisible with no way back, and Linux turns
-    // decorations off at runtime (platform_integration::configure_app) rather
-    // than from a stored value.
+    // would relaunch the app invisible with no way back, and Linux builds its
+    // window undecorated (platform_integration::with_linux_windows) rather than
+    // from a stored value.
     #[cfg(desktop)]
     let builder = builder.plugin(
         tauri_plugin_window_state::Builder::new()
@@ -97,7 +97,7 @@ pub(crate) fn run() {
             crate::pdf_export::discard_note_pdf,
             crate::app_menu::app_menu_set_labels,
             crate::app_menu::app_menu_dispatch_for_test,
-            crate::platform_integration::read_desktop_color_scheme,
+            crate::platform_integration::desktop_color_scheme::read_desktop_color_scheme,
             crate::filesystem_watcher::fs_start_watcher,
             crate::vault_location::notes_dir_override_load,
             crate::vault_location::notes_dir_override_save,
@@ -198,7 +198,7 @@ pub(crate) fn run() {
             crate::editor_host::editor_note_ids,
             crate::editor_host::editor_hold_saves,
         ])
-        .build(crate::platform_integration::with_screen_sized_windows(
+        .build(crate::platform_integration::with_linux_windows(
             tauri::generate_context!(),
         ))
         .expect("error while building tauri application")
