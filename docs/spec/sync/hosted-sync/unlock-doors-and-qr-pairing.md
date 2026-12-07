@@ -1,9 +1,17 @@
 ### Unlock doors and QR pairing
 
-- **The unlock screen offers three doors on one screen**: vault password, scan
-  from another device, and recovery key. A mistyped recovery key is reported as a
+- **The unlock screen offers two doors on one screen**: scan from another
+  device, which is selected first, and recovery key. There is no password door.
+  Nothing is minted until a person asks: the scan door shows a code only after
+  "Show a pairing code". A vault that has no recovery key (one made by an
+  earlier test build) offers the scan door alone, with a line saying why, and
+  the puppet's `SelectUnlockMethod` accepts only `anotherDevice` there; with a
+  recovery key it takes `anotherDevice` or `recoveryKey`, and `UnlockVault`
+  takes `{recoveryKey}`. A mistyped recovery key is reported as a
   typo — caught by its check character on the device, with nothing sent — and is
   a different message from a well-formed key that belongs to another vault.
+  The step carries `Unlock { has_recovery_key }`, which is where the lone door
+  comes from.
   → `hosted/vault.rs` `unlock_with_recovery_key`, UnlockStep.svelte _(desktop)_,
   UnlockStepView.swift _(iOS)_, UnlockStep.kt _(Android)_
 - **The desktop scan door shows a code and waits; it never scans.** _(desktop)_
@@ -12,7 +20,7 @@
   states, each one Rust's answer rendered: **waiting** (the code, a live
   countdown to the relay's own `expires_at`, and Cancel), **received** (the key
   arrived, the vault is unlocked, the first sync is running), **expired**, and
-  **refused**. Cancel stops the wait and puts the three doors back, as does
+  **refused**. Cancel stops the wait and puts the doors back, as does
   choosing another door; the code itself stays live on the relay until it ages
   out, so showing one again mints a new one. The countdown only describes the
   deadline — `await_pairing` is rebuilt from that same timestamp and is the only
@@ -30,13 +38,12 @@
   relay's `expires_at`, and Rust still decides when a code is dead. The code is
   black on white in both appearances and drawn without smoothing, so the modules
   stay square at any size. Cancel and choosing another door both stop the wait
-  and put the three doors back. The name the code carries is
+  and put the doors back. The name the code carries is
   `UIDevice.current.name`, which on a physical device without the
   user-assigned-device-name entitlement is the model name ("iPhone") and on a
   simulator is that simulator's name. Its **received** line says
-  the vault is unlocked rather than that notes are syncing, because an iOS
-  wizard does not start a cycle yet (the gap under "Reaching a set-up, unlocked
-  vault starts syncing"). → ShowPairingCodeView.swift + PairingCodeImage.swift +
+  the vault is unlocked here; the first sync starts on its own once the wizard
+  reaches ready (Starting and resuming hosted sync). → ShowPairingCodeView.swift + PairingCodeImage.swift +
   PairingCountdown.swift _(iOS)_
 - **An unlocked iOS device can scan another device's code.** _(iOS)_ The account
   card offers "Scan another device", which opens a full-screen camera reading QR
@@ -53,8 +60,9 @@
 - **A device that cannot use its camera says so and names the other door.**
   _(iOS)_ A refused camera permission, a restricted one (parental or MDM
   control), and a device with no camera at all each get their own sentence plus
-  the way through anyway: on the device being set up, type the vault password
-  (ADR 0003, decision 5). A refused permission also offers Open Settings. The
+  the way through anyway: on the device being set up, choose "Recovery key" and
+  type it, or, with no key to hand, choose "New recovery key" on an unlocked
+  device first (ADR 0003, decision 5; ADR 0015). A refused permission also offers Open Settings. The
   camera permission string is a catalog entry rendered into per-language
   `InfoPlist.strings`, and it names both uses of the camera — attaching a photo
   and reading a pairing code. → ScanAnotherDeviceView.swift,
@@ -67,12 +75,11 @@
   dead. The code is black on white in whatever theme, drawn with no filtering so
   the modules stay square, and carries its four-module quiet zone inside the
   picture rather than relying on layout padding. Cancel and choosing another
-  door both stop the wait and put the three doors back. The name the code
+  door both stop the wait and put the doors back. The name the code
   carries is the device name a person set in system settings, falling back to
   the model name when that is unset or unreadable. Its **received** line says
-  the vault is unlocked rather than that notes are syncing, because an Android
-  wizard does not start a cycle yet (the gap under "Reaching a set-up, unlocked
-  vault starts syncing"). → ShowPairingCode.kt + `PairingCodeMatrix.kt` +
+  the vault is unlocked here; the first sync starts on its own once the wizard
+  reaches ready (Starting and resuming hosted sync). → ShowPairingCode.kt + `PairingCodeMatrix.kt` +
   `PairingCountdown.kt` _(Android)_
 - **An unlocked Android device can scan another device's code.** _(Android)_ The
   account card offers "Scan another device", which fills the screen with a
@@ -95,8 +102,9 @@
   moment of use; see native-toolbar-chrome.md.) A first refusal gets the reason and an Allow button that
   asks again; a final refusal gets the "camera access is off" sentence and Open
   Settings; a device with no camera at all gets its own sentence. All three also
-  name the door that is still open: on the device being set up, type the vault
-  password (ADR 0003, decision 5). The two booleans Android answers with are
+  name the door that is still open: on the device being set up, choose
+  "Recovery key" and type it, or, with no key to hand, choose "New recovery key"
+  on an unlocked device first (ADR 0003, decision 5; ADR 0015). The two booleans Android answers with are
   read in one place, so "never asked" and "refused for good" — which the system
   reports identically — cannot be confused. → PairingCameraAccess.kt,
   ScanAnotherDeviceScreen.kt, `AndroidManifest.xml`
@@ -116,7 +124,7 @@
   code secret**, and its own name and platform; the unlocked device scans it,
   confirms, seals the vault key to that public key and code secret, and posts
   the ciphertext; the new device collects it, opens it, and keeps the key —
-  after which it is indistinguishable from a device set up by password. The
+  after which it is indistinguishable from a device set up by recovery key. The
   private half of the one-time key never leaves the new device: it lives only in
   memory, until the pairing completes or a new code replaces it, and is never
   returned across the FFI or Tauri boundary.

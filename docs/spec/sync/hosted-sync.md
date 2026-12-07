@@ -22,7 +22,7 @@ Rust FFI build, so the hosted address compiled into that build is staging, not
 production; a store build sets neither and keeps `notes.futo.cloud`. →
 `crates/futo-notes-sync/src/hosted/address.rs`, ADR 0003 decision 2
 
-- [Sign-in wizard, vault password and recovery key](hosted-sync/sign-in-wizard-and-vault-password.md)
+- [Sign-in wizard and recovery key](hosted-sync/sign-in-wizard-and-recovery-key.md)
 - [Unlock doors and QR pairing](hosted-sync/unlock-doors-and-qr-pairing.md)
 - [Account, billing and session](hosted-sync/account-billing-and-session.md)
 - [Starting and resuming hosted sync](hosted-sync/starting-and-resuming-sync.md)

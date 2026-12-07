@@ -17,7 +17,7 @@ SettingsScreen.kt _(Android)_, SettingsView.swift _(iOS)_
 - **Sync screen, with hosted sync built in** _(iOS)_: a build carrying the
   `FUTO_HOSTED_SYNC` compilation condition — every Debug build, and the internal
   TestFlight archive — leads that Sync sheet with the hosted wizard ("Log in with
-  FUTO", the subscribe / vault-password / recovery-key / unlock steps, the account
+  FUTO", the subscribe / create-vault / recovery-key / unlock steps, the account
   card, and the two refused-write banners) and discloses today's server URL and
   password fields under **"Use my own server"**. The disclosed rows are the same
   `SelfHostedSyncSections` a flag-off build renders, so a self-hoster sees the
