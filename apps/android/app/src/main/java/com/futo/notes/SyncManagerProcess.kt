@@ -80,6 +80,17 @@ internal suspend fun SyncManager.awaitDrainingStops() {
         .forEach { it.second.join() }
 }
 
+/** Runs [block] under this manager's gate once every draining stop and
+ *  retirement begun so far has finished. The wait comes before the gate:
+ *  a restore or connect that reads the stored server and password only
+ *  after an old manager's connect or reset is over reads what it left,
+ *  and holding no gate while waiting means two retirements can never wait
+ *  on each other. */
+internal suspend fun <T> SyncManager.runAccessAfterDrains(block: suspend () -> T): T? {
+    awaitDrainingStops()
+    return storageMigrationGate.runAccessIfAvailable(block)
+}
+
 /**
  * The activities borrowing the process's manager. Live sync runs while at
  * least one is started: in a recreation the old activity can stop after the

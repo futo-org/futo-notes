@@ -308,7 +308,10 @@ class SyncManagerLifecycleTest {
         val firstLogin = CompletableDeferred<Unit>()
         var builtByB1 = 0
         b1.makeClient = { _, _ -> builtByB1 += 1; StandInClient().also { it.connectReturns = firstLogin } }
-        val restore1 = launch { b1.connectAndSync("/b", "password") }
+        // Already inside its gate, as a restore reading the stored password is.
+        val restore1 = launch {
+            b1.storageMigrationGate.runAccess { b1.connectAndSyncLocked("/b", "password") }
+        }
         testScheduler.runCurrent()
 
         val a2 = SyncManager.forVault(vault, null, null)
@@ -329,6 +332,34 @@ class SyncManagerLifecycleTest {
         queued.join()
         assertEquals("a retired manager ran a queued restore", 1, builtByB1)
         assertEquals(1, builtByB2)
+    }
+
+    /** A's restore holds A's gate while it reads the stored password; the
+     *  app switches to B, whose restore waits, and back again, retiring B.
+     *  The wait for older managers comes before taking a gate, so B's
+     *  retirement never waits behind B's restore and nothing deadlocks. */
+    @Test
+    fun twoRetirementsNeverWaitOnEachOther() = runTest {
+        val a = SyncManager.forVault(vault, null, null)
+        a.makeClient = { _, _ -> StandInClient() }
+        val passwordRead = CompletableDeferred<Unit>()
+        val restoreA = launch {
+            a.storageMigrationGate.runAccess {
+                passwordRead.await()
+                a.connectAndSyncLocked(vault, "password")
+            }
+        }
+        testScheduler.runCurrent()
+
+        val b = SyncManager.forVault("/b", null, null) // retires A
+        b.makeClient = { _, _ -> StandInClient() }
+        val restoreB = launch { b.connectAndSync("/b", "password") }
+        testScheduler.runCurrent()
+        SyncManager.forVault(vault, null, null) // retires B
+
+        passwordRead.complete(Unit)
+        restoreA.join()
+        restoreB.join()
     }
 
     /** Codex case 4: the recreated activity holds the session already open,

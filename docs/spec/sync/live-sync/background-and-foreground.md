@@ -34,6 +34,10 @@
   and credentials anew; the old one is retired: work queued on it is refused, and a new
   session on its vault opens only after its operation in flight ends and its session stops.
   → `SyncManagerProcess.kt` `retire` (`aReplacedManagersRestoreFinishesBeforeTheNextOneOpens`)
+- _(Android)_ A restore, connect or heal waits for older managers' retirements and draining
+  stops before it takes its gate and reads the stored server and password, so it reads
+  what an old connect or reset left and two retirements never wait on each other. →
+  `SyncManagerProcess.kt` `runAccessAfterDrains` (`twoRetirementsNeverWaitOnEachOther`)
 - _(Android)_ Every activity with the vault open receives each sync summary; one that lands
   while none is attached is held and handed to the next store that attaches. →
   `SyncManagerProcess.kt` `attachStore` (`aDrainingCyclesSummaryReachesTheRecreatedStore`,

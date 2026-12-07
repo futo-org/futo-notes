@@ -79,7 +79,7 @@ internal fun SyncManager.healSession(fallbackMessage: String) {
     liveListener = null
     scope.launch {
         try {
-            storageMigrationGate.runAccessIfAvailable {
+            runAccessAfterDrains {
                 val password = withContext(Dispatchers.IO) {
                     runCatching { secure?.loadPassword() }.getOrNull()
                 }
@@ -88,7 +88,7 @@ internal fun SyncManager.healSession(fallbackMessage: String) {
                 // operation gate.
                 if (password != null) {
                     connectAndSyncLocked(root, password)
-                    return@runAccessIfAvailable
+                    return@runAccessAfterDrains
                 }
                 // A hosted session rebuilt from the same two secrets. A
                 // token the server no longer accepts is a trip to the
@@ -97,7 +97,7 @@ internal fun SyncManager.healSession(fallbackMessage: String) {
                 val setup = makeHostedSetup(root)
                 if (setup == null || !hasSavedVault(setup)) {
                     reportUnavailableSessionRecovery(fallbackMessage)
-                    return@runAccessIfAvailable
+                    return@runAccessAfterDrains
                 }
                 connectHostedLocked(root, setup)
             }
