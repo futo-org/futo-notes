@@ -1,8 +1,9 @@
 # Included by .gitlab-ci.yml: native iOS build and tests.
 
 # Native iOS build on the macscript runner via Cirrus (see .cirrus.yml,
-# task buildFutoNotesIOSNative). Tags build a signed Release IPA; main builds
-# the signed dogfood IPA for TestFlight.
+# task buildFutoNotesIOSNative). A release pipeline builds the signed store
+# IPA; main and prerelease tags build the signed dogfood IPA for TestFlight
+# (publish:ios:main, publish:ios:prerelease).
 build:ios-native:
   stage: build
   needs:

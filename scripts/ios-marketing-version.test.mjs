@@ -21,9 +21,10 @@ describe('resolveMarketingVersion', () => {
     expect(resolveMarketingVersion({ tag: 'v1.6.0', latestReleaseTag: 'v1.5.5' })).toBe('1.6.0');
   });
 
-  it('preserves a prerelease suffix on the tag', () => {
+  it('drops a prerelease suffix on the tag: App Store Connect takes only X.Y.Z', () => {
+    expect(resolveMarketingVersion({ tag: 'v2.0.6-1', latestReleaseTag: 'v2.0.5' })).toBe('2.0.6');
     expect(resolveMarketingVersion({ tag: 'v2.0.0-alpha.1', latestReleaseTag: 'v1.6.0' })).toBe(
-      '2.0.0-alpha.1',
+      '2.0.0',
     );
   });
 
