@@ -33,48 +33,14 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 
-import { sweepDevAppStorage } from './lib/dev-app-storage.mjs';
 import { envLines } from './lib/slot.mjs';
+import { cmdGc } from './lib/worktree-gc.mjs';
+import { collect, fmtDate, git, info, primaryRoot } from './lib/worktree-git.mjs';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-const info = (msg) => process.stderr.write(msg + '\n');
 const die = (msg, code = 1) => {
   process.stderr.write(msg + '\n');
   process.exit(code);
 };
-
-function git(args, cwd, { check = true } = {}) {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (check && result.status !== 0) {
-    throw new Error(`git ${args.join(' ')} failed: ${(result.stderr || '').trim()}`);
-  }
-  return result.status === 0 ? result.stdout.trim() : null;
-}
-
-function listWorktrees(primary) {
-  const out = [];
-  let cur = null;
-  for (const line of git(['worktree', 'list', '--porcelain', '-z'], primary).split('\0')) {
-    if (line.startsWith('worktree ')) {
-      cur = { path: line.slice(9), head: null, branch: null, detached: false, bare: false };
-      out.push(cur);
-    } else if (!cur) {
-      continue;
-    } else if (line.startsWith('HEAD ')) cur.head = line.slice(5);
-    else if (line.startsWith('branch ')) cur.branch = line.slice(7).replace(/^refs\/heads\//, '');
-    else if (line === 'detached') cur.detached = true;
-    else if (line === 'bare') cur.bare = true;
-    else if (line === 'locked' || line.startsWith('locked ')) cur.locked = true;
-  }
-  return out;
-}
-
-/** The checkout that owns .git — worktrees hang off it. */
-function primaryRoot(cwd) {
-  const common = git(['rev-parse', '--git-common-dir'], cwd);
-  return path.dirname(path.resolve(cwd, common));
-}
 
 /** ../<repo>-<name>, the naming convention every human-made worktree here uses. */
 function siblingPath(primary, name) {
@@ -114,111 +80,6 @@ function cloneTarget(src, dst) {
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
   }
-}
-
-function removalProtection(wt, primary, current, idle) {
-  if (wt.bare) return 'bare';
-  if (path.resolve(wt.path) === path.resolve(primary)) return 'primary';
-  if (current && path.resolve(wt.path) === path.resolve(current)) return 'current';
-  if (wt.locked) return 'locked';
-  // Uncommitted edits protect a worktree only until it goes idle.
-  if (wt.dirty > 0 && !idle) return 'dirty';
-  return null;
-}
-
-function lstatIfPresent(file) {
-  try {
-    return fs.lstatSync(file, { throwIfNoEntry: false });
-  } catch (error) {
-    // A deleted directory may now be a file.
-    if (error.code !== 'ENOTDIR') throw error;
-  }
-}
-
-function lastEditTime(wt) {
-  if (wt.bare || wt.missing) return null;
-  const args = ['ls-files', '-t', '-z', '--cached', '--others', '--exclude-standard'];
-  // Include HEAD paths to account for staged deletions as well as unstaged ones.
-  if (wt.lastCommitMs !== null) args.push(`--with-tree=${wt.head}`);
-  const files = git(args, wt.path, { check: false });
-  if (files === null) return null;
-
-  let latest = wt.lastCommitMs;
-  const gitEntry = lstatIfPresent(path.join(wt.path, '.git'));
-  if (gitEntry?.isFile()) latest = Math.max(latest ?? -Infinity, gitEntry.mtimeMs);
-  for (const entry of files.split('\0')) {
-    if (!entry) continue;
-    let file = path.join(wt.path, entry.slice(2));
-    let stat = lstatIfPresent(file);
-    if (!stat && entry.startsWith('S ')) continue; // Sparse checkout.
-    // A deletion updates the closest remaining parent directory.
-    while (!stat && file !== wt.path) {
-      file = path.dirname(file);
-      stat = lstatIfPresent(file);
-    }
-    if (stat) latest = Math.max(latest ?? -Infinity, stat.mtimeMs);
-  }
-  return latest;
-}
-
-function classifyWorktree(wt, { now, idleDays, primary, current }) {
-  const lastEditMs = lastEditTime(wt);
-  const ageDays = lastEditMs === null ? null : (now - lastEditMs) / DAY_MS;
-  const idle = ageDays !== null && ageDays >= idleDays;
-  const protectedBy = removalProtection(wt, primary, current, idle);
-  const pushed = Boolean(
-    !wt.bare &&
-    !wt.missing &&
-    wt.dirty === 0 &&
-    wt.head &&
-    (wt.merged ||
-      git(
-        ['for-each-ref', '--count=1', '--format=%(refname)', '--contains', wt.head, 'refs/remotes'],
-        primary,
-        { check: false },
-      )),
-  );
-  const candidate = protectedBy === null && (wt.missing || wt.merged || idle);
-  const reasons = [];
-  if (pushed) reasons.push('pushed');
-  if (idle) reasons.push(`idle ${Math.floor(ageDays)}d`);
-  if (wt.missing) reasons.push('missing');
-  return { ...wt, lastEditMs, pushed, idle, candidate, reason: reasons.join(', '), protectedBy };
-}
-
-function inspect(wt, primary, { hasOriginMain }) {
-  if (wt.bare) return { ...wt, dirty: 0 };
-  if (!fs.existsSync(wt.path)) return { ...wt, missing: true, dirty: 0 };
-  const status = git(
-    [
-      '--no-optional-locks',
-      'status',
-      '--porcelain',
-      '--untracked-files=normal',
-      '--ignore-submodules=none',
-    ],
-    wt.path,
-    {
-      check: false,
-    },
-  );
-  const dirty = status === null ? 1 : status.split('\n').filter(Boolean).length;
-  const lastCommit = git(['log', '-1', '--format=%ct', wt.head ?? 'HEAD'], primary, {
-    check: false,
-  });
-  const merged =
-    hasOriginMain && wt.head
-      ? spawnSync('git', ['merge-base', '--is-ancestor', wt.head, 'refs/remotes/origin/main'], {
-          cwd: primary,
-        }).status === 0
-      : false;
-  return {
-    ...wt,
-    missing: false,
-    dirty,
-    merged,
-    lastCommitMs: lastCommit ? Number(lastCommit) * 1000 : null,
-  };
 }
 
 function parseFlags(args) {
@@ -335,16 +196,6 @@ function cmdNew(flags) {
   info(`next: cd ${dest} && just orient`);
 }
 
-function collect(primary) {
-  const hasOriginMain =
-    git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main'], primary, {
-      check: false,
-    }) !== null;
-  return listWorktrees(primary).map((wt) => inspect(wt, primary, { hasOriginMain }));
-}
-
-const fmtDate = (ms) => (ms == null ? '-' : new Date(ms).toISOString().slice(0, 10));
-
 function cmdList() {
   const primary = primaryRoot(process.cwd());
   const rows = collect(primary);
@@ -354,96 +205,6 @@ function cmdList() {
       `${fmtDate(wt.lastCommitMs).padEnd(11)} ${String(wt.missing ? '?' : wt.dirty).padStart(5)} ${(wt.merged ? 'yes' : 'no').padEnd(7)} ${(wt.branch ?? (wt.detached ? '(detached)' : '?')).slice(0, 37).padEnd(37)} ${wt.path}\n`,
     );
   }
-}
-
-function cmdGc(flags) {
-  const primary = primaryRoot(process.cwd());
-  const current = git(['rev-parse', '--show-toplevel'], process.cwd(), { check: false });
-  const idleDays = Number(flags['idle-days'] ?? 15);
-  const apply = flags.apply === true;
-
-  if (apply) git(['worktree', 'prune'], primary);
-  if (
-    flags['no-fetch'] !== true &&
-    git(['fetch', '--all', '--quiet', '--no-prune'], primary, { check: false }) === null
-  ) {
-    info('warning: could not refresh all remotes — using available remote-tracking refs');
-  }
-  const rows = collect(primary);
-  const now = Date.now();
-  const decided = rows.map((wt) => classifyWorktree(wt, { now, idleDays, primary, current }));
-  const matches = decided.filter((d) => d.pushed || d.idle);
-  const candidates = decided.filter((d) => d.candidate);
-  const protectedCounts = {};
-  for (const d of decided.filter((d) => d.protectedBy)) {
-    protectedCounts[d.protectedBy] = (protectedCounts[d.protectedBy] ?? 0) + 1;
-  }
-
-  if (flags.json) {
-    process.stdout.write(
-      JSON.stringify({ apply, idleDays, matches, candidates, protectedCounts }, null, 2) + '\n',
-    );
-  } else {
-    const shown = apply ? matches.concat(candidates.filter((d) => d.missing)) : matches;
-    process.stdout.write(
-      `worktree gc (${apply ? 'APPLY' : 'dry run'}) — ${shown.length} shown of ${decided.length} worktrees; idle threshold ${idleDays}d\n`,
-    );
-    process.stdout.write(
-      `  REASON             LAST EDIT   ACTION          SIZE    BRANCH                            PATH\n`,
-    );
-    for (const d of shown) {
-      const size = flags.sizes && !d.missing ? duHuman(d.path) : '';
-      const action = d.candidate ? 'remove' : d.protectedBy ? `keep (${d.protectedBy})` : 'keep';
-      process.stdout.write(
-        `  ${d.reason.padEnd(18)} ${fmtDate(d.lastEditMs).padEnd(11)} ${action.padEnd(15)} ${size.padEnd(7)} ${(d.branch ?? '(detached)').slice(0, 33).padEnd(33)} ${d.path}\n`,
-      );
-    }
-    const prot = Object.entries(protectedCounts)
-      .map(([k, v]) => `${v} ${k}`)
-      .join(', ');
-    process.stdout.write(`  Currently protected across all worktrees — ${prot || 'none'}\n`);
-    if (!apply && matches.some((d) => d.candidate)) {
-      process.stdout.write(
-        `  re-run with --apply to remove worktrees marked remove (add --sizes to see disk first)\n`,
-      );
-    }
-  }
-
-  if (!apply) {
-    sweepDevAppStorage(
-      decided.filter((d) => !d.candidate && d.branch).map((d) => d.branch),
-      { apply: false },
-    );
-    return;
-  }
-  let removed = 0;
-  for (const d of candidates) {
-    try {
-      // An idle dirty tree is discarded on purpose. Re-check its age right before
-      // forcing, so an edit made after inspection keeps the tree.
-      const force = d.dirty > 0 && !d.missing;
-      if (force) {
-        const lastEditMs = lastEditTime(d);
-        if (lastEditMs === null || (Date.now() - lastEditMs) / DAY_MS < idleDays) {
-          throw new Error('edited since inspection');
-        }
-      }
-      git(['worktree', 'remove', ...(force ? ['--force'] : []), d.path], primary);
-      if (d.branch && d.merged) git(['branch', '-d', d.branch], primary, { check: false });
-      removed++;
-      info(`removed ${d.path}`);
-    } catch (error) {
-      info(`kept ${d.path}: ${error.message.split('\n')[0]}`);
-    }
-  }
-  info(`removed ${removed} of ${candidates.length}; devices they owned: just qa-gc`);
-  const remaining = listWorktrees(primary);
-  sweepDevAppStorage(remaining.map((wt) => wt.branch).filter(Boolean), { apply: true });
-}
-
-function duHuman(p) {
-  const r = spawnSync('du', ['-sh', p], { encoding: 'utf8' });
-  return r.status === 0 ? r.stdout.split('\t')[0].trim() : '?';
 }
 
 function cmdCloneTarget(dest) {
