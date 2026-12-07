@@ -82,6 +82,10 @@
                         navigation.syncPath.removeLast()
                         return receipt(name)
                     }
+                    if navigation.syncSheetLocked {
+                        throw PuppetVerbRefusal(
+                            409, "the recovery key is not confirmed saved: Sync has no Done")
+                    }
                     // Done on a sheet; Sync opened from Settings lands back on Settings.
                     if let sheet = navigation.sheet {
                         navigation.sheet =

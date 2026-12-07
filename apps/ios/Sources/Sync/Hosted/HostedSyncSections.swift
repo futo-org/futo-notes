@@ -17,6 +17,7 @@ struct HostedSyncSections: View {
     @ObservedObject private var sync: SyncManager
     @Environment(\.localization) private var localization
     @EnvironmentObject private var pairing: PairingModel
+    @EnvironmentObject private var navigation: AppNavigation
     @State private var confirmingForget = false
 
     init(notesRoot: String, store: NotesStore, sync: SyncManager) {
@@ -83,6 +84,11 @@ struct HostedSyncSections: View {
         }
         .puppetVerbs { puppetVerbs }
         .task { await model.load() }
+        // The save screen holds the sheet open until the key is confirmed saved.
+        .onChange(of: model.screen, initial: true) {
+            navigation.syncSheetLocked = model.screen == .recoveryKey
+        }
+        .onDisappear { navigation.syncSheetLocked = false }
         // The refused cycle may have ended long before this screen opened, and
         // may end again while it is open; both must reach the banner.
         .onAppear { model.writeRefusal = sync.lastWriteRefusal }
