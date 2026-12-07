@@ -118,7 +118,7 @@ DOM, one element per display line; it holds no Markdown rules of its own.
   Ctrl+Y to put back; Ctrl+T is the engine's transpose; Ctrl+O splits the line and leaves the
   caret before the break. Ctrl+Q does nothing: the app switches
   off AppKit's quote key, so the key after it keeps its own job. →
-  src/features/editor/desktop/keys.ts, apps/tauri/src-tauri/src/platform_integration.rs
+  src/features/editor/desktop/keys.ts, apps/tauri/src-tauri/src/platform_integration/switch_off_quoted_keystrokes.rs
 - The caret is drawn by the editor: the native caret is transparent and the native selection
   stays, so input methods, VoiceOver and zoom follow it. It blinks (with reduced motion on
   too, as native carets do), restarts its blink on every keystroke or move, hides while the

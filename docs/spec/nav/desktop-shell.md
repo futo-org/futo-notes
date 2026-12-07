@@ -183,6 +183,9 @@
   open-in-background-tab modifier. → installDesktopContextMenuGuard.ts
 - Settings opens with ⌘, and the sidebar toggles with ⌘\ (Ctrl elsewhere). →
   registerNotesShellShortcuts.ts
+- _(Linux)_ Insert does nothing: there is no overwrite mode, so no block caret and no
+  typing over the next character, in the editor or any text field in the app window. →
+  platform_integration/switch_off_overwrite_key.rs
 - Quitting flushes a pending note save first, on every platform. Ctrl+Q on
   Linux and Windows and ⌘Q / App ▸ Quit on macOS close the app window through
   the normal close path; the macOS Quit item is a custom item that closes the

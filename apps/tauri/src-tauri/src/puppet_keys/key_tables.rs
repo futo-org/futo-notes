@@ -56,11 +56,12 @@ pub(super) const US_KEYS: [(char, char, &str); 48] = [
 /// The named keys (`key` and `code` are the same), with the character AppKit gives each
 /// (the private-use function-key characters for the arrows and the navigation block) and
 /// its GDK keyval.
-pub(super) const NAMED: [(&str, char, u32); 25] = [
+pub(super) const NAMED: [(&str, char, u32); 26] = [
     ("Enter", '\r', 0xff0d),
     ("Tab", '\t', 0xff09),
     ("Backspace", '\u{7f}', 0xff08),
     ("Delete", '\u{f728}', 0xffff),
+    ("Insert", '\u{f727}', 0xff63),
     ("Escape", '\u{1b}', 0xff1b),
     ("Home", '\u{f729}', 0xff50),
     ("End", '\u{f72b}', 0xff57),
@@ -91,7 +92,7 @@ pub(super) const ISO_LEFT_TAB: u32 = 0xfe20;
 /// Each physical key, by its `code`, and the number each platform knows it by: the macOS
 /// virtual key code, the X11/evdev keycode a `GdkEventKey` carries (WebKitGTK reads
 /// `code` from it), and the Windows virtual-key code (DevTools' `windowsVirtualKeyCode`).
-const PHYSICAL_KEYS: [(&str, u16, u16, u16); 73] = [
+const PHYSICAL_KEYS: [(&str, u16, u16, u16); 74] = [
     ("KeyA", 0, 38, 0x41),
     ("KeyB", 11, 56, 0x42),
     ("KeyC", 8, 54, 0x43),
@@ -144,6 +145,7 @@ const PHYSICAL_KEYS: [(&str, u16, u16, u16); 73] = [
     ("Tab", 48, 23, 0x09),
     ("Backspace", 51, 22, 0x08),
     ("Delete", 117, 119, 0x2e),
+    ("Insert", 114, 118, 0x2d),
     ("Escape", 53, 9, 0x1b),
     ("Home", 115, 110, 0x24),
     ("End", 119, 115, 0x23),
