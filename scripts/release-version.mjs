@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Name the version a pipeline builds, and refuse a release that cannot ship.
 //
-//   node scripts/release-version.mjs --env-file release.env
+//   node scripts/release-version.mjs --write-env release.env
 //
 // The first job of every release pipeline (`check:release-notes`) runs this and
 // hands the result to the rest of the pipeline as a dotenv report:
@@ -131,10 +131,10 @@ function remoteTagNames() {
 }
 
 function main(argv) {
-  const at = argv.indexOf('--env-file');
+  const at = argv.indexOf('--write-env');
   const envFile = at > -1 ? argv[at + 1] : '';
   if (!envFile) {
-    process.stderr.write('usage: node scripts/release-version.mjs --env-file <path>\n');
+    process.stderr.write('usage: node scripts/release-version.mjs --write-env <path>\n');
     process.exit(2);
   }
   const notesDir = join(ROOT, 'release-notes');
