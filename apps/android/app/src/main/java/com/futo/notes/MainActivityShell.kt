@@ -56,6 +56,13 @@ internal fun MainActivity.AppShell(
             LaunchedEffect(signInRedirect) {
                 if (signInRedirect != null && navigator.currentScreen != Screen.Sync) navigator.openSync()
             }
+            // An unconfirmed recovery key reopens its save screen at launch.
+            val unsavedKey = unsavedRecoveryKey.value
+            LaunchedEffect(unsavedKey) {
+                if (!unsavedKey) return@LaunchedEffect
+                if (navigator.currentScreen != Screen.Sync) navigator.openSync()
+                unsavedRecoveryKey.value = false
+            }
             // Debug builds only — compiles to nothing in release (puppet/PuppetServer.kt).
             PuppetServerStart(navigator, s, sync, prefs)
         },
