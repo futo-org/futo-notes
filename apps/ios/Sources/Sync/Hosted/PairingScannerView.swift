@@ -6,7 +6,7 @@ import UIKit
 ///
 /// `restricted` is folded into `denied` on purpose: a device under parental or
 /// MDM control cannot be talked into a camera either, so the person needs the
-/// same answer — the vault-password door on the other device.
+/// same answer — the recovery-key door on the other device.
 enum PairingCameraAccess {
     case ready
     case ask
