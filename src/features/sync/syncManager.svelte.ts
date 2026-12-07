@@ -10,11 +10,11 @@ import { createExternalChangeCoordinator } from './createExternalChangeCoordinat
 import {
   classifySyncError,
   isCertificateRejection,
-  isNoNetworkError,
   syncErrorDedupeKey,
   syncStopReason,
   type SyncErrorClass,
 } from './syncErrorClassification';
+import { networkLinkUp, refreshNetworkLink } from './networkLink';
 import { recordWriteRefusal } from './hostedWriteRefusal.svelte';
 import { createSyncCompletionReconciler } from './reconcileSyncCompletion';
 import type { WriteRefusalOutput } from './syncContract.generated';
@@ -302,6 +302,12 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
     failureState.clearSource(source);
   }
 
+  /** A transport failure while no real network link is up means this device
+   *  is offline, not that the server is down. */
+  function isNoNetworkFailure(error: unknown): boolean {
+    return classifySyncError(error) === 'transient' && !networkLinkUp();
+  }
+
   /** A failure that is not "no network" reached the network (a refusal, a
    *  timeout, an HTTP error), so error-detected offline no longer holds and must
    *  not hide it. The webview's own offline report still wins. */
@@ -311,8 +317,10 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
 
   function handleLiveState(payload: LiveStatePayload): void {
     live = payload.live;
-    if (payload.message && isNoNetworkError(payload.message)) {
-      markNoNetwork('stream');
+    // The stream fails between sync cycles; refresh the link answer for the next one.
+    if (payload.message) void refreshNetworkLink();
+    if (payload.message && isNoNetworkFailure(payload.message)) {
+      markNoNetwork(payload.status === 'cycle-error' ? 'sync' : 'stream');
     } else if (payload.message) {
       markNetworkReached();
       const source = payload.status === 'cycle-error' ? 'sync' : 'stream';
@@ -381,7 +389,7 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
         // No network is not a failure to wait out or escalate: the status bar
         // says offline, and the next cycle that gets through clears it.
         // Sync now still reports it, because the person asked.
-        if (isNoNetworkError(err)) {
+        if (isNoNetworkFailure(err)) {
           if (trigger !== 'manual') return markNoNetwork('sync');
           syncOffline = true;
         } else {

@@ -122,6 +122,7 @@ pub(crate) fn run() {
             crate::sync::tauri_commands::e2ee_start_live,
             crate::sync::tauri_commands::e2ee_stop_live,
             crate::sync::tauri_commands::e2ee_note_changed,
+            crate::sync::network_link::network_link_up,
             crate::sync::tauri_commands::e2ee_classify_open_note,
             crate::sync::hosted_commands::e2ee_hosted_server_url,
             crate::sync::hosted_commands::e2ee_hosted_probe,
