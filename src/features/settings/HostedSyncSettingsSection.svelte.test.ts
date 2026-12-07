@@ -140,13 +140,13 @@ function render(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSettings
   return hosted;
 }
 
-describe("the agent's verbs: each step's controls, while that step is up", () => {
-  const offered = (): string[] => (flushSync(), registeredVerbs().map((verb) => verb.name));
-  const run = (name: string, args: Record<string, unknown> = {}) =>
-    registeredVerbs()
-      .find((verb) => verb.name === name)!
-      .run(args);
+const offered = (): string[] => (flushSync(), registeredVerbs().map((verb) => verb.name));
+const run = (name: string, args: Record<string, unknown> = {}) =>
+  registeredVerbs()
+    .find((verb) => verb.name === name)!
+    .run(args);
 
+describe("the agent's verbs: each step's controls, while that step is up", () => {
   it('sign-in: Log in with FUTO, the test sign-in and Use my own server, and nothing from later steps', async () => {
     const hosted = render({ screen: 'signIn' });
     expect(offered()).toEqual(['StartSignIn', 'DebugSignIn', 'ToggleOwnServer']);
@@ -199,7 +199,9 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
     expect((await run('Subscribe')).status).toBe(409);
     expect(hosted.subscribe).not.toHaveBeenCalled();
   });
+});
 
+describe("the agent's verbs: the vault's steps and the account card", () => {
   it('CreateVault: one button, no field, and it takes no argument', async () => {
     const hosted = render({ screen: 'createVault' });
     expect(offered()).toEqual(['CreateVault', 'ToggleOwnServer']);
