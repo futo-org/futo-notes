@@ -111,6 +111,7 @@
         "memoryVault": "메모리 내 테스트 보관함",
         "unableToRead": "노트 디렉터리를 읽을 수 없습니다",
         "useFolderFailed": "해당 폴더를 사용할 수 없습니다.",
+        "appDataFolderRefused": "이 폴더에는 FUTO 노트 자체의 앱 데이터가 들어 있습니다. 이 폴더 밖의 폴더를 선택하세요.",
         "changeDirectory": "디렉터리 변경",
         "resetToDefault": "기본값으로 재설정"
       },
@@ -647,6 +648,7 @@
       "restartPasswordPlaceholder": "다시 시작한 후 필요",
       "passwordSaved": "비밀번호가 저장되었습니다",
       "passwordSavedOnDevice": "이 기기에 비밀번호가 저장되었습니다.",
+      "secretsInFile": "실행 중인 시스템 키링이 없어 파일에 저장되었습니다.",
       "working": "처리 중…",
       "connect": "연결",
       "lastSyncValue": "마지막 동기화: {time}",

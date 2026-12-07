@@ -94,7 +94,7 @@
   then fails because the device is offline still leaves the next launch resuming
   *this* vault. → `hosted/secrets.rs` `VaultSecrets::delete_sync_password`,
   `hosted/vault.rs` `connect_sync`, KeychainVaultSecretStore.swift _(iOS)_,
-  KeystoreVaultSecretStore.kt _(Android)_, `sync/password_store.rs` +
+  KeystoreVaultSecretStore.kt _(Android)_, `sync/password_store/` +
   `syncServiceE2ee.ts` `connectHostedE2ee` _(desktop)_
 
 - **Finishing hosted setup replaces a live self-hosted session.** The switch

@@ -261,8 +261,11 @@
   Keystore-backed `SecureStore`, whose AES-256/GCM key never leaves the Keystore
   and whose prefs live under the build's own application id, so a debug build
   cannot read the production vault's key either; a write that the Keystore does
-  not keep is an error rather than a device that looks set up. →
-  `password_store.rs` `KeyringVaultSecrets` _(desktop)_, Keychain.swift +
+  not keep is an error rather than a device that looks set up. On desktop it is
+  the OS keyring, or, on a Linux desktop with no Secret Service at all, the same
+  unencrypted app-data file the self-hosted password falls back to (see "all
+  three shells persist the sync password" in live-sync.md). →
+  `password_store/` `KeyringVaultSecrets` _(desktop)_, Keychain.swift +
   KeychainVaultSecretStore.swift _(iOS)_, SecureStore.kt +
   KeystoreVaultSecretStore.kt _(Android)_
 - **An address that does not offer hosted sign-in says so** rather than opening a

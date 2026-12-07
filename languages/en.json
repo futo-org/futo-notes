@@ -111,6 +111,7 @@
         "memoryVault": "In-memory test vault",
         "unableToRead": "Unable to read notes directory",
         "useFolderFailed": "Could not use that folder.",
+        "appDataFolderRefused": "That folder holds FUTO Notes' own app data. Choose a folder outside it.",
         "changeDirectory": "Change directory",
         "resetToDefault": "Reset to default"
       },
@@ -652,6 +653,7 @@
       "restartPasswordPlaceholder": "Required after restart",
       "passwordSaved": "Password saved",
       "passwordSavedOnDevice": "Password saved on this device.",
+      "secretsInFile": "Stored in a file because no system keyring is running.",
       "working": "Working...",
       "connect": "Connect",
       "lastSyncValue": "Last sync: {time}",

@@ -15,6 +15,7 @@ import {
   hasStoredSyncPassword,
   reauthenticateE2ee,
   setSyncProgressListener,
+  syncSecretsInFile,
   type SyncProgress,
 } from '$features/sync/syncServiceE2ee';
 
@@ -42,6 +43,28 @@ export function failureMessage(error: unknown, fallbackPath: string): LocalizedM
     : { path: fallbackPath };
 }
 
+/**
+ * A Linux desktop with no Secret Service keeps the sync secrets in a file; the
+ * sync section says so in one quiet line while that is true. Settings refreshes
+ * it on open and after each change to the stored secrets.
+ */
+function createSecretStorageLine() {
+  let inFile = $state(false);
+  let checks = 0;
+  return {
+    get inFile() {
+      return inFile;
+    },
+    refresh(): void {
+      // Only the latest check may answer: an older one can resolve after it.
+      const check = ++checks;
+      void syncSecretsInFile().then((answer) => {
+        if (check === checks) inFile = answer;
+      });
+    },
+  };
+}
+
 export function createSyncSettings() {
   const appState = getAppState();
   const preferences = getCachedPreferences();
@@ -59,6 +82,8 @@ export function createSyncSettings() {
   let connecting = $state(false);
   let connectPhase = $state<LocalizedMessage | null>(null);
   let connectError = $state<LocalizedMessage | null>(null);
+  const secretStorage = createSecretStorageLine();
+  const refreshSecretStorage = secretStorage.refresh;
   async function connect(): Promise<void> {
     if (busy) return;
     busy = true;
@@ -93,6 +118,7 @@ export function createSyncSettings() {
           : failureMessage(error, 'sync.errors.syncFailed');
     } finally {
       busy = false;
+      refreshSecretStorage();
     }
   }
   function cancelConnect(): void {
@@ -110,6 +136,7 @@ export function createSyncSettings() {
     status = null;
     await disconnectE2ee().catch(reportSaveFailed);
     passwordSaved = false;
+    refreshSecretStorage();
   }
 
   async function forgetPassword(): Promise<void> {
@@ -121,6 +148,7 @@ export function createSyncSettings() {
 
     await forgetStoredSyncPassword().catch(reportSaveFailed);
     passwordSaved = false;
+    refreshSecretStorage();
   }
 
   function handleUrlClick(): void {
@@ -147,6 +175,7 @@ export function createSyncSettings() {
       status = wasSyncErrorReported(error) ? null : failureMessage(error, 'sync.errors.syncFailed');
     } finally {
       busy = false;
+      refreshSecretStorage();
     }
   }
 
@@ -187,6 +216,10 @@ export function createSyncSettings() {
     get connectError() {
       return connectError ? resolveLocalizedMessage(connectError) : '';
     },
+    get secretsInFile() {
+      return secretStorage.inFile;
+    },
+    refreshSecretStorage,
     connect,
     cancelConnect,
     resetConnection,

@@ -11,6 +11,9 @@ use tauri::{AppHandle, Manager};
 
 use crate::background_tasks::{blocking, io_error};
 
+mod app_data_refusal;
+use app_data_refusal::{ensure_outside_app_data, AppDataFolders};
+
 const OVERRIDE_FILE: &str = "notes-dir-override.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -48,7 +51,9 @@ fn read_override_file(path: &std::path::Path) -> Option<PathBuf> {
 
 fn save_override(app: &AppHandle, directory: Option<&str>) -> Result<(), String> {
     if let Some(directory) = directory {
-        ensure_can_create_files_in(std::path::Path::new(directory))?;
+        let directory = std::path::Path::new(directory);
+        ensure_outside_app_data(directory, &AppDataFolders::of(app)?)?;
+        ensure_can_create_files_in(directory)?;
     }
     write_override_file(&override_path(app)?, directory)
 }

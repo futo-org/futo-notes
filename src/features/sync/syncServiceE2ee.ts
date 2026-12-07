@@ -34,6 +34,7 @@ export {
   forgetStoredSyncPassword,
   hasStoredSyncPassword,
   initSyncPassword,
+  syncSecretsInFile,
   whenSyncCredentialsSettled,
 } from './syncCredentialStore';
 export { connectHostedE2ee, forgetHostedE2ee } from './hostedSession';
@@ -217,7 +218,7 @@ export async function connectE2ee(serverUrl: string, password: string): Promise<
     });
     // Then persist the password. A keyring failure must not fail an otherwise
     // successful connect — it only means the password won't survive a restart
-    // (re-enter from Settings), never a fallback to disk plaintext (F6). Leave
+    // (re-enter from Settings), never a fallback into the vault (F6). Leave
     // the orphan-delete marker in place so the boot retry still removes the old
     // entry (R3).
     let persisted = false;

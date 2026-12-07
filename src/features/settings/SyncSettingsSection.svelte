@@ -158,5 +158,8 @@
     {:else if reconnecting}
       <p class="settings-btn-desc settings-hint">{localizedText('sync.status.reconnecting')}</p>
     {/if}
+    {#if sync.secretsInFile}
+      <p class="settings-btn-desc settings-hint">{localizedText('sync.secretsInFile')}</p>
+    {/if}
   </div>
 </section>

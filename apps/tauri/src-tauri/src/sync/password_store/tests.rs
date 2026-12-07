@@ -349,7 +349,7 @@ fn a_relative_root_keeps_no_secret() {
     assert!(get_impl(&store, root).is_err());
     assert!(set_impl(&store, root, "x").is_err());
     assert!(session_token_get_impl(&store, root).is_err());
-    assert!(KeyringVaultSecrets::for_vault(root.into(), SERVER).is_err());
+    assert!(KeyringVaultSecrets::for_vault(root.into(), SERVER, Path::new("/data")).is_err());
 }
 
 #[test]

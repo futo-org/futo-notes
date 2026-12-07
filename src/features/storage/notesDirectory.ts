@@ -1,7 +1,12 @@
 import { throughConfirmation } from '$app/puppet/puppetConfirm';
 import { puppetRefusal, type Args, type PuppetOutcome } from '$app/puppet/puppetRegistry';
 import { isTauri } from '$lib/platform';
-import { puppetNotesDirRefusal, setNotesDir, vaultDisplayPath } from '$lib/platform/tauri';
+import {
+  isAppDataFolderRefusal,
+  puppetNotesDirRefusal,
+  setNotesDir,
+  vaultDisplayPath,
+} from '$lib/platform/tauri';
 import { confirmDialog } from '$shared/dialogs/confirmDialog';
 import { flushPendingSaveBeforeExit } from '$shared/lifecycle/flushBeforeExit';
 import { showGlobalToast } from '$shared/notifications/toastBus.svelte';
@@ -37,7 +42,11 @@ export async function chooseNotesDirectory(chosen?: string): Promise<void> {
     // every step above can fail: an unusable grant, a folder that cannot be
     // created, a refused relaunch.
     console.warn('Failed to change notes directory', cause);
-    showGlobalToast({ path: 'settings.storage.useFolderFailed' });
+    showGlobalToast({
+      path: isAppDataFolderRefusal(cause)
+        ? 'settings.storage.appDataFolderRefused'
+        : 'settings.storage.useFolderFailed',
+    });
   }
 }
 

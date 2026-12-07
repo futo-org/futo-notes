@@ -3,7 +3,8 @@
 // tests/conformance/constants.json the Rust side is pinned to
 // (crates/futo-notes-model/tests/conformance.rs's `constants_conformance`,
 // apps/tauri/src-tauri/src/filesystem_watcher.rs's suppression-window test,
-// apps/tauri/src-tauri/src/vault_location.rs's vault-unavailable opening test)
+// apps/tauri/src-tauri/src/vault_location.rs's vault-unavailable opening test,
+// apps/tauri/src-tauri/src/vault_location/app_data_refusal.rs's refusal opening test)
 // and asserts the TS copies agree. A copy drifting in either language fails
 // here or there.
 
@@ -14,7 +15,10 @@ import { dirname, join } from 'node:path';
 
 import { MAX_TITLE_LENGTH } from '@futo-notes/editor';
 import { SYNC_WRITE_TTL_MS } from '$lib/platform/writeSuppression';
-import { VAULT_UNAVAILABLE_OPENING } from '$lib/platform/tauri/vaultCommands';
+import {
+  APP_DATA_FOLDER_REFUSED_OPENING,
+  VAULT_UNAVAILABLE_OPENING,
+} from '$lib/platform/tauri/vaultCommands';
 
 const CONSTANTS_PATH = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -35,5 +39,9 @@ describe('cross-language constants conformance', () => {
 
   it('the vault-unavailable error opening matches the fixture and Rust vault_location', () => {
     expect(VAULT_UNAVAILABLE_OPENING).toBe(constants.vaultUnavailableMessageOpening);
+  });
+
+  it('the app-data-folder refusal opening matches the fixture and Rust vault_location', () => {
+    expect(APP_DATA_FOLDER_REFUSED_OPENING).toBe(constants.appDataFolderRefusedOpening);
   });
 });

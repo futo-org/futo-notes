@@ -161,6 +161,7 @@ pub(crate) fn run() {
             crate::sync::hosted_commands::forget::e2ee_hosted_holds_vault,
             crate::sync::hosted_commands::forget::e2ee_hosted_forget_vault,
             crate::sync::password_store::e2ee_password_get,
+            crate::sync::password_store::file_storage::e2ee_secrets_in_file,
             crate::sync::password_store::e2ee_password_set,
             crate::sync::password_store::e2ee_password_delete,
             crate::sync::password_store::e2ee_session_token_get,
