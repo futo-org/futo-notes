@@ -15,7 +15,7 @@ struct AppSheets: ViewModifier {
     /// Whether any UIKit-level modal (a sheet or cover from this list, a
     /// folder row, the crash report) is already over the root. SwiftUI drops a
     /// presentation made while another is up, so the landing asks first.
-    private static var modalIsPresented: Bool {
+    static var modalIsPresented: Bool {
         UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow }
             .contains { $0.rootViewController?.presentedViewController != nil }

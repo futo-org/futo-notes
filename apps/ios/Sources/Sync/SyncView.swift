@@ -47,11 +47,14 @@ struct SyncView: View {
             .navigationBarTitleDisplayMode(.inline)
             .tint(Theme.primary)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(localization.localizedText("common.actions.done")) { dismiss() }
+                if !navigation.syncSheetLocked {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(localization.localizedText("common.actions.done")) { dismiss() }
+                    }
                 }
             }
         }
+        .interactiveDismissDisabled(navigation.syncSheetLocked)
         // The wizard's confirmations (a copied recovery key) are transient
         // banners, and a banner attached to the presenting screen renders
         // BEHIND this sheet — invisible. It belongs to whatever is on top.

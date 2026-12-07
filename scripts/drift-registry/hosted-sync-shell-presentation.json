@@ -41,10 +41,6 @@
       "pattern": "func hostedWebsiteName"
     },
     {
-      "location": "apps/ios/Sources/Sync/Hosted/VaultPasswordStrength.swift",
-      "pattern": "func vaultPasswordStrength"
-    },
-    {
       "location": "apps/android/app/src/main/java/com/futo/notes/sync/hosted/HostedSyncErrors.kt",
       "pattern": "fun hostedErrorMessage"
     },

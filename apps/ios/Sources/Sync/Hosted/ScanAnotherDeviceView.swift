@@ -8,7 +8,8 @@ import UIKit
 ///
 /// A device with no camera, or one whose camera this app may not use, is not a
 /// dead end: it says so and points at the door that is still open — typing the
-/// vault password on the device being set up (ADR 0003, decision 5).
+/// recovery key on the device being set up, after issuing a new one here if it
+/// is lost (ADR 0003, decision 5).
 ///
 /// This is **pushed** onto the Sync sheet's navigation stack, not presented as
 /// a second sheet. A `.sheet` modifier anywhere inside that `Form` is handed

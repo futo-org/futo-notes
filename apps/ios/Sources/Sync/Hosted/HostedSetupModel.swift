@@ -32,16 +32,13 @@ final class HostedSetupModel: ObservableObject {
     /// The subscription as the App Store sells it, once its product loaded:
     /// the store button stands only beside its price.
     @Published var storeOffer: HostedStoreOffer?
-    /// Non-nil only while the save-it-now screen is up. Nothing persists it,
-    /// nothing else reads it, and `continueAfterRecoveryKey` is the only thing
-    /// that clears it. Rust hands it over once and keeps no copy, so once this
-    /// is nil there is no way to show it again.
-    @Published var recoveryKey: String?
+    /// Non-nil only while the save screen is up, read from Rust each time the
+    /// step is `saveRecoveryKey`. Rust keeps it in this device's Keychain until
+    /// the person confirms saving it, and forgets it then, so once confirmed
+    /// nothing can show it again.
+    @Published private(set) var recoveryKey: String?
     /// True when the key on that screen replaced one a person already had.
-    @Published var recoveryKeyReplaced = false
-    /// Rust's own minimum, so the Continue button and the engine cannot
-    /// disagree about what a long-enough vault password is.
-    @Published private(set) var minimumVaultPasswordLength = 12
+    @Published private(set) var recoveryKeyReplaced = false
 
     /// The show side of pairing: this device is the new one, drawing a code for
     /// an unlocked device to read.
@@ -69,9 +66,14 @@ final class HostedSetupModel: ObservableObject {
     @Published var writeRefusal: WriteRefusal?
 
     @Published var recoveryKeySaved = false
-    /// Which door the unlock screen is showing. `private(set)` because leaving
+    /// Which door the unlock screen is showing. Scan first: choosing it mints
+    /// nothing until "Show code" is pressed. `private(set)` because leaving
     /// the scan door has to stop a live wait, which a plain binding cannot do.
-    @Published var unlockDoor: UnlockDoor = .vaultPassword
+    @Published var unlockDoor: UnlockDoor = .scan
+    /// Whether the vault on the unlock screen opens with a recovery key at all.
+    /// One set up by an earlier test version may have only a password
+    /// wrapping, and then pairing is the only door.
+    @Published private(set) var unlockHasRecoveryKey = true
     @Published var selfHostedOpen = false
 
     /// The state machine this wizard renders. Deferred to the first step so a
@@ -90,9 +92,9 @@ final class HostedSetupModel: ObservableObject {
     /// believing it holds a session.
     private let forgetEffect: (HostedSetupClientProtocol) async throws -> Void
     /// Started the moment this wizard reaches `ready`: the vault is unlocked,
-    /// so a sync can run. Every door ends here — a vault password, a recovery
-    /// key, or a paired device — because all three end with the same two
-    /// secrets in the same place.
+    /// so a sync can run. Every door ends here — a new vault once its recovery
+    /// key is confirmed saved, a recovery key, or a paired device — because
+    /// all three end with the same two secrets in the same place.
     ///
     /// Run un-awaited, because it is a whole sync cycle and the account card
     /// must not wait on one to appear. Fired once per reached session (see
@@ -182,8 +184,8 @@ final class HostedSetupModel: ObservableObject {
     /// server" is offered. The account card and its detours are past that.
     var settingUp: Bool {
         switch screen {
-        case .account, .changeVaultPassword, .pendingDeletion: return false
-        case .recoveryKey: return !recoveryKeyReplaced
+        // The save screen offers nothing but saving the key: no way off it.
+        case .account, .pendingDeletion, .recoveryKey: return false
         default: return true
         }
     }
@@ -197,17 +199,17 @@ final class HostedSetupModel: ObservableObject {
                 self.screen = .unavailable
                 return
             }
-            self.minimumVaultPasswordLength = Int(minVaultPasswordLength())  // the engine's rule
             try await self.readStep(setup)
         }
     }
 
-    func createVault(vaultPassword: String) async {
+    /// No password: Rust makes the vault key and a recovery key, keeps the
+    /// recovery key in the Keychain until it is confirmed saved, and the step
+    /// read after it lands on the save screen.
+    func createVault() async {
         await step { setup in
-            self.recoveryKey = try await setup.createVault(vaultPassword: vaultPassword)
-            self.recoveryKeyReplaced = false
-            self.recoveryKeySaved = false
-            self.screen = .recoveryKey
+            try await setup.createVault()
+            try await self.readStep(setup)
         }
     }
 
@@ -224,8 +226,6 @@ final class HostedSetupModel: ObservableObject {
         deleteAfterSignIn = false
         cancelPairing()
         closeScanner()
-        recoveryKey = nil
-        recoveryKeyReplaced = false
         await step { setup in
             try await self.signOutEffect(setup)
             self.openAccountPage { try setup.signedOutPage(redirectUri: Self.returnUri) }
@@ -263,7 +263,13 @@ final class HostedSetupModel: ObservableObject {
     /// land on the right screen rather than on a saved cursor that can
     /// disagree with the server (ADR 0003, decision 3).
     func readStep(_ setup: HostedSetupClientProtocol) async throws {
-        switch try await setup.currentStep() {
+        let step = try await setup.currentStep()
+        // The key is held only while its screen is up.
+        if step != .saveRecoveryKey {
+            recoveryKey = nil
+            recoveryKeyReplaced = false
+        }
+        switch step {
         case .signIn:
             // Nothing below applies before there is a session, and asking for
             // it would be a round trip that answers "not signed in". A signed-
@@ -296,7 +302,20 @@ final class HostedSetupModel: ObservableObject {
             return
         case .subscribe: screen = .subscribe
         case .createVault: screen = .createVault
-        case .unlock: screen = .unlock
+        case .saveRecoveryKey:
+            guard let toSave = try await setup.recoveryKeyToSave() else {
+                // Confirmed or replaced between the two reads: ask again.
+                try await readStep(setup)
+                return
+            }
+            if screen != .recoveryKey { recoveryKeySaved = false }
+            recoveryKey = toSave.recoveryKey
+            recoveryKeyReplaced = toSave.replacesOld
+            screen = .recoveryKey
+        case .unlock(let hasRecoveryKey):
+            unlockHasRecoveryKey = hasRecoveryKey
+            if !hasRecoveryKey, unlockDoor == .recoveryKey { unlockDoor = .scan }
+            screen = .unlock
         case .ready: screen = .account
         }
         email = setup.session()?.email ?? ""

@@ -43,6 +43,10 @@ final class AppNavigation: ObservableObject {
     @Published var syncPath: [SyncRoute] = []
     /// The list's `.searchable` text; non-empty replaces the root browser with results.
     @Published var searchQuery = ""
+    /// The Sync sheet is on a screen that cannot be left: a recovery key not yet
+    /// confirmed saved. Its Done goes, swiping it down does nothing, and the agent's
+    /// GoBack is refused, until the key is confirmed.
+    @Published var syncSheetLocked = false
 
     /// A `.sheet(isPresented:)` binding for one sheet. Dismissing the Sync sheet
     /// opened from Settings lands back on Settings, as the user's Done does.

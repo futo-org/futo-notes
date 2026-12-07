@@ -55,7 +55,7 @@ struct PairingCameraAccessTests {
 
     /// A device under parental or MDM control cannot be talked into a camera
     /// either, so it gets the same answer as a refusal: the message and the
-    /// vault-password door on the other device.
+    /// recovery-key door on the other device.
     @Test("refused and restricted are one answer")
     func refusedAndRestrictedAreOneAnswer() {
         #expect(pairingCameraAccess(.denied, hasCamera: true) == .denied)

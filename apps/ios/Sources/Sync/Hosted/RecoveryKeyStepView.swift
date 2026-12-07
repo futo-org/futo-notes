@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// The recovery key, shown exactly once.
+/// The recovery key to save, until the person says they saved it.
 ///
-/// Rust returns it from `createVault` and keeps no copy, the model holds it
-/// only while this screen is up, and continuing past here ends it — so there is
-/// no way to ask for it again (ADR 0003, decision 3). Copy and the system share
-/// sheet are the two ways off the device; the checkbox gates Continue, and
-/// there is no type-back.
+/// Rust keeps the key in this device's Keychain from the moment it is issued
+/// until Continue confirms it, so this screen cannot be left: it has no Cancel,
+/// and quitting brings it back at the next launch. Once confirmed, Rust forgets
+/// the key and nothing can show it again. Copy and the system share sheet are
+/// the two ways off the device; the checkbox gates Continue, and there is no
+/// type-back (ADR 0003, decision 6).
 struct RecoveryKeyStepView: View {
     let recoveryKey: String
     /// True when this replaces a key a person already had. The only difference
