@@ -4,6 +4,8 @@ use tauri::Manager;
 
 pub(crate) mod desktop_color_scheme;
 #[cfg(target_os = "linux")]
+mod no_avx_cpu;
+#[cfg(target_os = "linux")]
 mod switch_off_overwrite_key;
 #[cfg(target_os = "macos")]
 mod switch_off_quoted_keystrokes;
@@ -22,6 +24,8 @@ pub(crate) fn prepare_process() {
     {
         let has_nvidia_gpu = linux_has_nvidia_gpu();
         configure_linux_display_backend(has_nvidia_gpu);
+        // Before the scale check, which can leave a thread running and restarts the process.
+        no_avx_cpu::avoid_webkit_avx_crash();
         xwayland_scale::correct_xwayland_scale();
         configure_linux_renderer(has_nvidia_gpu);
         install_linux_log_filters();
