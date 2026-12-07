@@ -74,7 +74,7 @@
     },
     "src/features/settings/hosted/UnlockStep.svelte": {
       "count": 1,
-      "why": "the three unlock-method buttons, each labelled from its method (sync.hosted.unlock.doors.*): SelectUnlockMethod"
+      "why": "the two unlock-method buttons, each labelled from its method (sync.hosted.unlock.doors.*): SelectUnlockMethod"
     },
     "src/features/editor/desktop/FormatToolbar.svelte": {
       "count": 2,
@@ -123,7 +123,7 @@
     "desktop:CancelLink": "Escape in the Link field, or a press outside it: keys and a dismissal, not a labelled control",
     "desktop:PickLinkSuggestion": "a row of the [[ suggestions, labelled by the note's title",
     "desktop:PickSlashItem": "a row of the `/` menu, labelled by the item's own name (slashItems.ts); the menu is built in TypeScript",
-    "desktop:SelectUnlockMethod": "the three unlock-method buttons are labelled from the method's name, so no one key names them",
+    "desktop:SelectUnlockMethod": "the two unlock-method buttons are labelled from the method's name, so no one key names them",
     "desktop:SpinCoin": "a click on the supporter coin, a 3D canvas with no label",
     "desktop:ToggleNoteActionsMenu": "the note's ⋯ button, labelled through DropdownMenu's label prop, which the source scan does not follow",
     "desktop:SetSortOrder": "a row of the sort menu, labelled from its entries (DropdownMenu.svelte)",
@@ -133,7 +133,6 @@
     "desktop:editor.tags.removeAccessibilityLabel": "RemoveTag, whose label takes the tag's name",
     "desktop:editor.tags.createTag": "the create-tag suggestion under the tag field: AddTag, whose label takes the typed name",
     "desktop:sync.errors.dismissWithMessageAccessibilityLabel": "ClearSyncStatus, whose label takes the error",
-    "desktop:feedback.removeScreenshot": "RemoveFeedbackAttachment, whose label takes the screenshot's number",
-    "desktop:sync.hosted.vaultPassword.placeholder": "the vault password field: CreateVault's and ChangeVaultPassword's vaultPassword; its placeholder carries {minimum}, so no row can be matched to it"
+    "desktop:feedback.removeScreenshot": "RemoveFeedbackAttachment, whose label takes the screenshot's number"
   }
 }

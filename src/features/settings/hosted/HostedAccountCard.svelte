@@ -18,9 +18,8 @@
     onmanage: () => Promise<void>;
     /** The FUTO account's own page, in the browser. */
     onmanageaccount: () => Promise<void>;
-    onchangevaultpassword: () => void;
-    onnewrecoverykey: () => Promise<void>;
     /** Each asks first; settles once done or declined. */
+    onnewrecoverykey: () => Promise<void>;
     ondeleteaccount: () => Promise<void>;
     onsignout: () => Promise<void>;
   }
@@ -32,7 +31,6 @@
     serverUrl,
     onmanage,
     onmanageaccount,
-    onchangevaultpassword,
     onnewrecoverykey,
     ondeleteaccount,
     onsignout,
@@ -66,12 +64,13 @@
       puppetVerb('ManageFutoAccount', {}, unlessBusy(onmanageaccount), {
         controls: ['sync.hosted.account.manageAccount'],
       }),
-      puppetVerb('OpenVaultPasswordChange', {}, unlessBusy(onchangevaultpassword), {
-        controls: ['sync.hosted.account.changeVaultPassword'],
-      }),
-      puppetVerb('ReplaceRecoveryKey', {}, unlessBusy(onnewrecoverykey), {
-        controls: ['sync.hosted.account.newRecoveryKey'],
-      }),
+      puppetVerb(
+        'ReplaceRecoveryKey',
+        ANSWER_PARAM,
+        () =>
+          busy ? puppetRefusal(409, 'hosted sync is busy') : throughConfirmation(onnewrecoverykey),
+        { controls: ['sync.hosted.account.newRecoveryKey'] },
+      ),
       puppetVerb(
         'DeleteAccount',
         ANSWER_PARAM,
@@ -142,13 +141,9 @@
   </button>
 </div>
 
-<!-- Neither asks for a current secret: this device already holds the vault
-     key, and a device set up by scanning a code never knew the vault password
-     (ADR 0014, decision 11). -->
+<!-- Asks for no current secret: this device already holds the vault key. There
+     is no "Show recovery key": the key is not kept once its save is confirmed. -->
 <div class="settings-actions">
-  <button class="settings-btn settings-btn-inline" onclick={onchangevaultpassword} disabled={busy}>
-    {localizedText('sync.hosted.account.changeVaultPassword')}
-  </button>
   <button
     class="settings-btn settings-btn-inline"
     onclick={() => void onnewrecoverykey()}

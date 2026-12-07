@@ -94,16 +94,19 @@ fn a_forget_made_while_the_keyring_is_away_still_wins_when_it_returns() {
     secrets.set_vault_key(&[7u8; 32]).unwrap();
     secrets.set_vault_account("account-1").unwrap();
     secrets.set_session_token("hosted-session").unwrap();
+    secrets.set_pending_recovery_key("{to-save}").unwrap();
 
     keyring.set_up(false);
     secrets.delete_vault_key().unwrap();
     secrets.delete_vault_account().unwrap();
     secrets.delete_session_token().unwrap();
+    secrets.delete_pending_recovery_key().unwrap();
 
     keyring.set_up(true);
     assert_eq!(secrets.vault_key().unwrap(), None);
     assert_eq!(secrets.vault_account().unwrap(), None);
     assert_eq!(secrets.session_token().unwrap(), None);
+    assert_eq!(secrets.pending_recovery_key().unwrap(), None);
 }
 
 #[test]

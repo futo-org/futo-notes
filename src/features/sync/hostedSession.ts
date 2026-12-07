@@ -1,5 +1,10 @@
-import { connectHostedSync, hasHostedSavedVault } from '$lib/platform/tauri/hostedSync';
+import {
+  connectHostedSync,
+  hasHostedSavedVault,
+  hasUnsavedRecoveryKey,
+} from '$lib/platform/tauri/hostedSync';
 import { hostedSyncEnabled } from './hostedSyncEnabled';
+import { recordUnsavedRecoveryKeyAtLaunch } from './hostedUnsavedRecoveryKey.svelte';
 import { clearLastSyncedAt } from './syncStateCleanup';
 import { sessionState } from './syncSessionState';
 
@@ -51,12 +56,29 @@ export async function connectHostedE2ee(): Promise<void> {
  */
 export async function resumeHostedSessionOnBoot(): Promise<void> {
   if (!hostedSyncEnabled()) return;
+  await noticeUnsavedRecoveryKey();
   try {
     if (!(await hasHostedSavedVault())) return;
     sessionState.hostedSavedVault = true;
     await connectHostedE2ee();
   } catch (e) {
     console.warn('[e2ee] hosted session not resumed at launch; will retry on the next sync:', e);
+  }
+}
+
+/**
+ * A recovery key issued and not yet confirmed saved comes back at every
+ * launch until it is: the shell opens Settings at Sync when this records one.
+ * Asked on its own, before the saved-vault check, because a create killed
+ * before its vault key was kept has a key to save and no saved vault yet. A
+ * local read; a failure only means the screen waits for Settings to be
+ * opened, where the step read finds it anyway.
+ */
+async function noticeUnsavedRecoveryKey(): Promise<void> {
+  try {
+    if (await hasUnsavedRecoveryKey()) recordUnsavedRecoveryKeyAtLaunch();
+  } catch (e) {
+    console.warn('[e2ee] could not check for an unsaved recovery key at launch:', e);
   }
 }
 

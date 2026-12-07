@@ -3,7 +3,8 @@
   import { localizedText } from '$shared/localization';
 
   interface Props {
-    /** The one copy that will ever exist; there is no way to ask for it again. */
+    /** Rust keeps it until the person confirms saving it, and then never
+        shows it again. */
     recoveryKey: string;
     /**
      * True when this replaces a key a person already had, rather than being
@@ -11,12 +12,15 @@
      * old key stopped working (parent spec user story 32).
      */
     replaced: boolean;
+    /** The "I saved my recovery key" box. Continue needs it ticked, and the
+        screen has no other way out. */
     saved: boolean;
     busy: boolean;
     onsavedchange: (saved: boolean) => void;
     oncopy: () => Promise<void>;
     /** `path` stands in for the save dialog. */
     onsavefile: (path?: string) => Promise<void>;
+    /** Confirms the save; Rust forgets the key. */
     oncontinue: () => Promise<void>;
   }
 

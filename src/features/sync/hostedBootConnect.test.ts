@@ -33,6 +33,8 @@ const rust = vi.hoisted(() => ({
   connectFails: false,
   /** Set to make `e2ee_hosted_has_saved_vault` itself reject. */
   savedVaultFails: false,
+  /** What `e2ee_hosted_has_unsaved_recovery_key` answers. */
+  unsavedRecoveryKey: false,
   calls: [] as string[],
 }));
 
@@ -45,6 +47,8 @@ vi.mock('@tauri-apps/api/core', () => ({
       case 'e2ee_hosted_has_saved_vault':
         if (rust.savedVaultFails) throw new Error('secret store unavailable');
         return rust.savedVault;
+      case 'e2ee_hosted_has_unsaved_recovery_key':
+        return rust.unsavedRecoveryKey;
       case 'e2ee_hosted_connect':
         if (rust.connectFails) throw new Error('error sending request: connection refused');
         return undefined;
@@ -78,6 +82,7 @@ beforeEach(() => {
   rust.savedVault = false;
   rust.connectFails = false;
   rust.savedVaultFails = false;
+  rust.unsavedRecoveryKey = false;
   // A debug build, which is what turns the hosted flow on.
   vi.stubEnv('DEV', true);
 });
@@ -191,6 +196,44 @@ describe('hosted sync resumes at launch, not on the first Settings visit', () =>
     await svc.disconnectE2ee();
 
     expect(svc.isE2eeConfigured()).toBe(false);
+  });
+});
+
+describe('a recovery key not yet confirmed saved comes back at launch', () => {
+  it('is recorded for the shell, before and apart from the saved-vault check', async () => {
+    const { svc } = await launch();
+    // A create killed before its vault key was kept: a key to save, no vault yet.
+    rust.unsavedRecoveryKey = true;
+    rust.savedVault = false;
+
+    await svc.initSyncPassword();
+
+    const reminder = await import('$features/sync/hostedUnsavedRecoveryKey.svelte');
+    expect(reminder.unsavedRecoveryKeyAtLaunch()).toBe(true);
+    expect(rust.calls.indexOf('e2ee_hosted_has_unsaved_recovery_key')).toBeLessThan(
+      rust.calls.indexOf('e2ee_hosted_has_saved_vault'),
+    );
+  });
+
+  it('does not hold the launch sync back', async () => {
+    const { svc } = await launch();
+    rust.unsavedRecoveryKey = true;
+    rust.savedVault = true;
+
+    await svc.initSyncPassword();
+
+    expect(countCalls('e2ee_hosted_connect')).toBe(1);
+    expect(svc.isE2eeConfigured()).toBe(true);
+  });
+
+  it('records nothing when every key was confirmed', async () => {
+    const { svc } = await launch();
+    rust.savedVault = true;
+
+    await svc.initSyncPassword();
+
+    const reminder = await import('$features/sync/hostedUnsavedRecoveryKey.svelte');
+    expect(reminder.unsavedRecoveryKeyAtLaunch()).toBe(false);
   });
 });
 

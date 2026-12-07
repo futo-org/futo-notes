@@ -35,6 +35,10 @@ import {
   unportableNameNeverSyncsAndIsLeftAlone,
 } from './folder-scenarios.mjs';
 import {
+  hostedNewRecoveryKeyInvalidatesTheOldOne,
+  hostedUnsavedRecoveryKeyReturnsAfterARestart,
+} from './hosted-recovery-key-scenarios.mjs';
+import {
   hostedLapsedSubscriptionPausesWritesAndKeepsReads,
   hostedNoVaultShapeReachesAFirstSync,
   hostedPairingBetweenTwoDesktopInstances,
@@ -43,7 +47,6 @@ import {
   hostedRevokingADeviceSignsItOut,
   hostedSignOutKeepsTheNotesOnDisk,
   hostedVaultExistsUnlocksByRecoveryKey,
-  hostedVaultExistsUnlocksByVaultPassword,
 } from './hosted-sync-scenarios.mjs';
 import {
   distinctSameBasenameSurvivesMoveDedup,
@@ -250,12 +253,6 @@ export const scenarios = [
     hosted: true,
   },
   {
-    name: 'hosted vault exists unlocks by vault password',
-    fn: hostedVaultExistsUnlocksByVaultPassword,
-    matrices: ['desktop-desktop'],
-    hosted: true,
-  },
-  {
     name: 'hosted vault exists unlocks by recovery key',
     fn: hostedVaultExistsUnlocksByRecoveryKey,
     matrices: ['desktop-desktop'],
@@ -294,6 +291,18 @@ export const scenarios = [
   {
     name: 'hosted restart syncs at launch without opening settings',
     fn: hostedRestartSyncsAtLaunchWithoutOpeningSettings,
+    matrices: ['desktop-desktop'],
+    hosted: true,
+  },
+  {
+    name: 'hosted unsaved recovery key returns after a restart',
+    fn: hostedUnsavedRecoveryKeyReturnsAfterARestart,
+    matrices: ['desktop-desktop'],
+    hosted: true,
+  },
+  {
+    name: 'hosted new recovery key invalidates the old one',
+    fn: hostedNewRecoveryKeyInvalidatesTheOldOne,
     matrices: ['desktop-desktop'],
     hosted: true,
   },

@@ -1,7 +1,7 @@
 /**
  * The hosted half of `window.__testSync` — how the cross-platform suite drives
- * Log in with FUTO, the region, checkout, vault creation, the three unlock
- * doors, pairing, the account card, devices, deletion and sign out on the real
+ * Log in with FUTO, the region, checkout, vault creation and its recovery
+ * key, the two unlock doors, pairing, the account card, devices, deletion and sign out on the real
  * desktop app.
  *
  * Three things about the shape here are deliberate.
@@ -39,6 +39,7 @@ import {
   chooseHostedRegion,
   completePairing,
   confirmPairing,
+  confirmRecoveryKeySaved,
   createHostedVault,
   deleteHostedAccount,
   hostedAccount,
@@ -46,10 +47,11 @@ import {
   hostedCurrentStep,
   hostedRegions,
   hostedSignOut,
+  newRecoveryKey,
+  recoveryKeyToSave,
   restoreHostedAccount,
   revokeHostedSession,
   unlockWithRecoveryKey,
-  unlockWithVaultPassword,
   type BillingStatusOutput,
   type ReturnPageInput,
   type RevokeOutcomeOutput,
@@ -64,8 +66,9 @@ import { currentWriteRefusal } from './hostedWriteRefusal.svelte';
 import type { WriteRefusalOutput } from './syncContract.generated';
 import { connectHostedE2ee, forgetHostedE2ee } from './syncServiceE2ee';
 
-/** Which door a `connectHosted` should take when the vault already exists. */
-export type TestUnlockDoor = 'vaultPassword' | 'recoveryKey';
+/** Which door a `connectHosted` takes when the vault already exists. Pairing
+    is its own pair of calls (`showPairingCode`, `acceptPairing`). */
+export type TestUnlockDoor = 'recoveryKey';
 
 export interface HostedConnectOptions {
   /** The hosted test stack this run is against. Required: the compiled-in
@@ -73,9 +76,7 @@ export interface HostedConnectOptions {
   serverUrl: string;
   /** The region to choose; the deployment's first when left out. */
   regionId?: string;
-  /** Used to create the vault, and to unlock through the password door. */
-  vaultPassword?: string;
-  /** Used by the recovery-key door — the string `create` handed back. */
+  /** Used by the recovery-key door — the key another device saved. */
   recoveryKey?: string;
   /** Which door to take if the account already has a vault. */
   door?: TestUnlockDoor;
@@ -85,7 +86,9 @@ export interface HostedConnectOptions {
    * The pairing scenario needs a device that is signed in and still locked —
    * the state a person is in while they hold a QR code up to their phone — and
    * there is no other way to reach it, because every other path through
-   * `unlock` unlocks.
+   * `unlock` unlocks. `saveRecoveryKey` stops with the key read (on
+   * `hostedProgress().recoveryKey`) and not confirmed, as a quit on the save
+   * screen leaves it.
    */
   stopAtStep?: SetupStepOutput['kind'];
 }
@@ -103,7 +106,8 @@ export interface HostedProgress {
   openUrl: string | null;
   /** Every URL this flow asked for, in order — sign-in, then checkout. */
   opened: string[];
-  /** The recovery key, for the one call that produced it. Never re-fetched. */
+  /** The recovery key the save screen last showed, read from Rust while the
+      step was `saveRecoveryKey`. */
   recoveryKey: string | null;
   /** A live pairing code, while one is on screen. */
   pairingPayload: string | null;
@@ -142,6 +146,7 @@ export interface TestHostedSyncApi {
   deleteHostedAccount(): Promise<HostedAccount>;
   restoreHostedAccount(): Promise<HostedAccount>;
   showPairingCode(): Promise<HostedAccount>;
+  newRecoveryKey(): Promise<string>;
   acceptPairing(scanned: string): Promise<{ deviceName: string; platform: string }>;
   hostedSignOut(): Promise<void>;
   forgetHosted(): Promise<void>;
@@ -257,11 +262,12 @@ export async function testConnectHosted(options: HostedConnectOptions): Promise<
   progress = freshProgress();
 
   // Two more than the longest real path (signIn → chooseRegion → subscribe →
-  // createVault → ready).
+  // createVault → saveRecoveryKey → ready).
   const MAX_TRANSITIONS = 8;
   for (let transition = 0; transition < MAX_TRANSITIONS; transition += 1) {
     const step = await hostedCurrentStep(options.serverUrl);
     progress = { ...progress, step: step.kind };
+    if (step.kind === 'saveRecoveryKey') await readRecoveryKeyToSave();
     if (step.kind === options.stopAtStep) return getHostedAccount();
 
     switch (step.kind) {
@@ -280,27 +286,21 @@ export async function testConnectHosted(options: HostedConnectOptions): Promise<
       case 'subscribe':
         await checkoutThroughBrowser();
         break;
-      case 'createVault': {
-        if (!options.vaultPassword) {
-          throw new Error('connectHosted: this account has no vault, so vaultPassword is required');
-        }
-        // The only time the key exists. Nothing re-fetches it, here or in Rust.
-        progress = { ...progress, recoveryKey: await createHostedVault(options.vaultPassword) };
+      case 'createVault':
+        await createHostedVault();
         break;
-      }
+      case 'saveRecoveryKey':
+        // The box a person ticks, then Continue.
+        await confirmRecoveryKeySaved();
+        break;
       case 'unlock': {
-        const door = options.door ?? 'vaultPassword';
-        if (door === 'recoveryKey') {
-          if (!options.recoveryKey) {
-            throw new Error('connectHosted: the recovery-key door needs recoveryKey');
-          }
-          await unlockWithRecoveryKey(options.recoveryKey);
-        } else {
-          if (!options.vaultPassword) {
-            throw new Error('connectHosted: the vault-password door needs vaultPassword');
-          }
-          await unlockWithVaultPassword(options.vaultPassword);
+        if (!step.hasRecoveryKey) {
+          throw new Error('connectHosted: this vault has no recovery key; pair it instead');
         }
+        if (!options.recoveryKey) {
+          throw new Error('connectHosted: the recovery-key door needs recoveryKey');
+        }
+        await unlockWithRecoveryKey(options.recoveryKey);
         break;
       }
       case 'ready': {
@@ -312,6 +312,26 @@ export async function testConnectHosted(options: HostedConnectOptions): Promise<
   throw new Error(
     `connectHosted: still on "${progress.step}" after ${MAX_TRANSITIONS} transitions`,
   );
+}
+
+/** Records the key the save screen shows, as the step read does there. */
+async function readRecoveryKeyToSave(): Promise<string> {
+  const toSave = await recoveryKeyToSave();
+  if (!toSave) throw new Error('the step is saveRecoveryKey but Rust has no key to save');
+  progress = { ...progress, recoveryKey: toSave.recoveryKey };
+  return toSave.recoveryKey;
+}
+
+/**
+ * The account card's New recovery key, past its confirmation, then the save
+ * screen's tick and Continue. Answers the new key; the old one has stopped
+ * working.
+ */
+export async function testNewRecoveryKey(): Promise<string> {
+  await newRecoveryKey();
+  const key = await readRecoveryKeyToSave();
+  await confirmRecoveryKeySaved();
+  return key;
 }
 
 /** The paused-sync banner's Subscribe: checkout, then a cycle. */
@@ -443,6 +463,7 @@ export function hostedTestApi(): TestHostedSyncApi {
     deleteHostedAccount: testDeleteHostedAccount,
     restoreHostedAccount: testRestoreHostedAccount,
     showPairingCode: testShowPairingCode,
+    newRecoveryKey: testNewRecoveryKey,
     acceptPairing: testAcceptPairing,
     hostedSignOut: testHostedSignOut,
     forgetHosted: testForgetHosted,

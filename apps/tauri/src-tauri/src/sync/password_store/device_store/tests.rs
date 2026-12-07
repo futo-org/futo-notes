@@ -88,6 +88,29 @@ fn with_no_os_secret_store_the_hosted_secrets_survive_in_the_file() {
 }
 
 #[test]
+fn with_no_os_secret_store_a_recovery_key_to_save_survives_until_confirmed() {
+    // Creating a vault writes the recovery key to save before the server
+    // holds the vault and before the vault key is kept; with no Secret
+    // Service it must still come back at the next launch, and confirming it
+    // must leave nothing behind in the file.
+    let secrets = KeyringVaultSecrets {
+        root: "/vault".into(),
+        server: "https://hosted.example".to_owned(),
+        store: Box::new(device(FailingStore, absent)),
+    };
+    secrets.set_pending_recovery_key("{to-save}").unwrap();
+    assert_eq!(
+        secrets.pending_recovery_key().unwrap().as_deref(),
+        Some("{to-save}")
+    );
+    secrets.set_vault_key(&[7u8; 32]).unwrap();
+
+    secrets.delete_pending_recovery_key().unwrap();
+    assert_eq!(secrets.pending_recovery_key().unwrap(), None);
+    assert_eq!(secrets.vault_key().unwrap(), Some([7u8; 32]));
+}
+
+#[test]
 fn a_secret_store_that_refuses_is_an_error_and_writes_nothing_to_disk() {
     // A locked keyring or a cancelled unlock prompt means the user HAS a
     // store; the secret must not quietly land in a file instead.

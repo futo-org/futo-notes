@@ -171,6 +171,7 @@ fn fill(secrets: &KeyringVaultSecrets) {
         .unwrap();
     secrets.set_vault_account("user-1").unwrap();
     secrets.set_pending_sign_in("{pending}").unwrap();
+    secrets.set_pending_recovery_key("{recovery}").unwrap();
 }
 
 #[test]
@@ -195,6 +196,10 @@ fn every_hosted_secret_round_trips_in_its_own_slot() {
     assert_eq!(
         secrets.pending_sign_in().unwrap().as_deref(),
         Some("{pending}")
+    );
+    assert_eq!(
+        secrets.pending_recovery_key().unwrap().as_deref(),
+        Some("{recovery}")
     );
     assert!(!secrets.fresh_sign_in().unwrap());
     secrets.set_fresh_sign_in(true).unwrap();
@@ -276,6 +281,8 @@ fn deleting_each_hosted_secret_leaves_the_others_and_a_second_delete_is_harmless
     secrets.delete_region_endpoint().unwrap();
     secrets.delete_vault_account().unwrap();
     secrets.delete_pending_sign_in().unwrap();
+    secrets.delete_pending_recovery_key().unwrap();
+    assert_eq!(secrets.pending_recovery_key().unwrap(), None);
     assert!(store
         .entries
         .lock()
@@ -284,6 +291,7 @@ fn deleting_each_hosted_secret_leaves_the_others_and_a_second_delete_is_harmless
         .all(|account| account == "/vault"));
 
     secrets.delete_pending_sign_in().unwrap();
+    secrets.delete_pending_recovery_key().unwrap();
     secrets.delete_session_token().unwrap();
 }
 
@@ -299,6 +307,7 @@ fn distinct_vault_roots_do_not_share_a_hosted_secret() {
     assert_eq!(prod.region_endpoint().unwrap(), None);
     assert_eq!(prod.vault_account().unwrap(), None);
     assert_eq!(prod.pending_sign_in().unwrap(), None);
+    assert_eq!(prod.pending_recovery_key().unwrap(), None);
 }
 
 #[test]
@@ -338,6 +347,7 @@ fn another_server_finds_none_of_this_servers_secrets() {
     assert_eq!(elsewhere.session_token().unwrap(), None);
     assert_eq!(elsewhere.storage_refresh_token().unwrap(), None);
     assert_eq!(elsewhere.pending_sign_in().unwrap(), None);
+    assert_eq!(elsewhere.pending_recovery_key().unwrap(), None);
 }
 
 #[test]

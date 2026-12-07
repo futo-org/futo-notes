@@ -19,15 +19,12 @@ export type { HostedBanner };
 /**
  * Which hosted screen to render.
  *
- * Seven of these are Rust's `SetupStep` verbatim (`account` is `ready`).
- * `recoveryKey` is not a step and deliberately has no Rust variant: it exists
- * only for as long as this object holds the string `createVault` — or, from
- * the account card, `newRecoveryKey` — handed back, and Rust keeps no copy to
- * hand over twice (ADR 0014, decision 5). `changeVaultPassword` is the
- * account card's other detour and is likewise not a step: the wizard is
- * finished and Rust answers `ready` throughout. `loading` and `unavailable`
- * are this shell's own — the moment before Rust has answered, and a server
- * that does not offer hosted sync at all.
+ * Eight of these are Rust's `SetupStep` (`account` is `ready`,
+ * `recoveryKey` is `saveRecoveryKey`: the save screen, after a create or a
+ * new key from the account card, until the person confirms it — across
+ * restarts, because Rust keeps the key until then). `loading` and
+ * `unavailable` are this shell's own — the moment before Rust has answered,
+ * and a server that does not offer hosted sync at all.
  */
 export type HostedScreen =
   | 'loading'
@@ -39,11 +36,10 @@ export type HostedScreen =
   | 'recoveryKey'
   | 'unlock'
   | 'account'
-  | 'pendingDeletion'
-  | 'changeVaultPassword';
+  | 'pendingDeletion';
 
-/** The three doors on the unlock screen. */
-export type UnlockDoor = 'vaultPassword' | 'scan' | 'recoveryKey';
+/** The two doors on the unlock screen. */
+export type UnlockDoor = 'scan' | 'recoveryKey';
 
 /**
  * What the scan door is doing. Desktop only ever **shows** a code; the phone
@@ -71,6 +67,7 @@ export const SCREEN_FOR_STEP: Record<SetupStepOutput['kind'], HostedScreen> = {
   chooseRegion: 'chooseRegion',
   subscribe: 'subscribe',
   createVault: 'createVault',
+  saveRecoveryKey: 'recoveryKey',
   unlock: 'unlock',
   ready: 'account',
 };
@@ -100,12 +97,15 @@ export interface HostedSyncSettings {
       (a revoked one keeps its key), so "Forget this vault" is offered. */
   readonly holdsVault: boolean;
   readonly banner: HostedBanner;
-  /** Non-null only while the save-it-now screen is up. */
+  /** Non-null only while the save screen is up. */
   readonly recoveryKey: string | null;
   /** True when the key on that screen replaced one a person already had. */
   readonly recoveryKeyReplaced: boolean;
-  readonly minVaultPasswordLength: number;
+  /** The "I saved my recovery key" box; Continue needs it ticked. */
   recoveryKeySaved: boolean;
+  /** On the unlock screen: false for a vault with no recovery key, which
+      only pairing opens. */
+  readonly hasRecoveryKey: boolean;
   unlockDoor: UnlockDoor;
   selfHostedOpen: boolean;
   /** What the scan door is doing right now. */
@@ -124,22 +124,20 @@ export interface HostedSyncSettings {
   cancelWaiting(): Promise<void>;
   chooseRegion(regionId: string): Promise<void>;
   subscribe(): Promise<void>;
-  createVault(vaultPassword: string): Promise<void>;
+  createVault(): Promise<void>;
   copyRecoveryKey(): Promise<void>;
   /** `path` stands in for the save dialog (the agent's `SaveRecoveryKey`). */
   saveRecoveryKeyToFile(path?: string): Promise<void>;
+  /** Confirms the save (box ticked) and moves on. */
   continueAfterRecoveryKey(): Promise<void>;
-  unlockWithPassword(vaultPassword: string): Promise<void>;
   unlockWithRecoveryKey(typed: string): Promise<void>;
   showPairingCode(): Promise<void>;
   cancelPairing(): Promise<void>;
   manageSubscription(): Promise<void>;
   /** Opens the FUTO account's own management page in the browser. */
   manageFutoAccount(): Promise<void>;
-  beginChangeVaultPassword(): void;
-  changeVaultPassword(newPassword: string): Promise<void>;
+  /** Replaces the recovery key and shows the new one on the save screen. */
   newRecoveryKey(): Promise<void>;
-  backToAccount(): Promise<void>;
   /** Asks first; signs in again when the server wants a recent sign-in. */
   deleteAccount(): Promise<void>;
   restoreAccount(): Promise<void>;
