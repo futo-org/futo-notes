@@ -142,6 +142,7 @@ class SecureStore(private val prefs: SharedPreferences) {
         PENDING_SIGN_IN(Prefs.PENDING_SIGN_IN_IV, Prefs.PENDING_SIGN_IN_CT),
         VAULT_ACCOUNT(Prefs.VAULT_ACCOUNT_IV, Prefs.VAULT_ACCOUNT_CT),
         FRESH_SIGN_IN(Prefs.FRESH_SIGN_IN_IV, Prefs.FRESH_SIGN_IN_CT),
+        PENDING_RECOVERY_KEY(Prefs.PENDING_RECOVERY_KEY_IV, Prefs.PENDING_RECOVERY_KEY_CT),
     }
 
     // ── Keystore envelope ────────────────────────────────────────────────
