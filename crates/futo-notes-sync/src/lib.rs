@@ -18,7 +18,7 @@ use std::path::Path;
 
 use server::HttpClients;
 
-pub use checkpoint::{ConnectedState, ObjectState as E2eeObjectMapEntry};
+pub use checkpoint::{has_live_checkpoint, ConnectedState, ObjectState as E2eeObjectMapEntry};
 pub use hosted::{
     app_redirect_uri, app_return_uri, hosted_portal_surface, hosted_purchase_surface,
     hosted_server, loopback_redirect_uri, probe_sign_in_flow, Account, AccountDeletion,

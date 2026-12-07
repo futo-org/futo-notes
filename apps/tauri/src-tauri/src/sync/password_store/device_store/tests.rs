@@ -31,16 +31,23 @@ fn present() -> bool {
     true
 }
 
+/// A vault with no live sync checkpoint.
+fn never_connected() -> VaultConnected {
+    Box::new(|| false)
+}
+
 fn device<K: SecretStore>(keyring: K, os_store_present: fn() -> bool) -> DeviceStore<K, MemStore> {
     DeviceStore {
         keyring,
         file: MemStore::default(),
         os_store_present,
+        vault_connected: never_connected(),
     }
 }
 
 mod file_store;
 mod keyring_away;
+mod upgrade;
 
 #[test]
 fn with_no_os_secret_store_every_secret_survives_in_the_file() {

@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
 use super::file_storage::holds_no_secret;
-use super::{KeyringStore, SecretStore, KEYRING_REFUSED};
+use super::{HostedSlot, KeyringStore, SecretStore, KEYRING_REFUSED};
 
 /// The fallback secrets file, relative to the app data dir. Its directory is
 /// readable only by this user.
@@ -144,6 +144,22 @@ fn deleted_while_away(account: &str) -> String {
 /// holds as unclaimed.
 const KEYRING_USED: &str = "~keyring-in-use";
 
+/// For a hosted secret's account, the accounts whose presence in the fallback
+/// file shows that its vault keeps its secrets there: the vault's own key and
+/// its self-hosted password. `None` for any other account.
+fn hosted_vault_evidence(account: &str) -> Option<[String; 2]> {
+    let (prefix, rest) = account.split_once('|')?;
+    HostedSlot::ALL
+        .iter()
+        .any(|slot| slot.prefix() == prefix)
+        .then_some(())?;
+    let (server, root) = rest.split_once('|')?;
+    Some([
+        HostedSlot::VaultKey.account(server, Path::new(root)),
+        root.to_owned(),
+    ])
+}
+
 /// This device's secret store: the OS keyring, or the [`FileStore`] when the
 /// machine has no OS secret store at all.
 ///
@@ -161,7 +177,13 @@ pub(super) struct DeviceStore<K, F> {
     keyring: K,
     file: F,
     os_store_present: fn() -> bool,
+    /// Whether the vault these secrets belong to is connected to sync (holds
+    /// a live checkpoint). Read only with no keyring to ask.
+    vault_connected: VaultConnected,
 }
+
+/// [`DeviceStore::vault_connected`]'s answer, asked when needed.
+pub(super) type VaultConnected = Box<dyn Fn() -> bool + Send + Sync>;
 
 impl<K: SecretStore, F: SecretStore> DeviceStore<K, F> {
     /// Whether a keyring error means there is no OS secret store to ask. One
@@ -190,14 +212,36 @@ impl<K: SecretStore, F: SecretStore> DeviceStore<K, F> {
         if let Some(secret) = self.file.get(account)? {
             return Ok(Some(secret));
         }
-        if self.file.get(&deleted_while_away(account))?.is_none()
-            && self.file.get(KEYRING_USED)?.is_some()
-        {
+        if self.file.get(&deleted_while_away(account))?.is_some() {
+            return Ok(None);
+        }
+        if self.file.get(KEYRING_USED)?.is_some() || self.kept_in_a_keyring_before(account)? {
             return Err(
                 "the OS secret store that holds this secret cannot be reached right now".to_owned(),
             );
         }
         Ok(None)
+    }
+
+    /// Whether `account`'s vault is connected but keeps none of its secrets in
+    /// the file: an install that kept them in a keyring before this version,
+    /// launched without one. Only this vault's own key or self-hosted password
+    /// shows the file is where it keeps them; a pending sign-in or another
+    /// vault's secret does not, or a sign-in to another account would pass
+    /// the account check.
+    fn kept_in_a_keyring_before(&self, account: &str) -> Result<bool, String> {
+        let Some(evidence) = hosted_vault_evidence(account) else {
+            return Ok(false);
+        };
+        if !(self.vault_connected)() {
+            return Ok(false);
+        }
+        for kept in evidence {
+            if self.file.get(&kept)?.is_some() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Applies a tombstone left while the keyring was away: the keyring's copy
@@ -364,13 +408,27 @@ pub(crate) fn secrets_dir(base: &Path) -> PathBuf {
 }
 
 /// The store for this build, its fallback file under `base`.
-pub(super) fn device_store_at(base: &Path) -> DeviceSecretStore {
+fn device_store_at(base: &Path) -> DeviceSecretStore {
+    with_vault_connected(base, Box::new(|| false))
+}
+
+/// [`device_store_at`] for the hosted secrets of the vault at `root`, which
+/// tell a device upgraded from a keyring from one that never had one.
+pub(super) fn hosted_device_store_at(base: &Path, root: PathBuf) -> DeviceSecretStore {
+    with_vault_connected(
+        base,
+        Box::new(move || futo_notes_sync::has_live_checkpoint(&root)),
+    )
+}
+
+fn with_vault_connected(base: &Path, vault_connected: VaultConnected) -> DeviceSecretStore {
     DeviceStore {
         keyring: KeyringStore,
         file: FileStore {
             path: secrets_dir(base).join(FALLBACK_FILE),
         },
         os_store_present: os_secret_store_present,
+        vault_connected,
     }
 }
 

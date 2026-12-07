@@ -273,6 +273,12 @@ fn ancestry_from_object_map(object_map: HashMap<String, ObjectState>) -> HashMap
         .collect()
 }
 
+/// Whether `root` holds a live sync checkpoint: it is connected to a sync
+/// server, self-hosted or hosted. [`demote`] (sign out, disconnect) removes it.
+pub fn has_live_checkpoint(root: &Path) -> bool {
+    state_path(root).exists()
+}
+
 pub fn demote(root: &Path) -> Result<(), String> {
     let path = state_path(root);
     let Some(disk) = read_disk_state(root) else {

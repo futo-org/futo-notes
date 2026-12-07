@@ -5,20 +5,20 @@ use super::*;
 
 /// A keyring that can be taken away and brought back, as a Secret Service
 /// that is stopped for a while and started again.
-struct Switchable {
+pub(super) struct Switchable {
     entries: MemStore,
     up: std::sync::atomic::AtomicBool,
 }
 
 impl Switchable {
-    fn new() -> std::sync::Arc<Self> {
+    pub(super) fn new() -> std::sync::Arc<Self> {
         std::sync::Arc::new(Self {
             entries: MemStore::default(),
             up: std::sync::atomic::AtomicBool::new(true),
         })
     }
 
-    fn set_up(&self, up: bool) {
+    pub(super) fn set_up(&self, up: bool) {
         self.up.store(up, std::sync::atomic::Ordering::SeqCst);
     }
 
@@ -197,6 +197,7 @@ fn a_sign_out_during_a_file_to_keyring_move_is_not_undone_by_it() {
                 keyring,
                 file,
                 os_store_present: present,
+                vault_connected: never_connected(),
             };
             store.delete(&account).unwrap();
         }
@@ -214,6 +215,7 @@ fn a_sign_out_during_a_file_to_keyring_move_is_not_undone_by_it() {
         keyring: keyring.clone(),
         file: file.clone(),
         os_store_present: present,
+        vault_connected: never_connected(),
     };
     assert_eq!(
         reader.get(&account).unwrap(),
@@ -275,6 +277,7 @@ fn a_keyring_write_never_lands_beside_an_older_file_copy() {
         keyring: MemStore::default(),
         file,
         os_store_present: absent,
+        vault_connected: never_connected(),
     };
 
     assert!(store.set(&account, "rotated").is_err());
@@ -323,6 +326,7 @@ fn a_file_copy_stays_until_the_file_records_that_a_keyring_answered() {
             keyring: keyring.clone(),
             file,
             os_store_present: absent,
+            vault_connected: never_connected(),
         };
         (keyring, store)
     };

@@ -79,7 +79,7 @@ mod qa_store;
 mod stale_keyring;
 
 pub(crate) use device_store::{data_dir, secrets_dir};
-use device_store::{device_store, device_store_at, DeviceSecretStore};
+use device_store::{device_store, hosted_device_store_at, DeviceSecretStore};
 use stale_keyring::resolve_store;
 
 const KEYRING_SERVICE: &str = "FUTO Notes E2EE sync";
@@ -316,7 +316,7 @@ impl KeyringVaultSecrets {
         absolute(&root)?;
         Ok(Self {
             store: Box::new(ProcessStore {
-                device: device_store_at(data_dir),
+                device: hosted_device_store_at(data_dir, root.clone()),
                 root: root.clone(),
                 server: server.to_owned(),
             }),

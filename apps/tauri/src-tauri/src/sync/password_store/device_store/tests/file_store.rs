@@ -52,6 +52,7 @@ fn settings_reports_the_file_only_while_it_holds_a_secret_and_no_keyring_runs() 
         keyring: FailingStore,
         file: FileStore { path: path.clone() },
         os_store_present,
+        vault_connected: never_connected(),
     };
     let account = account_for(Path::new("/vault")).unwrap();
     assert!(!store(absent).secrets_in_file(), "nothing saved yet");

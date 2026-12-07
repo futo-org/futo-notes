@@ -227,8 +227,13 @@
   holding only non-secret entries: a tombstone, so a delete made while the
   keyring was unreachable still wins when it returns, and a marker that a
   keyring has answered on this device, so a lookup it can't reach is an error
-  rather than "no account". The webview's file-system scope denies
-  `.sync-secrets/`. A failed keyring _delete_ on disconnect/forget/Full
+  rather than "no account". An install upgraded from a keyring-only version
+  has no marker: with no Secret Service, a connected hosted vault (live
+  `.e2ee-state.json`) whose key and self-hosted password are not in the file
+  reads its hosted secrets as unreachable, never unclaimed. A keyring-less
+  device keeps one of those in the file from its first connect. Limit: a vault
+  keyed but never connected by an earlier version reads as new.
+  The webview's file-system scope denies `.sync-secrets/`. A failed keyring _delete_ on disconnect/forget/Full
   reset surfaces a toast and sets a non-secret `pendingKeyringDeletion` marker
   in `.app-state.json` that the next launch retries. The tradeoff is shared and
   deliberate:
