@@ -21,6 +21,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -55,6 +57,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -165,15 +168,21 @@ internal fun TableSizePicker(
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        // Cancel and Add keep their words whole on one line; the label takes the room between them and, where a
+        // language's words and a two-digit size need more (German at 360 dp), draws itself smaller to fit. Cancel's
+        // own padding already parts it from the label; Add's is trimmed so the label shrinks less.
         Row(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             TextButton(onClick = onCancel, enabled = !state.committing) {
-                Text(localization.localizedText("common.actions.cancel"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    localization.localizedText("common.actions.cancel"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
-            SizeLabel(state.size, accent)
+            ShrinkToFit(Modifier.weight(1f).padding(end = 8.dp)) { SizeLabel(state.size, accent) }
             val press = remember { MutableInteractionSource() }
             val pressed by press.collectIsPressedAsState()
             val bounce by animateFloatAsState(
@@ -187,8 +196,27 @@ internal fun TableSizePicker(
                 interactionSource = press,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = accent),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 modifier = Modifier.graphicsLayer { scaleX = bounce; scaleY = bounce },
-            ) { Text(localization.localizedText("editor.tablePicker.add")) }
+            ) { Text(localization.localizedText("editor.tablePicker.add"), maxLines = 1) }
+        }
+    }
+}
+
+/** Centres [content] at its natural size, scaled down (never up) where that is wider than the room it is given. */
+@Composable
+private fun ShrinkToFit(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val placeable = measurables.single().measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
+        val scale = if (placeable.width > width) width.toFloat() / placeable.width else 1f
+        val height = placeable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            // The layer scales about the content's centre, so centring the unscaled content centres the drawn label.
+            placeable.placeWithLayer((width - placeable.width) / 2, (height - placeable.height) / 2) {
+                scaleX = scale
+                scaleY = scale
+            }
         }
     }
 }
