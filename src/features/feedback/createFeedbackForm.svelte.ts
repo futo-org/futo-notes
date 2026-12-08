@@ -56,6 +56,7 @@ export function createFeedbackForm(onsent: () => void) {
 
   function setEmail(value: string): void {
     email = value;
+    error = '';
     saveOrClear(EMAIL_KEY, email);
   }
 

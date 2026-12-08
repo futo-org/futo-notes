@@ -148,6 +148,8 @@ struct FeedbackView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .accessibilityLabel(localization.localizedText("feedback.emailLabel"))
+            // The error is about the address that was sent; an edit starts over.
+            .onChange(of: email) { errorMessage = "" }
             .padding(12)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
             .overlay(

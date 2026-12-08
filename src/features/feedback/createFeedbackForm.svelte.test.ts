@@ -90,6 +90,17 @@ describe('createFeedbackForm', () => {
     expect(form.message).toBe('reply please');
   });
 
+  it('drops the email error as soon as the address is edited', async () => {
+    const form = createFeedbackForm(() => {});
+    form.setMessage('reply please');
+    form.setEmail('foo');
+    await form.send();
+    expect(form.error).toBe("That email address doesn't look right.");
+
+    form.setEmail('foo@example.org');
+    expect(form.error).toBe('');
+  });
+
   it('keeps the message so the user can retry when the send fails', async () => {
     submitFeedback.mockRejectedValue(new Error('could not reach the server'));
     const onsent = vi.fn();
