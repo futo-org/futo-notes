@@ -170,7 +170,8 @@ final class TableSizeGridView: UIView {
             lit.remove(key)
             if animate {
                 // Folds ripple outward from where the corner was, as unfolds do.
-                let distance = abs(key.row - previousCorner.row) + abs(key.column - previousCorner.column)
+                let distance =
+                    abs(key.row - previousCorner.row) + abs(key.column - previousCorner.column)
                 leave(
                     cell, key: key, axis: key.column >= shown.columns ? .horizontal : .vertical,
                     delay: Double(min(distance, 8)) * Feel.rippleStep)

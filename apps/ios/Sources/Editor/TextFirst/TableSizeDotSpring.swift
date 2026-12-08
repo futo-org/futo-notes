@@ -50,7 +50,9 @@ final class TableSizeDotSpring: NSObject {
 
     /// The spring's own speed, or `fallback` when it had caught up, capped at `cap`.
     func takeVelocity(fallback: CGPoint, cap: CGFloat) {
-        if hypot(velocity.dx, velocity.dy) < 1 { velocity = CGVector(dx: fallback.x, dy: fallback.y) }
+        if hypot(velocity.dx, velocity.dy) < 1 {
+            velocity = CGVector(dx: fallback.x, dy: fallback.y)
+        }
         let speed = hypot(velocity.dx, velocity.dy)
         if speed > cap {
             velocity.dx *= cap / speed

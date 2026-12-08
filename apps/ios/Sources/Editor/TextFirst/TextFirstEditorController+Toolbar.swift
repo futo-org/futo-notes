@@ -155,7 +155,7 @@ extension TextFirstEditorController {
             textView.reloadInputViews()
             return
         }
-        let picker = TableSizePickerView()
+        let picker = TableSizePickerView(localization: linkLocalization ?? Localization.system())
         picker.onFinish = { [weak self] size, fromWindow in
             guard let self else { return }
             self.textView.inputView = nil

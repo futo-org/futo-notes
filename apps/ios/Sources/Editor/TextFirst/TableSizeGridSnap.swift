@@ -12,7 +12,8 @@ extension TableSizeGridView {
         let dot = CGPoint(
             x: Self.rubberBand(point.x, min: first.x, max: last.x, span: pitch.width),
             y: Self.rubberBand(point.y, min: first.y, max: last.y, span: pitch.height))
-        func index(_ value: CGFloat, first: CGFloat, pitch: CGFloat, current: Int, max: Int) -> Int {
+        func index(_ value: CGFloat, first: CGFloat, pitch: CGFloat, current: Int, max: Int) -> Int
+        {
             let f = (value - first) / pitch + 1
             let n = abs(f - CGFloat(current)) > 0.5 + Feel.hysteresis ? Int(f.rounded()) : current
             return Swift.min(max, Swift.max(1, n))

@@ -627,6 +627,21 @@
         "addColumnRight": "오른쪽에 추가",
         "deleteColumn": "열 삭제",
         "deleteTable": "표 삭제"
+      },
+      "tablePicker": {
+        "add": "추가",
+        "rows": {
+          "plural": "count",
+          "variants": {
+            "other": "행"
+          }
+        },
+        "columns": {
+          "plural": "count",
+          "variants": {
+            "other": "열"
+          }
+        }
       }
     },
     "sync": {

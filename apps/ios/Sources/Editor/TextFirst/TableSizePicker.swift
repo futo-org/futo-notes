@@ -23,7 +23,9 @@ final class TableSizePickerView: UIInputView {
     private let scroll = UIScrollView()
     private let grid = TableSizeGridView()
     private let labelModel = TableSizeLabelModel()
-    private lazy var labelHost = UIHostingController(rootView: TableSizeLabel(model: labelModel))
+    private let localization: Localization
+    private lazy var labelHost = UIHostingController(
+        rootView: TableSizeLabel(model: labelModel, localization: localization))
     private let addButton = UIButton(configuration: .filled())
     private let cancelButton = UIButton(configuration: .plain())
     private let haptics = UISelectionFeedbackGenerator()
@@ -53,7 +55,8 @@ final class TableSizePickerView: UIInputView {
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
 
-    init() {
+    init(localization: Localization) {
+        self.localization = localization
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 300), inputViewStyle: .default)
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         allowsSelfSizing = true
@@ -75,7 +78,7 @@ final class TableSizePickerView: UIInputView {
         labelHost.safeAreaRegions = []
 
         var add = addButton.configuration!
-        add.title = "Add"
+        add.title = localization.localizedText("editor.tablePicker.add")
         add.baseBackgroundColor = UIColor(Theme.primary)
         add.cornerStyle = .capsule
         addButton.configuration = add
@@ -84,7 +87,7 @@ final class TableSizePickerView: UIInputView {
         Self.addPressBounce(to: addButton)
 
         var cancel = cancelButton.configuration!
-        cancel.title = "Cancel"
+        cancel.title = localization.localizedText("common.actions.cancel")
         cancel.baseForegroundColor = .secondaryLabel
         cancelButton.configuration = cancel
         cancelButton.addAction(UIAction { [weak self] _ in self?.finish(nil) }, for: .touchUpInside)
@@ -350,18 +353,23 @@ final class TableSizeLabelModel: ObservableObject {
 /// "3 rows × 4 columns", each number rolling to its new value.
 struct TableSizeLabel: View {
     @ObservedObject var model: TableSizeLabelModel
+    let localization: Localization
 
     var body: some View {
         HStack(spacing: 4) {
             Text("\(model.size.rows)")
                 .contentTransition(.numericText(value: Double(model.size.rows)))
                 .foregroundStyle(Theme.primary)
-            Text(model.size.rows == 1 ? "row" : "rows")
+            Text(
+                localization.localizedText(
+                    "editor.tablePicker.rows", arguments: ["count": model.size.rows]))
             Text("×").foregroundStyle(.secondary)
             Text("\(model.size.columns)")
                 .contentTransition(.numericText(value: Double(model.size.columns)))
                 .foregroundStyle(Theme.primary)
-            Text(model.size.columns == 1 ? "column" : "columns")
+            Text(
+                localization.localizedText(
+                    "editor.tablePicker.columns", arguments: ["count": model.size.columns]))
         }
         .font(.headline.monospacedDigit())
         .lineLimit(1)

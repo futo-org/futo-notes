@@ -183,7 +183,7 @@ internal fun TableSizePicker(
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = accent),
                 modifier = Modifier.graphicsLayer { scaleX = bounce; scaleY = bounce },
-            ) { Text("Add") }
+            ) { Text(localization.localizedText("editor.tablePicker.add")) }
         }
     }
 }
@@ -191,12 +191,16 @@ internal fun TableSizePicker(
 /** "3 rows × 4 columns", each number rolling up or down to its new value. */
 @Composable
 private fun SizeLabel(size: TableSize, accent: androidx.compose.ui.graphics.Color) {
+    val localization = LocalLocalization.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         RollingNumber(size.rows, accent)
-        Text(if (size.rows == 1) "row" else "rows", fontWeight = FontWeight.SemiBold)
+        Text(localization.localizedText("editor.tablePicker.rows", mapOf("count" to size.rows)), fontWeight = FontWeight.SemiBold)
         Text("×", color = MaterialTheme.colorScheme.onSurfaceVariant)
         RollingNumber(size.columns, accent)
-        Text(if (size.columns == 1) "column" else "columns", fontWeight = FontWeight.SemiBold)
+        Text(
+            localization.localizedText("editor.tablePicker.columns", mapOf("count" to size.columns)),
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 

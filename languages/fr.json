@@ -632,6 +632,23 @@
         "addColumnRight": "Ajouter à droite",
         "deleteColumn": "Supprimer la colonne",
         "deleteTable": "Supprimer le tableau"
+      },
+      "tablePicker": {
+        "add": "Ajouter",
+        "rows": {
+          "plural": "count",
+          "variants": {
+            "one": "ligne",
+            "other": "lignes"
+          }
+        },
+        "columns": {
+          "plural": "count",
+          "variants": {
+            "one": "colonne",
+            "other": "colonnes"
+          }
+        }
       }
     },
     "sync": {
