@@ -2,13 +2,11 @@ package com.futo.notes.textfirst
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -23,7 +21,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +30,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -47,6 +43,9 @@ internal class GridMetrics(density: Density) {
     val dot = with(density) { TablePickerFeel.DotRadius.toPx() }
     val hairline = with(density) { 1f * this.density }
     val grabRadius = with(density) { 36f * this.density }
+    val lift = with(density) { 1.5f * this.density }
+    val releaseSpeed = with(density) { TablePickerFeel.RELEASE_SPEED_DP * this.density }
+    val landSlop = with(density) { 1f * this.density }
     val edgeZone = with(density) { TablePickerFeel.EDGE_ZONE_DP * this.density }
     val edgeSpeed = with(density) { TablePickerFeel.EDGE_SPEED_DP * this.density }
     val pitchW get() = cellW + gap
@@ -66,6 +65,36 @@ internal class GridMetrics(density: Density) {
     fun corner(size: TableSize) = Offset(inset + size.columns * pitchW - gap, inset + size.rows * pitchH - gap)
 
     fun origin(row: Int, column: Int) = Offset(inset + column * pitchW, inset + row * pitchH)
+
+    /**
+     * The size whose corner is nearest the dot, holding [current] until the dot is clearly past halfway to a
+     * neighbour, so a resting or lifting finger does not flicker between two sizes. Past the first and last
+     * corners the dot pulls on a rubber band; the returned offset is where it is drawn.
+     */
+    fun snap(dot: Offset, current: TableSize): Pair<TableSize, Offset> {
+        val first = corner(TableSize(1, 1))
+        val last = corner(TableSize(TableSize.MAX_ROWS, TableSize.MAX_COLUMNS))
+        val drawn = Offset(rubberBand(dot.x, first.x, last.x, pitchW), rubberBand(dot.y, first.y, last.y, pitchH))
+        fun index(value: Float, first: Float, pitch: Float, current: Int, max: Int): Int {
+            val f = (value - first) / pitch + 1
+            val n = if (abs(f - current) > 0.5f + TablePickerFeel.HYSTERESIS) Math.round(f) else current
+            return n.coerceIn(1, max)
+        }
+        val size = TableSize(
+            index(drawn.y, first.y, pitchH, current.rows, TableSize.MAX_ROWS),
+            index(drawn.x, first.x, pitchW, current.columns, TableSize.MAX_COLUMNS),
+        )
+        return size to drawn
+    }
+
+    private fun rubberBand(x: Float, lo: Float, hi: Float, span: Float): Float {
+        fun pull(d: Float) = (1f - 1f / (d * 0.55f / span + 1f)) * span
+        return when {
+            x < lo -> lo - pull(lo - x)
+            x > hi -> hi + pull(x - hi)
+            else -> x
+        }
+    }
 
     fun size(at: Offset) = TableSize(
         (floor((at.y - inset) / pitchH).toInt() + 1).coerceIn(1, TableSize.MAX_ROWS),
@@ -91,6 +120,12 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
     val dot = Animatable(Offset.Zero, Offset.VectorConverter)
     private val dotAlpha = Animatable(0f)
     val grab = Animatable(1f)
+    private var dragging = false
+    private var dotJob: Job? = null
+    /** The corner the running [dotJob] takes the dot to. */
+    private var heading: Offset? = null
+    var onLand: (() -> Unit)? = null
+    val dotPosition: Offset get() = dot.value
     var scroll by mutableStateOf(Offset.Zero)
     var viewport = IntSize.Zero
     var size = TableSize.Initial
@@ -107,15 +142,33 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
         for ((key, motion) in cells.toMap()) {
             if (motion.leaving || (key.row < newShown.rows && key.column < newShown.columns)) continue
             motion.leaving = true
+            // Folds ripple outward from where the corner was, as unfolds do. A cell wanted back before it is gone
+            // cancels this (its appear animates again), so it is not removed.
+            val distance = abs(key.row - (previous.rows - 1)) + abs(key.column - (previous.columns - 1))
             scope.launch {
-                if (animate) motion.appear.animateTo(0f, tween(TablePickerFeel.LEAVE_MS, easing = FastOutLinearInEasing))
-                if (cells[key] === motion) cells.remove(key)
+                if (animate) {
+                    delay(min(distance, 8) * TablePickerFeel.RIPPLE_MS)
+                    motion.appear.animateTo(0f, tween(TablePickerFeel.LEAVE_MS, easing = FastOutSlowInEasing))
+                }
+                if (cells[key] === motion && motion.leaving) cells.remove(key)
             }
         }
         for (row in 0 until newShown.rows) for (column in 0 until newShown.columns) {
             val key = CellKey(row, column)
             val lit = row < next.rows && column < next.columns
             val target = if (lit) 1f else 0f
+            val folding = cells[key]?.takeIf { it.leaving }
+            if (folding != null) {
+                // Wanted back mid-fold: unfold again from where it is.
+                folding.leaving = false
+                scope.launch {
+                    if (animate) {
+                        folding.appear.animateTo(
+                            1f, spring(dampingRatio = TablePickerFeel.APPEAR_DAMPING_RATIO, stiffness = TablePickerFeel.STIFFNESS),
+                        )
+                    } else folding.appear.snapTo(1f)
+                }
+            }
             val existing = cells[key]?.takeUnless { it.leaving }
             if (existing != null) {
                 if (existing.lit.targetValue == target) continue
@@ -144,7 +197,13 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
             }
         }
         val corner = metrics.corner(next)
-        scope.launch {
+        if (dragging || (heading == corner && dotJob?.isActive == true)) {
+            settleScroll(animate)
+            return
+        }
+        dotJob?.cancel()
+        heading = corner
+        dotJob = scope.launch {
             if (first || !animate) {
                 dot.snapTo(corner)
                 if (animate) {
@@ -157,7 +216,115 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
                 )
             }
         }
-        clampScroll()
+        settleScroll(animate)
+    }
+
+    /** A shrinking grid can leave the view scrolled past its end: glide back rather than jump. */
+    private fun settleScroll(animate: Boolean) {
+        val content = scrollable()
+        val target = Offset(
+            scroll.x.coerceIn(0f, max(0f, content.width - viewport.width)),
+            scroll.y.coerceIn(0f, max(0f, content.height - viewport.height)),
+        )
+        if (target == scroll) return
+        if (!animate) {
+            scroll = target
+            return
+        }
+        scope.launch {
+            animate(Offset.VectorConverter, scroll, target, animationSpec = spring(dampingRatio = 1f, stiffness = 300f)) { value, _ ->
+                scroll = value
+            }
+        }
+    }
+
+    /**
+     * The scrollable area while a finger is down: it only grows. Shrinking it would pull the grid out from under a
+     * finger that is still, which then sits over a smaller cell, which shrinks it again: dragging back would
+     * collapse the grid at once. It shrinks on release instead.
+     */
+    private var held: Size? = null
+
+    private fun scrollable(): Size {
+        val content = metrics.content(selected)
+        val floor = held ?: return content
+        val grown = Size(max(floor.width, content.width), max(floor.height, content.height))
+        held = grown
+        return grown
+    }
+
+    private var followTarget = Offset.Zero
+    private var followVelocity = Offset.Zero
+
+    /**
+     * Grab: from here the dot follows [drag]'s point on a stiff, critically damped spring, stepped every frame. It
+     * trails the finger by a frame or two, which reads as weight rather than lag, and a grab away from the dot
+     * glides it to the finger.
+     */
+    fun beginDrag(animate: Boolean) {
+        dragging = true
+        held = metrics.content(selected)
+        heading = null
+        followTarget = dot.value
+        followVelocity = Offset.Zero
+        val k = TablePickerFeel.FOLLOW_STIFFNESS
+        val c = 2f * kotlin.math.sqrt(k)
+        dotJob?.cancel()
+        dotJob = scope.launch {
+            var last = withFrameNanos { it }
+            while (isActive) {
+                val now = withFrameNanos { it }
+                var remaining = min(0.05f, (now - last) / 1e9f)
+                last = now
+                if (!animate) {
+                    dot.snapTo(followTarget)
+                    continue
+                }
+                var p = dot.value
+                var v = followVelocity
+                // Small fixed steps keep the stiff spring stable at any frame rate.
+                while (remaining > 0f) {
+                    val dt = min(remaining, 1f / 240f)
+                    remaining -= dt
+                    v += ((followTarget - p) * k - v * c) * dt
+                    p += v * dt
+                }
+                followVelocity = v
+                dot.snapTo(p)
+            }
+        }
+    }
+
+    fun drag(point: Offset) {
+        followTarget = point
+    }
+
+    /**
+     * Let go: the dot settles onto [size]'s corner, keeping the speed the follow spring carried (or the finger's
+     * [velocity], px/s, if it had caught up), capped so a flick does not overshoot.
+     */
+    fun endDrag(size: TableSize, velocity: Offset, animate: Boolean) {
+        dragging = false
+        held = null
+        val corner = metrics.corner(size)
+        heading = corner
+        var start = followVelocity
+        if (start.getDistance() < 1f) start = velocity
+        val speed = start.getDistance()
+        if (speed > metrics.releaseSpeed) start *= metrics.releaseSpeed / speed
+        dotJob?.cancel()
+        dotJob = scope.launch {
+            var landed = false
+            fun land() { if (!landed) { landed = true; onLand?.invoke() } }
+            if (animate) {
+                dot.animateTo(
+                    corner,
+                    spring(dampingRatio = TablePickerFeel.RELEASE_DAMPING_RATIO, stiffness = TablePickerFeel.STIFFNESS),
+                    initialVelocity = start,
+                ) { if ((value - corner).getDistance() < metrics.landSlop) land() }
+            } else dot.snapTo(corner)
+            land()
+        }
     }
 
     fun setGrab(held: Boolean) {
@@ -170,7 +337,7 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
     }
 
     fun clampScroll() {
-        val content = metrics.content(selected)
+        val content = scrollable()
         val clamped = Offset(
             scroll.x.coerceIn(0f, max(0f, content.width - viewport.width)),
             scroll.y.coerceIn(0f, max(0f, content.height - viewport.height)),
@@ -188,7 +355,7 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
         if (corner.x - reachX < scroll.x) target = target.copy(x = corner.x - reachX)
         if (corner.y + reachY > scroll.y + viewport.height) target = target.copy(y = corner.y + reachY - viewport.height)
         if (corner.y - reachY < scroll.y) target = target.copy(y = corner.y - reachY)
-        val content = metrics.content(selected)
+        val content = scrollable()
         target = Offset(
             target.x.coerceIn(0f, max(0f, content.width - viewport.width)),
             target.y.coerceIn(0f, max(0f, content.height - viewport.height)),
@@ -226,7 +393,16 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
                     style = Stroke(metrics.hairline), alpha = alpha,
                 )
             }
-            drawCircle(accent, metrics.dot * grab.value, dot.value, alpha = dotAlpha.value)
+            val position = dotPosition
+            val held = ((grab.value - 1f) / (TablePickerFeel.GRAB_SCALE - 1f)).coerceIn(0f, 1f)
+            // Lifted, like Things 3's Magic Plus: a soft shadow under the grown dot.
+            if (held > 0f) {
+                val r = metrics.dot * grab.value
+                val drop = position + Offset(0f, metrics.lift * held)
+                drawCircle(Color.Black, r + metrics.lift * 1.5f, drop, alpha = 0.06f * held * dotAlpha.value)
+                drawCircle(Color.Black, r + metrics.lift * 0.6f, drop, alpha = 0.12f * held * dotAlpha.value)
+            }
+            drawCircle(accent, metrics.dot * grab.value, position, alpha = dotAlpha.value)
         }
     }
 
@@ -235,68 +411,5 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
         if (t < 0f || t > TablePickerFeel.COMMIT_MS) return 0f
         val p = t / TablePickerFeel.COMMIT_MS
         return if (p < 0.35f) p / 0.35f else 1f - (p - 0.35f) / 0.65f
-    }
-}
-
-/**
- * Touch: grab the dot where the finger lands on it (or jump to the touched cell), follow the finger, and scroll
- * while it holds within the edge zone so dragging toward an edge keeps adding rows or columns.
- */
-internal fun Modifier.tableSizeDrag(
-    state: TableSizePickerState,
-    grid: GridAnimation,
-    metrics: GridMetrics,
-    scope: CoroutineScope,
-): Modifier = pointerInput(state, grid) {
-    awaitEachGesture {
-        val down = awaitFirstDown()
-        if (state.committing) return@awaitEachGesture
-        val start = down.position + grid.scroll
-        val corner = metrics.corner(state.size)
-        val offset = if (hypot(start.x - corner.x, start.y - corner.y) < metrics.grabRadius) corner - start else Offset.Zero
-        var finger = down.position
-        fun follow() {
-            val size = metrics.size(finger + grid.scroll + offset)
-            state.set(size.rows, size.columns)
-        }
-        follow()
-        grid.setGrab(true)
-        down.consume()
-        val edge = scope.launch {
-            var last = withFrameNanos { it }
-            while (isActive) {
-                val now = withFrameNanos { it }
-                val dt = min(0.05f, (now - last) / 1e9f)
-                last = now
-                fun speed(depth: Float) = metrics.edgeSpeed * (depth / metrics.edgeZone).coerceIn(0f, 1f)
-                var dx = 0f
-                var dy = 0f
-                val w = grid.viewport.width.toFloat()
-                val h = grid.viewport.height.toFloat()
-                if (finger.x > w - metrics.edgeZone) dx = speed(finger.x - (w - metrics.edgeZone))
-                if (finger.x < metrics.edgeZone) dx = -speed(metrics.edgeZone - finger.x)
-                if (finger.y > h - metrics.edgeZone) dy = speed(finger.y - (h - metrics.edgeZone))
-                if (finger.y < metrics.edgeZone) dy = -speed(metrics.edgeZone - finger.y)
-                if (dx == 0f && dy == 0f) continue
-                val before = grid.scroll
-                grid.scroll = before + Offset(dx * dt, dy * dt)
-                grid.clampScroll()
-                if (grid.scroll != before) follow()
-            }
-        }
-        try {
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) break
-                finger = change.position
-                follow()
-                change.consume()
-            }
-        } finally {
-            edge.cancel()
-            grid.setGrab(false)
-            grid.reveal()
-        }
     }
 }

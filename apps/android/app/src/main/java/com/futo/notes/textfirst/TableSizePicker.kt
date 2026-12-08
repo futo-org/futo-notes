@@ -233,13 +233,19 @@ private fun TableSizeGrid(
     val unlitFill = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
     val unlitBorder = MaterialTheme.colorScheme.outlineVariant
 
+    val view = LocalView.current
+    LaunchedEffect(grid) {
+        grid.onLand = { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
+    }
     LaunchedEffect(state.size) { grid.update(state.size, animate = !reduceMotion) }
 
     Box(
         modifier
             .clipToBounds()
             .onSizeChanged { viewport = it; grid.viewport = it }
-            .tableSizeDrag(state, grid, metrics, scope),
+            .tableSizeDrag(state, grid, metrics, scope, animate = !reduceMotion) {
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             grid.draw(this, accent, unlitFill, unlitBorder, sweepMillis())
@@ -255,7 +261,8 @@ internal object TablePickerFeel {
     val Inset = 20.dp
     val CornerRadius = 6.dp
     val DotRadius = 6.dp
-    const val GRAB_SCALE = 1.4f
+    /** Grabbed, the dot lifts like Things 3's Magic Plus: bigger, with a soft shadow. */
+    const val GRAB_SCALE = 1.6f
     /** Spring stiffness, in the same units as Core Animation's (mass 1). */
     const val STIFFNESS = 320f
     /** iOS damping 26 at stiffness 320. */
@@ -264,9 +271,19 @@ internal object TablePickerFeel {
     const val GRAB_DAMPING_RATIO = 0.61f
     /** Critically damped: the dot glides to each corner without overshoot. */
     const val DOT_DAMPING_RATIO = 1f
+    /** iOS damping 29: the released dot settles onto its corner with a hint of give. */
+    const val RELEASE_DAMPING_RATIO = 0.8f
+    /** The dot trails the finger on this spring (critically damped), a frame or two behind. */
+    const val FOLLOW_STIFFNESS = 1100f
+    /** The finger's speed the dot keeps on release, at most. */
+    const val RELEASE_SPEED_DP = 700f
+    /** A drag changes the size only once the dot is this far (in cells) past halfway to the next corner. */
+    const val HYSTERESIS = 0.15f
+
     const val RIPPLE_MS = 15L
     const val COLOR_MS = 150
-    const val LEAVE_MS = 160
+    /** As unhurried as an unfold, so shrinking the grid feels like growing it in reverse. */
+    const val LEAVE_MS = 320
     const val ENTRANCE_STEP_MS = 35L
     const val COMMIT_STEP_MS = 30
     const val COMMIT_MS = 350
