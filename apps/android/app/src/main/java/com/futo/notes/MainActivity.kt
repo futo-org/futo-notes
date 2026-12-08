@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.NotesStorage
+import com.futo.notes.storage.RunningStorageSwitch
 import com.futo.notes.storage.StorageMigrationJournal
 import com.futo.notes.storage.StorageMode
 import com.futo.notes.storage.StorageRecoveryFailure
@@ -63,8 +64,10 @@ class MainActivity : ComponentActivity() {
     internal lateinit var appLanguage: AppLanguageController
     // Hoisted so onStart/onStop can pause/resume the SSE live stream — the
     // stream shouldn't stay open while backgrounded; re-foregrounding gets a
-    // fresh `ready` that drives a catch-up pull.
+    // fresh `ready` that drives a catch-up pull. Process-wide
+    // ([SyncManager.forVault]); this activity only borrows it.
     internal lateinit var sync: SyncManager
+    internal fun isSyncInitialized(): Boolean = ::sync.isInitialized
 
     /** Keystore-backed secret store for this install: the self-hosted sync
      *  password, and the hosted vault key + session token (scoped per notes
@@ -118,13 +121,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (::sync.isInitialized) sync.resumeLiveAsync()
+        if (::sync.isInitialized) sync.activityStarted(this)
         restoreStorePurchases()
     }
 
     override fun onStop() {
         super.onStop()
-        if (::sync.isInitialized) sync.pauseLive()
+        if (::sync.isInitialized) sync.activityStopped(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -327,6 +330,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { license.load() }
 
         lifecycleScope.launch {
+            RunningStorageSwitch.awaitEnd()
             val recovered = withContext(Dispatchers.IO) {
                 storageMigrationJournal =
                     StorageMigrationJournal(File(filesDir, ".storage-migration"))
@@ -376,6 +380,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         TestHooks.uninstall(this)
+        if (::sync.isInitialized) sync.detachActivity(this)
         super.onDestroy()
     }
 

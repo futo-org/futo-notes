@@ -81,10 +81,9 @@ class SyncManager(
     var live by mutableStateOf(false)
         internal set
 
-    /** Invoked on the main thread after a sync that changed the vault on disk.
-     *  The complete summary lets [NotesStore] project only affected rows and
-     *  lets the open editor render the engine's disposition. */
-    var onLocalTreeChanged: ((SyncSummary) -> Unit)? = null
+    /** The activities borrowing this process-wide manager, and their stores
+     *  ([SyncManagerProcess.kt]). Main thread only. */
+    internal val bindings = ActivityBindings()
 
     internal var client: SyncClient? = null
 
@@ -116,8 +115,19 @@ class SyncManager(
     /** Marshals Rust live-sync callbacks onto the main thread. */
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** The listener of the last live start, until a stop retires it or its
+     *  task ends. Non-null means a start was asked for and not yet undone, so
+     *  a resume queued behind a connect does not start a second task (Rust
+     *  aborts the running one, mid-cycle or not). A stopped task finishes its cycle, so its callbacks can come
+     *  late: only the current listener's touch live or error state, and any
+     *  listener's sync summary is still projected, because that cycle may have
+     *  written to disk. Main thread only. Mirrors iOS `SyncManager.liveListener`. */
+    internal var liveListener: LiveListener? = null
+
     /** Receives live-sync events from Rust (on a tokio thread → hop to main). */
     internal inner class LiveListener : SyncEventListener {
+        private fun current() = liveListener === this
+
         override fun onSynced(summary: SyncSummary) {
             scope.launch {
                 // Success reports just "Sync complete" — never the
@@ -125,22 +135,26 @@ class SyncManager(
                 // that COMPLETED with per-item failures (uploads/deletes that
                 // didn't reach the server) is not success — route it to the
                 // red error line instead [sync.md].
-                applyOutcome(summary)
+                if (current()) applyOutcome(summary)
                 // A live cycle wrote to disk — refresh the list + open editor
                 // (skip no-op pulls). Includes push-side merges (F2).
-                if (wroteLocalChanges(summary)) onLocalTreeChanged?.invoke(summary)
+                if (wroteLocalChanges(summary)) reportLocalTreeChanged(summary)
             }
         }
         override fun onConnected() {
-            scope.launch { live = true }
+            scope.launch { if (current()) live = true }
         }
         override fun onError(message: String) {
             scope.launch {
-                handleLiveError(message)
+                if (current()) handleLiveError(message)
             }
         }
         override fun onStopped() {
-            scope.launch { live = false }
+            scope.launch {
+                if (!current()) return@launch
+                live = false
+                liveListener = null // ended on its own: the next foreground starts it again
+            }
         }
     }
 
@@ -162,6 +176,11 @@ class SyncManager(
             }.getOrNull()
         }
     }
+
+    /** Builds the Rust client for a new session. A property so a JVM test can
+     *  hand over a stand-in with no native library behind it. */
+    internal var makeClient: (notesRoot: String, serverUrl: String) -> SyncClient =
+        { notesRoot, serverUrl -> SyncClient(notesRoot, serverUrl) }
 
     // Visible for testing: the boolean-driven seed selection is pure (no
     // BuildConfig), so the SyncManagerDefaultsTest unit test can pin both

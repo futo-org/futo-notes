@@ -9,6 +9,7 @@ import com.futo.notes.storage.activateStagedStorageMigration
 import com.futo.notes.storage.adoptExistingVault
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.PendingStorageMigration
+import com.futo.notes.storage.RunningStorageSwitch
 import com.futo.notes.storage.StorageActivationOutcome
 import com.futo.notes.storage.storageAdoptionFailureMessage
 import com.futo.notes.storage.StorageAdoptionOutcome
@@ -159,7 +160,20 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
     // picker Activity loses focus; it must not abort the graceful sync stop.
     sync.beginStorageMigration()
     current.suppressAutoPush = true
-    lifecycleScope.launch {
+    // In the process-wide sync manager's scope, not this activity's: a
+    // recreation mid-switch (a fold, a density change) must not cancel it
+    // part-way. It ends as designed, restarting into the destination or
+    // keeping the source; a source edit during the copy aborts it there.
+    // Locals rather than this activity's fields. The store's callbacks still
+    // reach the activity, so a recreated one stays in memory until the
+    // switch ends.
+    val app = applicationContext
+    val manager = sync
+    val journal = storageMigrationJournal
+    val appPrefs = prefs
+    val switching = storageSwitching
+    val strings = localization
+    RunningStorageSwitch.job = manager.scope.launch {
         val prepared = PendingStorageMigration(
             from = previousMode,
             to = newMode,
@@ -167,9 +181,9 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
             cleanupRequired = false,
         )
         val outcome = runCatching {
-            sync.quiesceForStorageMigration()
+            manager.quiesceForStorageMigration()
             withContext(Dispatchers.IO) {
-                storageMigrationJournal.write(prepared).getOrThrow()
+                journal.write(prepared).getOrThrow()
             }
             current.migrateVault(to)
         }.getOrElse {
@@ -184,7 +198,7 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
             decision = decision,
             writeJournal = { record ->
                 withContext(Dispatchers.IO) {
-                    storageMigrationJournal.write(record).isSuccess
+                    journal.write(record).isSuccess
                 }
             },
             finalizeSource = {
@@ -197,15 +211,15 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
             },
             commitPreference = { mode ->
                 withContext(Dispatchers.IO) {
-                    prefs.edit().putString(Prefs.STORAGE_MODE, mode.name).commit()
+                    appPrefs.edit().putString(Prefs.STORAGE_MODE, mode.name).commit()
                 }
             },
             clearJournal = {
-                withContext(Dispatchers.IO) { storageMigrationJournal.clear() }
+                withContext(Dispatchers.IO) { journal.clear() }
             },
         )
         if (activation == StorageActivationOutcome.Restart) {
-            restartApp()
+            restartApp(app)
             return@launch
         }
 
@@ -213,19 +227,19 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
         // Clearing is best effort: a surviving PREPARED record also selects
         // the source on the next launch.
         withContext(Dispatchers.IO) {
-            storageMigrationJournal.clear()
-            prefs.edit()
+            journal.clear()
+            appPrefs.edit()
                 .putString(Prefs.STORAGE_MODE, previousMode.name)
                 .commit()
         }
         current.suppressAutoPush = false
         current.resumeAfterStorageMigrationFailure()
-        storageSwitching.value = false
-        sync.resumeAfterStorageMigrationFailure()
+        switching.value = false
+        manager.resumeAfterStorageMigrationFailure()
         showToast(
-            this@performSwitch,
+            app,
             storageSwitchFailureMessage(failureStage).let {
-                localization.localizedText(it.path, it.arguments)
+                strings.localizedText(it.path, it.arguments)
             },
             long = true,
         )
@@ -264,10 +278,15 @@ internal fun MainActivity.requestDeviceAccess(onGranted: () -> Unit) {
     }
 }
 
-internal fun MainActivity.restartApp() {
-    packageManager.getLaunchIntentForPackage(packageName)?.let {
+internal fun MainActivity.restartApp() = restartApp(this)
+
+/** Relaunches the app in a new process; startup recovery then reads the
+ *  migration journal. Takes any context, so it works after the activity
+ *  that ran the migration was destroyed. */
+internal fun restartApp(context: android.content.Context) {
+    context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
         it.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
-        startActivity(it)
+        context.startActivity(it)
     }
     Runtime.getRuntime().exit(0)
 }
