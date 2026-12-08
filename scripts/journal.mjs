@@ -19,6 +19,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { devDataDirectory } from './lib/dev-instance-paths.mjs';
 import { devBundleId } from './lib/slot.mjs';
 
 const USAGE = `Usage: just journal [command] [options]
@@ -49,7 +50,7 @@ function appDataRoots({ release }) {
   // `just tauri-dev` points at). It used to be pushed first even for
   // --release, shadowing ~/Library/Application Support/com.futo.notes/journal
   // in any checkout that had run tauri-dev once (pc_9e542b9c9eca).
-  const worktreeDataDir = !release && repoRoot() && join(repoRoot(), '.tauri-data');
+  const worktreeDataDir = !release && repoRoot() && devDataDirectory(repoRoot());
   if (worktreeDataDir) roots.push(worktreeDataDir);
 
   const identifiers = release
