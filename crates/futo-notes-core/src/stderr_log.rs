@@ -1,7 +1,17 @@
 //! The one sanctioned way for shipped Rust code to print a diagnostic line.
 
 use std::fmt;
+use std::fs::File;
 use std::io::Write;
+use std::sync::{Mutex, OnceLock};
+
+static LOG_FILE: OnceLock<Mutex<File>> = OnceLock::new();
+
+/// Also writes every later `log_to_stderr!` line to `file`, as a debug desktop build does for
+/// `just desktop-logs`. The first call wins.
+pub fn copy_stderr_lines_to(file: File) {
+    let _ = LOG_FILE.set(Mutex::new(file));
+}
 
 /// Writes one line to stderr, like `eprintln!`, but never panics.
 ///
@@ -24,13 +34,20 @@ macro_rules! log_to_stderr {
 /// The body of `log_to_stderr!`; call the macro instead.
 #[doc(hidden)]
 pub fn write_stderr_line(caller_is_unit_test: bool, line: fmt::Arguments<'_>) {
+    // Formatted once, before the file lock: a `Display` that logs would otherwise wait on that
+    // lock forever. `fmt::Write`, not `to_string`, which panics on a formatting error.
+    let mut text = String::new();
+    let _ = fmt::Write::write_fmt(&mut text, line);
     if caller_is_unit_test {
         #[allow(clippy::print_stderr)] // Only unit-test builds get here.
         {
-            eprintln!("{line}");
+            eprintln!("{text}");
         }
     } else {
-        let _ = writeln!(std::io::stderr(), "{line}");
+        let _ = writeln!(std::io::stderr(), "{text}");
+    }
+    if let Some(Ok(mut file)) = LOG_FILE.get().map(Mutex::lock) {
+        let _ = writeln!(file, "{text}");
     }
 }
 
@@ -45,6 +62,21 @@ mod tests {
         super::write_stderr_line(
             false,
             format_args!("a diagnostic line nobody is left to read"),
+        );
+    }
+
+    #[test]
+    fn a_line_also_lands_in_the_copy_file() {
+        let path = std::env::temp_dir().join(format!("futo-stderr-copy-{}", std::process::id()));
+        super::copy_stderr_lines_to(std::fs::File::create(&path).expect("create the copy file"));
+
+        super::write_stderr_line(false, format_args!("a line for the dev log"));
+
+        let copied = std::fs::read_to_string(&path).expect("read the copy file");
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            copied.contains("a line for the dev log\n"),
+            "copy file held: {copied:?}"
         );
     }
 

@@ -35,19 +35,16 @@ fn mcp_bridge_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     builder.build()
 }
 
-pub(crate) fn run() {
-    #[cfg(all(target_os = "macos", debug_assertions))]
-    crate::dev_app_name::relaunch_under_dev_app_name();
-    crate::platform_integration::prepare_process();
-
-    let builder = tauri::Builder::default()
+/// Every plugin the app runs with: the debug QA bridge in debug builds, the updater and window
+/// state on desktop.
+fn register_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_deep_link::init())
-        .manage(AppState::default());
+        .plugin(tauri_plugin_deep_link::init());
 
     #[cfg(debug_assertions)]
     let builder = builder.plugin(mcp_bridge_plugin());
@@ -73,6 +70,17 @@ pub(crate) fn run() {
     );
 
     builder
+}
+
+pub(crate) fn run() {
+    #[cfg(all(target_os = "macos", debug_assertions))]
+    crate::dev_app_name::relaunch_under_dev_app_name();
+    #[cfg(debug_assertions)]
+    crate::dev_log_file::start_dev_log_file();
+    crate::platform_integration::prepare_process();
+
+    register_plugins(tauri::Builder::default())
+        .manage(AppState::default())
         .on_window_event(crate::close_deadline::on_window_event)
         .on_window_event(crate::window_minimum::on_window_event)
         .on_page_load(on_page_load)
@@ -87,6 +95,8 @@ pub(crate) fn run() {
             crate::puppet_notes_dir::puppet_notes_dir_refusal,
             crate::puppet_screenshot::puppet_screenshot,
             crate::dev_open_url::dev_open_url,
+            #[cfg(debug_assertions)]
+            crate::dev_console_log::dev_console_log,
             crate::open_url_behind::open_url_behind,
             crate::image_commands::fs_paste_clipboard_image,
             crate::close_deadline::close_deadline_set_dirty,

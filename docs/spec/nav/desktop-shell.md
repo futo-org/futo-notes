@@ -45,6 +45,14 @@
   DEV badge, and the macOS Dock and Cmd-Tab entry reads
   `FUTO Notes (Dev) · <branch>`. A detached HEAD keeps the plain dev identity.
   → tauri-dev.mjs, App.svelte, SidebarHeader.svelte, dev_app_name.rs
+- A debug build launched by `just tauri-dev --log` writes its Rust log lines
+  and its webview console (`[webview]` lines) to the checkout's
+  `.tauri-data/tauri-dev.log` as well as stderr: one file per checkout, never in
+  a vault, a new file at each launch; `just desktop-logs` reads it. Cargo's build
+  output stays in the terminal. A launch without `--log` forwards no console and
+  removes the last run's file; a release build writes no such file and forwards
+  no console. → dev_log_file.rs, installDevConsoleForwarding.ts,
+  dev_console_log.rs
 - Debian and RPM packages install a hidden `futo-notes-tauri.desktop` identity
   alias matching the native Wayland app ID, so compositors resolve the FUTO
   Notes icon in Alt+Tab. The visible `FUTO Notes.desktop` launcher remains in

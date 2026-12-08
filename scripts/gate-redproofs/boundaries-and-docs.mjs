@@ -39,6 +39,23 @@ export const BOUNDARIES_AND_DOCS_PROOFS = [
     fix: 'the stale-allowlist branch of scripts/check-command-reachability.mjs stopped firing — an allowlist that never expires is an allowlist that hides dead commands forever.',
   },
   {
+    gate: 'command-reachability',
+    id: 'uncalled-command-after-a-cfg-attribute',
+    seeded:
+      'registered #[cfg(debug_assertions)] crate::redproof::redproof_sentinel_uncalled last in generate_handler![...]',
+    claim:
+      'a registered command with no caller must fail even when it, or an entry before it, carries a #[cfg(...)] attribute',
+    inject: (wt) =>
+      seed.replace(
+        wt,
+        'apps/tauri/src-tauri/src/application.rs',
+        '            crate::editor_host::editor_hold_saves,\n',
+        '            crate::editor_host::editor_hold_saves,\n            #[cfg(debug_assertions)]\n            crate::redproof::redproof_sentinel_uncalled,\n',
+      ),
+    expect: ['redproof_sentinel_uncalled', 'has no invoke() caller'],
+    fix: "readRegisteredCommands in scripts/check-command-reachability.mjs stops at an attribute's `]` again — every command after a #[cfg(...)] entry has dropped out of the gate.",
+  },
+  {
     gate: 'platform-discipline',
     id: 'unsanctioned-tauri-import',
     seeded: "created src/redproof-sentinel-tauri.ts importing '@tauri-apps/api/core'",
