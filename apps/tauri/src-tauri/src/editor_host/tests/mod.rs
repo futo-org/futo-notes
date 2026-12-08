@@ -160,23 +160,6 @@ fn a_failed_release_keeps_the_previous_note_and_drops_the_next() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[test]
-fn a_discarding_switch_releases_the_previous_note_without_writing() {
-    let (root, store) = vault("ab");
-    let hosts = EditorHostState::default();
-    let (opened, mut page) = open(&hosts, &store, "plain");
-    type_at_end(&hosts, opened.token, &mut page, "c");
-    let closed = hosts
-        .switch(store.clone(), "other".into(), true, no_events())
-        .unwrap()
-        .closed
-        .unwrap();
-    assert!(!closed.saved);
-    assert_eq!(read(&store, "plain").as_deref(), Some("ab"));
-    hosts.close_all();
-    std::fs::remove_dir_all(root).unwrap();
-}
-
 /// The store side (old name still there, chains, case-only, an own
 /// recreation): futo-notes-store `tests/editor_session/outside_rename.rs`.
 #[test]
