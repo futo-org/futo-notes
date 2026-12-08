@@ -22,7 +22,7 @@ function run(args, { cwd = workdir } = {}) {
     const stdout = execFileSync(process.execPath, [SCRIPT, ...args], {
       cwd,
       encoding: 'utf8',
-      env: { ...process.env, CI_COMMIT_TAG: '' },
+      env: { ...process.env, RELEASE_TAG: '', CI_COMMIT_TAG: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     return { code: 0, stdout, stderr: '' };
@@ -134,7 +134,7 @@ it('reads the tag from CI_COMMIT_TAG when --tag is not passed', () => {
   const stdout = execFileSync(process.execPath, [SCRIPT, '--target', 'ios'], {
     cwd: workdir,
     encoding: 'utf8',
-    env: { ...process.env, CI_COMMIT_TAG: 'v1.7.2' },
+    env: { ...process.env, RELEASE_TAG: '', CI_COMMIT_TAG: 'v1.7.2' },
   });
   expect(stdout).toBe('From the environment.');
 });

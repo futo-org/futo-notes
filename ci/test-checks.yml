@@ -75,7 +75,7 @@ check:release-notes:
   tags:
     - $LIGHT_RUNNER_TAG
   script:
-    - node scripts/release-version.mjs --env-file "$CI_PROJECT_DIR/release.env"
+    - node scripts/release-version.mjs --write-env "$CI_PROJECT_DIR/release.env"
   artifacts:
     reports:
       dotenv: release.env
