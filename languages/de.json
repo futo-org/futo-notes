@@ -632,6 +632,28 @@
         "addColumnRight": "Rechts hinzufügen",
         "deleteColumn": "Spalte löschen",
         "deleteTable": "Tabelle löschen"
+      },
+      "tablePicker": {
+        "add": "Einfügen",
+        "rows": {
+          "plural": "count",
+          "variants": {
+            "one": "Zeile",
+            "other": "Zeilen"
+          }
+        },
+        "columns": {
+          "plural": "count",
+          "variants": {
+            "one": "Spalte",
+            "other": "Spalten"
+          }
+        },
+        "size": "Tabellengröße",
+        "addRow": "Zeile hinzufügen",
+        "removeRow": "Zeile entfernen",
+        "addColumn": "Spalte hinzufügen",
+        "removeColumn": "Spalte entfernen"
       }
     },
     "sync": {

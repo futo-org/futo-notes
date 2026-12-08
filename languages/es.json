@@ -632,6 +632,28 @@
         "addColumnRight": "Agregar a la derecha",
         "deleteColumn": "Eliminar columna",
         "deleteTable": "Eliminar tabla"
+      },
+      "tablePicker": {
+        "add": "Añadir",
+        "rows": {
+          "plural": "count",
+          "variants": {
+            "one": "fila",
+            "other": "filas"
+          }
+        },
+        "columns": {
+          "plural": "count",
+          "variants": {
+            "one": "columna",
+            "other": "columnas"
+          }
+        },
+        "size": "Tamaño de la tabla",
+        "addRow": "Añadir fila",
+        "removeRow": "Quitar fila",
+        "addColumn": "Añadir columna",
+        "removeColumn": "Quitar columna"
       }
     },
     "sync": {
