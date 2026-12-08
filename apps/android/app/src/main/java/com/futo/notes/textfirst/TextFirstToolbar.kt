@@ -60,6 +60,9 @@ internal fun TextFirstToolbarSlot(controller: TextFirstController, onPickImage: 
     var picking by remember(controller) { mutableStateOf(false) }
     val picker = remember(controller) { TableSizePickerState() }
     var keyboardWentAway by remember(controller) { mutableStateOf(false) }
+    // The note's selection when the picker opened: hiding the keyboard drops focus, which ends a range at its end
+    // (endSelectionOnBlur), so Add puts it back and the table replaces it, as on iOS.
+    var pickedFrom by remember(controller) { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     val imeVisible = WindowInsets.isImeVisible
     // The app drops focus whenever the keyboard hides (ClearFocusOnImeDismiss): the picker holds the bar up on its
     // own, and Add or Cancel focuses the note again, its caret where it was.
@@ -73,6 +76,8 @@ internal fun TextFirstToolbarSlot(controller: TextFirstController, onPickImage: 
         if (keyboard) controller.view.showKeyboard()
     }
     fun openPicker() {
+        val view = controller.view
+        pickedFrom = Triple(view.selectionStart, view.selectionEnd, view.length())
         picker.reset()
         keyboardWentAway = false
         picking = true
@@ -137,7 +142,12 @@ internal fun TextFirstToolbarSlot(controller: TextFirstController, onPickImage: 
                     else if (item.id == "table") { if (picking) closePicker(keyboard = true) else openPicker() }
                     else runToolbar(controller, item.id)
                 is ToolbarItemAction.PickImage -> if (!cellOpen) onPickImage(action.source)
-                ToolbarItemAction.Dismiss -> { if (cellOpen) controller.finishCellEditing(); controller.view.hideKeyboard() }
+                ToolbarItemAction.Dismiss -> {
+                    // The picker goes with the keyboard: neither is left up.
+                    picking = false
+                    if (cellOpen) controller.finishCellEditing()
+                    controller.view.hideKeyboard()
+                }
             }
         },
     ) }
@@ -147,6 +157,11 @@ internal fun TextFirstToolbarSlot(controller: TextFirstController, onPickImage: 
             height = with(density) { keyboardHeight.toDp() }.coerceAtLeast(260.dp),
             onAdd = { size ->
                 closePicker(keyboard = true)
+                val view = controller.view
+                // Only into the text it was taken from: a sync that changed the note meanwhile drops it.
+                pickedFrom?.let { (start, end, length) ->
+                    if (start in 0 until end && view.length() == length) view.setSelection(start, end)
+                }
                 if (controller.opened) controller.block(EditorBlockCommand.Table(size.rows.toUShort(), size.columns.toUShort()))
             },
             onCancel = { closePicker(keyboard = true) },

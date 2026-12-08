@@ -109,7 +109,11 @@ private class CellMotion(appear: Float, lit: Float, val horizontal: Boolean) {
     val appear = Animatable(appear)
     val lit = Animatable(lit)
     var leaving = false
+    /** The unfold or fold under way, delay included, so a reversal cancels one still waiting to start. */
+    var appearJob: Job? = null
     var litJob: Job? = null
+    /** Where [lit] is headed, including a change still waiting out its ripple delay. */
+    var litTarget = lit
 }
 
 /** The cells and the dot, each animating on its own, and the scroll offset of the grid inside its viewport. */
@@ -145,7 +149,8 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
             // Folds ripple outward from where the corner was, as unfolds do. A cell wanted back before it is gone
             // cancels this (its appear animates again), so it is not removed.
             val distance = abs(key.row - (previous.rows - 1)) + abs(key.column - (previous.columns - 1))
-            scope.launch {
+            motion.appearJob?.cancel()
+            motion.appearJob = scope.launch {
                 if (animate) {
                     delay(min(distance, 8) * TablePickerFeel.RIPPLE_MS)
                     motion.appear.animateTo(0f, tween(TablePickerFeel.LEAVE_MS, easing = FastOutSlowInEasing))
@@ -161,7 +166,8 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
             if (folding != null) {
                 // Wanted back mid-fold: unfold again from where it is.
                 folding.leaving = false
-                scope.launch {
+                folding.appearJob?.cancel()
+                folding.appearJob = scope.launch {
                     if (animate) {
                         folding.appear.animateTo(
                             1f, spring(dampingRatio = TablePickerFeel.APPEAR_DAMPING_RATIO, stiffness = TablePickerFeel.STIFFNESS),
@@ -171,7 +177,8 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
             }
             val existing = cells[key]?.takeUnless { it.leaving }
             if (existing != null) {
-                if (existing.lit.targetValue == target) continue
+                if (existing.litTarget == target) continue
+                existing.litTarget = target
                 // Colour ripples outward from where the selection's corner was.
                 val distance = abs(row - (previous.rows - 1)) + abs(column - (previous.columns - 1))
                 existing.litJob?.cancel()
@@ -189,7 +196,7 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
             if (!animate) continue
             val wait = if (first) (row + column) * TablePickerFeel.ENTRANCE_STEP_MS
                 else min(abs(row - (previous.rows - 1)) + abs(column - (previous.columns - 1)), 8) * TablePickerFeel.RIPPLE_MS
-            scope.launch {
+            motion.appearJob = scope.launch {
                 delay(wait)
                 motion.appear.animateTo(
                     1f, spring(dampingRatio = TablePickerFeel.APPEAR_DAMPING_RATIO, stiffness = TablePickerFeel.STIFFNESS),
@@ -203,13 +210,18 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
         }
         dotJob?.cancel()
         heading = corner
-        dotJob = scope.launch {
-            if (first || !animate) {
-                dot.snapTo(corner)
+        if (first) {
+            // Its own job: a grab during the entrance cancels the dot's motion, never its fade-in.
+            scope.launch {
                 if (animate) {
                     delay((next.rows + next.columns - 1) * TablePickerFeel.ENTRANCE_STEP_MS)
                     dotAlpha.animateTo(1f, tween(200))
                 } else dotAlpha.snapTo(1f)
+            }
+        }
+        dotJob = scope.launch {
+            if (first || !animate) {
+                dot.snapTo(corner)
             } else {
                 dot.animateTo(
                     corner, spring(dampingRatio = TablePickerFeel.DOT_DAMPING_RATIO, stiffness = TablePickerFeel.STIFFNESS),
@@ -262,6 +274,8 @@ internal class GridAnimation(private val metrics: GridMetrics, private val scope
      * glides it to the finger.
      */
     fun beginDrag(animate: Boolean) {
+        // Grabbed before its entrance fade-in: show it now.
+        if (dotAlpha.targetValue < 1f || dotAlpha.value < 1f) scope.launch { dotAlpha.animateTo(1f, tween(100)) }
         dragging = true
         held = metrics.content(selected)
         heading = null

@@ -306,6 +306,8 @@ final class TableSizeGridView: UIView {
 
     /// Grabbed, the dot lifts (grows, casts a soft shadow) and from now on follows `drag(to:)`.
     func beginDrag() {
+        // Grabbed before its entrance fade-in: show it now.
+        handle.removeAnimation(forKey: "fadeIn")
         dragging = true
         motion.landing = false
         motion.stiffness = Feel.followStiffness
