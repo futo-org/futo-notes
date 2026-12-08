@@ -200,7 +200,9 @@ the version warning alone does not identify their cause.
 
 - `webview_screenshot` — save to `./test-screenshots/desktop-<description>.png`
 - `webview_execute_js` — full app context, `window.__TAURI__` available
-- `read_logs` (source: console) — webview JS console
+- `read_logs` (source: console) — webview JS console. Under `just tauri-dev --log`,
+  `just desktop-logs [--follow]` has the same console as `[webview]` lines, beside the
+  app's Rust log lines, from launch on.
 - `webview_dom_snapshot` (type: accessibility) — a raw a11y tree, when you need
   one. `just puppet elements` is better for anything you intend to act on: it
   reports the owning component and the handlers, which the a11y tree cannot.

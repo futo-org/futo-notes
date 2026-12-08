@@ -55,3 +55,43 @@
   Wayland-first order: the patched AppImage connected to
   `/run/user/1000/wayland-1` with no EGL abort. → `scripts/patch-appimage.mjs`,
   `apps/tauri/src-tauri/src/platform_integration.rs`
+- The AppImage's launcher points `LD_LIBRARY_PATH` into the AppImage. The app drops
+  those entries at startup and keeps the user's own, so the programs it runs (the
+  bundled `xdg-open` and `xdg-mime` and the host tools they call,
+  `update-desktop-database`, `gdbus`, `gsettings`) load the host's libraries. WebKit's
+  helper processes get the AppImage's libraries back from a launcher in front of each.
+  Through 2.0.5 those programs inherited the AppImage's older libraries and crashed
+  on newer distros (`cut` and `touch` on `LIBSYSTEMD_254` under Ubuntu's Rust
+  coreutils, `gdbus` and `update-desktop-database` on a missing GLib symbol under
+  Arch), which could leave the `futonotes://` scheme unregistered and the desktop
+  color scheme unread. The AppImage's directories are `0755`.
+  → `apps/tauri/src-tauri/src/platform_integration/appimage_library_path.rs`,
+  `scripts/patch-appimage.mjs`, `scripts/patch-appimage.test.mjs`
+- On an x86-64 CPU without AVX running WebKitGTK 2.51.4 through 2.52.x, the app sets
+  `JSC_useOMGJIT=0` and `JSC_useWasmIPIntLoopOSR=0` before WebKit starts,
+  keeping a value the user set. In those releases JavaScriptCore's JIT probe
+  saves registers with the AVX instruction `vmovaps` on every x86-64 CPU
+  (webkit.org/b/306004, fixed in 2.53.1 and 2.54.0), so the web process died
+  with an illegal instruction the first time the editor's WebAssembly reached
+  it: a note's tab showed an empty "Untitled" page and the window stopped
+  answering, and a launch with a note path never drew it. This matches
+  GitHub #67 (Kubuntu 24.04, 2.0.0–2.0.3; 1.9.4, with no WebAssembly, works);
+  the reporter's CPU is not confirmed. In a release build (no assertions, no
+  debug options) only three WebAssembly paths reach that probe in 2.52: the
+  interpreter entering BBQ (the first WebAssembly JIT tier) mid-loop, BBQ
+  attempting to enter OMG (the optimizing tier) mid-loop, and OMG catching an
+  exception. The two
+  options close all three and keep the JavaScript JIT and BBQ. `JSC_useJIT=0`
+  is the README's fallback. These options do not cover a CPU whose AVX the OS
+  switched off (`noxsave`): WebKitGTK 2.52.6's JavaScriptCore reads only the
+  CPU's AVX bit, so other JIT paths can still emit AVX there.
+  Reproduced 2026-12-07 with Ubuntu 24.04's
+  2.52.6-0ubuntu0.24.04.2 and the web process under `qemu-x86_64 -cpu
+  Westmere`: v2.0.3 crashed opening a note, launching into one, and opening a
+  2,900-line note (with only `JSC_useOMGJIT=0` it still crashed, from the
+  interpreter's loop entry); v1.9.4, WebKitGTK 2.50.4, `-cpu IvyBridge` (AVX),
+  `JSC_useJIT=0` and the two options each drew the note. The fixed build
+  (compiled on Ubuntu 24.04), with its main process on the same emulated CPU,
+  set both options in the web process and drew the note, the 2,900-line note
+  and a launch with a note path; on a host CPU with AVX it set neither. →
+  `apps/tauri/src-tauri/src/platform_integration/no_avx_cpu.rs`

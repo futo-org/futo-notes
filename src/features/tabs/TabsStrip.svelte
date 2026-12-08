@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plus } from '@lucide/svelte';
+  import { Plus, X } from '@lucide/svelte';
   import { tabsStore, type Tab } from './tabsStore.svelte';
   import type { NotePreview } from '$shared/types/note';
   import { idLeaf } from '$lib/platform/pathSafety';
@@ -199,7 +199,7 @@
           }
         }}
       >
-        ×
+        <X size={12} strokeWidth={2.25} aria-hidden="true" />
       </span>
     </button>
   {/each}

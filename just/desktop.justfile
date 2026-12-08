@@ -2,7 +2,7 @@
 
 # ── Desktop (Tauri) ──
 
-# Desktop dev on any OS (forces Wayland on Linux; Vite port: `just ports`); `--fake-update[=X.Y.Z]` simulates an update banner.
+# Desktop dev on any OS (XWayland on Linux unless FUTO_DEV_WAYLAND=1; Vite port: `just ports`); `--fake-update[=X.Y.Z]` simulates an update banner; `--log` keeps the log `just desktop-logs` reads.
 tauri-dev *args:
   node scripts/tauri-dev.mjs "$@"
 
@@ -24,6 +24,10 @@ tauri-build *args:
 # Read the desktop instance journal (JSONL); native shells don't journal yet.
 journal *args:
   @node scripts/journal.mjs "$@"
+
+# Print this checkout's latest `just tauri-dev --log` run (Rust log lines + [webview] console); --follow streams it.
+desktop-logs *args:
+  @node scripts/desktop-logs.mjs "$@"
 
 # Desktop smoke test (tests/AGENTS.md): launches an isolated debug app and vault, never the real one.
 test-desktop-smoke:

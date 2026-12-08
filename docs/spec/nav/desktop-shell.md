@@ -45,11 +45,29 @@
   DEV badge, and the macOS Dock and Cmd-Tab entry reads
   `FUTO Notes (Dev) · <branch>`. A detached HEAD keeps the plain dev identity.
   → tauri-dev.mjs, App.svelte, SidebarHeader.svelte, dev_app_name.rs
+- A debug build launched by `just tauri-dev --log` writes its Rust log lines
+  and its webview console (`[webview]` lines) to the checkout's
+  `.tauri-data/tauri-dev.log` as well as stderr: one file per checkout, never in
+  a vault, a new file at each launch; `just desktop-logs` reads it. Cargo's build
+  output stays in the terminal. A launch without `--log` forwards no console and
+  removes the last run's file; a release build writes no such file and forwards
+  no console. → dev_log_file.rs, installDevConsoleForwarding.ts,
+  dev_console_log.rs
 - Debian and RPM packages install a hidden `futo-notes-tauri.desktop` identity
   alias matching the native Wayland app ID, so compositors resolve the FUTO
   Notes icon in Alt+Tab. The visible `FUTO Notes.desktop` launcher remains in
   place for existing taskbar pins. →
   linux/futo-notes-tauri.desktop, tauri.conf.json, linux-packaging.test.mjs
+- The AppImage's launch hook moves `XDG_ACTIVATION_TOKEN` into `DESKTOP_STARTUP_ID`
+  when that is unset, and unsets the token, so the XWayland window ends the
+  desktop's launch and the dock shows it with its icon at once; an in-app restart
+  inherits no spent id, except the one that updates from 2.0.5 or earlier. GNOME
+  sets both to the same value, AppImageLauncher drops `DESKTOP_STARTUP_ID` before
+  it runs an AppImage, and GTK reads only that one.
+  2.0.5 integrated by AppImageLauncher 3.0 on Ubuntu 26.04: launched from a pinned
+  dock icon, the icon turned into a generic gear for about 7 seconds; launched from
+  search, the window had no dock entry for 8 to over 20 seconds.
+  → scripts/patch-appimage.mjs, scripts/patch-appimage.test.mjs
 - Linux packages advertise the app in the freedesktop Office category and add
   `notes` / `markdown` search keywords. Tauri's `Productivity` bundle category is
   the source value that emits `Office` in the desktop entry.
@@ -115,7 +133,7 @@
   tao reports no ThemeChanged for the app's own unpin. The reported change and
   then the media query are fallbacks only where nothing answers. → theme.ts
   `resolveAutoTheme`, windowAppearance.ts `releaseNativeWindowAppearance`,
-  platform_integration.rs `read_desktop_color_scheme`
+  platform_integration/desktop_color_scheme.rs `read_desktop_color_scheme`
 - One desktop light/dark change can arrive alongside unrelated portal signals
   on the same `SettingChanged` stream, and only an exact
   `org.freedesktop.appearance` / `color-scheme` namespace+key match re-resolves

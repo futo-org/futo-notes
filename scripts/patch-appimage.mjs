@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Patch Tauri AppImages for modern Wayland hosts (CachyOS / Arch / Fedora 40+).
+// Post-bundle fixes for tauri-bundler's AppImage; each is numbered below.
 //
 // 1. linuxdeploy copies `libwayland-client.so.0` from the build base into the
 // AppImage. At runtime the *host* provides libEGL (Mesa 26). Mesa 26 needs a
@@ -24,6 +24,23 @@
 // AppImage — X11 first, but Wayland first on NVIDIA, where XWayland left the
 // window blank — and a user's own GDK_BACKEND still wins. Native Wayland needs
 // the bundled library removed above.
+//
+// 3. tauri-bundler's AppRun points LD_LIBRARY_PATH into the AppImage, and the
+// app drops it so host programs it starts load host libraries
+// (platform_integration/appimage_library_path.rs). WebKit's helper processes
+// find libwebkit2gtk only through it, so each helper becomes a launcher that
+// puts it back and runs the helper, renamed <name>.bin.
+//
+// 4. Directories are repacked 0755 (restoreDirectoryModes).
+//
+// 5. GNOME launches an app with one id in both XDG_ACTIVATION_TOKEN and
+// DESKTOP_STARTUP_ID, and AppImageLauncher drops DESKTOP_STARTUP_ID before it
+// runs an AppImage. GTK reads only that one; under XWayland the window then never
+// ended the launch, and GNOME showed a generic icon or no dock entry until the
+// launch timed out. The GTK hook moves the token into it, as GTK consumes its own
+// variable: nothing in the AppImage reads the token, and a copy left behind would
+// hand an in-app restart a spent id. The app cannot do this: libgdk-3 reads the
+// variable as it loads, before main.
 //
 // This only applies to Linux AppImages. .deb / .rpm link against the host
 // webkit2gtk + libwayland and never had the library problem.
@@ -52,59 +69,80 @@ const LEGACY_PATCHED_GDK_BACKEND = [
 ];
 const FORCED_GDK_BACKEND_PATTERN =
   /^[ \t]*(?:export[ \t]+)?GDK_BACKEND[ \t]*=[ \t]*(?:"x11"|'x11'|x11)[ \t]*(?:#.*)?$/gm;
+const STARTUP_ID_FROM_ACTIVATION_TOKEN =
+  'if [ -z "${DESKTOP_STARTUP_ID-}" ] && [ -n "${XDG_ACTIVATION_TOKEN-}" ]; then export DESKTOP_STARTUP_ID="$XDG_ACTIVATION_TOKEN"; fi; unset XDG_ACTIVATION_TOKEN';
 const WAYLAND_CLIENT_LIBRARY_PATTERN = /^libwayland-client\.so(?:\.|$)/;
+const WEBKIT_HELPERS = ['WebKitWebProcess', 'WebKitNetworkProcess'];
+const WEBKIT_HELPER_LAUNCHER =
+  '#!/bin/sh\nLD_LIBRARY_PATH="$APPDIR/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$0.bin" "$@"\n';
 const APPIMAGETOOL_VERSION = '1.9.1';
 const APPIMAGETOOL_SHA256 = 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0';
 const APPIMAGETOOL_URL = `https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-x86_64.AppImage`;
 
-export function rewriteForcedGdkBackend(hookText) {
-  const lines = hookText.split(/\r?\n/);
+export function rewriteGtkLaunchHook(hookText) {
+  let text = hookText.replaceAll(FORCED_GDK_BACKEND_PATTERN, APP_CHOOSES_GDK_BACKEND);
+  for (const legacy of LEGACY_PATCHED_GDK_BACKEND) {
+    text = text.replaceAll(legacy, APP_CHOOSES_GDK_BACKEND);
+  }
+  const lines = text.split(/\r?\n/);
   const isMarker = (line) => line.trim() === APP_CHOOSES_GDK_BACKEND;
-  const activeBackendLines = lines.filter(
+  const hasOtherBackendLine = lines.some(
     (line) => !line.trimStart().startsWith('#') && !isMarker(line) && line.includes('GDK_BACKEND'),
   );
-  const isForcedBackendLine = (line) => {
-    if (LEGACY_PATCHED_GDK_BACKEND.includes(line.trim())) return true;
-    FORCED_GDK_BACKEND_PATTERN.lastIndex = 0;
-    const isForced = FORCED_GDK_BACKEND_PATTERN.test(line);
-    FORCED_GDK_BACKEND_PATTERN.lastIndex = 0;
-    return isForced;
-  };
-  if (activeBackendLines.some((line) => !isForcedBackendLine(line))) {
-    return { text: hookText, changed: false, notFound: true };
+  if (hasOtherBackendLine || !lines.some(isMarker)) {
+    throw new Error(
+      `GTK launch hook did not contain the expected forced backend line: ${FORCED_GDK_BACKEND}`,
+    );
   }
-  if (activeBackendLines.length > 0) {
-    let text = hookText.replaceAll(FORCED_GDK_BACKEND_PATTERN, APP_CHOOSES_GDK_BACKEND);
-    for (const legacy of LEGACY_PATCHED_GDK_BACKEND) {
-      text = text.replaceAll(legacy, APP_CHOOSES_GDK_BACKEND);
-    }
-    return { text, changed: true, notFound: false };
+  if (text.includes(STARTUP_ID_FROM_ACTIVATION_TOKEN)) {
+    return text;
   }
-  if (lines.some(isMarker)) {
-    return { text: hookText, changed: false, notFound: false };
-  }
-  return { text: hookText, changed: false, notFound: true };
+  return `${text.trimEnd()}\n${STARTUP_ID_FROM_ACTIVATION_TOKEN}\n`;
 }
 
 export async function stripBundledWaylandClients(extractDir) {
   // Remove every bundled ABI/link name from the AppDir so a relocated copy
   // cannot silently defeat the host-library fallback.
   const removed = [];
-  const pending = [extractDir];
-  while (pending.length > 0) {
-    const directory = pending.pop();
-    const entries = await readdir(directory, { withFileTypes: true });
-    for (const entry of entries) {
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        pending.push(path);
-      } else if (WAYLAND_CLIENT_LIBRARY_PATTERN.test(entry.name)) {
-        await rm(path);
-        removed.push(path);
-      }
-    }
+  for (const entry of await readdir(extractDir, { recursive: true, withFileTypes: true })) {
+    if (entry.isDirectory() || !WAYLAND_CLIENT_LIBRARY_PATTERN.test(entry.name)) continue;
+    const path = join(entry.parentPath, entry.name);
+    await rm(path);
+    removed.push(path);
   }
   return removed;
+}
+
+// Found by name: the bundle keeps the build host's layout (usr/lib/x86_64-linux-gnu on
+// Ubuntu, usr/libexec on Fedora, usr/lib on Arch).
+async function installWebKitHelperLaunchers(extractDir) {
+  const helpers = (await readdir(extractDir, { recursive: true, withFileTypes: true })).filter(
+    (entry) => entry.isFile() && WEBKIT_HELPERS.includes(entry.name),
+  );
+  for (const name of WEBKIT_HELPERS) {
+    if (!helpers.some((helper) => helper.name === name)) {
+      throw new Error(`WebKit helper missing: ${name}`);
+    }
+  }
+  let changed = false;
+  for (const helper of helpers) {
+    const launcherPath = join(helper.parentPath, helper.name);
+    if (existsSync(`${launcherPath}.bin`)) continue;
+    await rename(launcherPath, `${launcherPath}.bin`);
+    await writeFile(launcherPath, WEBKIT_HELPER_LAUNCHER);
+    await chmod(launcherPath, 0o755);
+    changed = true;
+  }
+  return changed;
+}
+
+// The runtime's --appimage-extract creates every directory 0700, whatever the AppImage
+// stores, and appimagetool packs the modes it finds.
+async function restoreDirectoryModes(extractDir) {
+  await chmod(extractDir, 0o755);
+  for (const entry of await readdir(extractDir, { recursive: true, withFileTypes: true })) {
+    if (entry.isDirectory()) await chmod(join(entry.parentPath, entry.name), 0o755);
+  }
 }
 
 function log(msg) {
@@ -244,24 +282,27 @@ export async function patchAppImage(
     );
   }
   const gtkHook = await readFile(gtkHookPath, 'utf8');
-  const rewrittenHook = rewriteForcedGdkBackend(gtkHook);
-  if (rewrittenHook.notFound) {
-    throw new Error(
-      `GTK launch hook did not contain the expected forced backend line: ${FORCED_GDK_BACKEND}`,
-    );
-  }
-  if (rewrittenHook.changed) {
-    await writeFile(gtkHookPath, rewrittenHook.text);
-    log('rewrote GTK launch hook to leave GDK_BACKEND to the app');
+  const rewrittenHook = rewriteGtkLaunchHook(gtkHook);
+  const hookChanged = rewrittenHook !== gtkHook;
+  if (hookChanged) {
+    await writeFile(gtkHookPath, rewrittenHook);
+    log('rewrote the GTK launch hook');
   } else {
-    log('GTK launch hook already leaves GDK_BACKEND to the app');
+    log('GTK launch hook already rewritten');
   }
 
-  if (stripped.length === 0 && !rewrittenHook.changed) {
+  const helpersChanged = await installWebKitHelperLaunchers(extractDir);
+  if (helpersChanged) {
+    log('put a library-path launcher in front of each WebKit helper');
+  }
+
+  if (stripped.length === 0 && !hookChanged && !helpersChanged) {
     log('AppImage already patched — leaving original in place');
     await removePath(extractDir, { recursive: true, force: true });
     return;
   }
+
+  await restoreDirectoryModes(extractDir);
 
   const appimagetool = await ensureTool();
   const appimagetoolPath =

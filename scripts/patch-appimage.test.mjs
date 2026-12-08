@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -11,7 +11,7 @@ import {
   cleanAppImageOutput,
   ensureAppimagetool,
   patchAppImage,
-  rewriteForcedGdkBackend,
+  rewriteGtkLaunchHook,
   stripBundledWaylandClients,
   verifySha256,
 } from './patch-appimage.mjs';
@@ -35,63 +35,59 @@ const TAURI_BUNDLER_GTK_HOOK =
     'export XDG_DATA_DIRS="$APPDIR/usr/share:/usr/share:$XDG_DATA_DIRS" # g_get_system_data_dirs() from GLib',
   ].join('\n') + '\n';
 
-describe('rewriteForcedGdkBackend', () => {
-  it('replaces tauri-bundler forced X11 with a no-op, leaving the backend to the app', () => {
-    const result = rewriteForcedGdkBackend(TAURI_BUNDLER_GTK_HOOK);
+const UBUNTU_WEBKIT_HELPER_DIR = 'usr/lib/x86_64-linux-gnu/webkit2gtk-4.1';
+const REPORTING_WEBKIT_HELPER = '#!/bin/sh\nprintf "%s\\n" "$LD_LIBRARY_PATH" "$@"\n';
 
-    expect(result).toEqual({
-      text: TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, APP_CHOOSES_GDK_BACKEND),
-      changed: true,
-      notFound: false,
+// What the runtime's --appimage-extract leaves: every directory 0700.
+function writeExtractedAppImage(extractDir, helperDir = UBUNTU_WEBKIT_HELPER_DIR) {
+  mkdirSync(join(extractDir, 'apprun-hooks'), { recursive: true, mode: 0o700 });
+  mkdirSync(join(extractDir, 'usr/lib'), { recursive: true, mode: 0o700 });
+  mkdirSync(join(extractDir, helperDir), { recursive: true, mode: 0o700 });
+  writeFileSync(join(extractDir, 'apprun-hooks/linuxdeploy-plugin-gtk.sh'), TAURI_BUNDLER_GTK_HOOK);
+  writeFileSync(join(extractDir, 'usr/lib/libwayland-client.so.0'), 'bundled');
+  for (const helper of ['WebKitWebProcess', 'WebKitNetworkProcess']) {
+    writeFileSync(join(extractDir, helperDir, helper), REPORTING_WEBKIT_HELPER, {
+      mode: 0o755,
     });
+  }
+}
+
+describe('rewriteGtkLaunchHook', () => {
+  it('replaces tauri-bundler forced X11 with a no-op, leaving the backend to the app', () => {
+    const result = rewriteGtkLaunchHook(TAURI_BUNDLER_GTK_HOOK);
+
+    expect(result).toContain(
+      TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, APP_CHOOSES_GDK_BACKEND).trimEnd(),
+    );
   });
 
   it('rewrites every forced line when the hook contains duplicates', () => {
     const duplicated = TAURI_BUNDLER_GTK_HOOK + '\n' + FORCED_GDK_BACKEND + '\n';
 
-    const result = rewriteForcedGdkBackend(duplicated);
+    const result = rewriteGtkLaunchHook(duplicated);
 
-    expect(result.changed).toBe(true);
-    expect(result.text).not.toContain(FORCED_GDK_BACKEND);
-    expect(result.text.split(APP_CHOOSES_GDK_BACKEND).length - 1).toBe(2);
+    expect(result).not.toContain(FORCED_GDK_BACKEND);
+    expect(result.split(APP_CHOOSES_GDK_BACKEND).length - 1).toBe(2);
   });
 
-  it('leaves an already-rewritten hook byte-identical', () => {
-    const rewrittenHook = TAURI_BUNDLER_GTK_HOOK.replace(
-      FORCED_GDK_BACKEND,
-      APP_CHOOSES_GDK_BACKEND,
-    );
-
-    expect(rewriteForcedGdkBackend(rewrittenHook)).toEqual({
-      text: rewrittenHook,
-      changed: false,
-      notFound: false,
-    });
-  });
-
-  it('rewrites the lines earlier patches wrote', () => {
+  it('gives a hook an earlier patch wrote the same result as a fresh one', () => {
     for (const earlier of [
       'if [ -z "${GDK_BACKEND+x}" ]; then export GDK_BACKEND=wayland,x11; fi',
       PATCHED_2_0_0,
+      APP_CHOOSES_GDK_BACKEND,
     ]) {
       const hook = TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, earlier);
 
-      expect(rewriteForcedGdkBackend(hook)).toEqual({
-        text: TAURI_BUNDLER_GTK_HOOK.replace(FORCED_GDK_BACKEND, APP_CHOOSES_GDK_BACKEND),
-        changed: true,
-        notFound: false,
-      });
+      expect(rewriteGtkLaunchHook(hook)).toBe(rewriteGtkLaunchHook(TAURI_BUNDLER_GTK_HOOK));
     }
   });
 
-  it('reports an unrecognized hook so packaging can fail loudly', () => {
+  it('rejects an unrecognized hook so packaging fails loudly', () => {
     const unrecognizedHook = '#! /usr/bin/env bash\nexport GTK_THEME="$APPIMAGE_GTK_THEME"\n';
 
-    expect(rewriteForcedGdkBackend(unrecognizedHook)).toEqual({
-      text: unrecognizedHook,
-      changed: false,
-      notFound: true,
-    });
+    expect(() => rewriteGtkLaunchHook(unrecognizedHook)).toThrow(
+      /^GTK launch hook did not contain the expected forced backend line/,
+    );
   });
 
   it('rejects an unknown active backend assignment beside the no-op', () => {
@@ -101,21 +97,17 @@ describe('rewriteForcedGdkBackend', () => {
       'export GDK_BACKEND=wayland',
     ].join('\n');
 
-    expect(rewriteForcedGdkBackend(hook)).toEqual({
-      text: hook,
-      changed: false,
-      notFound: true,
-    });
+    expect(() => rewriteGtkLaunchHook(hook)).toThrow(
+      /^GTK launch hook did not contain the expected forced backend line/,
+    );
   });
 
   it('rejects an extra active backend assignment beside a recognized line', () => {
     const hook = [PATCHED_2_0_0, 'export GDK_BACKEND=wayland'].join('\n');
 
-    expect(rewriteForcedGdkBackend(hook)).toEqual({
-      text: hook,
-      changed: false,
-      notFound: true,
-    });
+    expect(() => rewriteGtkLaunchHook(hook)).toThrow(
+      /^GTK launch hook did not contain the expected forced backend line/,
+    );
   });
 
   it('rewrites quoted and whitespace-varied forced X11 assignments', () => {
@@ -125,45 +117,70 @@ describe('rewriteForcedGdkBackend', () => {
       '  export   GDK_BACKEND = x11  # generated hook',
     ].join('\n');
 
-    const result = rewriteForcedGdkBackend(variants);
+    const result = rewriteGtkLaunchHook(variants);
 
-    expect(result.changed).toBe(true);
-    expect(result.notFound).toBe(false);
-    expect(result.text).not.toMatch(/GDK_BACKEND\s*=\s*["']?x11["']?\s*(?:#.*)?$/m);
-    expect(result.text.split(APP_CHOOSES_GDK_BACKEND)).toHaveLength(4);
+    expect(result).not.toMatch(/GDK_BACKEND\s*=\s*["']?x11["']?\s*(?:#.*)?$/m);
+    expect(result.split(APP_CHOOSES_GDK_BACKEND)).toHaveLength(4);
   });
 });
 
 describe('rewritten launch hook', () => {
-  function backendAfterHook(environment) {
-    const hook = rewriteForcedGdkBackend(FORCED_GDK_BACKEND + '\n').text;
-    return spawnSync('bash', ['-c', `${hook}\nprintf "%s" "\${GDK_BACKEND-unset}"`], {
+  // As AppRun runs it: sourced under set -e, then exec of the app.
+  function environmentAfterHook(launchEnvironment) {
+    const hook = rewriteGtkLaunchHook(FORCED_GDK_BACKEND + '\n');
+    const result = spawnSync('bash', ['-c', `set -e\n${hook}\nexec env`], {
       encoding: 'utf8',
-      env: { PATH: process.env.PATH, ...environment },
+      env: { PATH: process.env.PATH, ...launchEnvironment },
     });
+    expect(result.status, result.stderr).toBe(0);
+    return Object.fromEntries(
+      result.stdout
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+    );
   }
 
   it('leaves GDK_BACKEND unset so the app picks the backend', () => {
-    const result = backendAfterHook({});
-
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe('unset');
+    expect(environmentAfterHook({}).GDK_BACKEND).toBeUndefined();
   });
 
   it('stays valid shell when the forced line was the only command in a branch', () => {
     const hook = ['if true; then', `  ${FORCED_GDK_BACKEND}`, 'fi', ''].join('\n');
-    const rewritten = rewriteForcedGdkBackend(hook);
+    const rewritten = rewriteGtkLaunchHook(hook);
 
-    expect(rewritten.changed).toBe(true);
-    const check = spawnSync('bash', ['-n'], { input: rewritten.text, encoding: 'utf8' });
+    expect(rewritten).not.toContain(FORCED_GDK_BACKEND);
+    const check = spawnSync('bash', ['-n'], { input: rewritten, encoding: 'utf8' });
     expect(check.status, check.stderr).toBe(0);
   });
 
   it('preserves a user-selected backend', () => {
-    const result = backendAfterHook({ GDK_BACKEND: 'wayland' });
+    expect(environmentAfterHook({ GDK_BACKEND: 'wayland' }).GDK_BACKEND).toBe('wayland');
+  });
 
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe('wayland');
+  it('moves the activation token into DESKTOP_STARTUP_ID when a launcher dropped it', () => {
+    const launches = [
+      { XDG_ACTIVATION_TOKEN: 'gnome-shell/FUTO Notes/1-0_TIME1' },
+      { XDG_ACTIVATION_TOKEN: 'token_TIME1', DESKTOP_STARTUP_ID: 'launcher_TIME2' },
+      {},
+    ];
+
+    const startupIds = launches.map((launch) => {
+      const environment = environmentAfterHook(launch);
+      return [environment.DESKTOP_STARTUP_ID, environment.XDG_ACTIVATION_TOKEN];
+    });
+
+    expect(startupIds).toEqual([
+      ['gnome-shell/FUTO Notes/1-0_TIME1', undefined],
+      ['launcher_TIME2', undefined],
+      [undefined, undefined],
+    ]);
+  });
+
+  it('leaves an already-rewritten hook byte-identical', () => {
+    const rewrittenHook = rewriteGtkLaunchHook(TAURI_BUNDLER_GTK_HOOK);
+
+    expect(rewriteGtkLaunchHook(rewrittenHook)).toBe(rewrittenHook);
   });
 });
 
@@ -208,12 +225,7 @@ describe('AppImage patch orchestration', () => {
         execute(command, args, options) {
           childEnvironments.push(options.env);
           if (command === target) {
-            const hook = join(root, 'squashfs-root/apprun-hooks/linuxdeploy-plugin-gtk.sh');
-            const library = join(root, 'squashfs-root/usr/lib/libwayland-client.so.0');
-            mkdirSync(dirname(hook), { recursive: true });
-            mkdirSync(dirname(library), { recursive: true });
-            writeFileSync(hook, TAURI_BUNDLER_GTK_HOOK);
-            writeFileSync(library, 'bundled');
+            writeExtractedAppImage(join(root, 'squashfs-root'));
             return;
           }
 
@@ -242,6 +254,83 @@ describe('AppImage patch orchestration', () => {
     }
   });
 
+  it('runs each WebKit helper with the AppImage libraries and repacks directories 0755', async () => {
+    for (const helperDir of [UBUNTU_WEBKIT_HELPER_DIR, 'usr/libexec/webkit2gtk-4.1']) {
+      const root = await mkdtemp(join(tmpdir(), 'futo-appimage-webkit-helper-test-'));
+      const target = join(root, 'FUTO-Notes.AppImage');
+      const extractDir = join(root, 'squashfs-root');
+      const helperOutputs = [];
+      let directoryModes;
+      try {
+        await writeFile(target, 'unpatched');
+
+        await patchAppImage(target, {
+          ensureTool: async () => '/pinned/appimagetool',
+          execute(command, args) {
+            if (command === target) {
+              writeExtractedAppImage(extractDir, helperDir);
+              return;
+            }
+
+            const appDir = args[0];
+            directoryModes = ['', 'apprun-hooks', 'usr', 'usr/lib', helperDir].map(
+              (directory) => statSync(join(appDir, directory)).mode & 0o777,
+            );
+            // WebKit starts its helpers by a path relative to usr/, where AppRun leaves the app.
+            for (const { helper, libraryPath } of [
+              { helper: 'WebKitWebProcess', libraryPath: undefined },
+              { helper: 'WebKitNetworkProcess', libraryPath: '/opt/user/lib' },
+            ]) {
+              const result = spawnSync(
+                `././/${helperDir.slice('usr/'.length)}/${helper}`,
+                ['--fd', 'two words'],
+                {
+                  cwd: join(appDir, 'usr'),
+                  encoding: 'utf8',
+                  env: { PATH: process.env.PATH, APPDIR: appDir, LD_LIBRARY_PATH: libraryPath },
+                },
+              );
+              helperOutputs.push(result.stdout || result.stderr);
+            }
+            writeFileSync(args[1], 'repacked');
+          },
+        });
+
+        expect(helperOutputs, helperDir).toEqual([
+          `${extractDir}/usr/lib\n--fd\ntwo words\n`,
+          `${extractDir}/usr/lib:/opt/user/lib\n--fd\ntwo words\n`,
+        ]);
+        expect(directoryModes, helperDir).toEqual([0o755, 0o755, 0o755, 0o755, 0o755]);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it('fails without repacking when a WebKit helper is missing', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'futo-appimage-missing-helper-test-'));
+    const target = join(root, 'FUTO-Notes.AppImage');
+    const extractDir = join(root, 'squashfs-root');
+    try {
+      await writeFile(target, 'unpatched');
+
+      await expect(
+        patchAppImage(target, {
+          ensureTool: async () => '/pinned/appimagetool',
+          execute(command) {
+            if (command !== target) throw new Error('repacked without a WebKit helper');
+            writeExtractedAppImage(extractDir);
+            rmSync(join(extractDir, UBUNTU_WEBKIT_HELPER_DIR, 'WebKitNetworkProcess'));
+          },
+        }),
+      ).rejects.toThrow(/^WebKit helper missing: WebKitNetworkProcess$/);
+
+      expect(readFileSync(target, 'utf8')).toBe('unpatched');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('keeps the original artifact when extracted-directory cleanup fails', async () => {
     const root = await mkdtemp(join(tmpdir(), 'futo-appimage-cleanup-failure-test-'));
     const target = join(root, 'FUTO-Notes.AppImage');
@@ -255,12 +344,7 @@ describe('AppImage patch orchestration', () => {
           ensureTool: async () => '/pinned/appimagetool',
           execute(command, args) {
             if (command === target) {
-              const hook = join(extractDir, 'apprun-hooks/linuxdeploy-plugin-gtk.sh');
-              const library = join(extractDir, 'usr/lib/libwayland-client.so.0');
-              mkdirSync(dirname(hook), { recursive: true });
-              mkdirSync(dirname(library), { recursive: true });
-              writeFileSync(hook, TAURI_BUNDLER_GTK_HOOK);
-              writeFileSync(library, 'bundled');
+              writeExtractedAppImage(extractDir);
               return;
             }
 

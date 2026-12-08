@@ -1,6 +1,7 @@
 package com.futo.notes
 
 import androidx.activity.compose.setContent
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.StorageMode
@@ -50,17 +51,25 @@ internal fun MainActivity.initVault(root: File) {
     CrashReporter.install(root, BuildConfig.VERSION_NAME)
 
     val s = NotesStore(root, File(filesDir, "search"), NoteSortPreference.read(prefs))
-    sync = SyncManager(secure, prefs)
+    // One manager per process: a recreated activity re-attaches to the
+    // session its predecessor opened instead of opening a second one.
+    val manager = SyncManager.forVault(s.rootPath, secure, prefs)
+    if (isSyncInitialized() && sync !== manager) sync.detachActivity(this)
+    sync = manager
     // Sync writes bypass local mutations, so project the engine-reported
     // affected rows and deliver the same summary to an open editor.
-    sync.onLocalTreeChanged = { summary -> s.localTreeChanged(summary) }
+    sync.attachStore(this) { summary -> s.localTreeChanged(summary) }
     // Auto-push local edits: every NotesStore mutation signals the live loop,
     // which debounces and pushes to peers (no-op when not connected).
     s.onLocalChange = { sync.noteChanged() }
     s.onSortOrderChanged = { order -> NoteSortPreference.write(prefs, order) }
 
+    // Before the restore: the vault can open after onStart, or after onStop
+    // (startup recovery is async), and the restore must know which.
+    sync.bindActivity(this, lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     // Silent sync-session restore [sync.md:91] — off-main, fire-and-forget,
-    // never gates render. No-op when no password is stored. The device
+    // never gates render. No-op when no password is stored, or when a
+    // previous activity's session is still held. The device
     // identity goes first, off-main (its FFI call can load the library): the
     // server keys this phone's session row on it, and Devices & access names
     // the phone with it.

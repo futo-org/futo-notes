@@ -44,3 +44,19 @@ GDK_BACKEND=wayland futo-notes-tauri
 ```
 
 `GDK_BACKEND=x11` runs it under XWayland.
+
+If a note's tab opens but its content never loads and the window stops responding, and the
+terminal shows `the web process ended (Crashed)`, check whether the CPU has AVX:
+
+```bash
+grep -m1 '^flags' /proc/cpuinfo | grep -qw avx && echo AVX || echo "no AVX"
+```
+
+Many older Pentium and Celeron models have none, and WebKitGTK 2.52 crashes on them. FUTO Notes
+switches off the WebKit features that reach that crash by itself. If a note still never loads,
+quit FUTO Notes completely (if the frozen window won't close, end it from your system monitor),
+then start it with WebKit's JavaScript JIT off:
+
+```bash
+JSC_useJIT=0 futo-notes-tauri
+```

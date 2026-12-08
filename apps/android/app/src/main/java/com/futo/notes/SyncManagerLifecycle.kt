@@ -4,8 +4,10 @@ import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.SyncManager.Companion.restoreBranch
 import com.futo.notes.SyncManager.RestoreBranch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.futo_notes_ffi.SyncClient
 import uniffi.futo_notes_ffi.SyncException
 
 /** Signal Rust that a local note changed so the live loop debounces and
@@ -24,9 +26,9 @@ fun SyncManager.resumeLiveAsync() {
     scope.launch {
         storageMigrationGate.runAccessIfAvailable {
             val c = client ?: return@runAccessIfAvailable
-            if (!connected || live) return@runAccessIfAvailable
+            if (!connected || liveListener != null) return@runAccessIfAvailable
             try {
-                startLiveInForeground { c.startLive(LiveListener()) }
+                startLiveInForeground { startLiveWithNewListener(c) }
             } catch (e: Exception) {
                 lastErrorDiagnostic = describe(e)
                 errorMessage = LocalizedMessage("sync.errors.liveUnavailable")
@@ -44,14 +46,37 @@ internal suspend fun SyncManager.startLiveInForeground(start: suspend () -> Unit
     if (inForeground) start()
 }
 
-/** Tear down the live stream (e.g. app backgrounded). Keeps the session. */
+/** Starts live sync with a fresh listener, which becomes [SyncManager.liveListener]. */
+internal suspend fun SyncManager.startLiveWithNewListener(c: SyncClient) {
+    val listener = LiveListener()
+    liveListener = listener
+    // In the manager's scope: a caller cancelled mid-call (Settings closed
+    // during a connect) must not drop the listener of a task Rust installed.
+    scope.async {
+        // Queued behind a stop that already retired this start: nothing to do.
+        if (liveListener !== listener) return@async
+        try {
+            c.startLive(listener)
+        } catch (e: Exception) {
+            if (liveListener === listener) liveListener = null
+            throw e
+        }
+    }.await()
+}
+
+/** Tear down the live stream (e.g. app backgrounded). Keeps the session.
+ *  The graceful stop lets a cycle in flight finish rather than dropping it
+ *  after the server took its upload; it runs in [SyncManager.scope], which
+ *  outlives the activity's stop. → live-sync.md */
 fun SyncManager.pauseLive() {
     inForeground = false
     // Storage migration owns a graceful stop. An onStop callback landing
     // between the synchronous latch and quiescence must not abort that task.
     if (storageMigrationGate.isMigrationStarted) return
-    client?.stopLive()
+    val c = client
     live = false
+    liveListener = null // retired: its late callbacks no longer count
+    if (c != null) launchGracefulStop(c)
 }
 
 /** Synchronously reject new sync work before migration starts. The later
@@ -63,15 +88,17 @@ fun SyncManager.beginStorageMigration() {
 /** Stop live sync and wait for any connect/manual cycle already in flight. */
 suspend fun SyncManager.quiesceForStorageMigration() {
     storageMigrationGate.runMigration {
+        awaitDrainingStops()
         client?.stopLiveAndWait()
         live = false
+        liveListener = null
     }
 }
 
 /** Re-enable the old session when vault migration or preference commit fails. */
 fun SyncManager.resumeAfterStorageMigrationFailure() {
     storageMigrationGate.resume()
-    resumeLiveAsync()
+    if (bindings.started.isNotEmpty()) resumeLiveAsync()
 }
 
 /** Silent reconnect with the persisted session at startup [sync.md:91].
@@ -112,6 +139,7 @@ fun SyncManager.restoreSession(notesRoot: String) {
 suspend fun SyncManager.disconnectForReset() {
     storageMigrationGate.beginMigration()
     storageMigrationGate.runMigration {
+        awaitDrainingStops()
         client?.stopLiveAndWait()
         disconnect()
     }
@@ -141,6 +169,7 @@ internal suspend fun SyncManager.tearDownSession() {
  *  secret — what is left to do once Rust has revoked and demoted one. */
 internal fun SyncManager.forgetSession() {
     client = null
+    liveListener = null
     sessionMode = null
     connected = false
     live = false

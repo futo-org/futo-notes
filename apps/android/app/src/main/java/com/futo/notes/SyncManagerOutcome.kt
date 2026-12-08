@@ -21,7 +21,7 @@ suspend fun SyncManager.syncNow() {
         try {
             val summary = c.syncNow()
             applyOutcome(summary)
-            if (wroteLocalChanges(summary)) onLocalTreeChanged?.invoke(summary)
+            if (wroteLocalChanges(summary)) reportLocalTreeChanged(summary)
         } catch (e: Exception) {
             // Re-login for both a collapsed vault and an expired bearer token.
             // The same-vault path keeps the persisted cursor/object map, so
@@ -34,6 +34,7 @@ suspend fun SyncManager.syncNow() {
                 lastErrorDiagnostic = describe(e)
                 c.stopLive()
                 live = false
+                liveListener = null
                 statusMessage = LocalizedMessage("sync.status.error")
                 errorMessage = LocalizedMessage("sync.errors.accountPendingDeletion")
             } else {
@@ -74,6 +75,8 @@ internal fun SyncManager.healSession(fallbackMessage: String) {
     }
     healing = true
     client?.stopLive()
+    live = false
+    liveListener = null
     scope.launch {
         try {
             storageMigrationGate.runAccessIfAvailable {

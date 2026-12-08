@@ -118,7 +118,7 @@ infrastructure owner.
   git refuses a dirty tree) and `git branch -D <branch>` once `git merge-base --is-ancestor <branch>
   origin/main` holds.
   `just wt gc` only sweeps what was forgotten; never `--apply` it to clean up your own, since it
-  also removes other sessions' merged worktrees.
+  also removes other sessions' clean worktrees that are merged or were pushed over a day ago.
 
 ## 6. Named mistakes — and the rule that prevents each
 

@@ -48,6 +48,10 @@ first, then the verb. A list, a code block or Indent is a key (`press`).
 navigation refuses 503 until you `GoBack`, and renaming or deleting the _open_
 note refuses 409 — that note belongs to its session.
 
+**The desktop app's log.** A desktop app started with `just tauri-dev --log` keeps its Rust
+log lines and its webview console (`[webview]` lines) from launch on: `just desktop-logs`
+prints them, `--follow` streams them.
+
 ## Traps
 
 - **A position outlives the document it was read from by nothing at all.** The

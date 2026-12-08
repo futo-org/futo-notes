@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   autoSyncCallbacks,
   emptySummary,
+  networkLink,
   makeManager,
   resetSyncManagerHarness,
 } from './__test__/syncManagerHarness';
@@ -164,14 +165,18 @@ describe('sync transport grace period', () => {
 
 /**
  * macOS WebKit keeps `navigator.onLine` true while any interface has an
- * address — a VPN tunnel such as Tailscale's counts — so turning Wi-Fi off
- * fired no `offline` event and every cycle fell into the reconnecting spinner.
+ * address, and Tailscale's tunnel keeps one with Wi-Fi off — so no `offline`
+ * event fires, and a sync to a Tailscale address times out exactly like a dead
+ * server. Whether a real network link is up decides which one it is.
  */
-describe('a failure that means the device has no network', () => {
-  const unreachable =
-    'error sending request for url (https://notes.example.com/api/sync): client error (Connect): tcp connect error: Network is unreachable (os error 51)';
-  const noDns =
-    'connect: error sending request for url (https://notes.example.com/api/events): client error (Connect): dns error: failed to lookup address information: nodename nor servname provided, or not known';
+describe('a transport failure with no real network link', () => {
+  const timedOut =
+    'error sending request for url (http://100.101.1.2:3000/api/sync): client error (Connect): operation timed out';
+  const streamTimedOut = `connect: ${timedOut}`;
+
+  beforeEach(() => {
+    networkLink.up = false;
+  });
 
   it('shows offline, not the reconnecting spinner, and never escalates', () => {
     const { manager, toasts } = makeManager();
@@ -179,8 +184,8 @@ describe('a failure that means the device has no network', () => {
     const startedAt = Date.parse('2026-12-03T10:00:00Z');
     for (let elapsed = 0; elapsed <= 600_000; elapsed += 15_000) {
       vi.setSystemTime(new Date(startedAt + elapsed));
-      autoSyncCallbacks!.onSyncError(new Error(unreachable), 'poll');
-      manager.handleLiveState({ live: false, status: 'reconnecting', message: noDns });
+      autoSyncCallbacks!.onSyncError(new Error(timedOut), 'poll');
+      manager.handleLiveState({ live: false, status: 'reconnecting', message: streamTimedOut });
     }
 
     expect(manager.syncOffline).toBe(true);
@@ -192,20 +197,20 @@ describe('a failure that means the device has no network', () => {
   it('clears offline when a cycle completes or the stream reconnects', async () => {
     const { manager } = makeManager();
     manager.start();
-    autoSyncCallbacks!.onSyncError(new Error(unreachable), 'poll');
+    autoSyncCallbacks!.onSyncError(new Error(timedOut), 'poll');
     await manager.handleSyncComplete(emptySummary, 'poll');
     expect(manager.syncOffline).toBe(false);
 
-    manager.handleLiveState({ live: false, status: 'reconnecting', message: noDns });
+    manager.handleLiveState({ live: false, status: 'reconnecting', message: streamTimedOut });
     expect(manager.syncOffline).toBe(true);
     manager.handleLiveState({ live: true, status: 'connected' });
     expect(manager.syncOffline).toBe(false);
   });
 
-  it('a later failure that reached the network ends offline so its ⚠ is not hidden', () => {
+  it('a failure that reached the network ends offline so its ⚠ is not hidden', () => {
     const { manager } = makeManager();
     manager.start();
-    manager.handleLiveState({ live: false, status: 'reconnecting', message: noDns });
+    manager.handleLiveState({ live: false, status: 'reconnecting', message: streamTimedOut });
     autoSyncCallbacks!.onSyncError(new Error('HTTP 500: internal error'), 'poll');
     expect(manager.syncOffline).toBe(false);
     expect(manager.syncError).toBe(true);
@@ -214,19 +219,27 @@ describe('a failure that means the device has no network', () => {
   it('Sync now still reports the failure while showing offline', () => {
     const { manager, toasts } = makeManager();
     manager.start();
-    autoSyncCallbacks!.onSyncError(new Error(unreachable), 'manual');
+    autoSyncCallbacks!.onSyncError(new Error(timedOut), 'manual');
     expect(manager.syncOffline).toBe(true);
     expect(manager.syncError).toBe(true);
     expect(toasts).toHaveLength(1);
   });
 
-  it('leaves a server that refuses or times out in the reconnecting state', () => {
+  it('reads a failing live cycle the same way, without dropping the live tick', () => {
+    const { manager, toasts } = makeManager();
+    manager.start();
+    manager.handleLiveState({ live: true, status: 'cycle-error', message: timedOut });
+    expect(manager.syncOffline).toBe(true);
+    expect(manager.reconnecting).toBe(false);
+    expect(manager.live).toBe(true);
+    expect(toasts).toEqual([]);
+  });
+
+  it('with a link up, the same timeout is a server problem: reconnecting', () => {
+    networkLink.up = true;
     const { manager } = makeManager();
     manager.start();
-    autoSyncCallbacks!.onSyncError(
-      new Error('error sending request: tcp connect error: Connection refused (os error 61)'),
-      'poll',
-    );
+    autoSyncCallbacks!.onSyncError(new Error(timedOut), 'poll');
     expect(manager.syncOffline).toBe(false);
     expect(manager.reconnecting).toBe(true);
   });

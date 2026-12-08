@@ -13,6 +13,10 @@ mod close_deadline;
 mod desktop_settings;
 #[cfg(all(target_os = "macos", debug_assertions))]
 mod dev_app_name;
+#[cfg(debug_assertions)]
+mod dev_console_log;
+#[cfg(debug_assertions)]
+mod dev_log_file;
 mod dev_open_url;
 mod device_identity;
 mod editor_host;
