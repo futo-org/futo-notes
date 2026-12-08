@@ -53,6 +53,13 @@ export function drawAtoms(element: HTMLElement, line: Line): void {
   }
 }
 
+/** Name every task checkbox drawn under `root` in the language now shown. */
+export function relabelTaskBoxes(root: HTMLElement): void {
+  for (const box of root.querySelectorAll(`.${TASK_BOX_CLASS}`)) {
+    setDrawnAttribute(box, 'aria-label', localizedText('common.actions.done'));
+  }
+}
+
 /** The elements a line element draws its atoms in, in order: one per atom of its line, a table
  *  cell's among them. */
 export function atomElementsOf(element: HTMLElement): HTMLElement[] {
