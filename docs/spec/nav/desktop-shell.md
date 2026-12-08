@@ -58,6 +58,16 @@
   Notes icon in Alt+Tab. The visible `FUTO Notes.desktop` launcher remains in
   place for existing taskbar pins. →
   linux/futo-notes-tauri.desktop, tauri.conf.json, linux-packaging.test.mjs
+- The AppImage's launch hook moves `XDG_ACTIVATION_TOKEN` into `DESKTOP_STARTUP_ID`
+  when that is unset, and unsets the token, so the XWayland window ends the
+  desktop's launch and the dock shows it with its icon at once; an in-app restart
+  inherits no spent id, except the one that updates from 2.0.5 or earlier. GNOME
+  sets both to the same value, AppImageLauncher drops `DESKTOP_STARTUP_ID` before
+  it runs an AppImage, and GTK reads only that one.
+  2.0.5 integrated by AppImageLauncher 3.0 on Ubuntu 26.04: launched from a pinned
+  dock icon, the icon turned into a generic gear for about 7 seconds; launched from
+  search, the window had no dock entry for 8 to over 20 seconds.
+  → scripts/patch-appimage.mjs, scripts/patch-appimage.test.mjs
 - Linux packages advertise the app in the freedesktop Office category and add
   `notes` / `markdown` search keywords. Tauri's `Productivity` bundle category is
   the source value that emits `Office` in the desktop entry.

@@ -78,14 +78,9 @@ build:linux-packages:
     - !reference [.release-rules, rules]
 
 # AppImage bundles its entire userland (WebKitGTK, GLib, GStreamer, libwayland,
-# ...) and relies on the *host's* Mesa at runtime. The post-bundle patch handles
-# two launch failures. First, linuxdeploy bundles a libwayland-client.so.0 that
-# mismatches the host's Mesa 26 libEGL and aborts WebKit with EGL_BAD_PARAMETER;
-# deleting it makes host libwayland and host libEGL load together. Second,
-# tauri-bundler's GTK hook unconditionally exports GDK_BACKEND=x11; rewriting
-# that line makes unset environments prefer native Wayland with an X11 fallback
-# while preserving a user-selected backend. Both fixes live in
-# scripts/patch-appimage.mjs and ship in the same extract→modify→repack pass.
+# ...) and relies on the *host's* Mesa at runtime. scripts/patch-appimage.mjs
+# patches the bundle after `cargo tauri build`, in one extract→modify→repack
+# pass; its header lists each fix.
 #
 # Base is ubuntu:22.04 for the widest glibc floor (2.35). jammy-security
 # already ships WebKitGTK 2.50 (libwebkit2gtk-4.1 2.50.4-0ubuntu0.22.04.1),
@@ -113,7 +108,6 @@ build:linux-appimage:
     # the generated AppImage bundle directory and verify cleanup before build.
     - node "$CI_PROJECT_DIR/scripts/patch-appimage.mjs" --clean-dir "$CI_PROJECT_DIR/target/release/bundle/appimage"
     - (cd "$CI_PROJECT_DIR/apps/tauri" && cargo tauri build --bundles appimage)
-    # Strip the incompatible libwayland client and prefer Wayland in the GTK hook.
     # Script downloads a pinned appimagetool release and verifies its SHA-256.
     - node "$CI_PROJECT_DIR/scripts/patch-appimage.mjs" --dir "$CI_PROJECT_DIR/target/release/bundle/appimage"
     # Updater signature — minisign the FINAL (patched) AppImage so the .sig

@@ -2,6 +2,8 @@
 
 use tauri::Manager;
 
+#[cfg(target_os = "linux")]
+mod appimage_library_path;
 pub(crate) mod desktop_color_scheme;
 #[cfg(target_os = "linux")]
 mod no_avx_cpu;
@@ -27,6 +29,8 @@ pub(crate) fn prepare_process() {
         // Before the scale check, which can leave a thread running and restarts the process.
         no_avx_cpu::avoid_webkit_avx_crash();
         xwayland_scale::correct_xwayland_scale();
+        // After the scale check: a restarted app needs the AppImage's libraries too.
+        appimage_library_path::drop_appimage_library_path();
         configure_linux_renderer(has_nvidia_gpu);
         install_linux_log_filters();
     }

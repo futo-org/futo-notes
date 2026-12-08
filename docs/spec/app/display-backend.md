@@ -55,6 +55,18 @@
   Wayland-first order: the patched AppImage connected to
   `/run/user/1000/wayland-1` with no EGL abort. → `scripts/patch-appimage.mjs`,
   `apps/tauri/src-tauri/src/platform_integration.rs`
+- The AppImage's launcher points `LD_LIBRARY_PATH` into the AppImage. The app drops
+  those entries at startup and keeps the user's own, so the programs it runs (the
+  bundled `xdg-open` and `xdg-mime` and the host tools they call,
+  `update-desktop-database`, `gdbus`, `gsettings`) load the host's libraries. WebKit's
+  helper processes get the AppImage's libraries back from a launcher in front of each.
+  Through 2.0.5 those programs inherited the AppImage's older libraries and crashed
+  on newer distros (`cut` and `touch` on `LIBSYSTEMD_254` under Ubuntu's Rust
+  coreutils, `gdbus` and `update-desktop-database` on a missing GLib symbol under
+  Arch), which could leave the `futonotes://` scheme unregistered and the desktop
+  color scheme unread. The AppImage's directories are `0755`.
+  → `apps/tauri/src-tauri/src/platform_integration/appimage_library_path.rs`,
+  `scripts/patch-appimage.mjs`, `scripts/patch-appimage.test.mjs`
 - On an x86-64 CPU without AVX running WebKitGTK 2.51.4 through 2.52.x, the app sets
   `JSC_useOMGJIT=0` and `JSC_useWasmIPIntLoopOSR=0` before WebKit starts,
   keeping a value the user set. In those releases JavaScriptCore's JIT probe

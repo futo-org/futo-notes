@@ -250,10 +250,8 @@
 
 # Separate caches for the release Linux builds. Both packages (.deb/.rpm) and the
 # AppImage build on ubuntu:22.04 (glibc 2.35, wide forward-compat; jammy-security
-# WebKitGTK is new enough for the EGL platform API). The post-bundle pass in
-# scripts/patch-appimage.mjs strips the Mesa 26-incompatible Wayland library and
-# rewrites tauri-bundler's forced-X11 hook to prefer Wayland. Test jobs use the
-# ci/test image. Each base gets its own cache key — sharing a target/ across
+# WebKitGTK is new enough for the EGL platform API). Test jobs use the ci/test
+# image. Each base gets its own cache key — sharing a target/ across
 # images wastes bandwidth and invalidates oddly.
 .cache-cargo-tauri-linux-packages:
   cache:
