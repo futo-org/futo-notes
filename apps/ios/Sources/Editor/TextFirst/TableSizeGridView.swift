@@ -1,15 +1,16 @@
 import SwiftUI
 import UIKit
 
-/// One CALayer per cell, so each can arrive, leave and change colour on its own; the handle is
-/// a plain dot that stays on the selection's corner and glides to each new one.
+/// One CALayer per cell, so each can arrive, leave and change colour on its own. The handle is
+/// a dot that lifts when grabbed, rides with the finger, and settles onto the selection's corner
+/// when it lets go (after Things 3's Magic Plus).
 final class TableSizeGridView: UIView {
     typealias Size = TableSizePickerView.Size
     private struct Key: Hashable { let row: Int, column: Int }
     private enum Axis { case horizontal, vertical }
 
     /// The picker's feel, tuned by hand on an iPhone.
-    private enum Feel {
+    enum Feel {
         static let cellWidth: CGFloat = 52
         static let cellHeight: CGFloat = 34
         static let gap: CGFloat = 4
@@ -19,12 +20,27 @@ final class TableSizeGridView: UIView {
         static let dotInset: CGFloat = 0
         static let stiffness: CGFloat = 320
         static let appearDamping: CGFloat = 26
-        static let grabScale: CGFloat = 1.4
+        /// Grabbed, the dot lifts like Things 3's Magic Plus: bigger, with a soft shadow.
+        static let grabScale: CGFloat = 1.6
+        static let liftShadow: Float = 0.28
         static let grabDamping: CGFloat = 22
         /// Critically damped at this stiffness: the dot glides to a corner without overshoot.
         static let snapDamping: CGFloat = 36
+        /// While dragging the dot trails the finger by a frame or two (critically damped), which
+        /// reads as weight rather than lag; a grab away from the dot glides it to the finger.
+        static let followStiffness: CGFloat = 1100
+        static let followDamping: CGFloat = 66
+        /// Letting go: damping ratio 0.8, so the dot settles onto its corner with a hint of give.
+        static let releaseDamping: CGFloat = 29
+        /// The finger's speed the dot keeps on release, at most; past it a flick would overshoot.
+        static let releaseSpeed: CGFloat = 700
+        /// A drag only changes the size once the dot is this far (in cells) past halfway to the
+        /// next corner, so a resting or lifting finger does not flicker between two sizes.
+        static let hysteresis: CGFloat = 0.15
         static let rippleStep: Double = 0.015
-        static let leaveDuration: Double = 0.16
+        /// As unhurried as an unfold (which settles in about a third of a second), so shrinking
+        /// the grid feels like growing it in reverse.
+        static let leaveDuration: Double = 0.32
         static let colorFade: Double = 0.15
         static let entranceStep: Double = 0.035
         static let commitStep: Double = 0.03
@@ -38,6 +54,8 @@ final class TableSizeGridView: UIView {
     private(set) var selected = Size(rows: 2, columns: 2)
     private(set) var shown = Size(rows: 3, columns: 3)
     private var cells: [Key: CALayer] = [:]
+    /// Cells still folding away; one wanted back before it is gone unfolds again from where it is.
+    private var leaving: [Key: CALayer] = [:]
     private var lit: Set<Key> = []
     private let handle = CALayer()
     private var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
@@ -47,6 +65,10 @@ final class TableSizeGridView: UIView {
         backgroundColor = .clear
         isOpaque = false
         handle.zPosition = 10
+        handle.shadowColor = UIColor.black.cgColor
+        handle.shadowOffset = CGSize(width: 0, height: 1.5)
+        handle.shadowRadius = 2.5
+        handle.shadowOpacity = 0
         layer.addSublayer(handle)
         sizeHandle()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
@@ -68,12 +90,13 @@ final class TableSizeGridView: UIView {
         let r = Self.handleRadius
         handle.bounds = CGRect(x: 0, y: 0, width: r * 2, height: r * 2)
         handle.cornerRadius = r
+        handle.shadowPath = UIBezierPath(ovalIn: handle.bounds).cgPath
         CATransaction.commit()
     }
 
     // MARK: Geometry
 
-    private var pitch: CGSize {
+    var pitch: CGSize {
         CGSize(width: Self.cell.width + Self.gap, height: Self.cell.height + Self.gap)
     }
 
@@ -85,11 +108,13 @@ final class TableSizeGridView: UIView {
 
     /// The dot is centred on the last selected cell's bottom-right corner (as if unrounded),
     /// moved `dotInset` inward.
-    var cornerCenter: CGPoint {
+    var cornerCenter: CGPoint { corner(of: selected) }
+
+    func corner(of size: Size) -> CGPoint {
         let inward = Feel.dotInset
         return CGPoint(
-            x: Self.inset + CGFloat(selected.columns) * pitch.width - Self.gap - inward,
-            y: Self.inset + CGFloat(selected.rows) * pitch.height - Self.gap - inward)
+            x: Self.inset + CGFloat(size.columns) * pitch.width - Self.gap - inward,
+            y: Self.inset + CGFloat(size.rows) * pitch.height - Self.gap - inward)
     }
 
     private func origin(of key: Key) -> CGPoint {
@@ -144,7 +169,11 @@ final class TableSizeGridView: UIView {
             cells[key] = nil
             lit.remove(key)
             if animate {
-                leave(cell, axis: key.column >= shown.columns ? .horizontal : .vertical)
+                // Folds ripple outward from where the corner was, as unfolds do.
+                let distance = abs(key.row - previousCorner.row) + abs(key.column - previousCorner.column)
+                leave(
+                    cell, key: key, axis: key.column >= shown.columns ? .horizontal : .vertical,
+                    delay: Double(min(distance, 8)) * Feel.rippleStep)
             } else {
                 cell.removeFromSuperlayer()
             }
@@ -162,6 +191,8 @@ final class TableSizeGridView: UIView {
                     let fade = Self.fadeColors(from: cell.presentation() ?? cell, delay: delay)
                     style(cell, key: key, lit: isLit)
                     if animate { cell.add(fade, forKey: "color") }
+                } else if let cell = leaving.removeValue(forKey: key) {
+                    revive(cell, key: key, lit: isLit, animate: animate)
                 } else {
                     let cell = makeCell(key, lit: isLit)
                     if animate {
@@ -202,27 +233,82 @@ final class TableSizeGridView: UIView {
             Self.basic("opacity", from: 0, to: 1, duration: 0.12, delay: delay), forKey: "fadeIn")
     }
 
-    private func leave(_ cell: CALayer, axis: Axis) {
-        let fold = CABasicAnimation(
-            keyPath: axis == .horizontal ? "transform.scale.x" : "transform.scale.y")
+    private func leave(_ cell: CALayer, key: Key, axis: Axis, delay: Double) {
+        let path = axis == .horizontal ? "transform.scale.x" : "transform.scale.y"
+        let now = cell.presentation() ?? cell
+        leaving[key] = cell
+        cell.setValue(path, forKey: "foldPath")
+        let fold = CABasicAnimation(keyPath: path)
+        fold.fromValue = now.value(forKeyPath: path)
         fold.toValue = 0.001
         let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = now.opacity
         fade.toValue = 0
         let out = CAAnimationGroup()
         out.animations = [fold, fade]
         out.duration = Feel.leaveDuration
-        out.timingFunction = CAMediaTimingFunction(name: .easeIn)
-        out.fillMode = .forwards
+        out.beginTime = CACurrentMediaTime() + delay
+        // Eases in and out: a fold that starts gently and settles, not one that snaps shut.
+        out.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.2, 1)
+        out.fillMode = .both
         out.isRemovedOnCompletion = false
         CATransaction.begin()
-        CATransaction.setCompletionBlock { cell.removeFromSuperlayer() }
+        CATransaction.setCompletionBlock { [weak self] in
+            // Revived meanwhile: it is a cell again, not one leaving.
+            guard let self, self.leaving[key] === cell else { return }
+            self.leaving[key] = nil
+            cell.removeFromSuperlayer()
+        }
         cell.add(out, forKey: "leave")
         CATransaction.commit()
     }
 
+    /// A cell wanted back mid-fold unfolds again from the scale it had reached.
+    private func revive(_ cell: CALayer, key: Key, lit isLit: Bool, animate: Bool) {
+        let path = (cell.value(forKey: "foldPath") as? String) ?? "transform.scale.x"
+        let now = cell.presentation() ?? cell
+        let scale = now.value(forKeyPath: path) ?? 1
+        let opacity = now.opacity
+        cell.removeAnimation(forKey: "leave")
+        cells[key] = cell
+        style(cell, key: key, lit: isLit)
+        guard animate else { return }
+        cell.add(
+            Self.spring(path, from: scale, to: 1, damping: Feel.appearDamping), forKey: "appear")
+        cell.add(Self.basic("opacity", from: opacity, to: 1, duration: 0.12), forKey: "fadeIn")
+    }
+
     // MARK: Handle
 
+    private var dragging = false
+    private lazy var motion: TableSizeDotSpring = {
+        let motion = TableSizeDotSpring(stiffness: Feel.stiffness, damping: Feel.snapDamping)
+        motion.canRun = { [weak self] in self?.window != nil }
+        motion.onMove = { [weak self] point in
+            guard let self else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.handle.position = point
+            CATransaction.commit()
+        }
+        return motion
+    }()
+
+    /// Fired once when a released dot lands on its corner.
+    var onLand: (() -> Void)? {
+        get { motion.onLand }
+        set { motion.onLand = newValue }
+    }
+
+    /// Where the dot is drawn now.
+    var dotPosition: CGPoint { motion.position }
+
+    /// Grabbed, the dot lifts (grows, casts a soft shadow) and from now on follows `drag(to:)`.
     func beginDrag() {
+        dragging = true
+        motion.landing = false
+        motion.stiffness = Feel.followStiffness
+        motion.damping = Feel.followDamping
         guard !reduceMotion else { return }
         let grab = Feel.grabScale
         handle.add(
@@ -230,9 +316,22 @@ final class TableSizeGridView: UIView {
                 "transform.scale", from: currentScale(handle), to: grab,
                 damping: Feel.grabDamping), forKey: "grab")
         handle.transform = CATransform3DMakeScale(grab, grab, 1)
+        handle.add(
+            Self.basic(
+                "shadowOpacity", from: handle.presentation()?.shadowOpacity ?? 0,
+                to: Feel.liftShadow, duration: 0.15), forKey: "lift")
+        handle.shadowOpacity = Feel.liftShadow
     }
 
-    func endDrag() {
+    /// The dot follows `point` on a stiff spring, so it moves with the finger's own speed.
+    func drag(to point: CGPoint) {
+        motion.retarget(point, still: reduceMotion)
+    }
+
+    /// Let go: the dot keeps the speed it had (or the finger's `velocity`, points per second,
+    /// capped so a flick does not overshoot) and settles onto the selection's corner.
+    func endDrag(velocity: CGPoint) {
+        dragging = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if !reduceMotion {
@@ -240,22 +339,35 @@ final class TableSizeGridView: UIView {
                 Self.spring(
                     "transform.scale", from: currentScale(handle), to: 1,
                     damping: Feel.grabDamping), forKey: "grab")
+            handle.add(
+                Self.basic(
+                    "shadowOpacity", from: handle.presentation()?.shadowOpacity ?? Feel.liftShadow,
+                    to: 0, duration: 0.25), forKey: "lift")
         }
         handle.transform = CATransform3DIdentity
+        handle.shadowOpacity = 0
         CATransaction.commit()
+        motion.takeVelocity(fallback: velocity, cap: Feel.releaseSpeed)
+        motion.stiffness = Feel.stiffness
+        motion.damping = Feel.releaseDamping
+        motion.landing = true
+        motion.retarget(cornerCenter, still: reduceMotion)
     }
 
-    /// The dot glides to the new corner; at the default damping it settles without overshoot.
+    /// Outside a drag the dot glides to each new corner without overshoot.
     private func moveHandle(animated: Bool) {
-        let target = cornerCenter
-        if animated {
-            let from = (handle.presentation() ?? handle).position
-            handle.add(
-                Self.spring(
-                    "position", from: NSValue(cgPoint: from), to: NSValue(cgPoint: target),
-                    damping: Feel.snapDamping), forKey: "position")
+        guard !dragging else { return }
+        if !motion.landing {
+            motion.stiffness = Feel.stiffness
+            motion.damping = Feel.snapDamping
         }
-        handle.position = target
+        motion.retarget(cornerCenter, still: reduceMotion)
+        if !animated { motion.settle() }
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil { motion.stop() }
     }
 
     private func currentScale(_ layer: CALayer) -> CGFloat {
@@ -304,48 +416,5 @@ final class TableSizeGridView: UIView {
         CATransaction.commit()
         let sweep = Double(selected.rows + selected.columns - 2) * step
         return sweep + flashDuration
-    }
-
-    // MARK: Animation builders
-
-    private static func spring(
-        _ keyPath: String, from: Any, to: Any, delay: Double = 0, damping: CGFloat
-    ) -> CASpringAnimation {
-        let a = CASpringAnimation(keyPath: keyPath)
-        a.fromValue = from
-        a.toValue = to
-        a.mass = 1
-        a.stiffness = Feel.stiffness
-        a.damping = damping
-        a.duration = a.settlingDuration
-        a.beginTime = CACurrentMediaTime() + delay
-        a.fillMode = .backwards
-        return a
-    }
-
-    private static func basic(
-        _ keyPath: String, from: Any, to: Any, duration: Double, delay: Double = 0
-    ) -> CABasicAnimation {
-        let a = CABasicAnimation(keyPath: keyPath)
-        a.fromValue = from
-        a.toValue = to
-        a.duration = duration
-        a.beginTime = CACurrentMediaTime() + delay
-        a.fillMode = .backwards
-        a.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        return a
-    }
-
-    private static func fadeColors(from presentation: CALayer, delay: Double) -> CAAnimationGroup {
-        let bg = CABasicAnimation(keyPath: "backgroundColor")
-        bg.fromValue = presentation.backgroundColor
-        let border = CABasicAnimation(keyPath: "borderColor")
-        border.fromValue = presentation.borderColor
-        let group = CAAnimationGroup()
-        group.animations = [bg, border]
-        group.duration = Feel.colorFade
-        group.beginTime = CACurrentMediaTime() + delay
-        group.fillMode = .backwards
-        return group
     }
 }

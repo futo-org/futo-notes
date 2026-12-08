@@ -3,8 +3,9 @@ import UIKit
 
 /// The Table button's size picker. It stands in for the keyboard (the text view's
 /// `inputView`): a grid of cells with the chosen size lit and a handle on its bottom-right
-/// corner. Drag the handle (or anywhere on the grid) to resize; the grid grows one row and
-/// column past the selection and scrolls when the finger nears its edge.
+/// corner. Drag the handle (or anywhere on the grid) to resize: the handle rides with the
+/// finger and springs onto the nearest corner on release. The grid grows one row and column
+/// past the selection and scrolls when the finger nears its edge.
 final class TableSizePickerView: UIInputView {
     struct Size: Equatable {
         var rows: Int
@@ -27,6 +28,8 @@ final class TableSizePickerView: UIInputView {
     private let cancelButton = UIButton(configuration: .plain())
     private let haptics = UISelectionFeedbackGenerator()
     private let thud = UIImpactFeedbackGenerator(style: .rigid)
+    private let pickup = UIImpactFeedbackGenerator(style: .light)
+    private let click = UIImpactFeedbackGenerator(style: .soft)
     private var finished = false
     private var committing = false
     private var entered = false
@@ -45,6 +48,8 @@ final class TableSizePickerView: UIInputView {
     // Drag state
     private var handleOffset = CGPoint.zero
     private var fingerInScroll: CGPoint?
+    /// Recent finger positions (in the window) for the release velocity.
+    private var samples: [(point: CGPoint, time: CFTimeInterval)] = []
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
 
@@ -112,6 +117,7 @@ final class TableSizePickerView: UIInputView {
             bar.heightAnchor.constraint(equalToConstant: 44),
         ])
         haptics.prepare()
+        grid.onLand = { [weak self] in self?.click.impactOccurred(intensity: 0.8) }
         refresh(animated: false)
     }
 
@@ -163,7 +169,14 @@ final class TableSizePickerView: UIInputView {
             rows: min(Self.maxRows, max(3, size.rows + 1)),
             columns: min(Self.maxColumns, max(3, size.columns + 1)))
         grid.update(shown: shown, selected: size, animated: animated)
-        let content = grid.contentSize
+        var content = grid.contentSize
+        // Under a finger the scrollable area only grows. Shrinking it would pull the grid out from
+        // under a finger that is still, which then sits over a smaller cell, which shrinks it
+        // again: dragging back would collapse the grid at once. It shrinks on release instead.
+        if fingerInScroll != nil {
+            content.width = max(content.width, scroll.contentSize.width)
+            content.height = max(content.height, scroll.contentSize.height)
+        }
         grid.frame = CGRect(origin: .zero, size: content)
         scroll.contentSize = content
         clampOffset()
@@ -210,24 +223,36 @@ final class TableSizePickerView: UIInputView {
         let inGrid = gesture.location(in: grid)
         switch gesture.state {
         case .began:
-            let handle = grid.cornerCenter
-            // Grab the handle where the finger lands on it; elsewhere, jump to the cell touched.
-            if hypot(inGrid.x - handle.x, inGrid.y - handle.y) < 36 {
-                handleOffset = CGPoint(x: handle.x - inGrid.x, y: handle.y - inGrid.y)
+            let dot = grid.dotPosition
+            // On the dot, it is picked up where the finger holds it. Elsewhere the dot comes to
+            // the touched cell's corner and rides there, below and right of the fingertip, so
+            // the finger does not hide it.
+            if hypot(inGrid.x - dot.x, inGrid.y - dot.y) < 36 {
+                handleOffset = CGPoint(x: dot.x - inGrid.x, y: dot.y - inGrid.y)
+                pickup.impactOccurred(intensity: 0.6)
             } else {
-                handleOffset = .zero
+                let corner = grid.corner(of: grid.size(at: inGrid))
+                handleOffset = CGPoint(x: corner.x - inGrid.x, y: corner.y - inGrid.y)
             }
+            click.prepare()
+            samples = []
+            record(gesture)
             grid.beginDrag()
             fingerInScroll = inScroll
             update(fromGridPoint: inGrid)
             startLink()
         case .changed:
+            record(gesture)
             fingerInScroll = inScroll
             update(fromGridPoint: inGrid)
         default:
             fingerInScroll = nil
             stopLink()
-            grid.endDrag()
+            grid.endDrag(velocity: gesture.state == .ended ? releaseVelocity() : .zero)
+            // The area held while dragging fits the grid again; the glide below scrolls back into it.
+            let content = grid.contentSize
+            grid.frame = CGRect(origin: .zero, size: content)
+            scroll.contentSize = content
             // Let go near an edge: glide so the handle and the cell past it are in view.
             let corner = grid.cornerCenter
             let reach = CGSize(
@@ -239,14 +264,35 @@ final class TableSizePickerView: UIInputView {
             UIView.animate(
                 withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0
             ) {
+                self.clampOffset()
                 self.scroll.scrollRectToVisible(target, animated: false)
             }
         }
     }
 
     private func update(fromGridPoint point: CGPoint) {
-        let target = CGPoint(x: point.x + handleOffset.x, y: point.y + handleOffset.y)
-        size = grid.size(at: target)
+        let wanted = CGPoint(x: point.x + handleOffset.x, y: point.y + handleOffset.y)
+        let snapped = grid.snap(dot: wanted, current: size)
+        grid.drag(to: snapped.dot)
+        size = snapped.size
+    }
+
+    private func record(_ gesture: UIGestureRecognizer) {
+        let now = CACurrentMediaTime()
+        samples.append((gesture.location(in: nil), now))
+        samples.removeAll { now - $0.time > 0.1 }
+    }
+
+    /// The finger's speed over its last ~100 ms: long enough that the wobble of a lifting
+    /// fingertip does not read as a flick.
+    private func releaseVelocity() -> CGPoint {
+        guard let first = samples.first, let last = samples.last,
+            last.time - first.time > 0.008,
+            CACurrentMediaTime() - last.time < 0.05
+        else { return .zero }
+        let dt = CGFloat(last.time - first.time)
+        return CGPoint(
+            x: (last.point.x - first.point.x) / dt, y: (last.point.y - first.point.y) / dt)
     }
 
     private func startLink() {
