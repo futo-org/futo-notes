@@ -30,14 +30,6 @@
   re-attaches to its predecessor's session and opens no second one; a reset there waits
   for the cycle the backgrounding stop is finishing. → `SyncManagerProcess.kt` `forVault`
   (`aRecreatedActivityOpensNoSecondSession`, `aResetAfterRecreationWaitsForTheDrainingCycle`)
-- _(Android)_ Opening another vault root gets a fresh manager, which reads the stored server
-  and credentials anew; the old one is retired: work queued on it is refused, and a new
-  session on its vault opens only after its operation in flight ends and its session stops.
-  → `SyncManagerProcess.kt` `retire` (`aReplacedManagersRestoreFinishesBeforeTheNextOneOpens`)
-- _(Android)_ A restore, connect or heal waits for older managers' retirements and draining
-  stops before it takes its gate and reads the stored server and password, so it reads
-  what an old connect or reset left and two retirements never wait on each other. →
-  `SyncManagerProcess.kt` `runAccessAfterDrains` (`twoRetirementsNeverWaitOnEachOther`)
 - _(Android)_ Every activity with the vault open receives each sync summary; one that lands
   while none is attached is held and handed to the next store that attaches. →
   `SyncManagerProcess.kt` `attachStore` (`aDrainingCyclesSummaryReachesTheRecreatedStore`,
@@ -54,8 +46,10 @@
   `SyncManager.retireClient` (`aHealAfterRecreationWaitsForTheDrainingCycle`)
 - _(Android)_ A reset, a new session or a storage move waits for every backgrounding stop
   still finishing in the process, even one whose client was since forgotten (a Disconnect
-  cancelled by leaving Settings, a revoked hosted session). → `SyncManagerProcess.kt`
-  `awaitDrainingStops` (`aResetAfterACancelledDisconnectStillWaitsForTheDrainingCycle`)
+  cancelled by leaving Settings) or whose manager was replaced (another root, then back). →
+  `SyncManagerProcess.kt` `awaitDrainingStops`
+  (`aResetAfterACancelledDisconnectStillWaitsForTheDrainingCycle`,
+  `aRevisitedVaultWaitsForItsOldSessionToDrain`)
 - A graceful stop also waits for every live task an earlier graceful stop took and is
   still finishing, so no stop returns while one could still start a cycle. →
   `session/mod.rs` (`a_second_graceful_stop_waits_for_the_task_the_first_one_took`)
@@ -69,6 +63,12 @@
 > **Gap:** _(native shells)_ An edit saved within the live loop's 1 s debounce right
 > before the app goes to the background is not sent by the stop; it uploads at the next
 > foreground's catch-up.
+
+> **Gap:** _(Android)_ Only the open vault root keeps its sync manager. If the root changes
+> while the app runs (App storage falling back to internal storage while external storage is
+> unavailable, then returning), the replaced manager's restore or reset still in flight is not
+> waited for, so a new session on the same root, a password paired with another root's
+> server, or a reconnect before an old reset's wipe remain possible (#465).
 
 > **Gap:** _(native shells)_ A disconnect or reset right after returning to the foreground waits
 > for the retiring live cycle to finish, which request timeouts bound (minutes for a

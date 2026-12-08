@@ -65,12 +65,8 @@ class SyncManagerLifecycleTest {
             disconnects += 1
             stopFinished.await()
         }
-        /** When set, a connect refuses only once the test completes it. */
-        var connectReturns: CompletableDeferred<Unit>? = null
-        override suspend fun connect(password: String): ConnectInfo {
-            connectReturns?.await()
+        override suspend fun connect(password: String): ConnectInfo =
             throw SyncException.Http("stand-in refuses")
-        }
     }
 
     private val vault = "/vault"
@@ -292,74 +288,28 @@ class SyncManagerLifecycleTest {
         mgr.finishReset()
     }
 
-    /** A, B, A, B while A's cycle drains: the first B manager is retired with
-     *  its restore in flight, and the second B manager opens its session
-     *  only once that restore is over. Each root's manager is fresh, so none
-     *  keeps an old server or session. */
+    /** Leaving a vault for another root and coming back builds a new manager;
+     *  its session opens only after the first manager's cycle is done. */
     @Test
-    fun aReplacedManagersRestoreFinishesBeforeTheNextOneOpens() = runTest {
-        val a = SyncManager.forVault(vault, null, null)
-        val drainingA = StandInClient()
-        a.client = drainingA
-        a.connected = true
-        a.activityStarted("first activity")
-        a.activityStopped("first activity") // graceful stop, still finishing
-        val b1 = SyncManager.forVault("/b", null, null)
-        val firstLogin = CompletableDeferred<Unit>()
-        var builtByB1 = 0
-        b1.makeClient = { _, _ -> builtByB1 += 1; StandInClient().also { it.connectReturns = firstLogin } }
-        // Already inside its gate, as a restore reading the stored password is.
-        val restore1 = launch {
-            b1.storageMigrationGate.runAccess { b1.connectAndSyncLocked("/b", "password") }
-        }
+    fun aRevisitedVaultWaitsForItsOldSessionToDrain() = runTest {
+        val first = SyncManager.forVault(vault, null, null)
+        val client = StandInClient()
+        first.client = client
+        first.connected = true
+        first.activityStarted("first activity")
+        first.activityStopped("first activity") // graceful stop, still finishing
+        SyncManager.forVault("/elsewhere", null, null)
+        val back = SyncManager.forVault(vault, null, null)
+        var built = 0
+        back.makeClient = { _, _ -> built += 1; StandInClient() }
+
+        val restore = launch { back.connectAndSyncLocked(vault, "password") }
         testScheduler.runCurrent()
+        assertEquals("a second session opened on the vault mid-cycle", 0, built)
 
-        val a2 = SyncManager.forVault(vault, null, null)
-        assertTrue("a revisited root kept its old manager", a2 !== a)
-        val b2 = SyncManager.forVault("/b", null, null)
-        var builtByB2 = 0
-        b2.makeClient = { _, _ -> builtByB2 += 1; StandInClient() }
-        val queued = launch { b1.connectAndSync("/b", "password") } // on a retired manager
-        val restore2 = launch { b2.connectAndSync("/b", "password") }
-        drainingA.stopFinished.complete(Unit)
-        testScheduler.runCurrent()
-        assertEquals("the first restore did not reach its login", 1, builtByB1)
-        assertEquals("a second restore opened on the vault mid-login", 0, builtByB2)
-
-        firstLogin.complete(Unit)
-        restore1.join()
-        restore2.join()
-        queued.join()
-        assertEquals("a retired manager ran a queued restore", 1, builtByB1)
-        assertEquals(1, builtByB2)
-    }
-
-    /** A's restore holds A's gate while it reads the stored password; the
-     *  app switches to B, whose restore waits, and back again, retiring B.
-     *  The wait for older managers comes before taking a gate, so B's
-     *  retirement never waits behind B's restore and nothing deadlocks. */
-    @Test
-    fun twoRetirementsNeverWaitOnEachOther() = runTest {
-        val a = SyncManager.forVault(vault, null, null)
-        a.makeClient = { _, _ -> StandInClient() }
-        val passwordRead = CompletableDeferred<Unit>()
-        val restoreA = launch {
-            a.storageMigrationGate.runAccess {
-                passwordRead.await()
-                a.connectAndSyncLocked(vault, "password")
-            }
-        }
-        testScheduler.runCurrent()
-
-        val b = SyncManager.forVault("/b", null, null) // retires A
-        b.makeClient = { _, _ -> StandInClient() }
-        val restoreB = launch { b.connectAndSync("/b", "password") }
-        testScheduler.runCurrent()
-        SyncManager.forVault(vault, null, null) // retires B
-
-        passwordRead.complete(Unit)
-        restoreA.join()
-        restoreB.join()
+        client.stopFinished.complete(Unit)
+        restore.join()
+        assertEquals(1, built)
     }
 
     /** Codex case 4: the recreated activity holds the session already open,

@@ -118,11 +118,8 @@ fun SyncManager.resumeAfterStorageMigrationFailure() {
  *  to both; read its doc before changing the order here. → sync.md */
 fun SyncManager.restoreSession(notesRoot: String) {
     scope.launch {
-        runAccessAfterDrains {
-            if (connected) return@runAccessAfterDrains
-            // Read now, not when this manager was built: a replaced manager's
-            // connect may have saved another server meanwhile.
-            prefs?.getString(Prefs.SYNC_SERVER_URL, null)?.let { serverUrl = it }
+        storageMigrationGate.runAccessIfAvailable {
+            if (connected) return@runAccessIfAvailable
             val password = withContext(Dispatchers.IO) {
                 runCatching { secure?.loadPassword() }.getOrNull()
             }
@@ -130,10 +127,10 @@ fun SyncManager.restoreSession(notesRoot: String) {
             val hasHostedVault = setup != null && hasSavedVault(setup)
             when (restoreBranch(password != null, hasHostedVault)) {
                 RestoreBranch.HOSTED ->
-                    connectHostedLocked(notesRoot, setup ?: return@runAccessAfterDrains)
+                    connectHostedLocked(notesRoot, setup ?: return@runAccessIfAvailable)
                 RestoreBranch.SELF_HOSTED ->
-                    connectAndSyncLocked(notesRoot, password ?: return@runAccessAfterDrains)
-                RestoreBranch.NOTHING -> return@runAccessAfterDrains
+                    connectAndSyncLocked(notesRoot, password ?: return@runAccessIfAvailable)
+                RestoreBranch.NOTHING -> return@runAccessIfAvailable
             }
         }
     }

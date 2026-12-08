@@ -50,8 +50,8 @@ internal fun MainActivity.initVault(root: File) {
     CrashReporter.install(root, BuildConfig.VERSION_NAME)
 
     val s = NotesStore(root, File(filesDir, "search"), NoteSortPreference.read(prefs))
-    // One manager per vault per process: a recreated activity re-attaches to
-    // the session its predecessor opened instead of opening a second one.
+    // One manager per process: a recreated activity re-attaches to the
+    // session its predecessor opened instead of opening a second one.
     val manager = SyncManager.forVault(s.rootPath, secure, prefs)
     if (isSyncInitialized() && sync !== manager) sync.detachActivity(this)
     sync = manager

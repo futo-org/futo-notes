@@ -15,9 +15,9 @@ private var process: Pair<String, SyncManager>? = null
  * keep activities") gets the manager its predecessor used, so one
  * vault never has two Rust sessions with separate cycle gates: the
  * cycle a backgrounding stop is still finishing, a reset, a heal and a
- * new connect all wait on the same gate. A different root gets a fresh
- * manager, which reads the stored server and credentials anew, and the
- * old one is retired. Main thread only. → live-sync.md
+ * new connect all wait on the same gate. A different root replaces the
+ * manager, stopping the old one's live sync gracefully. Main thread
+ * only. → live-sync.md
  */
 internal fun SyncManager.Companion.forVault(
     notesRoot: String,
@@ -26,23 +26,9 @@ internal fun SyncManager.Companion.forVault(
 ): SyncManager {
     process?.let { (root, manager) ->
         if (root == notesRoot) return manager
-        manager.retire()
+        manager.client?.let { c -> manager.launchGracefulStop(c) }
     }
     return SyncManager(secure, prefs).also { process = notesRoot to it }
-}
-
-/** Ends a replaced manager for good: work queued on it is refused at once,
- *  and once the operation in flight (a restore, a connect) is done its
- *  session stops gracefully and is forgotten. The next manager's connect
- *  waits for that, so the two never write one vault at the same time. */
-internal fun SyncManager.retire() {
-    storageMigrationGate.beginMigration()
-    track(this, scope.launch {
-        storageMigrationGate.runMigration {
-            client?.stopLiveAndWait()
-            forgetSession()
-        }
-    })
 }
 
 /** Forgets the process's manager. Tests only. */
@@ -53,42 +39,25 @@ internal fun SyncManager.Companion.forgetProcessManager() {
 
 /** Graceful stops still finishing, whichever manager or client began
  *  them. A client can be forgotten (a cancelled disconnect, a revoked
- *  hosted session) or a manager replaced while its cycle still writes to
- *  the vault, so the wait cannot go through `client`. A retirement is
- *  owned by its manager, which never waits for its own. */
-private val drainingStops = mutableListOf<Pair<SyncManager?, Job>>()
-
-private fun track(owner: SyncManager?, job: Job) {
-    synchronized(drainingStops) {
-        drainingStops.removeAll { it.second.isCompleted }
-        drainingStops += owner to job
-    }
-}
+ *  hosted session) or a manager replaced (another root, then back) while
+ *  its cycle still writes to the vault, so the wait cannot go through
+ *  `client`. */
+private val drainingStops = mutableListOf<Job>()
 
 /** Stops [c]'s live sync gracefully without waiting; [awaitDrainingStops]
  *  waits for it. */
 internal fun SyncManager.launchGracefulStop(c: SyncClient) {
-    track(null, scope.launch { c.stopLiveAndWait() })
+    val job = scope.launch { c.stopLiveAndWait() }
+    synchronized(drainingStops) {
+        drainingStops.removeAll { it.isCompleted }
+        drainingStops += job
+    }
 }
 
-/** Returns once every graceful stop and retirement begun so far has
- *  finished, except this manager's own retirement (which waits for the
- *  operation calling this): a reset, a new session or a storage move
- *  waits here before touching the vault. */
-internal suspend fun SyncManager.awaitDrainingStops() {
-    synchronized(drainingStops) { drainingStops.filter { it.first !== this } }
-        .forEach { it.second.join() }
-}
-
-/** Runs [block] under this manager's gate once every draining stop and
- *  retirement begun so far has finished. The wait comes before the gate:
- *  a restore or connect that reads the stored server and password only
- *  after an old manager's connect or reset is over reads what it left,
- *  and holding no gate while waiting means two retirements can never wait
- *  on each other. */
-internal suspend fun <T> SyncManager.runAccessAfterDrains(block: suspend () -> T): T? {
-    awaitDrainingStops()
-    return storageMigrationGate.runAccessIfAvailable(block)
+/** Returns once every graceful stop begun so far has finished: a reset,
+ *  a new session or a storage move waits here before touching the vault. */
+internal suspend fun awaitDrainingStops() {
+    synchronized(drainingStops) { drainingStops.toList() }.forEach { it.join() }
 }
 
 /**
