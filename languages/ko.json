@@ -641,7 +641,12 @@
           "variants": {
             "other": "열"
           }
-        }
+        },
+        "size": "표 크기",
+        "addRow": "행 추가",
+        "removeRow": "행 삭제",
+        "addColumn": "열 추가",
+        "removeColumn": "열 삭제"
       }
     },
     "sync": {

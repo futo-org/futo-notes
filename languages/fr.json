@@ -648,7 +648,12 @@
             "one": "colonne",
             "other": "colonnes"
           }
-        }
+        },
+        "size": "Taille du tableau",
+        "addRow": "Ajouter une ligne",
+        "removeRow": "Supprimer une ligne",
+        "addColumn": "Ajouter une colonne",
+        "removeColumn": "Supprimer une colonne"
       }
     },
     "sync": {

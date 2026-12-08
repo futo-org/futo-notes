@@ -648,7 +648,12 @@
             "one": "columna",
             "other": "columnas"
           }
-        }
+        },
+        "size": "Tamaño de la tabla",
+        "addRow": "Añadir fila",
+        "removeRow": "Quitar fila",
+        "addColumn": "Añadir columna",
+        "removeColumn": "Quitar columna"
       }
     },
     "sync": {

@@ -44,6 +44,7 @@ final class TableSizePickerView: UIInputView {
                 || (size.rows == Self.maxRows && oldValue.rows < Self.maxRows)
             if hitWall { thud.impactOccurred(intensity: 0.8) } else { haptics.selectionChanged() }
             refresh(animated: true)
+            scroll.accessibilityValue = spokenSize
         }
     }
 
@@ -119,6 +120,7 @@ final class TableSizePickerView: UIInputView {
             bar.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -6),
             bar.heightAnchor.constraint(equalToConstant: 44),
         ])
+        setUpAccessibility()
         haptics.prepare()
         grid.onLand = { [weak self] in self?.click.impactOccurred(intensity: 0.8) }
         refresh(animated: false)
@@ -135,16 +137,33 @@ final class TableSizePickerView: UIInputView {
         guard window != nil, !entered else { return }
         entered = true
         grid.playEntrance()
+        PuppetVerbs.shared.register(puppetToken) { [weak self] in self?.puppetVerbs() ?? [] }
     }
 
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
+        if newWindow == nil { PuppetVerbs.shared.unregister(puppetToken) }
         if newWindow == nil, !finished {
             finished = true
             stopLink()
             onFinish?(nil, true)
         }
     }
+
+    let puppetToken = UUID()
+    var currentSize: Size { size }
+    /// Neither adding nor gone: the picker still takes a size, Add and Cancel.
+    var isAccepting: Bool { !committing && !finished }
+
+    /// Clamped to the grid's limits, as a drag is.
+    func setSize(rows: Int, columns: Int) {
+        guard isAccepting else { return }
+        size = Size(
+            rows: min(Self.maxRows, max(1, rows)), columns: min(Self.maxColumns, max(1, columns)))
+    }
+
+    func commitFromVerb() { commit() }
+    func cancelFromVerb() { finish(nil) }
 
     private func finish(_ size: Size?) {
         guard !finished else { return }
@@ -344,35 +363,62 @@ final class TableSizePickerView: UIInputView {
     }
 }
 
-// MARK: - Label
+// MARK: - Accessibility and Puppet
 
-final class TableSizeLabelModel: ObservableObject {
-    @Published var size = TableSizePickerView.Size(rows: 2, columns: 2)
-}
-
-/// "3 rows × 4 columns", each number rolling to its new value.
-struct TableSizeLabel: View {
-    @ObservedObject var model: TableSizeLabelModel
-    let localization: Localization
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text("\(model.size.rows)")
-                .contentTransition(.numericText(value: Double(model.size.rows)))
-                .foregroundStyle(Theme.primary)
-            Text(
-                localization.localizedText(
-                    "editor.tablePicker.rows", arguments: ["count": model.size.rows]))
-            Text("×").foregroundStyle(.secondary)
-            Text("\(model.size.columns)")
-                .contentTransition(.numericText(value: Double(model.size.columns)))
-                .foregroundStyle(Theme.primary)
-            Text(
-                localization.localizedText(
-                    "editor.tablePicker.columns", arguments: ["count": model.size.columns]))
+extension TableSizePickerView {
+    /// The grid is one drag surface: to VoiceOver it is a single "Table size" element whose
+    /// value is the size, with actions to add or remove a row or a column.
+    fileprivate func setUpAccessibility() {
+        scroll.isAccessibilityElement = true
+        scroll.accessibilityLabel = localization.localizedText("editor.tablePicker.size")
+        scroll.accessibilityValue = spokenSize
+        func action(_ key: String, rows: Int, columns: Int) -> UIAccessibilityCustomAction {
+            UIAccessibilityCustomAction(name: localization.localizedText(key)) { [weak self] _ in
+                guard let self else { return false }
+                self.setSize(
+                    rows: self.currentSize.rows + rows, columns: self.currentSize.columns + columns)
+                return true
+            }
         }
-        .font(.headline.monospacedDigit())
-        .lineLimit(1)
-        .fixedSize()
+        scroll.accessibilityCustomActions = [
+            action("editor.tablePicker.addRow", rows: 1, columns: 0),
+            action("editor.tablePicker.removeRow", rows: -1, columns: 0),
+            action("editor.tablePicker.addColumn", rows: 0, columns: 1),
+            action("editor.tablePicker.removeColumn", rows: 0, columns: -1),
+        ]
+    }
+
+    var spokenSize: String {
+        let rows = currentSize.rows
+        let columns = currentSize.columns
+        let rowWord = localization.localizedText(
+            "editor.tablePicker.rows", arguments: ["count": rows])
+        let columnWord = localization.localizedText(
+            "editor.tablePicker.columns", arguments: ["count": columns])
+        return "\(rows) \(rowWord), \(columns) \(columnWord)"
+    }
+
+    /// The picker's controls as Puppet verbs, through the same handlers: the grid has no
+    /// control per cell, so SetTableSize sets what a drag would.
+    fileprivate func puppetVerbs() -> [PuppetVerbs.Verb] {
+        guard isAccepting else { return [] }
+        return [
+            .init("SetTableSize", required: ["rows", "columns"], integers: ["rows", "columns"]) {
+                [weak self] arguments in
+                guard let self else { return [:] }
+                self.setSize(
+                    rows: (arguments["rows"] as? Int) ?? self.currentSize.rows,
+                    columns: (arguments["columns"] as? Int) ?? self.currentSize.columns)
+                return ["rows": self.currentSize.rows, "columns": self.currentSize.columns]
+            },
+            .init("AddTable", controls: ["editor.tablePicker.add"]) { [weak self] _ in
+                self?.commitFromVerb()
+                return [:]
+            },
+            .init("CancelTablePicker", controls: ["common.actions.cancel"]) { [weak self] _ in
+                self?.cancelFromVerb()
+                return [:]
+            },
+        ]
     }
 }

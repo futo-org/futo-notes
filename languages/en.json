@@ -648,7 +648,12 @@
             "one": "column",
             "other": "columns"
           }
-        }
+        },
+        "size": "Table size",
+        "addRow": "Add row",
+        "removeRow": "Remove row",
+        "addColumn": "Add column",
+        "removeColumn": "Remove column"
       }
     },
     "sync": {

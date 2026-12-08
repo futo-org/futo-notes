@@ -49,6 +49,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -144,7 +149,7 @@ internal fun TableSizePicker(
                 state.set(arguments.getInt("rows"), arguments.getInt("columns"))
                 mapOf("rows" to state.size.rows, "columns" to state.size.columns)
             },
-            PuppetVerb("AddTable") { commit() },
+            PuppetVerb("AddTable", controls = listOf("editor.tablePicker.add")) { commit() },
             PuppetVerb("CancelTablePicker", controls = listOf("common.actions.cancel")) { onCancel() },
         )
     }
@@ -243,8 +248,28 @@ private fun TableSizeGrid(
     }
     LaunchedEffect(state.size) { grid.update(state.size, animate = !reduceMotion) }
 
+    val localization = LocalLocalization.current
+    // One drag surface: to TalkBack a single "Table size" with the size as its state and actions to add or remove a
+    // row or a column, clamped as a drag is.
+    val size = state.size
+    val spoken = "${size.rows} " + localization.localizedText("editor.tablePicker.rows", mapOf("count" to size.rows)) +
+        ", ${size.columns} " + localization.localizedText("editor.tablePicker.columns", mapOf("count" to size.columns))
+    fun action(key: String, rows: Int, columns: Int) = CustomAccessibilityAction(localization.localizedText(key)) {
+        if (!state.committing) state.set(state.size.rows + rows, state.size.columns + columns)
+        !state.committing
+    }
     Box(
         modifier
+            .semantics {
+                contentDescription = localization.localizedText("editor.tablePicker.size")
+                stateDescription = spoken
+                customActions = listOf(
+                    action("editor.tablePicker.addRow", 1, 0),
+                    action("editor.tablePicker.removeRow", -1, 0),
+                    action("editor.tablePicker.addColumn", 0, 1),
+                    action("editor.tablePicker.removeColumn", 0, -1),
+                )
+            }
             .clipToBounds()
             .onSizeChanged { viewport = it; grid.viewport = it }
             .tableSizeDrag(state, grid, metrics, scope, animate = !reduceMotion) {

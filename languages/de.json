@@ -648,7 +648,12 @@
             "one": "Spalte",
             "other": "Spalten"
           }
-        }
+        },
+        "size": "Tabellengröße",
+        "addRow": "Zeile hinzufügen",
+        "removeRow": "Zeile entfernen",
+        "addColumn": "Spalte hinzufügen",
+        "removeColumn": "Spalte entfernen"
       }
     },
     "sync": {
