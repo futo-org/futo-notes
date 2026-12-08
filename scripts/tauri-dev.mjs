@@ -84,7 +84,9 @@ if (existsSync(cargoOutputDir)) {
   }
 }
 
-// Linux runs under XWayland by default. WebKitGTK here is GTK3, which on Wayland only
+// The dev app runs under XWayland by default; packaged builds run native Wayland
+// (platform_integration.rs). Dev stays here because on native Wayland one `just puppet`
+// key chord reaches the page twice. WebKitGTK here is GTK3, which on Wayland only
 // renders at whole-number scales: at a fractional display scale (1.6x) it draws at 2x and
 // the compositor shrinks the window, softening every glyph edge. Under XWayland (KDE with
 // "apply scaling themselves") it draws at the true scale. FUTO_DEV_WAYLAND=1 runs native

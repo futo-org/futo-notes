@@ -21,8 +21,8 @@
 // a no-op `:` command (a command, not a comment, so a hook whose forced line
 // is the only one in an if branch stays valid shell) and leave GDK_BACKEND unset: the app picks the backend itself
 // before GTK starts (platform_integration.rs), the same way for deb, rpm and
-// AppImage — X11 first, but Wayland first on NVIDIA, where XWayland left the
-// window blank — and a user's own GDK_BACKEND still wins. Native Wayland needs
+// AppImage — native Wayland first, X11 where there is no Wayland compositor —
+// and a user's own GDK_BACKEND still wins. Native Wayland needs
 // the bundled library removed above.
 //
 // 3. tauri-bundler's AppRun points LD_LIBRARY_PATH into the AppImage, and the
