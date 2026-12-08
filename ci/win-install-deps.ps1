@@ -52,11 +52,11 @@ Write-Host "VM clock (UTC): $((Get-Date).ToUniversalTime().ToString('o'))"
 # refused its own index. Set the clock from a web server's Date header, which
 # needs no time service and works whatever the VM thinks its time zone is.
 try {
-    $head = Invoke-WebRequest -Uri "https://www.microsoft.com" -Method Head -UseBasicParsing
+    $head = Invoke-WebRequest -Uri "https://www.microsoft.com" -Method Head -UseBasicParsing -TimeoutSec 15
     $real = [DateTimeOffset]::Parse($head.Headers["Date"]).UtcDateTime
     $skew = ((Get-Date).ToUniversalTime() - $real).TotalSeconds
     Write-Host "Real time (UTC): $($real.ToString('o')), VM clock is off by $([int]$skew) s"
-    if ([Math]::Abs($skew) -gt 60) {
+    if ([Math]::Abs($skew) -gt 900) {
         Set-Date -Date $real.ToLocalTime() | Out-Null
         Write-Host "VM clock set (UTC): $((Get-Date).ToUniversalTime().ToString('o'))"
     }
