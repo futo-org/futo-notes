@@ -26,6 +26,16 @@ function isLinuxAgent(): boolean {
   );
 }
 
+// The tab number 1..9 a key names: its character, or, on a layout whose digit
+// row needs Shift (French AZERTY types & é " ' ( there), the key's place, as
+// browsers and the editor's Mod+Alt+digit read it. None under AltGr, which
+// types a character (# { [ on AZERTY).
+function tabNumberKey(event: KeyboardEvent): number | null {
+  if (event.isComposing || event.getModifierState('AltGraph')) return null;
+  const digit = /^[1-9]$/.test(event.key) ? event.key : /^Digit([1-9])$/.exec(event.code)?.[1];
+  return digit === undefined ? null : Number(digit);
+}
+
 // Jump to tab N (tabs.md). 9 always jumps to the last tab regardless of count.
 function activateTabByNumber(position: number): void {
   if (position === 9) tabsStore.activateLast();
@@ -116,16 +126,17 @@ export function registerNotesShellShortcuts(deps: NotesShellShortcutDeps): () =>
     }
     // Alt+1..9 on Linux, as Firefox and Chrome there bind it. Ctrl+1..9 below
     // still works too, as it does in Chrome on Linux.
+    const tabNumber = tabNumberKey(event);
     if (
       isLinuxAgent() &&
       event.altKey &&
       !event.ctrlKey &&
       !event.metaKey &&
       !event.shiftKey &&
-      /^[1-9]$/.test(event.key)
+      tabNumber !== null
     ) {
       event.preventDefault();
-      activateTabByNumber(Number(event.key));
+      activateTabByNumber(tabNumber);
       return;
     }
 
@@ -166,9 +177,9 @@ export function registerNotesShellShortcuts(deps: NotesShellShortcutDeps): () =>
     } else if (key === 'q' && !isMacAgent()) {
       event.preventDefault();
       runCommand('quit-app', deps);
-    } else if (/^[1-9]$/.test(event.key)) {
+    } else if (tabNumber !== null) {
       event.preventDefault();
-      activateTabByNumber(Number(event.key));
+      activateTabByNumber(tabNumber);
     }
   }
 

@@ -156,6 +156,31 @@ describe('registerNotesShellShortcuts', () => {
     expect(tabsStore.activeTab.noteId).toBe(switches ? 'c' : 'b');
   });
 
+  // French AZERTY: the digit row types & é " ' ( - è _ ç unshifted, so the
+  // tab chords name the key by its place, as the editor's Mod+Alt+digit do.
+  // AltGr on those keys types # { [ | ` \ ^ and must reach the note.
+  it('jumps to a tab by the digit key’s place on a layout whose digits need Shift', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15',
+    );
+    tabsStore.openNote('a', 'current');
+    tabsStore.openNote('b', 'foreground');
+    tabsStore.openNote('c', 'foreground');
+
+    expect(press('&', { code: 'Digit1', ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(tabsStore.activeTab.noteId).toBe('a');
+    expect(press('é', { code: 'Digit2', altKey: true }).defaultPrevented).toBe(true);
+    expect(tabsStore.activeTab.noteId).toBe('b');
+    expect(press('ç', { code: 'Digit9', ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(tabsStore.activeTab.noteId).toBe('c');
+
+    const altGr = { code: 'Digit3', modifierAltGraph: true } as Partial<KeyboardEventInit>;
+    expect(press('#', { ...altGr, altKey: true }).defaultPrevented).toBe(false);
+    expect(press('#', { ...altGr, ctrlKey: true, altKey: true }).defaultPrevented).toBe(false);
+    expect(press('#', { ...altGr, ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(tabsStore.activeTab.noteId).toBe('c');
+  });
+
   it('unsubscribes from the menu on dispose', () => {
     stop();
     expect(menuHandlers).toHaveLength(0);
