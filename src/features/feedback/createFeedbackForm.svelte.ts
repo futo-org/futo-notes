@@ -117,10 +117,9 @@ export function createFeedbackForm(onsent: () => void) {
       message = '';
       saveOrClear(DRAFT_KEY, '');
       onsent();
-    } catch (cause) {
-      error = localizedText('feedback.sendFailed', {
-        reason: (cause as Error)?.message ?? String(cause),
-      });
+    } catch {
+      // No reason after it: the browser's and the server's reasons are English text.
+      error = localizedText('feedback.sendFailedRetry');
     } finally {
       sending = false;
     }

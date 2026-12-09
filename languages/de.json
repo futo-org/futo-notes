@@ -1373,7 +1373,6 @@
       "sentThanks": "Danke. Wir lesen es.",
       "screenshotsTooLarge": "Einige Screenshots waren zu groß zum Senden.",
       "attachFailed": "Dieses Bild konnte nicht angehängt werden: {reason}",
-      "sendFailed": "Senden fehlgeschlagen: {reason}",
       "sendFailedRetry": "Senden fehlgeschlagen. Überprüfe deine Verbindung und versuche es erneut.",
       "stagingServer": "An den Staging-Server senden"
     }

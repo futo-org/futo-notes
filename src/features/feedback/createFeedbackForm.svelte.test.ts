@@ -109,7 +109,8 @@ describe('createFeedbackForm', () => {
     await form.send();
 
     expect(form.message).toBe('still here');
-    expect(form.error).toContain('could not reach the server');
+    // The catalog's own sentence, with no system or server reason (English text) inside it.
+    expect(form.error).toBe('Could not send that. Check your connection and try again.');
     expect(onsent).not.toHaveBeenCalled();
     expect(savedDraft()).toBe('still here');
   });

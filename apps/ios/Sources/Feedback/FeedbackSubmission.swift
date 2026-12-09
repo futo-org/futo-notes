@@ -16,12 +16,10 @@ enum FeedbackSubmission {
 
     private static var feedbackApiUrl: URL { CrashlogEndpoint.url("/api/feedback") }
 
-    struct Failed: LocalizedError {
+    /// The collector was unreachable (`status` nil) or answered with an error status. The form
+    /// shows one localized message for either; this is never shown to the user.
+    struct Failed: Error {
         let status: Int?
-        var errorDescription: String? {
-            guard let status else { return "Could not reach the server." }
-            return "The server refused it (HTTP \(status))."
-        }
     }
 
     static func body(message: String, images: [Data], email: String? = nil) -> [String: Any] {

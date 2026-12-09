@@ -1373,7 +1373,6 @@
       "sentThanks": "Thanks. We'll read it.",
       "screenshotsTooLarge": "Some screenshots were too large to send.",
       "attachFailed": "Could not attach that image: {reason}",
-      "sendFailed": "Could not send that: {reason}",
       "sendFailedRetry": "Could not send that. Check your connection and try again.",
       "stagingServer": "Send to the staging server"
     },

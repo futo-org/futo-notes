@@ -286,8 +286,8 @@ struct FeedbackView: View {
             store.showTransient(LocalizedMessage("feedback.sentThanks"))
             dismiss()
         } catch {
-            errorMessage = localization.localizedText(
-                "feedback.sendFailed", arguments: ["reason": error.localizedDescription])
+            // No reason after it: a system or server reason would be English text.
+            errorMessage = localization.localizedText("feedback.sendFailedRetry")
         }
         sending = false
     }

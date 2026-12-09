@@ -1375,7 +1375,6 @@
       "sentThanks": "Merci. Nous lirons votre message.",
       "screenshotsTooLarge": "Certaines captures d’écran étaient trop volumineuses pour être envoyées.",
       "attachFailed": "Impossible de joindre cette image : {reason}",
-      "sendFailed": "Impossible d’envoyer ce message : {reason}",
       "sendFailedRetry": "Impossible d’envoyer ce message. Vérifiez votre connexion et réessayez.",
       "stagingServer": "Envoyer au serveur de préproduction"
     }
