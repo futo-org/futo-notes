@@ -140,9 +140,9 @@ extension TextFirstEditorController {
         return (end.location == NSNotFound ? text.length : end.location) - from
     }
 
-    func block(_ command: EditorBlockCommand) {
+    func block(_ command: EditorBlockCommand, then: (() -> Void)? = nil) {
         let range = Self.range(effectiveSelection)
-        runCommand("block command") { session, expected in
+        runCommand("block command", then: then) { session, expected in
             try session.blockCommandUtf16(expected: expected, range: range, command: command)
         }
     }
@@ -161,7 +161,14 @@ extension TextFirstEditorController {
             self.textView.inputView = nil
             if !fromWindow { self.textView.reloadInputViews() }
             guard let size, !self.closed, !self.engineBusy else { return }
-            self.block(.table(rows: UInt16(size.rows), columns: UInt16(size.columns)))
+            // The engine leaves the caret in the header's first cell: open its field there, as a
+            // tap on that cell would.
+            self.block(.table(rows: UInt16(size.rows), columns: UInt16(size.columns))) {
+                [weak self] in
+                guard let self, !self.closed else { return }
+                self.openCellEditorAtSelection()
+                self.cellEditor?.scrollCellIntoView()
+            }
         }
         textView.inputView = picker
         textView.reloadInputViews()

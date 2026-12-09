@@ -277,5 +277,22 @@
         @Test func theToolbarLeavesOutTheTextControl() {
             #expect(TextFirstEditorController.hiddenToolbarItems == ["paragraph"])
         }
+
+        /// The table picker's Add puts the caret in the header's first cell with its field
+        /// open, as a tap on that cell would (mobile/toolbar.md).
+        @Test func addingATableFromThePickerOpensItsFirstHeaderCell() async throws {
+            let h = TextFirstHarness("top text")
+            h.select(8, 8)
+            tap(h, "table")
+            let picker = try #require(h.tv.inputView as? TableSizePickerView)
+            picker.setSize(rows: 3, columns: 3)
+            picker.commitFromVerb()
+            #expect(await h.until { h.source.contains("| --- | --- | --- |") })
+            #expect(h.tv.inputView == nil)
+            let editor = try #require(h.controller.cellEditor)
+            #expect(editor.cell?.row == 0 && editor.cell?.column == 0)
+            #expect(editor.field.superview === h.tv && editor.field.isFirstResponder)
+            #expect(h.controller.divergences.isEmpty)
+        }
     }
 #endif
