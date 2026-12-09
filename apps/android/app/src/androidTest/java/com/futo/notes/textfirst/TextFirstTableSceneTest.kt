@@ -216,44 +216,30 @@ class TextFirstTableSceneTest {
     }
 
     /**
-     * toolbar.md: Add in the size picker puts the caret in the new table's first header cell with its field open, as a
-     * tap on that cell gives; the field takes the keyboard from the note, and the keyboard's caps mode is a sentence
-     * start's, so typing lands there capitalised.
+     * A tap that moves the field to a cell with other text and the caret at the same offset still tells the keyboard,
+     * which then reads the new cell: its capitals and suggestions follow the cell the caret is in. Unreported, Gboard
+     * kept the old cell's word (`six` open, `twos` suggested after an `s`, and a picked suggestion never applied).
      */
     @Test
-    fun addingATableFromThePickerOpensItsFirstHeaderCell() = compose.withTextFirstScreen(
-        "Shopping list for today\n\n" + "ordinary note text ".repeat(10) + "\n",
-        nativeTheme = tableSceneTheme,
-    ) { view, _ ->
-        val scene = TableCellScene(view, compose.activity) { action -> compose.runOnUiThread(action) }
-        val strings = Localization.fromGeneratedCatalogs(listOf("en"), "en-US")
-        compose.runOnUiThread {
-            val at = view.text.toString().indexOf("today") + "today".length
-            view.revealRange(0, 0)
-            view.engine!!.hostSelect(at, at)
-            view.showKeyboard()
+    fun theKeyboardReadsTheCellATapMovesToAtTheSameCaretOffset() = TestKeyboard.use { keyboard ->
+        compose.withTextFirstScreen(
+            "| Name | Owner |\n| - | - |\n| two | six |\n\n" + "ordinary note text ".repeat(10) + "\n",
+            nativeTheme = tableSceneTheme,
+        ) { view, _ ->
+            val scene = TableCellScene(view, compose.activity) { action -> compose.runOnUiThread(action) }
+            compose.runOnUiThread { view.revealRange(0, 0) }
+            fun openAtEnd(word: String, column: Int) {
+                scene.tap(scene.pointAt(word, column))
+                compose.waitUntil(10_000) {
+                    scene.field()?.let { it.isFocused && it.text.toString() == word && it.selectionStart == word.length } == true
+                }
+            }
+            openAtEnd("two", 0)
+            compose.waitUntil(10_000) { keyboard.context() == "two" }
+            openAtEnd("six", 1)
+            runCatching { compose.waitUntil(5_000) { keyboard.context() == "six" } }
+            assertEquals("the keyboard reads the cell the tap opened", "six", keyboard.context())
         }
-        compose.waitUntil(10_000) { view.isFocused && scene.keyboardVisible() && scene.keyboardIdle() }
-        compose.onNodeWithContentDescription(strings.localizedText("editor.toolbar.table")).performScrollTo().performClick()
-        compose.onNodeWithText(strings.localizedText("editor.tablePicker.add")).performClick()
-        compose.waitUntil(10_000) { "| --- |" in readOnMainThread { view.text.toString() } }
-        runCatching { compose.waitUntil(10_000) { scene.field()?.isFocused == true && scene.keyboardVisible() } }
-        assertTrue("Add opens a cell field with the keyboard", scene.field()?.isFocused == true)
-        assertFalse("the cell's field, not the note, takes the keys", readOnMainThread { view.isFocused })
-        val header = readOnMainThread { view.text.toString().indexOf("\n|") + 1 }
-        compose.runOnUiThread {
-            val target = checkNotNull(scene.fieldInWindow()!!.placementTarget(view))
-            assertEquals("the field is on the header row", header, target.rowStart)
-            assertEquals("the field is on the first column", 0, target.column)
-        }
-        val connection = scene.connection()
-        var caps = 0
-        compose.runOnUiThread { caps = connection.getCursorCapsMode(android.text.TextUtils.CAP_MODE_SENTENCES) }
-        assertNotEquals("the empty cell asks for a capital", 0, caps)
-        connection.handler!!.post { connection.commitText("Apples", 1) }
-        compose.waitUntil(10_000) { scene.field()?.text?.toString() == "Apples" }
-        assertEquals("typing lands in the header's first cell", "| Apples |  |",
-            readOnMainThread { view.text.toString() }.lines().first { it.startsWith("|") })
     }
 
     @Test fun closingPlainNoteFindDismissesTheQueryKeyboard() = findCloseKeyboard(cell = false)

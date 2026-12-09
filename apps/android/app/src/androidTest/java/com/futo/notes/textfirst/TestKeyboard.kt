@@ -10,7 +10,7 @@ import androidx.core.content.ContextCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
@@ -29,23 +29,32 @@ internal class TestKeyboard private constructor() {
      * `\t` and `\n` as the Tab and Enter keys; returns once every character has been sent.
      */
     fun type(text: String, imeAction: Int) {
+        val answer = ask(Intent(TestKeyboardService.ACTION_TYPE).putExtra(TestKeyboardService.EXTRA_TEXT, text)
+            .putExtra(TestKeyboardService.EXTRA_ACTION, imeAction), TestKeyboardService.ACTION_TYPED)
+        assertEquals("the test keyboard was never bound to a field with action $imeAction", text.length,
+            answer.getIntExtra(TestKeyboardService.EXTRA_SENT, -1))
+    }
+
+    /**
+     * The text before the caret as the keyboard last read it, on binding and on each cursor update the field reported:
+     * what a keyboard's capitals and suggestions follow.
+     */
+    fun context(): String? = ask(Intent(TestKeyboardService.ACTION_READ), TestKeyboardService.ACTION_READ_REPLY)
+        .getStringExtra(TestKeyboardService.EXTRA_CONTEXT)
+
+    private fun ask(command: Intent, replyAction: String): Intent {
         val app = instrumentation.targetContext
-        val sent = AtomicInteger(-1)
+        val answer = AtomicReference<Intent>()
         val done = CountDownLatch(1)
         val reply = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                sent.set(intent.getIntExtra(TestKeyboardService.EXTRA_SENT, -1))
-                done.countDown()
-            }
+            override fun onReceive(context: Context, intent: Intent) { answer.set(intent); done.countDown() }
         }
-        ContextCompat.registerReceiver(app, reply, IntentFilter(TestKeyboardService.ACTION_TYPED), ContextCompat.RECEIVER_EXPORTED)
+        ContextCompat.registerReceiver(app, reply, IntentFilter(replyAction), ContextCompat.RECEIVER_EXPORTED)
         try {
-            app.sendBroadcast(Intent(TestKeyboardService.ACTION_TYPE).setPackage(instrumentation.context.packageName)
-                .putExtra(TestKeyboardService.EXTRA_TEXT, text)
-                .putExtra(TestKeyboardService.EXTRA_ACTION, imeAction)
+            app.sendBroadcast(command.setPackage(instrumentation.context.packageName)
                 .putExtra(TestKeyboardService.EXTRA_REPLY_TO, app.packageName))
             assertTrue("the test keyboard never answered", done.await(30, TimeUnit.SECONDS))
-            assertEquals("the test keyboard was never bound to a field with action $imeAction", text.length, sent.get())
+            return answer.get()
         } finally { app.unregisterReceiver(reply) }
     }
 

@@ -25,13 +25,26 @@ public class TestKeyboardService extends InputMethodService {
     static final String EXTRA_ACTION = "imeAction";
     static final String EXTRA_REPLY_TO = "replyTo";
     static final String EXTRA_SENT = "sent";
+    static final String ACTION_READ = "com.futo.notes.test.KEYBOARD_READ";
+    static final String ACTION_READ_REPLY = "com.futo.notes.test.KEYBOARD_READ_REPLY";
+    static final String EXTRA_CONTEXT = "context";
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    /**
+     * The text before the caret as this keyboard last read it: on binding to a field and on every cursor update, as a
+     * keyboard re-reads what its capitals and suggestions follow. A change the field never reports leaves it stale.
+     */
+    private String readContext;
     private final BroadcastReceiver commands = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            String text = intent.getStringExtra(EXTRA_TEXT);
             String replyTo = intent.getStringExtra(EXTRA_REPLY_TO);
-            if (text == null || replyTo == null) return;
+            if (replyTo == null) return;
+            if (ACTION_READ.equals(intent.getAction())) {
+                sendBroadcast(new Intent(ACTION_READ_REPLY).setPackage(replyTo).putExtra(EXTRA_CONTEXT, readContext));
+                return;
+            }
+            String text = intent.getStringExtra(EXTRA_TEXT);
+            if (text == null) return;
             int action = intent.getIntExtra(EXTRA_ACTION, EditorInfo.IME_ACTION_UNSPECIFIED);
             whenBound(action, SystemClock.uptimeMillis() + 10_000, text, replyTo);
         }
@@ -40,6 +53,7 @@ public class TestKeyboardService extends InputMethodService {
     @Override public void onCreate() {
         super.onCreate();
         IntentFilter filter = new IntentFilter(ACTION_TYPE);
+        filter.addAction(ACTION_READ);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(commands, filter, Context.RECEIVER_EXPORTED);
         else registerReceiver(commands, filter);
     }
@@ -57,6 +71,23 @@ public class TestKeyboardService extends InputMethodService {
         View view = new View(this);
         view.setMinimumHeight((int) (48 * getResources().getDisplayMetrics().density));
         return view;
+    }
+
+    @Override public void onStartInput(EditorInfo attribute, boolean restarting) {
+        super.onStartInput(attribute, restarting);
+        readContext();
+    }
+
+    @Override public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
+            int candidatesStart, int candidatesEnd) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
+        readContext();
+    }
+
+    private void readContext() {
+        InputConnection connection = getCurrentInputConnection();
+        CharSequence before = connection == null ? null : connection.getTextBeforeCursor(64, 0);
+        readContext = before == null ? null : before.toString();
     }
 
     /** Waits for the field the keyboard is bound to to have [action] (a table cell's is IME_ACTION_NONE). */

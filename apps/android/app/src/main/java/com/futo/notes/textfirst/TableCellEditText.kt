@@ -121,14 +121,15 @@ internal class TableCellEditText(context: Context, private val editor: EditorEng
         // cell from the engine on every call, and the selection set above reaches the keyboard as a caret move, after
         // which it re-reads its context (capitalisation, suggestions). A restart here dropped every key the keyboard
         // sent before it rebound, since this update trails the keys the engine has already taken.
-        if (moved && sameText && caretBefore == (selectionStart to selectionEnd)) reportMoveWithSameCaret()
+        if (moved && caretBefore == (selectionStart to selectionEnd)) reportMoveWithSameCaret()
     }
 
     /**
-     * A move that leaves the field's text and caret as they were (an empty cell to an empty one) would tell the keyboard
-     * nothing, since the framework passes on only a selection that differs from the last it reported: it would keep the
-     * old cell's context (no capital at the new cell's start). An empty composing mark first, then the field's own
-     * state, reach it as two cursor updates.
+     * A move that leaves the caret at the same offset (an empty cell to an empty one, a tap from the end of `two` to the
+     * end of `six`) would tell the keyboard nothing: the framework sends it no text, and passes on only a selection that
+     * differs from the last it reported. It would keep the old cell's context: no capital at the new cell's start,
+     * suggestions for the old cell's word. An empty composing mark first, then the field's own state, reach it as two
+     * cursor updates, after which it reads the new cell.
      */
     private fun reportMoveWithSameCaret() {
         val imm = context.getSystemService(InputMethodManager::class.java)
