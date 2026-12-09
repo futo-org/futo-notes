@@ -158,8 +158,23 @@ describe('createFeedbackForm', () => {
     form.setMessage('kept');
     await form.attachImages();
 
-    expect(form.error).toContain('picker exploded');
+    // The catalog's own sentence, with no system reason (English text) inside it.
+    expect(form.error).toBe('Could not attach that image. Try a different one.');
     expect(form.message).toBe('kept');
+  });
+
+  it('reports an image that cannot be read or converted in the same sentence', async () => {
+    const form = createFeedbackForm(() => {});
+    // Tauri's file plugin rejects with a bare string.
+    pickImages.mockRejectedValueOnce('failed to open file: No such file or directory (os error 2)');
+    await form.attachImages();
+    expect(form.error).toBe('Could not attach that image. Try a different one.');
+
+    // A HEIC is converted to JPEG first; a decode failure is the browser's English text.
+    pickImages.mockResolvedValueOnce([{ bytes: new ArrayBuffer(8), extension: 'heic' }]);
+    await form.attachImages();
+    expect(form.error).toBe('Could not attach that image. Try a different one.');
+    expect(form.attachments).toHaveLength(0);
   });
 
   it('caps the message at the length the server accepts', () => {

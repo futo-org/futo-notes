@@ -1351,7 +1351,7 @@
       "sending": "전송 중…",
       "sentThanks": "감사합니다. 보내주신 의견을 읽어보겠습니다.",
       "screenshotsTooLarge": "일부 스크린샷이 너무 커서 보내지 못했습니다.",
-      "attachFailed": "이미지를 첨부하지 못했습니다: {reason}",
+      "attachFailedTryAnother": "이미지를 첨부하지 못했습니다. 다른 이미지를 선택하세요.",
       "sendFailedRetry": "보내지 못했습니다. 연결 상태를 확인한 후 다시 시도하세요.",
       "stagingServer": "스테이징 서버로 보내기"
     }

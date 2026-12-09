@@ -82,12 +82,11 @@ export function createFeedbackForm(onsent: () => void) {
       }
       attachments = [...attachments, ...added];
     } catch (cause) {
+      // No reason after it: the file plugin's and the image decoder's reasons are English text.
       error =
         cause instanceof ImageTooLargeError
           ? localizedText('feedback.screenshotsTooLarge')
-          : localizedText('feedback.attachFailed', {
-              reason: (cause as Error)?.message ?? String(cause),
-            });
+          : localizedText('feedback.attachFailedTryAnother');
     }
   }
 

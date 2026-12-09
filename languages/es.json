@@ -1372,7 +1372,7 @@
       "sending": "Enviando…",
       "sentThanks": "Gracias. Lo leeremos.",
       "screenshotsTooLarge": "Algunas capturas de pantalla eran demasiado grandes para enviarlas.",
-      "attachFailed": "No se pudo adjuntar esa imagen: {reason}",
+      "attachFailedTryAnother": "No se pudo adjuntar esa imagen. Prueba con otra.",
       "sendFailedRetry": "No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.",
       "stagingServer": "Enviar al servidor de pruebas"
     }
