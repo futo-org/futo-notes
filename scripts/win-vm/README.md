@@ -54,8 +54,9 @@ Arch: `qemu-desktop edk2-ovmf swtpm libisoburn`). `launch-vm.sh` finds either di
   contention from a parallel grabber) and ffmpeg stitches them.
 - **Two app builds.** For the installer and clean-machine launch, the signed NSIS `.exe`
   CI builds only in release and prerelease tag pipelines (`windows:sign` in `ci/windows.yml`). For anything else, a
-  debug build cross-compiled on the Linux host with `cargo xwin`, its C runtime linked
-  statically so a clean guest runs it without vc_redist.
+  debug build cross-compiled on the Linux host with `cargo xwin`. tauri-build's static
+  VC runtime (`staticVCRuntime`, on by default) links the VC runtime into it and leaves the
+  UCRT, part of Windows, dynamic, so a clean guest runs it without vc_redist.
 
 ## Quick start
 
@@ -76,8 +77,7 @@ ssh -p 2222 Quickemu@localhost hostname     # remote shell is PowerShell
 
 # A debug build: it embeds dist/, so build the web app first.
 pnpm run build
-CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-feature=+crt-static" \
-  cargo xwin build -p futo-notes-tauri --target x86_64-pc-windows-msvc
+cargo xwin build -p futo-notes-tauri --target x86_64-pc-windows-msvc
 ssh -p 2222 Quickemu@localhost 'mkdir -Force C:\futo'
 scp -P 2222 target/x86_64-pc-windows-msvc/debug/futo-notes-tauri.exe Quickemu@localhost:/C:/futo/
 # A GUI app started over ssh runs in session 0, where nothing is shown: start it in the
@@ -131,9 +131,11 @@ which strips the quotes inside an argument it hands a program: write JSON there 
   to the installed disk. (The 25H2 setup once needed a click past "Select keyboard
   settings"; the answer file's WinPE language settings skip that screen.)
 - A **clean Win11 lacks the MSVC runtime** — without the bundled vc_redist the app dies
-  on launch with `MSVCP140_1.dll not found` (fix on branch `fix/windows-vcredist`); a
-  debug build linked without `+crt-static` exits `0xC0000135` (VCRUNTIME140.dll).
+  on launch with `MSVCP140_1.dll not found` (fix on branch `fix/windows-vcredist`).
   Win11 25H2 *does* ship the WebView2 runtime, so the editor renders.
+- Do not add `+crt-static` to this build: `cargo xwin` then passes
+  `-nodefaultlib:ucrt` while tauri-build passes `/NODEFAULTLIB:libucrt.lib`, so no UCRT
+  links and `lld-link` fails with undefined `wcslen`, `strlen`, `roundf` and the like.
 - `scp` into the guest takes `/C:/path`: a plain `C:/path` reported nothing and the file
   was not there.
 - QEMU left-modifier qcodes are `shift`/`ctrl`/`alt` (not `shift_l`/`alt_l`); the

@@ -66,7 +66,8 @@ open dialog`. A context menu is not: a click outside it closes it and still land
 `SubmitNewFolder`. Any modal: `DismissDialog` (its Cancel, Escape or the backdrop); a
 confirmation: `ConfirmDialog` too. Settings: `CloseSettings`, `SetTheme`,
 `ToggleLanguageOptions {tag?}` (then, while the list is open, `SetLanguage {tag?}`),
-`SetNotesDirectory {path, answer?}`, `ResetNotesDirectory {answer?}`, the sync and license
+`SetNotesDirectory {path, answer?}`, `ResetNotesDirectory {answer?}`, `CopyAppVersion` (the
+version line at its foot), the sync and license
 sections below, `ToggleAutoUpdates`, the updates button as `CheckForUpdates`, `InstallUpdate` or
 `RestartToUpdate` (whichever it shows), `ToggleIssueReporting`, `ToggleAlwaysSendReports`,
 `ToggleFeedbackComposer`, `ResetAllNotes {answer?}`, `TestCrash` and `ActivateTestLicense` (`just tauri-dev` only; the latter while unlicensed), `SimulateSyncError
@@ -187,7 +188,8 @@ carries `settings` and `sync` on every screen.
 
 **Both phones.** Feedback composer: `SetFeedbackMessage {message}`, `SetFeedbackEmail {email}`,
 `AttachImage {path}` (a path on the device), `RemoveFeedbackAttachment {index}`, `SendFeedback`,
-`SetStagingCrashlog {enabled}`. Crash dialog: `SetCrashDescription {text}`,
+`SetStagingCrashlog {enabled}`. A note whose save failed: `RetrySave`, `DiscardEdits` (asks
+first: `ConfirmDialog` or `DismissDialog`). Crash dialog: `SetCrashDescription {text}`,
 `SetAlwaysSendCrashReports {enabled}`, `ToggleCrashDetails`, `SendCrashReport`,
 `DiscardCrashReport` (Don't Send also turns reporting off, as on desktop). The crash
 dialog is modal: while it is up its verbs are the only ones offered, and anything else is

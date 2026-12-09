@@ -160,3 +160,20 @@ export async function executeJs(ws, script, opts = {}) {
   const data = await send(ws, 'execute_js', { script }, opts);
   return data?.result ?? data?.data ?? data;
 }
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/**
+ * The PNG bytes in a `capture_native_screenshot` reply: a `data:image/png;base64,` URL or bare
+ * base64, either as the reply itself or under `dataUrl` (macOS adds the dimensions beside it).
+ * Throws unless the bytes are a PNG: decoding the URL whole used to save an unreadable file.
+ */
+export function screenshotPng(data) {
+  const text = typeof data === 'string' ? data : (data?.dataUrl ?? data?.image ?? data?.base64);
+  if (typeof text !== 'string') throw new Error('no image in the capture reply');
+  const png = Buffer.from(text.replace(/^data:[^,]*;base64,/, ''), 'base64');
+  if (!png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
+    throw new Error('the capture is not a PNG');
+  }
+  return png;
+}

@@ -66,8 +66,9 @@ xcrun simctl install "$SIM" "$APP"
 # The debug-only puppet listener (PuppetServer.swift) binds a slot-derived
 # loopback port so parallel worktrees cannot drive each other's simulator.
 # Simulator apps do not inherit this shell's environment; SIMCTL_CHILD_* is how
-# simctl passes it in. Unset means no listener at all.
-PUPPET_PORT=$(node "$ROOT/scripts/lib/slot.mjs" puppet)
+# simctl passes it in. Unset means no listener at all. FUTO_PUPPET_PORT overrides
+# the slot port, as it does for the `just puppet` client.
+PUPPET_PORT="${FUTO_PUPPET_PORT:-$(node "$ROOT/scripts/lib/slot.mjs" puppet)}"
 # The listener's screen reader (PuppetScreenReader.swift) walks the app's accessibility
 # tree, which iOS builds only while this simulator setting is on; with it off every
 # read is empty. The app reads it at launch, so it is set first, on every launch: a new

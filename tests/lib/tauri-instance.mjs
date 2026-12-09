@@ -100,6 +100,14 @@ export async function startDesktopTauriInstance(name, repoRoot, options = {}) {
     );
   }
 
+  // Without a display WebKitGTK exits at startup and this would surface only as a missing bridge
+  // port a minute later; build-desktop-test no longer checks the display, so name it here.
+  if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY)
+    throw new Error(
+      `${name}: no DISPLAY or WAYLAND_DISPLAY to launch the desktop app; ` +
+        'see docs/remote-testing.md for running under a private compositor',
+    );
+
   const logFd = openSync(logFile, 'w');
   const proc = spawn(binaryPath, args, {
     env: {

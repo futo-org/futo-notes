@@ -76,9 +76,21 @@ prints them, `--follow` streams them.
   which is what it does to a person. To just put text in a document, the direct edits
   (`Insert`, `Replace`, `ReplaceLine`; desktop's `AppendLine`, `InsertLine`) read it as
   markdown in one step.
-- **iOS `type` leaves Shift held after a capital letter** for the later keys (papercut
-  pc_7e2c60a86250), and the keyboard autocapitalizes a sentence's first letter. Read `doc`
-  back after typing.
+- **iOS `type` presses Shift once before text holding a capital or shifted symbol.** Without
+  it, a shifted key press (a capital, `?`, `!`) with the software keyboard up latched Shift for
+  every later key, in every field: `"Hi "` landed as `HI `, a later `"cd1"` as `CD!`, `8` as
+  `*`, and an arrow extended the selection. The lone Shift takes that first press. It does
+  not help an app launched after `just qa-claim ios` ran on a simulator that had taken a key
+  press since its boot (a booted pool simulator claimed again, or a second claim of your own):
+  there every shifted key latches Shift, `press Shift-Tab` too, and `"Dd4"` lands as `DD$`.
+  `press Shift` does not release it. `relaunch` does, until the next shifted key latches it
+  again; `just qa-claim ios --reboot`, then `relaunch`, is what ends it, and capitals and
+  `Shift-Tab` then type as sent until that simulator is claimed again. The keyboard also
+  autocapitalizes a sentence's first letter. Read `doc` back after typing.
+- **A hot reload of the desktop editor's code can leave Puppet without the editor.** After an
+  edit under `src/features/editor/desktop/` reloads into a running `just tauri-dev`, the note
+  still shows but `state.editor` reads `{"ready":false}` and editor verbs are refused. Open the
+  note again (`GoHome`, then `OpenNote`) before reading or editing it.
 - **JSON holding an apostrophe goes in double quotes**, its own quotes escaped:
   `do OpenNote "{\"noteId\":\"mom's list\"}"`. The `'\''` and `'"'"'` tricks are refused as
   brace expansion; a refusal's suggested command is already written this way.
@@ -88,19 +100,37 @@ prints them, `--follow` streams them.
 - **A phone's editor queries refuse off the editor screen**: `doc`, `at` and `show {"text"}`
   are 409 from `list` or a folder, where `elements` reads the native rows. `state`, `notes`,
   `search`, `file` and `clipboard` answer everywhere. `events` and `diff` are desktop's.
-- **Android's editor is behind iOS's contract**: no `doc`/`at`/`show {"text"}` (404), `Type`
-  and `Insert` commit through the input connection, missing verbs are 404 not 501.
+- **Android's editor is behind iOS's contract**: `doc` lists only the lines on screen (display
+  lines: offsets, the kind drawn, text; no `md` or runs, which `file` and `state.editor.source`
+  hold), `state.editor.onScreen` says which. There is no `show {"text"}`, `at`, `events` or
+  `diff` (409) and no `ScrollToLine` (404): a `drag` scrolls. `tap {"text"}` matches
+  `elements` rows only, by their text as shown (what `elements` prints, not the source with its line breaks): a body of up to 40 characters whole, a longer
+  one cut to its first 39 characters plus `…`. A word the body's row shows aims at the middle of
+  the body's field, not at the word, and one past the cut is refused 404. To tap a word, give
+  `x`,`y` in dp, not a screenshot's pixels: on a density-2 device screenshot (100, 200) is dp
+  (50, 100). Scale a point on the screenshot by the `elements` width (dp) over the image's
+  width. `Type` and `Insert` commit through the input connection, missing verbs are 404 not 501.
 - Desktop real input (`click`, `drag`, `scroll`, `hover`, `type`, `press`) is handed by the app to its
   own web view, on macOS, Linux and Windows alike. `tap` on desktop refuses and
   names `click`; `click` on a phone refuses and names `tap`. The window need not be focused
   and is never activated, so `state.editor.focused` and `document.hasFocus()` stay false
   while the human is elsewhere; DOM focus still moves, which is what focus bugs are about.
+- **iOS has no double tap.** Each touch reaches iOS 0.4-0.7 s after the last, even in one
+  `axe batch` (it re-reads accessibility and orientation per step): two single taps, so iOS's
+  `tap` refuses a `count`. Word selection by double tap there is an XCUITest's `doubleTap()`;
+  `Select` sets a selection directly. Android's `tap` takes `"count":2` or 3: its taps go from
+  one device shell, 50 ms apart.
 - A desktop `drag` also takes `"path":[[x,y],…]` (out and back), `"count":2` and
   `"shift":true`; once pressed it may go past the window (a drag that scrolls).
 - A desktop `drag` that starts on selected text stays a selection drag: the trace bracket
   cancels `dragstart`, because an OS drag-and-drop begun by synthesized events can only be
   ended by a real mouse-up and wedges the window until then. Text drag-and-drop is therefore
-  the one mouse behaviour `drag` cannot exercise.
+  a mouse behaviour `drag` cannot exercise.
+- On macOS a `drag` on a `draggable` element (a tab, a sidebar row) fires its `dragstart`, then
+  no `dragover`, `drop` or `dragend`: the OS drag session that carries them never runs for a sent
+  drag, so nothing reorders and the page stays mid-drag (a dragged tab keeps its `dragging`
+  class). The trace lists no drag events, so read `show {"ref"}`'s classes. Move a tab with
+  `MoveTab`, a note or folder with `MoveNote`/`MoveFolder`.
 - A desktop right-click where the app shows no menu of its own (in the note, a text field, a
   selection) would open the web view's native text menu (Cut, Copy, Paste, spelling), which no
   read sees and which takes every later click until a person closes it. The trace bracket holds

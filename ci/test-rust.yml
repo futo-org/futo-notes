@@ -56,6 +56,10 @@ test:rust:workspace:
     # and supplies them if this job is moved to an image without baked deps.
     - !reference [.setup-linux-deps, script]
     - !reference [.setup-rust, script]
+    # Same command as `just rust-format-check` and the rust-fmt step of
+    # `just check`: without it here, unformatted Rust landed on main and turned
+    # every later local check red.
+    - cargo fmt --all --check
     # One metadata traversal replaces the former standalone dep-guard job.
     # The workspace tests already contain model conformance coverage.
     - node scripts/check-rust-dependency-boundaries.mjs

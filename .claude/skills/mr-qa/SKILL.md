@@ -160,17 +160,21 @@ rather than hard-coding it):
 ```bash
 model=$(codex debug models | jq -r '.models[].slug' | grep -E '^gpt-[0-9.]+-sol$' | sort -V | tail -1)
 cd .claude/worktrees/mr-<iid>
-codex exec -m "$model" -c model_reasoning_effort=high -s read-only --ephemeral \
+timeout 1200 codex exec -m "$model" -c model_reasoning_effort=high -s read-only --ephemeral \
   -o "<scratchpad>/codex-mr-<iid>.md" \
   "Adversarially review this merge request: \`git diff origin/<target>...HEAD\`. \
 You are a reviewer only — do not edit files. Report only defects that would \
 break behavior, lose or corrupt user data, or open a security hole, each as \
 HIGH|MEDIUM | file:line | one-sentence failure scenario. No style, naming, \
-or nitpicks. If nothing qualifies, reply exactly: NO BLOCKERS" >/dev/null 2>&1
+or nitpicks. If nothing qualifies, reply exactly: NO BLOCKERS" </dev/null >/dev/null 2>&1
 ```
 
 `codex exec review --base` rejects a custom prompt, which is why this uses plain
 `exec`. Run it in the background; read only the `-o` file, never the log.
+Non-interactive `exec` has stalled forever after a successful command (its last
+log line `collab: Wait`), so it is bounded: a run the timeout ends is a Codex
+that couldn't run. Stock macOS has no `timeout`; use `gtimeout` there
+(`docs/agents/shell-probes.md`).
 
 Triage each finding once, by reading the cited code (a Sonnet subagent if
 there are several):

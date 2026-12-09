@@ -177,6 +177,28 @@ class PuppetContractTest {
         }
     }
 
+    /** `clipboard` answered "unknown native editor query" although the route list names it. */
+    @Test
+    fun clipboardAnswersInIosAndDesktopsShapeAndFillsAfterClearing() {
+        var clip: Pair<String, String>? = "word" to ""
+        val device = object : PuppetClipboardAccess {
+            override fun read() = clip
+            override fun clear() { clip = null }
+            override fun write(text: String, html: String) { clip = text to html }
+        }
+        fun ask(args: String) = puppetClipboard(JSONObject(args), device)
+        val read = JSONObject(ask("{}").body).getJSONObject("clipboard")
+        assertEquals(setOf("text", "html"), read.keys().asSequence().toSet())
+        assertEquals("word" to "", read.getString("text") to read.getString("html"))
+        assertEquals("{\"clipboard\":null}", ask("{\"clear\":true}").body)
+        val filled = ask("{\"clear\":true,\"text\":\"a\",\"html\":\"<b>a</b>\"}")
+        assertEquals(200, filled.status)
+        assertEquals("<b>a</b>", JSONObject(filled.body).getJSONObject("clipboard").getString("html"))
+        assertEquals(400, ask("{\"image\":\"iVBOR\"}").status)
+        assertEquals(400, ask("{\"text\":3}").status)
+        assertEquals("a" to "<b>a</b>", clip)
+    }
+
     @Test
     fun theVaultIsEveryNoteAndFolderSortedWithTimesOnlyWhenAsked() {
         val vault = PuppetContract.vault(listOf("b", "a/c"), listOf("z", "a"))

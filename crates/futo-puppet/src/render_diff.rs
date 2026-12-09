@@ -70,11 +70,20 @@ pub(crate) fn render_diff_facts(diff: &Value) -> String {
             selection_text(&selection[1])
         ));
     }
+    for moved in diff["scrolled"].as_array().into_iter().flatten() {
+        out.push_str(&format!(
+            "scrolled {}: {} → {}\n",
+            moved["section"].as_str().unwrap_or("?"),
+            moved["from"].as_str().unwrap_or("?"),
+            moved["to"].as_str().unwrap_or("?")
+        ));
+    }
     out.push_str(&app::render(diff));
     // A part of the diff with no rendering of its own, as itself: nothing is dropped. The
     // snapshot ids are the receipt header's.
-    const RENDERED: [&str; 9] = [
+    const RENDERED: [&str; 10] = [
         "screen",
+        "scrolled",
         "doc",
         "selection",
         "state",

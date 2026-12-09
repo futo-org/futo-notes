@@ -221,8 +221,9 @@ fn keys(request: &Keys, mod_is_meta: bool) -> Result<Vec<Key>, String> {
 }
 
 /// macOS: the virtual key code, the characters, and the characters ignoring modifiers,
-/// as `NSEvent` carries them. With Command or Control held AppKit reports a key's plain
-/// character.
+/// as `NSEvent` carries them. With Command held AppKit reports a key's plain character;
+/// with Control held, the control character a US layout gives (Shift and Option change
+/// nothing), else the plain one.
 #[cfg(any(target_os = "macos", test))]
 fn mac_key(key: &Key) -> (u16, String, String) {
     let virtual_key = physical(key.code).map_or(0, |(mac, ..)| mac);
@@ -230,12 +231,31 @@ fn mac_key(key: &Key) -> (u16, String, String) {
         return (virtual_key, character.to_string(), character.to_string());
     }
     let unmodified = key.unmodified();
-    let characters = if key.modifiers.meta || key.modifiers.control {
+    let characters = if key.modifiers.control {
+        control_character(&unmodified).map_or_else(|| unmodified.clone(), String::from)
+    } else if key.modifiers.meta {
         unmodified.clone()
     } else {
         key.key.clone()
     };
     (virtual_key, characters, unmodified)
+}
+
+/// The character the US layout gives a key under Control (`UCKeyTranslate`): U+0001–U+001A
+/// for a letter, ESC, FS and GS for `[`, `\` and `]`, US for `-`; any other key, none.
+#[cfg(any(target_os = "macos", test))]
+fn control_character(plain: &str) -> Option<char> {
+    let code = match plain {
+        "[" => 0x1b,
+        "\\" => 0x1c,
+        "]" => 0x1d,
+        "-" => 0x1f,
+        letter if letter.len() == 1 && letter.as_bytes()[0].is_ascii_lowercase() => {
+            letter.as_bytes()[0] - b'`'
+        }
+        _ => return None,
+    };
+    Some(char::from(code))
 }
 
 /// Linux: the keyval WebKitGTK reads `key` from and the hardware keycode it reads `code`

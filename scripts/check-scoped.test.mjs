@@ -50,14 +50,14 @@ describe('planCheck', () => {
     (paths, why) => {
       const { full, run } = plan(...paths);
       expect(full).toContain(why);
-      expect(run).toHaveLength(14);
+      expect(run).toHaveLength(15);
     },
   );
 
   it('a docs-only change runs only the gates and the fs-reading tests', () => {
     const { full, run, step } = plan('docs/spec/search.md');
     expect(full).toBeNull();
-    expect(run).toEqual(['arch-gate', 'vitest']);
+    expect(run).toEqual(['arch-gate', 'file-tokens', 'vitest']);
     // No changed module must still mean "the fs-reading tests", not the whole suite.
     const commands = commandsFor(step('vitest'), ['scripts/reads-docs.test.mjs']);
     expect(commands.at(-1)[1]).toEqual(
@@ -70,6 +70,7 @@ describe('planCheck', () => {
     const { run, step } = plan('crates/futo-notes-license/src/lib.rs');
     expect(run).toEqual([
       'arch-gate',
+      'file-tokens',
       'sync-contract',
       'test-license',
       'rust-fmt',
@@ -92,6 +93,14 @@ describe('planCheck', () => {
     expect(run).toContain('build');
   });
 
+  it('sizes every changed file that still exists against the pre-commit limit', () => {
+    const { step } = plan('docs/spec/search.md', '-scripts/lib/old-helper.mjs');
+    expect(step('file-tokens')).toMatchObject({ run: true, args: ['docs/spec/search.md'] });
+    expect(commandsFor(step('file-tokens'), [])).toEqual([
+      ['node', ['scripts/check-file-tokens.mjs', '--files', 'docs/spec/search.md']],
+    ]);
+  });
+
   it('a deleted JS module runs the whole vitest suite', () => {
     const { step } = plan('-scripts/lib/old-helper.mjs');
     expect(step('vitest')).toMatchObject({ run: true, args: [], why: 'a JS module was deleted' });
@@ -101,6 +110,7 @@ describe('planCheck', () => {
     const { run, step } = plan('src/features/sync/qrCode.ts');
     expect(run).toEqual([
       'arch-gate',
+      'file-tokens',
       'eslint',
       'svelte-check',
       'prettier',

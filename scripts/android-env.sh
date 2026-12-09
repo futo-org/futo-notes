@@ -6,14 +6,15 @@
 # Why this exists, and why the checks are FIRST in each entry point rather than
 # wherever the failure used to surface:
 #
-#  1. Gradle 8.14.3's embedded Kotlin DSL cannot parse a two-digit JDK feature
-#     version, so a machine whose `java` — or Android Studio's bundled JBR,
-#     which moves when Studio updates — is JDK 25+ dies at Gradle startup with
-#     the ENTIRE error being "IllegalArgumentException: 25.0.2". It reads like a
-#     corrupt build file, not a JDK problem, and it lands at the very END of a
-#     10-25 minute Rust/FFI build. Reported seven times: pc_f1dd7e1cadf5,
-#     pc_c3ab8b92b2e9, pc_78b8d9284183, pc_1ea31dd4cdd1, pc_da1315ee13c1,
-#     pc_7e042021f667, pc_eacf97823fc0.
+#  1. Gradle's daemon JVM is pinned to JDK 21, the JDK CI uses
+#     (apps/android/gradle/gradle-daemon-jvm.properties). Gradle has no
+#     download source for it, so a machine whose only JDK is something else —
+#     a current Homebrew `openjdk` or Android Studio's bundled JBR are both 25 —
+#     fails at Gradle startup, at the very END of a 10-25 minute Rust/FFI
+#     build. (Under the old Gradle 8.14.3 wrapper that failure was the bare
+#     text "IllegalArgumentException: 25.0.2"; reported seven times:
+#     pc_f1dd7e1cadf5, pc_c3ab8b92b2e9, pc_78b8d9284183, pc_1ea31dd4cdd1,
+#     pc_da1315ee13c1, pc_7e042021f667, pc_eacf97823fc0.)
 #  2. A fresh worktree has no gitignored apps/android/local.properties, so
 #     Gradle separately dies with "SDK location not found" — again only after
 #     everything else succeeded (pc_5b9cbbcebdb0).
@@ -24,7 +25,7 @@
 
 ANDROID_ENV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# ── JDK: Gradle cannot run on JDK 25+ ───────────────────────────────────────
+# ── JDK: Gradle's daemon is pinned to JDK 21 ────────────────────────────────
 
 # Print the feature version of the java Gradle would actually use, or nothing
 # when there is none. JDK 8 reports "1.8.0_…", so the first number alone lies.
@@ -44,7 +45,7 @@ android_env_java_major() {
   printf '%s' "$major"
 }
 
-# Print the home of an installed JDK 21 (the known-good Gradle version here) if
+# Print the home of an installed JDK 21 (the version Gradle's daemon is pinned to) if
 # one can be found, else nothing. Best-effort standard locations only.
 android_env_resolve_jdk21() {
   local candidate
@@ -86,11 +87,11 @@ ANDROID_ENV_JAVA_MAJOR="$(android_env_java_major)"
 if [[ -z "$ANDROID_ENV_JAVA_MAJOR" || "$ANDROID_ENV_JAVA_MAJOR" -gt 24 ]]; then
   ANDROID_ENV_RESOLVED_JDK21_HOME="$(android_env_resolve_jdk21)"
   if [[ -n "$ANDROID_ENV_RESOLVED_JDK21_HOME" ]]; then
-    echo "==> this shell's default java (JDK ${ANDROID_ENV_JAVA_MAJOR:-missing}) cannot run Gradle directly; a JDK 21 is installed at $ANDROID_ENV_RESOLVED_JDK21_HOME and Gradle's daemon-JVM pin (apps/android/gradle/gradle-daemon-jvm.properties) will use it automatically — not exporting JAVA_HOME."
+    echo "==> this shell's default java (JDK ${ANDROID_ENV_JAVA_MAJOR:-missing}) is not the JDK 21 Gradle's daemon is pinned to; a JDK 21 is installed at $ANDROID_ENV_RESOLVED_JDK21_HOME and Gradle's daemon-JVM pin (apps/android/gradle/gradle-daemon-jvm.properties) will use it automatically — not exporting JAVA_HOME."
   else
     echo "ERROR: no JDK 21 found for Gradle's pinned daemon JVM (this shell's java: ${ANDROID_ENV_JAVA_MAJOR:-none})." >&2
-    echo "  Gradle 8.14.3's Kotlin DSL cannot parse a two-digit JDK feature" >&2
-    echo "  version — JDK 25 dies at startup with just 'IllegalArgumentException: 25.0.2'." >&2
+    echo "  Gradle's daemon is pinned to JDK 21 to match CI, and nothing here" >&2
+    echo "  downloads one, so Gradle fails at startup without it." >&2
     echo "  Install JDK 21 (macOS: brew install openjdk@21) so Gradle's" >&2
     echo "  daemon-JVM pin (apps/android/gradle/gradle-daemon-jvm.properties) can find it." >&2
     echo "  Do NOT fix this by exporting JAVA_HOME — see apps/android/AGENTS.md." >&2

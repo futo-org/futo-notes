@@ -12,11 +12,10 @@ const envScript = readFileSync(join(ROOT, 'scripts/android-env.sh'), 'utf8');
 const runSh = readFileSync(join(ROOT, 'apps/android/run.sh'), 'utf8');
 const justfile = readJustfileSource(ROOT);
 
-// The guard's whole value is WHEN it runs: a JDK 25+ or a missing SDK location
-// is knowable in ~2s, but if the check moves after the Rust/FFI build the
-// failure again lands 10-25 minutes in, looking like a corrupt build file
-// ("IllegalArgumentException: 25.0.2") or an unrelated setup bug ("SDK
-// location not found") — the seven-report papercut this guard exists for.
+// The guard's whole value is WHEN it runs: a missing JDK 21 or a missing SDK
+// location is knowable in ~2s, but if the check moves after the Rust/FFI build
+// the failure again lands 10-25 minutes in, looking like an unrelated setup bug
+// ("SDK location not found") — the seven-report papercut this guard exists for.
 // These assertions pin the wiring, not the shell logic.
 describe('android environment guard wiring', () => {
   it('run.sh checks the environment before any build step', () => {
@@ -71,11 +70,11 @@ describe('android environment guard wiring', () => {
     }
   });
 
-  it('the guard names the JDK requirement and the real Gradle error', () => {
+  it('the guard names the JDK requirement, its pin, and the real Gradle error', () => {
     // The original failure mode was an error that named neither the JDK nor
     // any actionable fix. The message must keep both, so a future agent
     // greps their way here.
-    expect(envScript).toContain('IllegalArgumentException: 25.0.2');
+    expect(envScript).toContain('apps/android/gradle/gradle-daemon-jvm.properties');
     expect(envScript).toContain('Install JDK 21');
     expect(envScript).toContain('SDK location not found');
   });
@@ -87,6 +86,7 @@ describe('android environment guard wiring', () => {
 describe('android FFI ABI selection', () => {
   const buildScript = readFileSync(join(ROOT, 'scripts/build-rust-android.sh'), 'utf8');
   const gradle = readFileSync(join(ROOT, 'apps/android/app/build.gradle.kts'), 'utf8');
+  const releaseAbis = readFileSync(join(ROOT, 'apps/android/app/release-abis.gradle'), 'utf8');
 
   it('defaults to every shipped ABI; the dev recipes ask for the device', () => {
     const shippedAbis = /abiFilters \+= listOf\(([^)]*)\)/.exec(gradle)[1].match(/[\w-]+/g);
@@ -115,12 +115,13 @@ describe('android FFI ABI selection', () => {
     const resetAt = buildScript.indexOf('rm -rf "$JNI"');
     expect(resetAt).toBeGreaterThan(-1);
     expect(resetAt).toBeLessThan(buildScript.indexOf('cargo ndk'));
-    expect(gradle).toContain('Regex("merge\\\\w+ReleaseJniLibFolders")');
-    expect(gradle).toMatch(
-      /doFirst \{[\s\S]*?libfuto_notes_ffi\.so[\s\S]*?check\(missingAbis\.isEmpty\(\)\)/,
+    expect(gradle).toContain('apply(from = "release-abis.gradle")');
+    expect(releaseAbis).toContain('==~ /merge\\w+ReleaseJniLibFolders/');
+    expect(releaseAbis).toMatch(
+      /doFirst \{[\s\S]*?libfuto_notes_ffi\.so[\s\S]*?if \(!missingAbis\.isEmpty\(\)\)/,
     );
     // CI builds release variants only on tags, so pin its call here; a local
-    // release is caught by the abiFilters guard in app/build.gradle.kts.
+    // release is caught by the abiFilters guard in app/release-abis.gradle.
     const ci = readGitlabCiSource(ROOT);
     expect(ci).not.toMatch(/\bABIS\b/);
     expect(ci).toMatch(/^\s+- bash scripts\/build-rust-android\.sh$/m);

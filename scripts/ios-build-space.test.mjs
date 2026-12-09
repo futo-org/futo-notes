@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -35,6 +35,27 @@ it('accepts enough space without touching the target', () => {
     statfs: () => ({ bavail: 4, bsize: 1024 ** 3 }),
   });
   expect(result.availableGiB).toBe(4);
+});
+
+it('asks a cold build, with no simulator library for its profile yet, for 20 GiB', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ios-build-space-'));
+  dirs.push(root);
+  const statfs = () => ({ bavail: 15, bsize: 1024 ** 3 });
+  expect(() => checkIosBuildSpace({ targetDir: root, outDir: 'debug', statfs })).toThrow(
+    /minimum 20 GiB[\s\S]*cold build/,
+  );
+  const sim = join(root, 'aarch64-apple-ios-sim', 'debug');
+  mkdirSync(sim, { recursive: true });
+  writeFileSync(join(sim, 'libfuto_notes_ffi.a'), '');
+  expect(checkIosBuildSpace({ targetDir: root, outDir: 'debug', statfs })).toMatchObject({
+    minFreeGiB: 2,
+    cold: null,
+  });
+  // An explicit minimum wins over the cold default.
+  expect(
+    checkIosBuildSpace({ targetDir: root, outDir: 'release-ffi', minFreeGiB: 2, statfs })
+      .minFreeGiB,
+  ).toBe(2);
 });
 
 it.each([0, -1, NaN, Infinity])(

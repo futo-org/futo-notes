@@ -94,9 +94,18 @@ export function planCheck({ changed, rust, differentialInputs = [], globs = [], 
     : TEST_RUST_PACKAGES.filter((name) => affected.has(name));
   const rustWhy = affected.size ? `affected: ${[...affected].sort().join(' ')}` : 'no Rust change';
   const all = (run, why) => ({ run: Boolean(full) || run, why: full ? 'full run' : why });
+  // The pre-commit size limit, on every changed file whatever else ran, so an
+  // oversized file fails here rather than at the commit after verification.
+  const sized = changed.filter((c) => !c.deleted).map((c) => c.path);
 
   const steps = [
     { id: 'arch-gate', ...all(true, 'always (whole-repo gates)') },
+    {
+      id: 'file-tokens',
+      run: true,
+      why: `always (${sized.length} changed file(s) vs the pre-commit size limit)`,
+      args: sized,
+    },
     { id: 'sync-contract', ...all(has('futo-notes-tauri'), rustWhy) },
     { id: 'test-rust', ...all(testRust.length > 0, rustWhy), args: testRust },
     { id: 'rust-conformance', ...all(has('futo-notes-model'), rustWhy) },

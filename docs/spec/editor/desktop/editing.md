@@ -148,11 +148,10 @@ DOM, one element per display line; it holds no Markdown rules of its own.
   selection.ts `sync`
 - What is drawn is always the engine's reading of the note: after every edit each drawn
   line's text, block and formats equal the engine's projection of it. A line an edit rebuilt
-  that the edit's projection does not describe is read from the engine before the edit ends.
-  While the page's lines differ from the engine's whole projection, or a line on screen from
-  a fresh draw of it, Puppet's `doc` refuses and `state.editor` carries an `error`. → applyViewChanges.ts,
+  that the edit's projection does not describe is read from the engine before the edit ends;
+  Puppet checks it ([puppet.md](puppet.md)). → applyViewChanges.ts,
   lineModel.ts `splice`, `describeLines`, applyViewChanges.test.ts (a differential on the real
-  engine), src/app/puppet/puppetTextEditor.ts `drawnDrift`
+  engine)
 - Every mouse press in the note pane goes through one hit-test; the browser places and drags
   no selection itself. A click places the caret, a double click selects the engine's word, a
   triple click the whole line, wrapped rows included, without its break; Shift+click extends
@@ -226,14 +225,4 @@ DOM, one element per display line; it holds no Markdown rules of its own.
 - A long note types as fast as a short one: an edit lays out and repaints only the chunk of
   lines it touched, and every line stays in the DOM, so selection reaches the whole note. →
   src/features/editor/desktop/lineElements.ts
-- Puppet drives it with the same verbs as the other editors (`Type`, `Press`, `Select`,
-  `PlaceCaret`, `Copy`, `Cut`, `Paste`, `Undo`, `Redo`) in display UTF-16 offsets, plus `PasteAndMatchStyle`,
-  and with real mouse input (`click` with `count` and `shift`, `drag` with a `path` out and
-  back, `count` 2 for a double-click drag, and moves past the window while held); `show
-{"text"}` says where text on a line draws, so a gesture can aim at it, and the formats
-  the page draws it in, piece by piece (`plain`, `bold+italic`);
-  both pastes take the agent's own clipboard (`clipboard {"text","html"}`), never the OS one.
-  `doc` lists every display line, its kind as drawn (blocks.md), and the note's source; `state.editor` adds the drawn caret,
-  `flag` (the marks the caret's flag holds, drawn or not), `idle` (every edit acknowledged by the host and written) and `typing` (the keystroke
-  timings). →
-  src/app/puppet/puppetTextEditor.ts
+- Puppet drives and reads it: [puppet.md](puppet.md).

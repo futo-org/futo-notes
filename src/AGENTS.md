@@ -58,6 +58,11 @@ The dev-only `window.__testSync` hooks and the MCP bridge are documented once, i
 | CSS / Tailwind  | `just build` → visual spot-check via screenshot                                                            |
 | Editor behavior | Above + the matching `tests/desktop-editor-*-stories.mjs` Puppet story + manual test in `just tauri-dev`   |
 
+Hot reload trap: once a parent component (`NoteWorkspace.svelte`, `NotesShell.svelte`) hot-reloads,
+the child it re-renders comes from a newer copy of the child module whose Svelte `hmr()` wrapper
+later updates never reach, so edits under `features/editor/desktop/` stop showing in the running
+editor. Reload the page (touching `src/main.ts` forces one) before trusting a dev-loop check.
+
 Writing the tests:
 
 - **New interaction or flow** → a new/extended Playwright spec in `tests/`. Launch with

@@ -2,10 +2,12 @@
 
 Named mistakes M21–M27 from AGENTS.md §6.E.
 
-- **M21 — Synthetic input/stale screenshot.** DOM `click()` misses Svelte handlers; unfocused
-  Android throttles frames; iOS 26 nav items evade a11y taps, and `axe gesture`/`axe tap` report
-  success while doing nothing. Suspect the tool before the app, and **never record a spec gap from
-  one tool's silence**; mechanics live in `/verify`'s `references/ios.md` + `references/android.md`.
+- **M21 — Synthetic input/stale screenshot.** DOM `click()` misses Svelte handlers; synthetic
+  key events insert no text, so editor input rules never fire (key commands still do): type with
+  `just puppet type`; unfocused Android throttles frames; iOS 26 nav items evade a11y taps, and
+  `axe gesture`/`axe tap` report success while doing nothing. Suspect the tool before the app,
+  and **never record a spec gap from one tool's silence**; mechanics live in `/verify`'s
+  `references/ios.md` + `references/android.md`.
 - **M22 — Wrong browser.** Playwright cannot prove WebView2 or real iOS keyboard behavior. Use the
   Windows VM/device.
 - **M23 — Updater signing order.** The detached `.sig` must be the LAST touch on artifact bytes —

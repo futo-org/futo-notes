@@ -76,6 +76,12 @@ internal suspend fun forward(
     if (command == "actions") {
         return PuppetReply(200, JSONObject().put("actions", nativeEditorActions()).toString())
     }
+    if (command == "doc") {
+        if (argsJson.isNotBlank() && JSONObject(argsJson).length() > 0) {
+            return PuppetContract.refusal(400, "doc takes no arguments on Android: it reads the lines on screen")
+        }
+        return PuppetReply(200, nativeDoc(view).toString())
+    }
     return PuppetContract.refusal(404, "unknown native editor query: $command")
 }
 

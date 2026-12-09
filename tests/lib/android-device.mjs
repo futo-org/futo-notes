@@ -120,7 +120,9 @@ export class AndroidDevice {
 
   // ── Conditions ────────────────────────────────────────────────
 
-  async waitFor(description, timeoutMs, predicate) {
+  /** `describeState` names what the wait last saw, so a timeout can be told
+   *  apart from product behavior without re-running it. */
+  async waitFor(description, timeoutMs, predicate, { describeState } = {}) {
     const deadline = Date.now() + timeoutMs;
     let last;
     while (Date.now() < deadline) {
@@ -128,7 +130,13 @@ export class AndroidDevice {
       if (last) return last;
       await sleep(POLL_INTERVAL_MS);
     }
-    throw new Error(`timed out after ${timeoutMs}ms waiting for ${description}`);
+    let state;
+    try {
+      state = describeState ? `; last seen: ${describeState()}` : '';
+    } catch (err) {
+      state = `; last state unavailable: ${err.message}`;
+    }
+    throw new Error(`timed out after ${timeoutMs}ms waiting for ${description}${state}`);
   }
 
   // ── Debug-build hooks ─────────────────────────────────────────

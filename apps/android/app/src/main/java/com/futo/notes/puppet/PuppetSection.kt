@@ -13,7 +13,10 @@ import androidx.compose.ui.semantics.semantics
  */
 internal val PuppetSection = SemanticsPropertyKey<String>("PuppetSection")
 
-/** Mark this container as [section]: `top bar`, `bottom bar` or `keyboard toolbar`. */
+/**
+ * Mark this container as [section]: `top bar`, `bottom bar` or `keyboard toolbar`, or `menu`
+ * for the editor's `[[` suggestions, which drop under the line like one.
+ */
 internal fun Modifier.puppetSection(section: String): Modifier = semantics { this[PuppetSection] = section }
 
 /**

@@ -188,7 +188,12 @@ export class Engine {
   }
 
   projectAll(): ProjectionSlice {
-    return this.project({ start: 0, end: this.raw.display_len() });
+    return this.project({ start: 0, end: this.displayLength() });
+  }
+
+  /** In display bytes. */
+  displayLength(): number {
+    return this.raw.display_len();
   }
 
   /** In display bytes. */

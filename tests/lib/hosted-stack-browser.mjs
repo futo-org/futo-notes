@@ -27,7 +27,6 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
 
 const MAX_REDIRECTS = 20;
 
@@ -181,7 +180,7 @@ export async function lapseSubscription(apiUrl, sub) {
 // `just puppet`:
 //   node tests/lib/hosted-stack-browser.mjs lapse <apiUrl> <sub>
 //   node tests/lib/hosted-stack-browser.mjs visit <url> [sub]
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (import.meta.main) {
   const [command, first, second] = process.argv.slice(2);
   const run = {
     lapse: () => lapseSubscription(first, second),

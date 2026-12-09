@@ -215,13 +215,18 @@ internal object PuppetServer {
                 PuppetReply(200, vault(bound, modified = arguments(body).optBoolean("modified")).toString())
             route.command == "touches" -> {
                 PuppetTouches.install(bound.shellView)
-                val cursor = arguments(body).let { if (it.has("since")) it.getInt("since") else null }
-                val covered = touchModalAbove(windows(bound), bound.shellView.rootView) >= 0
+                val args = arguments(body)
+                val cursor = if (args.has("since")) args.getInt("since") else null
+                val all = windows(bound)
+                val shell = bound.shellView.rootView
+                val at = args.optJSONObject("at")?.let { it.getDouble("x") to it.getDouble("y") }
+                val covered = touchModalAbove(all, shell) >= 0 || popupCovers(all, shell, at)
                 PuppetReply(200, PuppetTouches.since(cursor, covered).toString())
             }
             route.command == "search" -> search(bound, body)
             route.command == "file" -> file(bound, body)
             route.command == "observe" -> observe(bound)
+            route.command == "clipboard" -> puppetClipboard(bound, body)
             route.command in PuppetContract.pageQueries && bound.navigator.currentScreen !is Screen.Editor ->
                 PuppetContract.refusal(
                     503,

@@ -40,6 +40,11 @@ just test-unit scripts/package-safety-policy.test.mjs
 Raw `pnpm exec vitest` requires an existing install. The full `just check` keeps its read-only
 prerequisite guard; run `just install` before it when dependencies are missing.
 
+After moving a worktree to a branch that changes `patches/`, reinstall with `just install`, not
+raw `pnpm install`. An incremental install can link a new patch-hash directory that holds the
+unpatched package and still report success, so only that branch's patch tests fail. `just install`
+ends with `just check-node-modules`, which names the unpatched copy and prints the recovery.
+
 For a check that cannot install Node or dependencies, use:
 
 ```bash

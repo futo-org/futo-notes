@@ -203,7 +203,7 @@ function build(root) {
   );
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
   if (process.argv.length === 3 && process.argv[2] === '--test-simulator') testSimulator(root);
   else if (process.argv.length === 2) build(root);

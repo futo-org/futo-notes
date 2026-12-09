@@ -97,8 +97,18 @@ export async function cmdServerStart(args) {
   // it occupies the same slot: the metadata records the owning worktree.
   const meta = readJson(path.join(dir, 'meta.json'));
   if (meta?.worktree && meta.worktree !== root) {
+    const pid = readPid(pidFile);
     die(
-      `slot ${slot} sync server belongs to another worktree (${meta.worktree}); stop using this slot until its owner releases it`,
+      fs.existsSync(meta.worktree)
+        ? `slot ${slot} sync server belongs to another worktree (${meta.worktree}); stop using this slot until its owner releases it`
+        : // Never dropped here: a missing path may be a checkout on a volume that is not mounted.
+          `slot ${slot} sync server is recorded for ${meta.worktree}, a path that does not exist now ` +
+            `(deleted, or on a volume that is not mounted); its database is kept and this worktree cannot use the slot. ` +
+            (pid && pidAlive(pid)
+              ? `Its server pid ${pid} is still alive: check it is that server (ps -p ${pid} -o command=). `
+              : '') +
+            `Note just qa-gc is not scoped to this slot: it stops the server and drops the database of EVERY slot ` +
+            `whose recorded worktree path is missing, including checkouts that are only unmounted`,
     );
   }
   try {

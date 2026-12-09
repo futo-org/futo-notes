@@ -1,0 +1,20 @@
+// A release must ship libfuto_notes_ffi.so for every ABI in build.gradle.kts's
+// release abiFilters, but the dev recipes build only the connected device's
+// (ABIS=device in scripts/build-rust-android.sh). A bare `./gradlew …Release`
+// after one would package a single ABI and die with UnsatisfiedLinkError
+// everywhere else.
+def jniLibsDirectory = file('src/main/jniLibs')
+tasks.configureEach { task ->
+    if (!(task.name ==~ /merge\w+ReleaseJniLibFolders/)) return
+    def shippedAbis = android.buildTypes.getByName('release').ndk.abiFilters.toList()
+    task.doFirst {
+        def missingAbis = shippedAbis.findAll {
+            !new File(jniLibsDirectory, "$it/libfuto_notes_ffi.so").isFile()
+        }
+        if (!missingAbis.isEmpty()) {
+            throw new GradleException(
+                "No libfuto_notes_ffi.so for $missingAbis — run `just build-rust-android` " +
+                    'with ABIS unset (every shipped ABI) before a release build.')
+        }
+    }
+}

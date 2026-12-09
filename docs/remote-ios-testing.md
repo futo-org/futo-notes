@@ -12,7 +12,8 @@ just ios-remote test-ios-native-full
 
 Recipes, selectors and prerequisites: [iOS manual](../apps/ios/AGENTS.md).
 `just ios-remote --help` lists supported recipes, host/user/repository defaults and overrides.
-The Mac needs noninteractive SSH and the checkout's pinned Node; the runner adds its nvm,
+The Mac needs noninteractive SSH and the checkout's pinned Node and pnpm (a Homebrew pnpm of
+another version rewrites `pnpm-lock.yaml`: see CONTRIBUTING.md); the runner adds its fnm or nvm,
 Homebrew, Cargo and user-bin paths, and checks prerequisites before copying source.
 Use `tailscale status` and `ssh user@host true` for connectivity; portable checks stay on
 [the Linux runner](remote-testing.md).
@@ -20,7 +21,8 @@ Use `tailscale status` and `ssh user@host true` for connectivity; portable check
 ## Source and device isolation
 
 Each local host/checkout gets one dedicated managed Mac worktree, created by
-`just wt new <name> --no-target`, with its own cold Cargo cache.
+`just wt new <name> --no-target --share-slot`, with its own cold Cargo cache. Its name is derived
+from the local checkout, so it may share a port slot with another Mac worktree (`just orient` there says so).
 Its path, local HEAD and immutable snapshot SHA-256 are printed. Unpublished commits travel
 in a Git bundle. Tracked and untracked source files are captured; ignored outputs, caches
 and local credentials are excluded. Edits after capture are for the next invocation.
@@ -41,9 +43,10 @@ A green footer names the executed recipe and snapshot; a failed command keeps it
 ## Storage preflight
 
 Native Rust builds inspect the actual target volume before compiling, using its closest
-existing ancestor in a fresh worktree. The default minimum is 2 GiB; this is a floor, and a
-cold build can need more. Set a positive `FUTO_IOS_MIN_FREE_GIB` for the planned workload.
-The same preflight runs before creating the remote worktree.
+existing ancestor in a fresh worktree. Locally the default minimum is 20 GiB for a cold build
+(no simulator library for the profile yet) and 2 GiB otherwise. `just ios-remote` applies 2 GiB
+unless a positive `FUTO_IOS_MIN_FREE_GIB` is set for the planned workload; a cold remote
+worktree can need 20. The same preflight runs before creating the remote worktree.
 
 A low-space error names the checked volume and target and points to `just wt gc --sizes`
 for a dry-run inventory. Choose cleanup only after inspecting it. Shared Cargo caches,

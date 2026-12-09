@@ -37,6 +37,7 @@ import { eraseClaimedPoolSimulator, existingIosRecoveryClaim } from './qa/ios-re
 import fs from 'node:fs';
 import path from 'node:path';
 import { slotOf } from './lib/slot.mjs';
+import { myDevices, ownAndroidDevice } from './qa/my-devices.mjs';
 import {
   applyAvdBaseline,
   avdNames,
@@ -51,7 +52,6 @@ import {
   wipeDevApp as wipeIosDevApp,
 } from './qa/ios-simulators.mjs';
 import {
-  AVDMANAGER,
   DEV_DIR,
   IS_MAC,
   LEGACY_ANDROID_AVDS,
@@ -69,17 +69,10 @@ import {
   ownerPath,
   readOwner,
   recordId,
-  tryRun,
   worktreeRoot,
 } from './qa/pool.mjs';
-import {
-  cmdServerStart,
-  pidAlive,
-  readJson,
-  readPid,
-  serverStop,
-  stopServerDir,
-} from './qa/slot-server.mjs';
+import { cmdRelease, cmdGc } from './qa/release.mjs';
+import { cmdServerStart, pidAlive, readJson, readPid, serverStop } from './qa/slot-server.mjs';
 
 // ── commands ───────────────────────────────────────────────────────────────
 
@@ -200,10 +193,7 @@ async function cmdDevice(platform) {
   const root = worktreeRoot();
   let claim;
   try {
-    claim =
-      platform === 'ios'
-        ? claimPoolName('ios', root)
-        : (myDevices(root).find((device) => device.platform === platform && !device.extra) ?? {});
+    claim = platform === 'ios' ? claimPoolName('ios', root) : ownAndroidDevice(myDevices(root));
   } catch (error) {
     die(error.message);
   }
@@ -232,99 +222,6 @@ async function cmdDevice(platform) {
   wipeOnFreshClaim(platform, name, fresh, () => wipe(id));
   recordId(platform, name, id);
   process.stdout.write(JSON.stringify({ name, id }) + '\n');
-}
-
-function myDevices(root) {
-  const mine = [];
-  if (!fs.existsSync(DEV_DIR)) return mine;
-  // By name, as `just puppet` reads them (futo-puppet's recorded_device).
-  for (const f of fs.readdirSync(DEV_DIR).sort()) {
-    const m = f.match(/^(ios|android)-(.+)\.json$/);
-    if (!m) continue;
-    const owner = readOwner(m[1], m[2]);
-    if (owner?.worktree === root) {
-      mine.push({
-        platform: m[1],
-        name: m[2],
-        fresh: owner.wipePending === true,
-        extra: owner.extra === true,
-      });
-    }
-  }
-  return mine;
-}
-
-function shutdownDevice(platform, name) {
-  if (platform === 'android' && name.startsWith('physical-')) return;
-  if (platform === 'ios') {
-    const sim = IS_MAC && findSim(name);
-    if (sim && sim.state === 'Booted') tryRun('xcrun', ['simctl', 'shutdown', sim.udid]);
-  } else {
-    const serial = runningEmus()[name];
-    if (serial) tryRun('adb', ['-s', serial, 'emu', 'kill']);
-  }
-}
-
-// A named platform releases only that platform's claims: two agents QA-ing iOS
-// and Android from one worktree must not tear down each other's device. It also
-// leaves the sync server up, because a sibling leg may use it without holding
-// any device (desktop claims none). A bare release is the last one out and
-// stops the server too.
-function cmdRelease(flags) {
-  const unknownFlag = flags.find((arg) => arg.startsWith('--') && arg !== '--shutdown');
-  if (unknownFlag) die(`unknown release option ${unknownFlag}`);
-  const positional = flags.filter((arg) => !arg.startsWith('--'));
-  if (positional.length > 1) die('release accepts at most one platform: ios or android');
-  const platform = positional[0];
-  if (platform && platform !== 'ios' && platform !== 'android') {
-    die(`unknown release platform ${platform}; use ios or android`);
-  }
-  const shutdown = flags.includes('--shutdown');
-  const root = worktreeRoot();
-  for (const { platform: claimedPlatform, name } of myDevices(root).filter(
-    (device) => !platform || device.platform === platform,
-  )) {
-    if (shutdown) shutdownDevice(claimedPlatform, name);
-    fs.rmSync(ownerPath(claimedPlatform, name), { force: true });
-    info(`released ${claimedPlatform} ${name}`);
-  }
-  if (!platform) serverStop(root, false);
-}
-
-function cmdGc() {
-  if (fs.existsSync(DEV_DIR)) {
-    for (const f of fs.readdirSync(DEV_DIR)) {
-      const m = f.match(/^(ios|android)-(.+)\.json$/);
-      if (!m) continue;
-      const owner = readOwner(m[1], m[2]);
-      if (m[1] === 'android' && m[2].startsWith('physical-')) continue;
-      if (!owner || !ownerIsStale(owner)) continue;
-      info(`gc: ${m[1]} ${m[2]} owned by deleted worktree ${owner.worktree}`);
-      // Legacy fixture images belong to the developer: gc only releases the claim.
-      if (m[1] === 'android' && LEGACY_ANDROID_AVDS.includes(m[2])) {
-        fs.rmSync(ownerPath(m[1], m[2]), { force: true });
-        continue;
-      }
-      shutdownDevice(m[1], m[2]);
-      if (m[1] === 'ios' && IS_MAC) {
-        const sim = findSim(m[2]);
-        if (sim) tryRun('xcrun', ['simctl', 'delete', sim.udid]);
-      } else if (m[1] === 'android') {
-        tryRun(AVDMANAGER, ['delete', 'avd', '-n', m[2]]);
-      }
-      fs.rmSync(ownerPath(m[1], m[2]), { force: true });
-    }
-  }
-  if (fs.existsSync(SRV_DIR)) {
-    for (const d of fs.readdirSync(SRV_DIR)) {
-      const meta = readJson(path.join(SRV_DIR, d, 'meta.json'));
-      if (meta && !fs.existsSync(meta.worktree)) {
-        info(`gc: server ${d} for deleted worktree ${meta.worktree}`);
-        stopServerDir(path.join(SRV_DIR, d), meta, true);
-      }
-    }
-  }
-  info('gc done');
 }
 
 function cmdStatus() {
@@ -373,7 +270,7 @@ function cmdStatus() {
       const pid = readPid(path.join(SRV_DIR, d, 'server.pid'));
       const alive = pid && pidAlive(pid);
       info(
-        `  ${d}: ${alive ? `running pid ${pid} port ${meta.port}` : 'stopped'} — ${meta.worktree}`,
+        `  ${d}: ${alive ? `running pid ${pid} port ${meta.port}` : 'stopped'} — ${meta.worktree}${fs.existsSync(meta.worktree) ? '' : ' [worktree path missing; database kept]'}`,
       );
     }
   }

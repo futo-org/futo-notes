@@ -77,6 +77,7 @@ describe('portsFor', () => {
       crashlog: PORT_BASES.crashlog + slot,
       puppet: PORT_BASES.puppet + slot,
       puppetAndroid: PORT_BASES.puppetAndroid + slot,
+      updaterLocaldev: PORT_BASES.updaterLocaldev + slot,
     });
   });
 
@@ -93,6 +94,7 @@ describe('portsFor', () => {
       crashlog: 5100,
       puppet: 9430,
       puppetAndroid: 9480,
+      updaterLocaldev: 8787,
     });
   });
 
@@ -321,6 +323,7 @@ describe('CLI selectors', () => {
       crashlog: 'CRASHLOG_PORT',
       puppet: 'FUTO_PUPPET_PORT',
       puppetAndroid: 'FUTO_PUPPET_ANDROID_PORT',
+      updaterLocaldev: 'UPDATER_LOCALDEV_PORT',
     });
   });
 

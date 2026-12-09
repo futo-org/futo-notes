@@ -292,6 +292,6 @@ describe('installed dependency snapshot', () => {
     const result = runGuard(scratch);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(file);
-    expect(result.stderr).toContain('pnpm install --force --frozen-lockfile');
+    expect(result.stderr).toContain('rm -rf node_modules && pnpm install --frozen-lockfile');
   });
 });

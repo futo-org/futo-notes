@@ -12,7 +12,8 @@ UniFFI Swift bindings. Both are generated — edit `project.yml` or the FFI crat
 | Goal | Command |
 | --- | --- |
 | Booted simulator | `just ios-native` |
-| Connected iPhone, Debug (`com.futo.notes.dev`) | `just ios-native-device` |
+| Connected iPhone, Debug (`com.futo.notes.dev`) | `just ios-native-device [--device <name-or-udid>]` |
+| That signed Debug build only, no device needed (no install or launch) | `just build-ios-native-device` |
 | Connected iPhone, Release (prod `com.futo.notes`) | `just deploy-ios` |
 | Compile-only sanity | `just build-ios-native` |
 | Unit tests (Swift Testing), or only named suites | `just test-ios-native [Suite…]` |
@@ -21,7 +22,11 @@ UniFFI Swift bindings. Both are generated — edit `project.yml` or the FFI crat
 | Native checks from Linux on an isolated Mac checkout | `just ios-remote <recipe> [Suite/Class…]` |
 
 Native Rust builds check free space on the actual Cargo target volume before compiling.
-`FUTO_IOS_MIN_FREE_GIB` is a positive minimum (default 2 GiB); cold builds may need more.
+The default minimum is 20 GiB for a cold build (no simulator library for the profile yet) and
+2 GiB otherwise; a positive `FUTO_IOS_MIN_FREE_GIB` replaces it.
+The check sees only that library: a `target/` cloned from another checkout
+(`just qa-clone-target`) counts as warm even when cargo recompiles it, so set 20 there if
+space is tight.
 Low-space errors give a dry-run inventory command rather than deleting shared caches.
 Remote setup, source identity and cleanup boundaries: `docs/remote-ios-testing.md`.
 

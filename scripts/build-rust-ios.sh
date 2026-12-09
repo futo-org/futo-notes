@@ -23,12 +23,39 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
+# A toolchain bump (rust-toolchain.toml) installs no iOS std, so each cargo
+# build below would die with E0463 one target at a time. Name every missing
+# target in one command before compiling anything.
+if command -v rustup >/dev/null; then
+  NEEDED_TARGETS=(aarch64-apple-ios-sim)
+  [[ -n "${FUTO_IOS_SIM_ARM64_ONLY:-}" ]] || NEEDED_TARGETS+=(aarch64-apple-ios x86_64-apple-ios)
+  INSTALLED_TARGETS="$(rustup target list --installed)"
+  MISSING_TARGETS=()
+  for target in "${NEEDED_TARGETS[@]}"; do
+    grep -qx "$target" <<<"$INSTALLED_TARGETS" || MISSING_TARGETS+=("$target")
+  done
+  if (( ${#MISSING_TARGETS[@]} )); then
+    echo "ERROR: Rust std is not installed for: ${MISSING_TARGETS[*]}" >&2
+    echo "  rustup target add ${MISSING_TARGETS[*]}" >&2
+    exit 1
+  fi
+fi
+
 # cargo relocates its target dir under CARGO_TARGET_DIR (e.g. one warm target/
 # shared across worktrees); the hardcoded target/… paths below would then miss
 # the freshly built artifacts (pc_2439ab43fc9b, Android sibling).
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
-# Fail before expensive compilation when the target volume is already full.
-node scripts/ios-build-space.mjs "$TARGET_DIR"
+# Fail before expensive compilation when the target volume is already full; a
+# profile with no simulator library yet is a cold build and needs far more.
+node scripts/ios-build-space.mjs "$TARGET_DIR" "$OUT_DIR"
+
+# Xcode's python3 shim exports CPATH=/usr/local/include and LIBRARY_PATH=/usr/local/lib
+# to its children, and the test recipes run under it (scripts/ios-test-session.py). ring
+# and zstd-sys track CPATH, so alternating them with `just ios-native` rebuilt the Rust
+# dependency chain for every slice (pc_7b71494ae920). Host paths do not belong in an iOS
+# build: drop exactly those values.
+[[ "${CPATH:-}" != /usr/local/include ]] || unset CPATH
+[[ "${LIBRARY_PATH:-}" != /usr/local/lib ]] || unset LIBRARY_PATH
 
 # Rust's aarch64-apple-ios target defaults to a 10.0 minimum, but C objects
 # built by cc-rs deps (zstd-sys via tantivy in futo-notes-search) reference

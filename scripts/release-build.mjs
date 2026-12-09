@@ -14,7 +14,9 @@
  *
  *   localdev : overlay tauri.updater-localdev.conf.json  (localhost endpoint +
  *              committed throwaway pubkey + insecure transport), signed by the
- *              committed keys/localdev-updater.key. Served on localhost.
+ *              committed keys/localdev-updater.key. Served on localhost at this
+ *              worktree's slot port; the build moves only the endpoint's port
+ *              there (profiles.mjs localdevEndpointPatch).
  *   prod     : overlay tauri.updater-release.conf.json (prod endpoint + pubkey
  *              from base config), signed by TAURI_SIGNING_PRIVATE_KEY from CI.
  *              Artifacts + manifest written to --out; CI uploads them.
@@ -52,6 +54,7 @@ import {
   ROOT,
   TAURI_DIR,
   die,
+  localdevEndpointPatch,
   log,
   parseFlags,
   run,
@@ -64,6 +67,7 @@ export { hostTarget, parseFlags };
 
 export function buildConfigArguments(profile, target) {
   const arguments_ = ['--config', PROFILES[profile].overlay];
+  if (profile === 'localdev') arguments_.push('--config', localdevEndpointPatch(DEFAULT_PORT));
   if (target.patchAppImage) {
     arguments_.push(
       '--config',

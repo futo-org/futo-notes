@@ -89,7 +89,10 @@ just test-rust         # Rust goldens + the full differential
 
 ## Real-app harnesses
 
-These drive actual apps, so they can leave state behind and they can touch devices.
+These drive actual apps, so they can leave state behind and they can touch devices. The desktop
+ones build through `just build-desktop-test`, which runs `cargo clean -p futo-notes-tauri` in the
+worktree's `target/`: a `just test-rust-full` running beside one loses that crate's test binary
+(os error 2). Run them one after the other, or from separate worktrees.
 
 - `cross-platform-sync.mjs` (`just test-cross-platform`) boots two Tauri test clients and the pinned
   sync server, and pairs a desktop client with the real native Android app when a device is

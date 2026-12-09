@@ -40,7 +40,7 @@ pub(crate) fn query(target: &Target, command: &str, args: &Value) -> Result<Repl
             {
                 Some(row) => Reply {
                     status: 200,
-                    body: row.clone(),
+                    body: whole_row(row),
                 },
                 None => Reply::refusal(
                     404,
@@ -53,7 +53,14 @@ pub(crate) fn query(target: &Target, command: &str, args: &Value) -> Result<Repl
             },
         );
     }
-    let Some(offset) = view.editor_offset() else {
+    // Android's native editor answers `doc` alone of these, with no coordinates to shift.
+    let android_doc = command == "doc"
+        && view.platform == NativePlatform::Android
+        && view.screen.starts_with("editor:");
+    let Some(offset) = view
+        .editor_offset()
+        .or_else(|| android_doc.then_some((0.0, 0.0)))
+    else {
         return Ok(Reply::refusal(
             409,
             format!(
@@ -68,6 +75,17 @@ pub(crate) fn query(target: &Target, command: &str, args: &Value) -> Result<Repl
     let mut reply = call(target, command, &args)?;
     screen::shift(&mut reply.body, offset);
     Ok(reply)
+}
+
+/// A native row as `show {"ref"}` answers it: its whole text, where `elements` cuts a long one.
+pub(crate) fn whole_row(row: &Value) -> Value {
+    let mut row = row.clone();
+    if let Some(fields) = row.as_object_mut() {
+        if let Some(text) = fields.remove("fullText") {
+            fields.insert("text".into(), text);
+        }
+    }
+    row
 }
 
 /// Read-only platform accessibility description for keyboard/candidate rows hosted

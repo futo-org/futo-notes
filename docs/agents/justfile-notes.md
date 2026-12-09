@@ -59,7 +59,10 @@ launching terminal closed: EPIPE/EIO) and the desktop release profile aborts on 
 shipped code logs through `futo_notes_core::log_to_stderr!`. Only lib/bin targets are linted,
 and only for the host target, so code behind another platform's cfg goes unchecked. Other
 clippy findings are warnings and do not fail it. CI's `test:rust:workspace` runs the same
-command (Linux).
+command (Linux). The workspace is not warning-free, and clippy lints path dependencies too, so
+`cargo clippy -p <crate> -- -D warnings` fails on other crates' existing warnings on any host.
+`--no-deps` keeps it to the named crate, which can carry its own (futo-notes-store does): to
+check one change, read only the warnings in the files it touched.
 
 ## tauri-build
 
@@ -93,7 +96,8 @@ window has its rendering suspended.
 Debug Vite embeds it, Android projects it into BuildConfig, and iOS runs `ios-dev-ports` on the
 actual build host to write its Debug resource. Rebuild native apps after moving a checkout
 between paths/hosts. The feedback form shows the target; its staging toggle selects the shared
-staging service, and Release always uses production. The 50 slots can collide: check `just orient`
+staging service, and Release always uses production. The 50 slots can collide (`just wt new`
+refuses a taken slot, but other checkouts can share one): check `just orient`
 and verify listener ownership before fixture traffic; a port alone does not establish ownership.
 
 ## prepush (--retries=1)
@@ -157,7 +161,9 @@ No space switch and no stolen keyboard focus, so a parallel QA session cannot ya
 human out of whatever they are typing in: it captures the window where it lives, even on
 another space (`screencapture -l <window id>`). Refuses anything `scripts/qa-target.mjs`
 will not verify as a debug build of THIS worktree, since a window can show the user's real
-vault (M24). With a live bridge, prefer its `capture_native_screenshot`; frame/paint probes
+vault (M24). It is macOS only. With a live bridge on macOS or Windows, prefer its
+`capture_native_screenshot` (not implemented on Linux; there `just puppet screenshot` returns
+WebKitGTK's own snapshot, see the verify skill's `desktop-capture.md`); frame/paint probes
 still need a genuinely VISIBLE window, which no capture tool can substitute for.
 
 ## qa-server

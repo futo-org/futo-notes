@@ -7,10 +7,33 @@
 #
 # Usage:
 #   apps/ios/run-device.sh              # auto-detect device + team
-#   FUTO_IOS_DEVICE="aha" apps/ios/run-device.sh   # pick a device by name/UDID
+#   apps/ios/run-device.sh --device "Justin’s iPad"   # pick a device by name/UDID
+#   FUTO_IOS_DEVICE="aha" apps/ios/run-device.sh     # the same, from the environment
+#   apps/ios/run-device.sh --build-only # signed device build only: no device, install or launch
 #   FUTO_DEV_TEAM=XXXXXXXXXX apps/ios/run-device.sh
 #   echo XXXXXXXXXX > apps/ios/.signing-team
 set -euo pipefail
+
+BUILD_ONLY=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --build-only) BUILD_ONLY=1 ;;
+    --device)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        echo "--device needs a device name, UDID or CoreDevice identifier" >&2
+        exit 2
+      fi
+      export FUTO_IOS_DEVICE="$2"
+      shift
+      ;;
+    *) echo "unknown option $1 (use --build-only or --device <name-or-udid>)" >&2; exit 2 ;;
+  esac
+  shift
+done
+if [ "$BUILD_ONLY" = 1 ] && [ -n "${FUTO_IOS_DEVICE:-}" ]; then
+  echo "--build-only installs on no device; drop --device / FUTO_IOS_DEVICE" >&2
+  exit 2
+fi
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -24,7 +47,10 @@ DERIVED="$APP_DIR/.build-device"
 BUNDLE_ID="com.futo.notes.dev"
 
 # ── Detect the connected physical device (shared with `just deploy-ios`) ──
-UDID=$(node scripts/ios-device-id.mjs)
+# A build-only run targets the generic iOS destination, so it needs no device.
+if [ "$BUILD_ONLY" = 0 ]; then
+  UDID=$(node scripts/ios-device-id.mjs)
+fi
 
 # ── Signing team ──
 # FUTO_DEV_TEAM, else apps/ios/.signing-team here or in the primary checkout.
@@ -63,6 +89,10 @@ fi
 
 APP=$(find "$DERIVED/Build/Products/Debug-iphoneos" -maxdepth 1 -name "*.app" | head -1)
 if [ -z "$APP" ]; then echo "Build produced no .app" >&2; exit 1; fi
+if [ "$BUILD_ONLY" = 1 ]; then
+  echo "==> Built $APP (--build-only: not installed)"
+  exit 0
+fi
 
 # Read the real bundle id from the built app so install/launch always match the
 # active config (dev for Debug, prod for a future Release build).

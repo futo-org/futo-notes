@@ -25,6 +25,8 @@
 //            graph (fs reads, child processes, globs), which imports cannot
 //            reveal. A deleted or renamed JS module runs the whole suite.
 //   Format - prettier on the changed files only (it is file-local).
+//   Size   - the pre-commit 5,000-token limit on the changed files as they are
+//            on disk (scripts/check-file-tokens.mjs --files).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

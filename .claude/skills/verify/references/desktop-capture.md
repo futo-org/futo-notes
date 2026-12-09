@@ -59,12 +59,20 @@ just desktop-headless just tauri-dev
 ```
 
 This wraps `scripts/run-under-virtual-kwin.sh`, which needs `kwin_wayland` and
-`dbus-run-session`. It owns a separate Wayland socket and D-Bus session, and
-terminates only the compositor it started. It relays output after the command
-exits. An existing app stays on its original compositor; restart the owned stack
+`dbus-run-session`. It owns a separate Wayland socket, D-Bus session and KWin
+config home (so KWin's output and window-manager config stay out of `~/.config`), plus a
+rootful `Xwayland` on that compositor whose `DISPLAY` it exports, because
+`just tauri-dev` runs the app on X11; one leg reported live frames on this X11
+route. Do not set `FUTO_DEV_WAYLAND=1` there for paint: on native Wayland the app
+gets no frames (images never load, `requestAnimationFrame` never fires). Puppet keys
+and clicks still reach the page there, so it serves a native-Wayland input question;
+the window never gets keyboard focus (`document.hasFocus()` is false). It terminates only the compositor and X server it started. It relays
+output after the command exits. An existing app stays on its original compositor; restart the owned stack
 inside the wrapper. A virtual compositor can still fail to deliver frames on
 some hosts, so re-check `framesLive` there before claiming paint or scroll QA.
-If no owned compositor delivers frames, record that leg as BLOCKED.
+If no owned compositor delivers frames, record that leg as BLOCKED. Do not shim
+`requestAnimationFrame` in-page to push an animation along: the shim advances state with
+nothing painted, so its result is not frame or paint evidence.
 
 For tab-switch work that only needs the completed content transition,
 `await __tabSwitchProbe.measure(7, 7, { frameless: true })` is supported. It

@@ -261,25 +261,6 @@ tasks.named("preBuild").configure {
     dependsOn(stageCoinAssets)
 }
 
-// A release must ship libfuto_notes_ffi.so for every ABI in abiFilters, but the
-// dev recipes build only the connected device's (ABIS=device in
-// scripts/build-rust-android.sh). A bare `./gradlew …Release` after one would
-// package a single ABI and die with UnsatisfiedLinkError everywhere else.
-val jniLibsDirectory = file("src/main/jniLibs")
-tasks.configureEach {
-    if (!name.matches(Regex("merge\\w+ReleaseJniLibFolders"))) return@configureEach
-    val shippedAbis = android.buildTypes.getByName("release").ndk.abiFilters.toList()
-    doFirst {
-        val missingAbis = shippedAbis.filterNot {
-            jniLibsDirectory.resolve("$it/libfuto_notes_ffi.so").isFile
-        }
-        check(missingAbis.isEmpty()) {
-            "No libfuto_notes_ffi.so for $missingAbis — run `just build-rust-android` " +
-                "with ABIS unset (every shipped ABI) before a release build."
-        }
-    }
-}
-
 // Lockfile + vulnerability pins for what ships. Kept out of app/: AGP's release
 // lint parses every *.gradle.kts in the module directory and crashes on this one.
 apply(from = rootProject.file("gradle/dependency-pins.gradle.kts"))
@@ -379,3 +360,4 @@ dependencies {
 apply(from = "performance.gradle")
 apply(from = "store-billing.gradle")
 apply(from = "device-test-abis.gradle")
+apply(from = "release-abis.gradle")

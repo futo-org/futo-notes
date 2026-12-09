@@ -33,5 +33,10 @@
   "src/features/editor/desktop/linkPress.ts": "a press on a link opens it on release: OpenLink, registered with the desktop editor's verbs (src/app/puppet/puppetTextEditor.ts), presses the link the same way",
   "src/features/editor/desktop/linkPrompt.ts": "a press outside the Link prompt dismisses it: CancelLink, registered by LinkUrlField.svelte",
   "src/features/editor/desktop/pointer.ts": "the release of a press or a drag in the note: real input (`click`, `drag`); a press on a task's checkbox is ToggleTask, registered with the desktop editor's verbs (src/app/puppet/puppetTextEditor.ts)",
-  "src/shared/dom/listenForFocusChange.ts": "focus and blur only report where focus went to the component that asked; nothing a person triggers deliberately"
+  "src/shared/dom/listenForFocusChange.ts": "focus and blur only report where focus went to the component that asked; nothing a person triggers deliberately",
+  "apps/ios/Sources/Notes/Editor/NoteActionsMenu.swift": "the editor's ⋯ menu, a system Menu opened with a real tap: OpenFind and SetTitle (TextFirstNoteScreen) are its Find and Rename; its other items are tapped, and the sheet and confirmation they open register PickFolder, ConfirmDialog and DismissDialog",
+  "apps/ios/Sources/Notes/Editor/TitleTextField.swift": "the title field's return key; TextFirstNoteScreen registers SetTitle beside the title state",
+  "apps/ios/Sources/Editor/TextFirst/TextFirstCompletionList.swift": "a suggestion row is the native editor's AcceptSuggestion (PuppetNativeVerbs.swift); its Close is a real tap, as DismissWikilinkCompletion's 501 says",
+  "apps/ios/Sources/Notes/List/DuoPagesParts.swift": "the pages shell's folder column, footer, empty pane and search field run the list's acts: a folder row is OpenFolder, Sync OpenSync, Settings OpenSettings, New folder OpenCreateFolderDialog and New note CreateNote (FolderContentsView), the field SetSearchQuery and ClearSearchQuery; a folder row's context menu is system UI reached by real touch",
+  "apps/ios/Sources/Notes/List/DuoPagesView.swift": "the pages shell around the list: a search hit is OpenNote, the footer's buttons are DuoPagesParts' (OpenSync, OpenSettings, OpenCreateFolderDialog), and the title's folder menu is a system Menu reached by real touch"
 }

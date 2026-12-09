@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { AndroidDevice } from '../android-device.mjs';
 import { AndroidNativeEditorClient } from './editor-client.mjs';
 
 const state = {
@@ -53,4 +54,31 @@ it('configures sync through the native control without retyping a focused URL fi
     url: 'http://10.0.2.2:3134/',
     password: 'fixture password',
   });
+});
+
+// pc_f1e0fac233f3: a navigation timeout named only what it waited for, so a
+// driver stall could not be told apart from product behavior.
+it('names the last screen and navigation step when the sync screen never appears', async () => {
+  const device = new AndroidDevice('emulator-5554');
+  device.screen = () => {
+    const nodes = [
+      { label: 'Settings', x: 1, y: 1 },
+      { label: 'SYNC', x: 2, y: 2 },
+      { label: 'Sync', x: 3, y: 3 },
+    ];
+    return {
+      nodes,
+      has: (label) => nodes.some((node) => node.label === label),
+      node: (label) => nodes.find((node) => node.label === label),
+    };
+  };
+  device.isImeVisible = () => false;
+  device.tapPoint = vi.fn();
+  const realWaitFor = device.waitFor.bind(device);
+  device.waitFor = (description, _timeout, predicate, options) =>
+    realWaitFor(description, 1, predicate, options);
+  const rig = new AndroidNativeEditorClient({ name: 'native', repoRoot: process.cwd(), device });
+  await expect(rig.openSyncScreen()).rejects.toThrow(
+    /waiting for the sync screen; last seen: screen \[Settings \| SYNC \| Sync\], last step: tap "Sync"/,
+  );
 });

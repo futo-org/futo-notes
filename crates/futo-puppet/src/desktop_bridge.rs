@@ -4,10 +4,12 @@
 use super::*;
 
 /// The in-page call the desktop evaluates. Awaited: `search` and `file` answer with a promise,
-/// and awaiting any other command's plain string is a no-op.
+/// and awaiting any other command's plain string is a no-op. The explicit `return`: the bridge
+/// adds one itself only to a script it judges a single expression, and any `;` in the quoted
+/// args (`{"text":"a;b"}`) makes it judge the script multi-statement, which then answers null.
 pub(crate) fn forward_script(command: &str, args: &Value) -> String {
     format!(
-        "window.__futoPuppet ? await window.__futoPuppet.run({}, {}) : null",
+        "return window.__futoPuppet ? await window.__futoPuppet.run({}, {}) : null",
         Value::String(command.into()),
         Value::String(args.to_string())
     )

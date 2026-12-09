@@ -35,9 +35,9 @@ export function serveDir(dir, port) {
   server.on('error', (error) => {
     if (error.code === 'EADDRINUSE') {
       log(`ERROR: port ${port} is already in use.`);
-      log('  Another worktree is probably serving its localdev update on this');
-      log('  port. The localdev app config pins this endpoint, so it cannot be');
-      log('  slot-derived — stop that server (Ctrl-C) and re-run.');
+      log("  The port is this worktree slot's (8787 + slot): an earlier run here, or");
+      log('  a worktree sharing the slot (just orient lists one), is still serving.');
+      log('  Stop that server (Ctrl-C) and re-run.');
     } else {
       log(`ERROR: cannot serve ${dir} on port ${port}: ${error.message}`);
     }

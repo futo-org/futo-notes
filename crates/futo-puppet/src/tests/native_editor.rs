@@ -3,6 +3,11 @@ use super::*;
 /// A phone listener with a native editor. Queries still travel through the real CLI
 /// transport and screen-reading path.
 fn phone_editor() -> Target {
+    phone(json!({"surface": "native", "ready": true}))
+}
+
+/// The same listener with `state.editor` as given: Android's names a renderer, no surface.
+fn phone(editor: Value) -> Target {
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
@@ -16,7 +21,7 @@ fn phone_editor() -> Target {
                     200,
                     json!({
                         "screen": "editor:note", "sheet": null,
-                        "editor": {"surface": "native", "ready": true}
+                        "editor": editor
                     }),
                 ),
                 "/tree" => (
@@ -84,6 +89,17 @@ fn native_editor_geometry_is_already_in_screen_points_and_refusals_survive() {
     let refused = query(&target, "show", &json!({"text": "offscreen"})).unwrap();
     assert_eq!(refused.status, 409);
     assert_eq!(refused.body["error"], "ScrollToLine");
+}
+
+/// Android's editor reports a renderer, not a native surface: `doc` is still its listener's to
+/// answer, and `show {"text"}`, which it lacks, is refused before it is sent.
+#[test]
+fn androids_editor_answers_doc_alone() {
+    let target = phone(json!({"renderer": "native-text-first", "ready": true}));
+    let doc = query(&target, "doc", &json!({})).unwrap();
+    assert_eq!(doc.status, 200, "{}", doc.body);
+    let shown = query(&target, "show", &json!({"text": "words"})).unwrap();
+    assert_eq!(shown.status, 409, "{}", shown.body);
 }
 
 #[test]
