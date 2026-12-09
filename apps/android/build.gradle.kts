@@ -5,6 +5,6 @@ plugins {
     // kotlin-android. Declaring it here, unapplied, only puts this KGP on the
     // build classpath: it chooses the Kotlin compiler instead of AGP's bundled
     // default, and must match the Compose compiler plugin below.
-    id("org.jetbrains.kotlin.android") version "2.5.0" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.21" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
 }
