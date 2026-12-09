@@ -27,10 +27,12 @@ RUN apt-get update && \
       curl && \
     rm -rf /var/lib/apt/lists/*
 
-# Match rust-toolchain.toml and keep the tools shared by all Rust/Tauri jobs in
-# the immutable image instead of the GitLab target archive.
-RUN rustup toolchain install 1.100.0 --component rustfmt --component clippy && \
-    rustup default 1.100.0 && \
+# Match rust-toolchain.toml (scripts/drift-registry/rust-toolchain-pin.json) and
+# keep the tools shared by all Rust/Tauri jobs in the immutable image instead of
+# the GitLab target archive.
+ARG RUST_VERSION=1.100.1
+RUN rustup toolchain install "${RUST_VERSION}" --component rustfmt --component clippy && \
+    rustup default "${RUST_VERSION}" && \
     curl -L --proto '=https' --tlsv1.2 -sSf \
       https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash && \
     cargo binstall tauri-cli@2.11.4 sccache --no-confirm --locked

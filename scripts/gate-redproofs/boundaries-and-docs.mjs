@@ -118,6 +118,28 @@ export const BOUNDARIES_AND_DOCS_PROOFS = [
     fix: 'scripts/drift-check.mjs stopped validating that registered copies exist — a moved file would silently drop out of the watchlist (54d1cc41).',
   },
   {
+    gate: 'drift-check',
+    id: 'one-sided-rust-toolchain-bump',
+    seeded:
+      'moved RUST_VERSION in ci/templates.yml one patch past rust-toolchain.toml, leaving the old value in a comment',
+    claim: 'a CI Rust version that no longer matches rust-toolchain.toml must fail',
+    inject: (wt) => {
+      const text = seed.read(wt, 'ci/templates.yml');
+      const pinned = /RUST_VERSION=(\d+)\.(\d+)\.(\d+)/.exec(text);
+      if (!pinned) throw new Error('ci/templates.yml no longer declares RUST_VERSION=');
+      const [declaration, major, minor, patch] = pinned;
+      seed.replace(
+        wt,
+        'ci/templates.yml',
+        declaration,
+        // The old declaration survives as a comment: the pattern must not accept it.
+        `# ${declaration}\n      RUST_VERSION=${major}.${minor}.${Number(patch) + 1}`,
+      );
+    },
+    expect: ['[rust-toolchain-pin]', "'ci/templates.yml'"],
+    fix: 'scripts/drift-registry/rust-toolchain-pin.json no longer pins the CI copy to the toolchain version — a Renovate bump of rust-toolchain.toml alone would pass again (!769).',
+  },
+  {
     gate: 'agent-docs',
     id: 'broken-just-recipe',
     seeded: 'added `just redproof-sentinel-no-such-recipe` to README.md',

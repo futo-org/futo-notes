@@ -1,0 +1,23 @@
+{
+  "concept": "rust-toolchain-pin",
+  "description": "The Rust toolchain version. rust-toolchain.toml decides what cargo runs; the GitLab setup step (.setup-rust) and the baked test image install the same version so a job does not download a second toolchain. Renovate bumps only rust-toolchain.toml (!769 moved it to 1.100.1 and left both CI copies at 1.100.0, so every Rust job installed both).",
+  "lockStatus": "unlocked",
+  "note": "Each CI copy declares the version once (RUST_VERSION) and uses it for the probe, the install and the default. Patterns are multiline-anchored to the whole declaration line, so a suffixed value (1.100.10, 1.100.1-beta) or a stale copy left in a comment cannot satisfy them. A one-sided bump fails check-drift, which runs in the `test` job of every merge request pipeline. ci/test.Dockerfile takes effect only when the test image is rebuilt (build:ci-test-image) and its digest re-pinned; until then .setup-rust installs the new version at job start.",
+  "copies": [
+    {
+      "location": "rust-toolchain.toml",
+      "pattern": "^channel = \"1\\.100\\.1\"$",
+      "flags": "m"
+    },
+    {
+      "location": "ci/templates.yml",
+      "pattern": "^ *RUST_VERSION=1\\.100\\.1$",
+      "flags": "m"
+    },
+    {
+      "location": "ci/test.Dockerfile",
+      "pattern": "^ARG RUST_VERSION=1\\.100\\.1$",
+      "flags": "m"
+    }
+  ]
+}
