@@ -28,6 +28,9 @@ final class TableSizePickerView: UIInputView {
         rootView: TableSizeLabel(model: labelModel, localization: localization))
     private let addButton = UIButton(configuration: .filled())
     private let cancelButton = UIButton(configuration: .plain())
+    private lazy var footer = TableSizePickerFooter(
+        cancel: cancelButton, label: labelHost.view, add: addButton, labelModel: labelModel,
+        localization: localization)
     private let haptics = UISelectionFeedbackGenerator()
     private let thud = UIImpactFeedbackGenerator(style: .rigid)
     private let pickup = UIImpactFeedbackGenerator(style: .light)
@@ -93,15 +96,12 @@ final class TableSizePickerView: UIInputView {
         cancelButton.configuration = cancel
         cancelButton.addAction(UIAction { [weak self] _ in self?.finish(nil) }, for: .touchUpInside)
 
-        let bar = UIStackView(arrangedSubviews: [cancelButton, labelHost.view, addButton])
-        bar.axis = .horizontal
-        bar.alignment = .center
-        bar.distribution = .equalCentering
+        footer.onHeightChange = { [weak self] in self?.invalidateIntrinsicContentSize() }
 
         let separator = UIView()
         separator.backgroundColor = .separator
 
-        for view in [scroll, separator, bar] {
+        for view in [scroll, separator, footer] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -114,11 +114,10 @@ final class TableSizePickerView: UIInputView {
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: trailingAnchor),
             separator.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
-            bar.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 8),
-            bar.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 12),
-            bar.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -12),
-            bar.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -6),
-            bar.heightAnchor.constraint(equalToConstant: 44),
+            footer.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 8),
+            footer.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 12),
+            footer.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -12),
+            footer.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -6),
         ])
         setUpAccessibility()
         haptics.prepare()
@@ -128,8 +127,11 @@ final class TableSizePickerView: UIInputView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// The grid keeps its height: a footer taller than one row makes the picker taller.
     override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: 300)
+        CGSize(
+            width: UIView.noIntrinsicMetric,
+            height: 300 + footer.height - TableSizePickerFooter.rowHeight)
     }
 
     override func didMoveToWindow() {
