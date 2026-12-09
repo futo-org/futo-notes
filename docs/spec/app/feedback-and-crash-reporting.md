@@ -100,7 +100,13 @@
     Windows root, the percent-encoded (`file://`) spelling and a Tauri asset URL are recognised.
     The vault and home are also matched in their filesystem-canonical spelling, which an OS
     error can use instead of the app's (iOS `/private/var/…`, Android `/data/data/…`, a
-    symlinked Documents folder).
+    symlinked Documents folder), and through the links the OS keeps to the same directory in
+    either direction (Android `/sdcard`, `/storage/self/primary` and `/mnt/sdcard` for
+    `/storage/emulated/0`, `/data/data` for `/data/user/0`; Apple `/var` and `/tmp` for
+    `/private/…`).
+  - A vault or home path under another iOS app-container id
+    (`…/Containers/Data/Application/<id>/…`) is the vault or home too: the container can
+    move to a new id when the app updates between the crash and the next launch _(iOS)_.
   - Where a path ends is taken from the vault's own note and folder list; failing
     that, the rule takes everything up to the last `.md` (else the last extension,
     else the end of the line), because hiding too much beats leaking a title.
@@ -109,18 +115,17 @@
   - The app's private data directory (`/data/user/0/<package>/…`) is left as is; it
     names only the package _(Android)_.
   - `route` `/note/<id>` becomes `/note/<note>`; `/note/new` and other routes stay.
-  - In the error message only, a bare note or folder name becomes `<note>` or
+  - In the error message and the stack only, a bare note or folder name becomes `<note>` or
     `<folder>` when it is a whole token of at least four characters that is not a
     single plain ASCII word or number (a note named `error` leaves the word
-    `error` alone). The stack's copy of the message gets the same replacement.
+    `error` alone). The stack carries more messages than the first: an Android
+    `Caused by:` line, an iOS `try!`/`fatalError` text.
   - The "What were you doing?" text is sent as the user typed it.
   - A report the scrubber skips, or cannot reach (the vault cannot be resolved),
     is neither shown nor sent nor counted, and its file stays for a later launch.
     Send posts only the reports the dialog showed.
   - Limit: note content quoted inside an error message is not detectable, and
-    bare-name replacement is best effort. A spelling of the vault that is neither
-    the app's nor the canonical one (Android `/sdcard/…` for `/storage/emulated/0/…`)
-    is not recognised, so a path written that way keeps its folder and note names
-    unless the bare-name rule catches them. The app never builds that spelling: its
-    roots come from `getExternalFilesDir` and `getExternalStoragePublicDirectory`
-    → NotesStorage.kt.
+    bare-name replacement is best effort. A spelling of the vault through a link
+    the user made to it (a symlink elsewhere pointing at the vault) is not
+    recognised, so a path written that way keeps its folder and note names unless
+    the bare-name rule catches them.

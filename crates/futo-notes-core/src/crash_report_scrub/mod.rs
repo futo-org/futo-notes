@@ -5,11 +5,12 @@
 //!
 //! The rules, in the order they run on one string:
 //! 1. a path under the vault root becomes `<vault>/<folder>/<note>.md`
-//!    (`<file>.<ext>` for a non-note file, `<file>` with no extension);
+//!    (`<file>.<ext>` for a non-note file, `<file>` with no extension), the
+//!    root matched in every spelling `spellings` knows;
 //! 2. the home directory becomes `<home>`;
 //! 3. the OS username becomes `<username>`, only as a whole path segment;
-//! 4. in the message fields only, a bare note or folder name becomes `<note>`
-//!    or `<folder>` (best effort, see [`is_matchable_bare_name`]).
+//! 4. in the message fields and the stack only, a bare note or folder name
+//!    becomes `<note>` or `<folder>` (best effort, see [`is_matchable_bare_name`]).
 //!
 //! `route` gets its own structural rule, and the user-typed fields are left
 //! as the user wrote them. Text that cannot be recognised as user data — note
@@ -21,6 +22,7 @@ use scrubber::Scrubber;
 
 mod relative_path;
 mod scrubber;
+mod spellings;
 mod text_matching;
 
 /// What the scrubber knows about the user's machine and vault.
@@ -43,8 +45,10 @@ pub struct CrashReportScrubContext {
 
 /// Fields the user typed into the crash dialog; sent as written.
 const USER_TYPED_FIELDS: [&str; 2] = ["user_description", "user_note"];
-/// Fields holding the error message, the only ones searched for bare names.
-const MESSAGE_FIELDS: [&str; 2] = ["error", "message"];
+/// Fields holding error messages, the only ones searched for bare names. A
+/// stack repeats the message and carries more of its own: a JVM stack's
+/// `Caused by:` lines, an iOS `__crash_info` text.
+const MESSAGE_FIELDS: [&str; 3] = ["error", "message", "stack"];
 
 const VAULT_PLACEHOLDER: &str = "<vault>";
 const HOME_PLACEHOLDER: &str = "<home>";
@@ -62,12 +66,9 @@ pub fn scrub_crash_report(report_json: &str, context: &CrashReportScrubContext) 
     let Ok(Value::Object(mut report)) = serde_json::from_str::<Value>(report_json) else {
         return None;
     };
-    let scrubber = Scrubber::new(context);
-    let original_messages: Vec<String> = MESSAGE_FIELDS
-        .iter()
-        .filter_map(|field| report.get(*field)?.as_str().map(str::to_owned))
-        .filter(|message| !message.is_empty())
-        .collect();
+    // Decoded text: a JSON writer may escape `/` (Swift's does).
+    let report_text = serde_json::to_string(&report).ok()?;
+    let scrubber = Scrubber::new(context, &report_text);
 
     for (key, value) in &mut report {
         let key = key.as_str();
@@ -76,15 +77,6 @@ pub fn scrub_crash_report(report_json: &str, context: &CrashReportScrubContext) 
         }
         match (key, value) {
             ("route", Value::String(route)) => *route = scrub_route(route),
-            ("stack", Value::String(stack)) => {
-                // Android and Chromium stacks repeat the message on their first
-                // line; give it the message's scrubbed form, then path rules.
-                for original in &original_messages {
-                    let scrubbed = scrubber.scrub_message(original);
-                    *stack = stack.replace(original.as_str(), &scrubbed);
-                }
-                *stack = scrubber.scrub_paths(stack);
-            }
             (key, Value::String(text)) if MESSAGE_FIELDS.contains(&key) => {
                 *text = scrubber.scrub_message(text);
             }
