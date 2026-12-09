@@ -5,6 +5,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.futo.notes.localization.Localization
 import org.junit.Assert.*
@@ -212,6 +213,47 @@ class TextFirstTableSceneTest {
             runCatching { compose.waitUntil(10_000) { rows() == expected } }
             assertEquals("every key typed across the cell moves lands", expected, rows())
         }
+    }
+
+    /**
+     * toolbar.md: Add in the size picker puts the caret in the new table's first header cell with its field open, as a
+     * tap on that cell gives; the field takes the keyboard from the note, and the keyboard's caps mode is a sentence
+     * start's, so typing lands there capitalised.
+     */
+    @Test
+    fun addingATableFromThePickerOpensItsFirstHeaderCell() = compose.withTextFirstScreen(
+        "Shopping list for today\n\n" + "ordinary note text ".repeat(10) + "\n",
+        nativeTheme = tableSceneTheme,
+    ) { view, _ ->
+        val scene = TableCellScene(view, compose.activity) { action -> compose.runOnUiThread(action) }
+        val strings = Localization.fromGeneratedCatalogs(listOf("en"), "en-US")
+        compose.runOnUiThread {
+            val at = view.text.toString().indexOf("today") + "today".length
+            view.revealRange(0, 0)
+            view.engine!!.hostSelect(at, at)
+            view.showKeyboard()
+        }
+        compose.waitUntil(10_000) { view.isFocused && scene.keyboardVisible() && scene.keyboardIdle() }
+        compose.onNodeWithContentDescription(strings.localizedText("editor.toolbar.table")).performScrollTo().performClick()
+        compose.onNodeWithText(strings.localizedText("editor.tablePicker.add")).performClick()
+        compose.waitUntil(10_000) { "| --- |" in readOnMainThread { view.text.toString() } }
+        runCatching { compose.waitUntil(10_000) { scene.field()?.isFocused == true && scene.keyboardVisible() } }
+        assertTrue("Add opens a cell field with the keyboard", scene.field()?.isFocused == true)
+        assertFalse("the cell's field, not the note, takes the keys", readOnMainThread { view.isFocused })
+        val header = readOnMainThread { view.text.toString().indexOf("\n|") + 1 }
+        compose.runOnUiThread {
+            val target = checkNotNull(scene.fieldInWindow()!!.placementTarget(view))
+            assertEquals("the field is on the header row", header, target.rowStart)
+            assertEquals("the field is on the first column", 0, target.column)
+        }
+        val connection = scene.connection()
+        var caps = 0
+        compose.runOnUiThread { caps = connection.getCursorCapsMode(android.text.TextUtils.CAP_MODE_SENTENCES) }
+        assertNotEquals("the empty cell asks for a capital", 0, caps)
+        connection.handler!!.post { connection.commitText("Apples", 1) }
+        compose.waitUntil(10_000) { scene.field()?.text?.toString() == "Apples" }
+        assertEquals("typing lands in the header's first cell", "| Apples |  |",
+            readOnMainThread { view.text.toString() }.lines().first { it.startsWith("|") })
     }
 
     @Test fun closingPlainNoteFindDismissesTheQueryKeyboard() = findCloseKeyboard(cell = false)
