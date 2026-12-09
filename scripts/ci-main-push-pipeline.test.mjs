@@ -232,7 +232,11 @@ describe('a release pipeline', () => {
 });
 
 describe('a merge request pipeline', () => {
-  const jobs = Object.keys(config).filter((name) => !name.startsWith('.') && config[name].script);
+  // Every job, including one that only inherits its script or is a trigger.
+  const GLOBAL = ['default', 'variables', 'workflow', 'stages', 'include'];
+  const jobs = Object.keys(config).filter(
+    (name) => !name.startsWith('.') && !GLOBAL.includes(name),
+  );
   const running = (env) => jobs.filter((name) => outcome(config[name], env) !== 'never').sort();
 
   it('runs the unit job alone for a change no other suite covers', () => {
@@ -251,9 +255,12 @@ describe('a merge request pipeline', () => {
   });
 
   it('never starts a build, publish or manual job, whatever the merge request touches', () => {
-    const everything = ['Cargo.lock', 'languages/en.json', 'ci/publish.yml', '.gitlab-ci.yml'];
-    expect(
-      running({ ...MERGE_REQUEST, CHANGED: [...everything, 'release-notes/v9.9.9.md'] }),
-    ).toEqual(['test', 'test:localization-audit', 'test:rust:workspace']);
+    // Ignores `changes:`, so no path a merge request could touch is left out.
+    const reachable = jobs.filter((name) =>
+      expand(rulesOf(config[name]) ?? [{}]).some(
+        (r) => r.when !== 'never' && (r.if === undefined || matches(r.if, MERGE_REQUEST)),
+      ),
+    );
+    expect(reachable.sort()).toEqual(['test', 'test:localization-audit', 'test:rust:workspace']);
   });
 });

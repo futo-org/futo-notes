@@ -247,8 +247,8 @@ call:
 - GitLab says it can merge: no conflicts, no unresolved discussion threads,
   not a draft.
 - `just check` passes in the MR's worktree on the head sha being merged.
-  A merge request pipeline runs only the short checks, so this is the only full
-  automated check before the merge.
+  A merge request pipeline runs only the short checks, so this is the only
+  automated check of everything else before the merge.
 
 **The permitted holds are a closed list**: AGENTS.md §11's stop-and-ask items,
 and nothing else — anything under `keys/` or the updater trust boundary, a

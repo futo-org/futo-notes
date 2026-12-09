@@ -249,7 +249,7 @@ Only with explicit authorization. For each MR, in order:
    for a few seconds — poll, don't treat it as blocked.
 2. **Run `just check` in the MR's worktree on its current head.** A merge request
    pipeline runs only the short checks (unit tests, and the Rust and catalog suites
-   when touched), so this local run is the only full check before the merge. Main's pipeline re-runs the affected
+   when touched), so this local run is the only check of everything else before the merge. Main's pipeline re-runs the affected
    suites after it.
 3. Merge, then re-fetch main and re-verify the next MR against it.
 
