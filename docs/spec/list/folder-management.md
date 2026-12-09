@@ -4,6 +4,13 @@
 - Creating, renaming, moving, or deleting notes and folders returns one
   committed store mutation containing both ordered note changes and the final
   folder projection. Shells do not rescan the vault after local workflows.
+- Folder and note workflows never swap the folder path they are given for a
+  sanitized lookalike. Only a typed name — a new or renamed folder or note — is
+  sanitized, never the folder it goes into, so a real folder whose name the
+  sanitize rules would change (a leading space) is never confused with its
+  cleaned twin. A folder path that is not a valid folder name (a leading `.`)
+  fails instead of putting the note where the listing cannot show it. →
+  futo-notes-store `folders.rs`, `paths.rs`, futo-notes-model `make_id`
 - Folder names must be unique among siblings (case-insensitive) and
   filesystem-safe; the shared sanitize rules apply. Enforced on Tauri
   (`folderOperations.ts`), Android (`NewFolderDialog.kt`), and iOS native

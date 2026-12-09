@@ -30,16 +30,9 @@ pub fn split_id(id: &str) -> (String, String) {
         .unwrap_or_else(|| (String::new(), id.to_owned()))
 }
 
-pub fn sanitize_folder_path(raw: &str) -> String {
-    raw.split('/')
-        .filter(|component| !component.is_empty())
-        .map(sanitize_title)
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
+/// `folder` names an existing folder, so it stays exact: a real name the
+/// sanitize rules would change (a leading space) is still that folder.
 pub fn make_id(folder: &str, title: &str) -> String {
-    let folder = sanitize_folder_path(folder);
     let title = sanitize_title(title);
     if folder.is_empty() {
         title
@@ -343,10 +336,10 @@ mod tests {
     }
 
     #[test]
-    fn ids_keep_the_filename_leaf_verbatim_after_sanitizing() {
+    fn ids_keep_the_folder_exact_and_sanitize_only_the_title() {
         assert_eq!(
-            make_id("Specs//Drafts ", "Roadmap 1.4.1"),
-            "Specs/Drafts/Roadmap 1.4.1"
+            make_id(" Specs/Drafts", " Roadmap 1.4.1 "),
+            " Specs/Drafts/Roadmap 1.4.1"
         );
         assert_eq!(
             split_id("Specs/Drafts/Roadmap 1.4.1"),

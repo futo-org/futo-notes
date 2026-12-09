@@ -58,6 +58,7 @@ impl LocalNoteStore {
             None => {
                 let _vault_mutation = vault_mutation_guard()?;
                 let (folder, title) = split_id(wanted_id);
+                paths::validate_note_folder(&self.root, &folder)?;
                 let metadata = self.install_new(&make_id(&folder, &title), content, modified_ms)?;
                 Ok(self.upsert_mutation(metadata))
             }

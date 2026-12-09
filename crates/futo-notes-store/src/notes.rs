@@ -6,11 +6,11 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
-use futo_notes_model::{make_id, sanitize_folder_path, split_id};
+use futo_notes_model::{make_id, split_id};
 
 use crate::relink::prune_empty_parents;
 use crate::{
-    io_error, is_markdown_path, note_filename, paths, vault, FileChange, LocalNoteStore,
+    io_error, is_markdown_path, join_id, note_filename, paths, vault, FileChange, LocalNoteStore,
     MutationResult, NoteRename, Snapshot, VaultFile,
 };
 
@@ -172,6 +172,7 @@ impl LocalNoteStore {
     ) -> Result<MutationResult, String> {
         let _gate = self.lock_gate()?;
         let _vault_mutation = vault_mutation_guard()?;
+        paths::validate_note_folder(&self.root, folder)?;
         let metadata = self.install_new(&make_id(folder, title), content, None)?;
         Ok(self.upsert_mutation(metadata))
     }
@@ -223,14 +224,9 @@ impl LocalNoteStore {
     }
 
     pub fn move_note(&self, id: &str, folder: &str) -> Result<MutationResult, String> {
+        paths::validate_note_folder(&self.root, folder)?;
         let (_, title) = split_id(id);
-        let folder = sanitize_folder_path(folder);
-        let wanted = if folder.is_empty() {
-            title
-        } else {
-            format!("{folder}/{title}")
-        };
-        self.rename(id, &wanted)
+        self.rename(id, &join_id(folder, &title))
     }
 
     /// A pending rename that ended at the deleted `id` is over: a later note

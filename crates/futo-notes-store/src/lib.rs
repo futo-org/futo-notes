@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
-use futo_notes_model::{make_id, sanitize_folder_path, split_id};
+use futo_notes_model::split_id;
 use futo_notes_search::StatusObserver;
 use serde::{Deserialize, Serialize};
 
