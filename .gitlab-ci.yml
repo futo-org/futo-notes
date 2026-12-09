@@ -102,6 +102,9 @@ workflow:
     # Prerelease tags (v2.0.6-1) still build and publish the internal release.
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    # Merge requests run the short checks only: a job joins by listing this
+    # same `if` in its own rules (ci/test-checks.yml says which do and why).
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
 stages:
   - collect-secrets

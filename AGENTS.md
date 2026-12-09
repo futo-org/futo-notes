@@ -212,7 +212,7 @@ once on device, and commit; the full suites run once, on the merged branch. Repo
 | **7.5**  | Sync             | `crates/futo-notes-sync/AGENTS.md`; preserve push-first                                                  |
 | **7.6**  | iOS              | `apps/ios/AGENTS.md`                                                                                     |
 | **7.7**  | Android          | `apps/android/AGENTS.md`                                                                                 |
-| **7.8**  | CI               | `/ci-doctor`; MRs get no pipeline, so watch the main push after merge                                    |
+| **7.8**  | CI               | `/ci-doctor`; an MR pipeline runs only the short checks, so watch the main push after merge              |
 | **7.9**  | Any regression   | failing regression first, then owner chain                                                               |
 | **7.10** | Before main      | `just check` + a fresh-agent review (§5); `just prepush` for broad/risky work                            |
 

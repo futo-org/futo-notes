@@ -15,7 +15,7 @@ import {
 } from './ci-wait.mjs';
 
 describe('parseTarget', () => {
-  it('tells a sha and a branch apart, and rejects an MR (MRs get no pipeline)', () => {
+  it('tells a sha and a branch apart, and rejects an MR number', () => {
     expect(parseTarget('mr:291')).toBeNull();
     expect(parseTarget('!291')).toBeNull();
     expect(parseTarget('6d59965d')).toEqual({ kind: 'sha', sha: '6d59965d' });

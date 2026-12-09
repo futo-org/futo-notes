@@ -107,7 +107,8 @@ create` will not say so.** This project is public, so every _read_ succeeds with
 - **Pipeline `view` is an interactive terminal UI.** It requires a TTY even
   for a read. For scripts, use `glab ci get --pipeline-id "$pipeline_id" --output json`,
   `glab ci status`, or the REST API. To wait on a pipeline, use
-  `just ci-wait <pipeline-id|sha|branch> --json`. Merge requests get no pipeline.
+  `just ci-wait <pipeline-id|sha|branch> --json`. A merge request's pipeline is not on
+  its branch ref: wait on it by pipeline ID or head sha.
 
   `glab pipeline list` uses `--ref` on the installed CLI, not `--branch`;
   `glab ci get` and `glab ci status` do accept `--branch`. Check the specific

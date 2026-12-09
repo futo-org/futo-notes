@@ -94,6 +94,12 @@ function outcome(job, env) {
 const MAIN = { CI_COMMIT_BRANCH: 'main', CI_DEFAULT_BRANCH: 'main' };
 const PUSH = { ...MAIN, CI_PIPELINE_SOURCE: 'push', CHANGED: ['src/app.ts'] };
 const RELEASE_PUSH = { ...PUSH, CHANGED: ['release-notes/v2.0.6.md', 'src/app.ts'] };
+// GitLab sets no CI_COMMIT_BRANCH in a merge request pipeline.
+const MERGE_REQUEST = {
+  CI_DEFAULT_BRANCH: 'main',
+  CI_PIPELINE_SOURCE: 'merge_request_event',
+  CHANGED: ['src/app.ts'],
+};
 const RELEASE_BUILD = { ...MAIN, CI_PIPELINE_SOURCE: 'api', RELEASE_BUILD: '1' };
 const PUBLISH_JOBS = [
   'publish:ios',
@@ -221,5 +227,33 @@ describe('a release pipeline', () => {
     expect(decide({ CI_COMMIT_TAG: 'v2.0.6' })).toBe('never');
     expect(decide({ CI_COMMIT_TAG: 'v2.0.6-1' })).toBe('always');
     expect(decide(PUSH)).toBe('always');
+    expect(decide(MERGE_REQUEST)).toBe('always');
+  });
+});
+
+describe('a merge request pipeline', () => {
+  const jobs = Object.keys(config).filter((name) => !name.startsWith('.') && config[name].script);
+  const running = (env) => jobs.filter((name) => outcome(config[name], env) !== 'never').sort();
+
+  it('runs the unit job alone for a change no other suite covers', () => {
+    expect(running(MERGE_REQUEST)).toEqual(['test']);
+  });
+
+  it('adds the Rust and catalog suites when the merge request touches their paths', () => {
+    expect(running({ ...MERGE_REQUEST, CHANGED: ['Cargo.lock'] })).toEqual([
+      'test',
+      'test:rust:workspace',
+    ]);
+    expect(running({ ...MERGE_REQUEST, CHANGED: ['languages/de.json'] })).toEqual([
+      'test',
+      'test:localization-audit',
+    ]);
+  });
+
+  it('never starts a build, publish or manual job, whatever the merge request touches', () => {
+    const everything = ['Cargo.lock', 'languages/en.json', 'ci/publish.yml', '.gitlab-ci.yml'];
+    expect(
+      running({ ...MERGE_REQUEST, CHANGED: [...everything, 'release-notes/v9.9.9.md'] }),
+    ).toEqual(['test', 'test:localization-audit', 'test:rust:workspace']);
   });
 });

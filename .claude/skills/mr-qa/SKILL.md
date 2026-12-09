@@ -103,8 +103,8 @@ drifts mid-session.
 - **Route static-only MRs away from device QA.** A docs- or CI-only MR (e.g.
   `.gitlab-ci.yml`) is verified by (a) `just check` in its worktree, which
   includes the CI contract tests, and (b) a static review against AGENTS.md §6C
-  (M11–M16). No app-qa agents. Merge requests get no pipeline, so a CI change
-  first runs on main after the merge: confirm there that the job it fixes
+  (M11–M16). No app-qa agents. A merge request pipeline runs only the short checks, so most
+  of a CI change first runs on main after the merge: confirm there that the job it fixes
   actually ran (not skipped by rules) and passed.
 
 ## Per MR (pipelines run concurrently across MRs)
@@ -247,8 +247,8 @@ call:
 - GitLab says it can merge: no conflicts, no unresolved discussion threads,
   not a draft.
 - `just check` passes in the MR's worktree on the head sha being merged.
-  Merge requests get no pipeline, so this is the only automated check before
-  the merge.
+  A merge request pipeline runs only the short checks, so this is the only full
+  automated check before the merge.
 
 **The permitted holds are a closed list**: AGENTS.md §11's stop-and-ask items,
 and nothing else — anything under `keys/` or the updater trust boundary, a
@@ -275,8 +275,8 @@ author has it.
 
 ## Attributing a red CI job
 
-Merge requests get no pipeline, so red CI shows up on main after a merge, or in
-a release pipeline. "Probably infra" is not evidence — and neither is "it went red after
+A merge request pipeline runs only the short checks, so most red CI shows up on
+main after a merge, or in a release pipeline. "Probably infra" is not evidence — and neither is "it went red after
 this merge, so it's this MR". **Tally the failing scenario across recent main
 pipelines:**
 
