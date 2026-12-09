@@ -149,7 +149,7 @@
           <span class="license-badge">{card.badge}</span>
         {/if}
         <div class="license-eyebrow">{localizedText('license.card.eyebrow')}</div>
-        <div class="license-name">{localizedText('license.card.productName')}</div>
+        <div class="license-name">{localizedText('app.name')}</div>
 
         <!-- Key is the only ledger row left: "Licensed since" and "Term" both
              went out 2026-09-17 (@justin) because nothing records a purchase

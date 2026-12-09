@@ -39,7 +39,8 @@ import com.futo.notes.ui.theme.FutoType
 
 /**
  * Crash Report dialog [app.md:61, settings.md:43] — the Android counterpart of
- * the desktop crash dialog (App.svelte): expandable raw report, an optional
+ * the desktop crash dialog (App.svelte): the expandable report, scrubbed of
+ * user data before it gets here (CrashReporter.loadPendingReports), an optional
  * "What were you doing?" note, an always-send opt-in, Send / Don't Send.
  * "Don't Send" is the desktop-parity permanent opt-out (handled by the caller).
  */

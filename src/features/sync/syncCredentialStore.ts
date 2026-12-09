@@ -79,10 +79,10 @@ export async function deleteStoredCredentials(): Promise<void> {
  * (scrubbing the JSON only after the keyring write is confirmed, K1), then
  * load the stored password into memory.
  *
- * Never throws — a keyring failure (e.g. headless Linux with no Secret
- * Service) leaves any legacy value in place for a later retry and runs the
+ * Never throws — a keyring failure (a Secret Service that refuses, such as a
+ * locked one) leaves any legacy value in place for a later retry and runs the
  * session password-less; the user can re-enter it from Settings, and it is
- * never written back to disk in plaintext. Safe to call un-awaited at startup.
+ * never written back into the vault. Safe to call un-awaited at startup.
  */
 export async function initSyncPassword(): Promise<void> {
   try {
@@ -178,6 +178,16 @@ async function loadCredentialsOnBoot(): Promise<void> {
 
 export function hasStoredSyncPassword(): boolean {
   return sessionState.cachedPassword != null;
+}
+
+/**
+ * Whether this device keeps its sync secrets in the plain app-data file a
+ * Linux desktop with no Secret Service falls back to. Rust decides; a failed
+ * check reads as "no", since all it drives is a quiet Settings line.
+ */
+export async function syncSecretsInFile(): Promise<boolean> {
+  if (!isTauri) return false;
+  return invoke<boolean>('e2ee_secrets_in_file').catch(() => false);
 }
 
 export async function forgetStoredSyncPassword(): Promise<void> {

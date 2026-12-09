@@ -51,6 +51,7 @@ class AppLanguageControllerTest {
         assertEquals("zh-Hans", reopened.selectedLanguageTag)
     }
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
     @Test
     fun readsAndWritesTheOperatingSystemPerAppLocaleWhenAvailable() {
         val controller = AppLanguageController(context, preferences, usesOperatingSystemLocales = true)

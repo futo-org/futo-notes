@@ -99,25 +99,27 @@ private fun EditorEngine.install(opened: NativeEditorSession): Throwable? = try 
     val quick = quickDisplay
     quickDisplay = null
     mirror.reset(display)
-    if (quick == null || !display.startsWith(quick)) { mirror.selStart = 0; mirror.selEnd = 0 }
+    // Rust says whether the quick first screens stand as the start of the whole open, and how long they are.
+    val quickLength = quick?.let(mirror::beginsWith)
+    if (quickLength == null) { mirror.selStart = 0; mirror.selEnd = 0 }
     // The session keeps a caret out of what cannot hold one (a note's front matter): the view starts where the session
     // has it, or the first command would move it there, a caret move the view then revealed (Mason: a checkbox tap
     // put the note at its top).
     val viewCaret = mirror.selStart to mirror.selEnd
     applySelectionChange(opened.selectUtf16(rev, EditorUtf16Range(mirror.selStart.toULong(), mirror.selEnd.toULong())))
-    if (quick != null && display.startsWith(quick)) {
+    if (quickLength != null) {
         // A view kept from the quick open still shows the caret the session just moved: it takes the session's now.
         // Not revealed: the reader may be reading the front matter it left (Sol review, batch 1, 9).
         if (viewCaret != (mirror.selStart to mirror.selEnd)) postUpdate(emptyList(), emptyList(), preserveScroll = true)
         // The view already shows these screens with these styles; it keeps
         // them, and its caret, and the rest follows in slices.
-        tailLength = display.length - quick.length
+        tailLength = display.length - quickLength
         if (streaming) streamAfterUi() else postUpdate(emptyList(), emptyList())
     } else {
         if (quick != null) Log.w(EditorEngine.TAG, "quick open of $noteId differs from its whole open; replacing it")
         viewEdits.discontinue()
         // The first screens now, the rest in slices (EditorEngineStream.kt).
-        val shown = OpenSlices.sliceEnd(mirror.text, 0, OpenSlices.FIRST_CHARS + openThrough.coerceIn(0, OpenSlices.REACH_BACK_CHARS))
+        val shown = mirror.sliceEnd(0, OpenSlices.FIRST_CHARS + openThrough.coerceIn(0, OpenSlices.REACH_BACK_CHARS))
         tailLength = mirror.text.length - shown
         postUpdate(reset = display.substring(0, shown), edits = emptyList(), windows = listOf(planStyleWindow(0, shown)), paced = true)
     }

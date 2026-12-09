@@ -323,6 +323,7 @@
             #expect(
                 await h.controller.insertImage(
                     data: TextFirstHarness.png(8, 8), ext: "png", claim: claim))
+            #expect(h.controller.pendingImageInserts == 0)
             // Mid-line on a plain line, the photo goes on a line of its own between the halves.
             #expect(h.source.hasPrefix("one \n![](image-"))
             #expect(h.source.contains(".png)\ntwo"))
@@ -335,6 +336,7 @@
             #expect(
                 !(await h.controller.insertImage(
                     data: TextFirstHarness.png(8, 8), ext: "png", claim: foreign)))
+            #expect(h.controller.pendingImageInserts == 0)
             #expect(h.source == before)
             let after = try FileManager.default.contentsOfDirectory(atPath: h.root.path)
             #expect(after.filter { $0.hasPrefix("image-") }.count == 1)

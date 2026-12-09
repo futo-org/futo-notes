@@ -31,8 +31,20 @@ import {
 } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
+import { devDataDirectory } from './lib/dev-instance-paths.mjs';
 import { devAppFileName, devBundleId, portsFor, slotOf, staleDevAppNames } from './lib/slot.mjs';
 import { claimTauriSlot } from './tauri/slot-lease.mjs';
+import { releaseVaultRefusal } from './lib/release-vault.mjs';
+
+/** Stop the launch when `notesDir` reaches the release vault, however the path gets there (a
+ *  symlinked `fake-notes`, a folder inside or above it): a dev build must not touch the real
+ *  notes (M3). Checked on the folder a launch settles on, before it is created. */
+function refuseReleaseVault(notesDir) {
+  const refusal = releaseVaultRefusal(notesDir);
+  if (!refusal) return;
+  console.error(`[tauri-dev] the notes folder ${refusal}; refusing.`);
+  process.exit(1);
+}
 
 const repoRoot = execSync('git rev-parse --show-toplevel', { encoding: 'utf8' }).trim();
 const releaseSlot = claimTauriSlot(repoRoot);
@@ -72,7 +84,9 @@ if (existsSync(cargoOutputDir)) {
   }
 }
 
-// Linux runs under XWayland by default. WebKitGTK here is GTK3, which on Wayland only
+// The dev app runs under XWayland by default; packaged builds run native Wayland
+// (platform_integration.rs). Dev stays here because on native Wayland one `just puppet`
+// key chord reaches the page twice. WebKitGTK here is GTK3, which on Wayland only
 // renders at whole-number scales: at a fractional display scale (1.6x) it draws at 2x and
 // the compositor shrinks the window, softening every glyph edge. Under XWayland (KDE with
 // "apply scaling themselves") it draws at the true scale. FUTO_DEV_WAYLAND=1 runs native
@@ -101,14 +115,20 @@ if (fakeUpdate)
     `[tauri-dev] FAKE UPDATE on → app will show an update available (v${fakeUpdate}); install is simulated`,
   );
 
+// `just tauri-dev --log`: the debug app writes .tauri-data/tauri-dev.log for `just desktop-logs`
+// (dev_log_file.rs), its webview console included (installDevConsoleForwarding.ts). Without the
+// flag the variable is cleared, so one exported in the shell does not turn the log on.
+const DEV_LOG_ENV = { VITE_DEV_LOG: process.argv.slice(2).includes('--log') ? '1' : '' };
+
 // The desktop editor's engine (src/features/editor/desktop/wasm/); Cargo makes a rebuild cheap.
 execSync('node scripts/build-editor-wasm.mjs', { cwd: repoRoot, stdio: 'inherit' });
 
 (async () => {
   if (!isWorktree) {
     // Main repo: point notes at ~/Documents/fake-notes so the real vault is untouched.
-    const dataDir = join(repoRoot, '.tauri-data');
+    const dataDir = devDataDirectory(repoRoot);
     const notesDir = join(homedir(), 'Documents', 'fake-notes');
+    refuseReleaseVault(notesDir);
 
     mkdirSync(notesDir, { recursive: true });
     mkdirSync(dataDir, { recursive: true });
@@ -141,6 +161,7 @@ execSync('node scripts/build-editor-wasm.mjs', { cwd: repoRoot, stdio: 'inherit'
         ...process.env,
         ...DISPLAY_BACKEND_ENV,
         ...FAKE_ENV,
+        ...DEV_LOG_ENV,
         ...BRANCH_ENV,
         FUTO_NOTES_DATA_DIR: dataDir,
         // Disjoint per-slot band for the debug MCP/QA bridge (see application.rs).
@@ -153,7 +174,7 @@ execSync('node scripts/build-editor-wasm.mjs', { cwd: repoRoot, stdio: 'inherit'
     const slot = slotOf(repoRoot);
     const vitePort = portsFor(repoRoot).tauriVite;
     const identifier = devBundleId(repoRoot);
-    const dataDir = join(repoRoot, '.tauri-data');
+    const dataDir = devDataDirectory(repoRoot);
     const notesDir = join(dataDir, 'notes');
 
     // Install dependencies if missing (worktrees need their own node_modules).
@@ -163,6 +184,7 @@ execSync('node scripts/build-editor-wasm.mjs', { cwd: repoRoot, stdio: 'inherit'
     }
 
     // Set up isolated notes dir.
+    refuseReleaseVault(notesDir);
     mkdirSync(notesDir, { recursive: true });
     writeFileSync(
       join(dataDir, 'notes-dir-override.json'),
@@ -208,6 +230,7 @@ execSync('node scripts/build-editor-wasm.mjs', { cwd: repoRoot, stdio: 'inherit'
           ...process.env,
           ...DISPLAY_BACKEND_ENV,
           ...FAKE_ENV,
+          ...DEV_LOG_ENV,
           ...BRANCH_ENV,
           FUTO_NOTES_DATA_DIR: dataDir,
           FUTO_MCP_BASE_PORT: String(portsFor(repoRoot).mcp),

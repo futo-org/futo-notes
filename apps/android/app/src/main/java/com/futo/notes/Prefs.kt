@@ -47,6 +47,11 @@ object Prefs {
     // sets it, a completed sign-in clears it. Not a secret; kept beside them.
     const val FRESH_SIGN_IN_IV = "fresh_sign_in_iv"
     const val FRESH_SIGN_IN_CT = "fresh_sign_in_ct"
+    // A recovery key the person has not yet confirmed saving, as the engine's
+    // own opaque record. Present from vault creation (or "New recovery key")
+    // until they tick that they saved it. As secret as the vault key.
+    const val PENDING_RECOVERY_KEY_IV = "pending_recovery_key_iv"
+    const val PENDING_RECOVERY_KEY_CT = "pending_recovery_key_ct"
 
     // Crash reporting [settings.md:43]. Enabled defaults ON; always-send OFF.
     const val CRASH_ENABLED = "crash_reporting_enabled"
@@ -58,8 +63,10 @@ object Prefs {
     // Full reset wipes them like every other preference.
     const val LICENSE_KEY = "license_key"
     const val LICENSE_ACTIVATION = "license_activation"
+    const val LICENSE_BUY_FROM_ICON_PICKER = "license_buy_from_icon_picker"
 
     const val FEEDBACK_DRAFT = "feedback_draft"
+    const val FEEDBACK_EMAIL = "feedback_email"
 
     const val CRASHLOG_STAGING = "crashlog_staging"
 }

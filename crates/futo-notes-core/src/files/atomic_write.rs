@@ -58,15 +58,34 @@ pub(crate) fn take_next_temp() {
 /// were already made, and reported, by the vault.
 type CreateFailure<'a> = &'a dyn Fn(&std::io::Error);
 
+/// Who may read a file this module writes. `Private` is owner-only (0600 on
+/// unix), set when the temp file is created so there is no moment it is wider;
+/// the rename that installs it carries the mode across.
+#[derive(Clone, Copy)]
+enum Access {
+    Default,
+    Private,
+}
+
 fn create_temp(
     parent: &Path,
     on_create_failure: CreateFailure,
+    access: Access,
 ) -> Result<(std::path::PathBuf, File), String> {
     for _ in 0..32 {
         let path = hidden_path(parent, TEMP_PURPOSE);
         let refused =
             crate::files::vault_fs::refused_create(std::io::ErrorKind::PermissionDenied.into());
-        match refused.and_then(|()| OpenOptions::new().write(true).create_new(true).open(&path)) {
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if matches!(access, Access::Private) {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = access;
+        match refused.and_then(|()| options.open(&path)) {
             Ok(file) => return Ok((path, file)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => {
@@ -85,11 +104,12 @@ fn write_temp_and_install<T>(
     parent: &Path,
     bytes: &[u8],
     on_create_failure: CreateFailure,
+    access: Access,
     install: impl Fn(&Path) -> Result<T, String>,
 ) -> Result<T, String> {
     let mut retried = false;
     loop {
-        let (temp, mut file) = create_temp(parent, on_create_failure)?;
+        let (temp, mut file) = create_temp(parent, on_create_failure, access)?;
         let written = file.write_all(bytes).and_then(|_| file.sync_all());
         drop(file);
         #[cfg(test)]
@@ -132,6 +152,20 @@ pub(crate) fn write_atomic_bytes_in_existing_parent_reporting(
     bytes: &[u8],
     on_create_failure: CreateFailure,
 ) -> Result<(), String> {
+    write_atomic_bytes_in_existing_parent_with_access(
+        path,
+        bytes,
+        on_create_failure,
+        Access::Default,
+    )
+}
+
+fn write_atomic_bytes_in_existing_parent_with_access(
+    path: &Path,
+    bytes: &[u8],
+    on_create_failure: CreateFailure,
+    access: Access,
+) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| "invalid file path".to_owned())?;
@@ -143,7 +177,7 @@ pub(crate) fn write_atomic_bytes_in_existing_parent_reporting(
         return Err("file name exceeds filesystem name limit".to_owned());
     }
 
-    write_temp_and_install(parent, bytes, on_create_failure, |temp| {
+    write_temp_and_install(parent, bytes, on_create_failure, access, |temp| {
         install_temp(temp, path)
     })?;
     sync_parent_directory(parent)
@@ -214,10 +248,26 @@ pub fn write_atomic_text(path: &Path, content: &str) -> Result<(), String> {
     write_atomic_bytes(path, content.as_bytes())
 }
 
-pub fn create_new_atomic(path: &Path, bytes: &[u8]) -> Result<bool, String> {
+/// [`write_atomic_text`] for a secret: the file is created owner-only (0600 on
+/// unix) before any byte is written and keeps that mode once installed, so an
+/// existing wider file is replaced by a private one. Making the parent
+/// directory private is the caller's.
+pub fn write_atomic_private_text(path: &Path, content: &str) -> Result<(), String> {
+    write_atomic_bytes_in_existing_parent_with_access(
+        path,
+        content.as_bytes(),
+        &|_| {},
+        Access::Private,
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn create_new_atomic(path: &Path, bytes: &[u8]) -> Result<bool, String> {
     create_new_atomic_reporting(path, bytes, &|_| {})
 }
 
+/// Ships only in the Windows `vault_fs` fallback; Unix creates through `openat`.
+#[cfg(any(test, not(unix)))]
 pub(crate) fn create_new_atomic_reporting(
     path: &Path,
     bytes: &[u8],
@@ -230,6 +280,7 @@ pub(crate) fn create_new_atomic_reporting(
     create_new_atomic_in_existing_parent_reporting(path, bytes, on_create_failure)
 }
 
+#[cfg(any(test, not(unix)))]
 pub(crate) fn create_new_atomic_in_existing_parent_reporting(
     path: &Path,
     bytes: &[u8],
@@ -246,7 +297,7 @@ pub(crate) fn create_new_atomic_in_existing_parent_reporting(
         return Err("file name exceeds filesystem name limit".to_owned());
     }
 
-    write_temp_and_install(parent, bytes, on_create_failure, |temp| {
+    write_temp_and_install(parent, bytes, on_create_failure, Access::Default, |temp| {
         move_no_replace(temp, path)
     })
 }

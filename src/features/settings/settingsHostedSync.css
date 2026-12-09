@@ -230,30 +230,3 @@
   font-weight: 600;
   color: var(--color-text);
 }
-
-.hosted-devices {
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.hosted-device {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.hosted-device-name {
-  font-size: 13px;
-  color: var(--color-text);
-  overflow-wrap: anywhere;
-}
-
-.hosted-device-detail {
-  display: block;
-  font-size: 12px;
-  color: var(--color-muted);
-}

@@ -408,6 +408,7 @@ impl Engine {
         Some(checked_lines)
     }
 
+    #[cfg(test)]
     pub(crate) fn find_work(&self) -> FindWork {
         FindWork {
             barrier_bytes: self.find.barrier_bytes.get(),

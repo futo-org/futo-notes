@@ -58,6 +58,10 @@ pub struct HostedCredentials {
 struct LiveSlot {
     task: Option<LiveTask>,
     stops: u64,
+    /// Tasks a graceful stop took that may still be finishing their cycle.
+    /// Every later graceful stop waits for them too: a task taken from the
+    /// slot can still enter a cycle before it reads its cancel (#463).
+    draining: Vec<tokio::sync::watch::Receiver<bool>>,
 }
 
 pub struct SyncSession {
@@ -66,6 +70,11 @@ pub struct SyncSession {
     live: Arc<std::sync::Mutex<LiveSlot>>,
     journal: std::sync::Mutex<Journal>,
     clients: Result<HttpClients, HttpError>,
+    /// Whether the connected token came from [`SyncSession::connect_hosted`]
+    /// (a hosted sign-in or a paired agent) rather than a password login. It
+    /// decides what a refused token means: a password session signs in again
+    /// with the stored password; a hosted one cannot, so only the person can.
+    hosted_login: std::sync::atomic::AtomicBool,
 }
 
 impl Default for SyncSession {
@@ -76,6 +85,7 @@ impl Default for SyncSession {
             live: Arc::default(),
             journal: std::sync::Mutex::default(),
             clients: HttpClients::new(),
+            hosted_login: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -85,7 +95,7 @@ impl SyncSession {
         Self::default()
     }
 
-    fn clients(&self) -> Result<&HttpClients, SyncErrorKind> {
+    pub(crate) fn clients(&self) -> Result<&HttpClients, SyncErrorKind> {
         self.clients
             .as_ref()
             .map_err(|error| connect::http_error(error.clone()))
@@ -116,7 +126,7 @@ impl SyncSession {
         self.stop_live();
         let _gate = self.cycle_gate.lock().await;
         let (state, info) = connect::connect(self.clients()?, root, server, password).await?;
-        *self.state.lock().await = Some(state);
+        self.install(state, false).await;
         Ok(info)
     }
 
@@ -132,7 +142,7 @@ impl SyncSession {
         self.stop_live();
         let _gate = self.cycle_gate.lock().await;
         let state = connect::hosted(self.clients()?, root, credentials)?;
-        *self.state.lock().await = Some(state);
+        self.install(state, true).await;
         Ok(())
     }
 
@@ -153,8 +163,29 @@ impl SyncSession {
             &credentials.password,
         )
         .await?;
-        *self.state.lock().await = Some(state);
+        self.install(state, false).await;
         Ok(())
+    }
+
+    async fn install(&self, state: ConnectedState, hosted_login: bool) {
+        let mut current = self.state.lock().await;
+        self.hosted_login
+            .store(hosted_login, std::sync::atomic::Ordering::Release);
+        *current = Some(state);
+    }
+
+    /// Whether this session signed in with hosted credentials (see the
+    /// field). Read with the state it describes.
+    pub(crate) fn hosted_login(&self) -> bool {
+        self.hosted_login.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Marks a test session as a password login without a password server.
+    #[cfg(test)]
+    pub(crate) fn as_password_login(self) -> Self {
+        self.hosted_login
+            .store(false, std::sync::atomic::Ordering::Release);
+        self
     }
 
     pub async fn sync(
@@ -259,13 +290,30 @@ impl SyncSession {
     }
 
     /// Stop the live task and wait until any cycle already holding the vault is done.
-    /// Like `stop_live`, the stop takes effect when this is called.
+    /// Like `stop_live`, the stop takes effect when this is called. It also
+    /// waits for every task an earlier graceful stop took and is still
+    /// finishing, so whichever stop returns, no live task is left running.
     pub fn stop_live_and_wait(&self) -> impl Future<Output = ()> + Send + 'static {
-        let live_task = self.end_live();
+        let (live_task, draining) = match self.live.lock() {
+            Ok(mut live) => {
+                live.stops = live.stops.wrapping_add(1);
+                live.draining.retain(live::still_running);
+                let task = live.task.take();
+                if let Some(task) = task.as_ref() {
+                    task.request_stop();
+                    live.draining.push(task.finished());
+                }
+                (task, live.draining.clone())
+            }
+            Err(_) => (None, Vec::new()),
+        };
         let cycle_gate = Arc::clone(&self.cycle_gate);
         async move {
             if let Some(task) = live_task {
                 task.stop_and_wait().await;
+            }
+            for finished in draining {
+                live::wait_finished(finished).await;
             }
             let _gate = cycle_gate.lock().await;
         }
@@ -284,66 +332,7 @@ fn live_lock_poisoned() -> SyncErrorKind {
 }
 
 #[cfg(test)]
-mod disconnect_tests {
-    use super::*;
-    use wiremock::matchers::{header, method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
-
-    #[tokio::test]
-    async fn disconnect_revokes_the_bearer_session_before_forgetting_it() {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/api/auth/logout"))
-            .and(header("authorization", "Bearer session-token"))
-            .respond_with(ResponseTemplate::new(204))
-            .expect(1)
-            .mount(&server)
-            .await;
-        let root = std::env::temp_dir().join(format!("sync-disconnect-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir(&root).unwrap();
-        let sync = SyncSession::new();
-        *sync.state.lock().await = Some(ConnectedState::new(
-            server.uri(),
-            "session-token".into(),
-            "user".into(),
-            "collection".into(),
-            [0; 32],
-        ));
-
-        sync.disconnect(&root).await.unwrap();
-
-        assert!(!sync.is_connected().await);
-        server.verify().await;
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[tokio::test]
-    async fn failed_logout_still_disconnects_locally() {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/api/auth/logout"))
-            .respond_with(ResponseTemplate::new(503))
-            .expect(1)
-            .mount(&server)
-            .await;
-        let root = std::env::temp_dir().join(format!("sync-disconnect-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir(&root).unwrap();
-        let sync = SyncSession::new();
-        *sync.state.lock().await = Some(ConnectedState::new(
-            server.uri(),
-            "session-token".into(),
-            "user".into(),
-            "collection".into(),
-            [0; 32],
-        ));
-
-        sync.disconnect(&root).await.unwrap();
-
-        assert!(!sync.is_connected().await);
-        server.verify().await;
-        std::fs::remove_dir_all(root).unwrap();
-    }
-}
+mod disconnect_tests;
 
 #[cfg(test)]
 mod tests {
@@ -477,5 +466,60 @@ mod tests {
         assert!(!waiting.is_finished());
         drop(held);
         waiting.await.unwrap();
+    }
+
+    /// #463: a second graceful stop, asked for while the first is still
+    /// draining the task it took, must not return before that task ends:
+    /// the slot is already empty, and the cycle gate alone is free in the
+    /// moment before the old task enters another cycle.
+    #[tokio::test]
+    async fn a_second_graceful_stop_waits_for_the_task_the_first_one_took() {
+        let session = SyncSession::new();
+        let (release, released) = tokio::sync::oneshot::channel::<()>();
+        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let observed = Arc::clone(&ended);
+        session.live.lock().unwrap().task = Some(live::spawn_for_test(|mut cancel| async move {
+            cancel.recv().await;
+            let _ = released.await;
+            observed.store(true, std::sync::atomic::Ordering::SeqCst);
+        }));
+
+        let first = tokio::spawn(session.stop_live_and_wait());
+        tokio::task::yield_now().await;
+        let second = session.stop_live_and_wait();
+        tokio::pin!(second);
+        let early = tokio::time::timeout(std::time::Duration::from_millis(50), &mut second).await;
+        assert!(
+            early.is_err(),
+            "the second stop returned while the first one's task ran"
+        );
+
+        release.send(()).unwrap();
+        second.await;
+        assert!(ended.load(std::sync::atomic::Ordering::SeqCst));
+        first.await.unwrap();
+    }
+
+    /// A stop takes effect when it is called, not when its future is first
+    /// polled: a second stop awaited before the first one's future runs
+    /// still ends the task instead of waiting on it forever.
+    #[tokio::test]
+    async fn a_stop_not_yet_awaited_does_not_block_a_later_one() {
+        let session = SyncSession::new();
+        session.live.lock().unwrap().task = Some(live::spawn_for_test(|mut cancel| async move {
+            cancel.recv().await;
+        }));
+
+        let first = session.stop_live_and_wait();
+        let second = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            session.stop_live_and_wait(),
+        )
+        .await;
+        assert!(
+            second.is_ok(),
+            "the second stop waited on a task nobody had told to stop"
+        );
+        first.await;
     }
 }

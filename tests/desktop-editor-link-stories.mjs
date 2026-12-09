@@ -10,6 +10,7 @@ import {
   onRow,
   pasted,
   read,
+  rightOfTheRows,
   selection,
   story,
   until,
@@ -74,7 +75,7 @@ await story('a click past a link’s end places the caret and opens nothing', ()
     const box = read('elements').elements.find(
       (element) => element.component === 'DesktopEditor.svelte',
     ).rect;
-    act('click', { x: box.x + box.w - 4, y: after('go').y });
+    act('click', rightOfTheRows(box, after('go').y));
     assert.equal(read('state').note.id, noteId);
     assert.deepEqual(selection(), [19, 19]);
   }),

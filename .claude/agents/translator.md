@@ -37,7 +37,8 @@ missing" or a list of message paths to translate or review. With no list, run
    do not silently rewrite messages outside your brief.
 3. **Write it the way the platform's own UI would.** Match the register and
    punctuation conventions the catalog already uses (for zh-Hans: full-width
-   ，。：？“” and the existing "你" register). Buttons are short verbs;
+   ，。：？“” and the existing "你" register; for de: „…“ quotes and the informal
+   "du" register). Buttons are short verbs;
    accessibility labels describe the control; errors say what happened and what
    to do. Keep the meaning — don't add or drop facts, warnings or promises,
    especially in security text (vault password, recovery key, pairing,
@@ -47,9 +48,10 @@ missing" or a list of message paths to translate or review. With no list, run
    placeholder name. Plural messages keep their `plural` argument and supply the
    categories the target language uses, always including `other`.
 5. **Leave user data and product names alone** the way the catalog already
-   does: the app is "FUTO 笔记" in zh-Hans, "FUTO" stays "FUTO", URLs, `futonotes://`
+   does: the app is "FUTO 笔记" in zh-Hans and "FUTO Notes" in de, "FUTO" stays "FUTO", URLs, `futonotes://`
    links and format examples stay literal. A translation identical to English
-   fails the audit outside `app.*` and `units.*`, so wrap a must-stay-literal
+   fails the audit outside `app.*`, `units.*` and messages with no words outside
+   their placeholders, so wrap a must-stay-literal
    value in target-language text (e.g. "例如 ABCD-…") rather than copying it.
 
 ## Editing the catalog

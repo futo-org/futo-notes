@@ -1,6 +1,5 @@
 package com.futo.notes
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
@@ -26,10 +24,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.NotesStorage
+import com.futo.notes.storage.RunningStorageSwitch
 import com.futo.notes.storage.StorageMigrationJournal
 import com.futo.notes.storage.StorageMode
 import com.futo.notes.storage.StorageRecoveryFailure
@@ -63,8 +60,10 @@ class MainActivity : ComponentActivity() {
     internal lateinit var appLanguage: AppLanguageController
     // Hoisted so onStart/onStop can pause/resume the SSE live stream — the
     // stream shouldn't stay open while backgrounded; re-foregrounding gets a
-    // fresh `ready` that drives a catch-up pull.
+    // fresh `ready` that drives a catch-up pull. Process-wide
+    // ([SyncManager.forVault]); this activity only borrows it.
     internal lateinit var sync: SyncManager
+    internal fun isSyncInitialized(): Boolean = ::sync.isInitialized
 
     /** Keystore-backed secret store for this install: the self-hosted sync
      *  password, and the hosted vault key + session token (scoped per notes
@@ -76,9 +75,14 @@ class MainActivity : ComponentActivity() {
     // their ActivityResult contracts during onCreate.
     internal lateinit var imagePicker: ImagePicker
 
-    // Crash logs found by the startup scan, surfaced as the crash dialog.
-    // Compose state so setContent reacts when the off-main scan lands.
-    internal val pendingCrashJson = mutableStateOf<String?>(null)
+    // Scrubbed crash reports found by the startup scan; non-empty shows the
+    // crash dialog, and Send posts exactly these. Compose state so setContent
+    // reacts when the off-main scan lands.
+    internal val pendingCrashReports = mutableStateOf<List<CrashReporter.PendingCrashReport>>(emptyList())
+
+    // True once the launch check finds a hosted recovery key not yet confirmed
+    // saved: the shell opens the Sync screen, whose step read shows it again.
+    internal val unsavedRecoveryKey = mutableStateOf(false)
 
     // Vault wiring is DEFERRED until the storage location is known [app.md].
     // `store` is null while the first-run picker / lost-permission screen is up;
@@ -117,13 +121,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (::sync.isInitialized) sync.resumeLiveAsync()
+        if (::sync.isInitialized) sync.activityStarted(this)
         restoreStorePurchases()
     }
 
     override fun onStop() {
         super.onStop()
-        if (::sync.isInitialized) sync.pauseLive()
+        if (::sync.isInitialized) sync.activityStopped(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -326,6 +330,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { license.load() }
 
         lifecycleScope.launch {
+            RunningStorageSwitch.awaitEnd()
             val recovered = withContext(Dispatchers.IO) {
                 storageMigrationJournal =
                     StorageMigrationJournal(File(filesDir, ".storage-migration"))
@@ -375,22 +380,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         TestHooks.uninstall(this)
+        if (::sync.isInitialized) sync.detachActivity(this)
         super.onDestroy()
     }
 
 
     private companion object {
         const val HANDLED_REDIRECT = "hosted_sign_in_redirect_handled"
-    }
-}
-
-@Composable
-private fun SystemBarAppearance(dark: Boolean) {
-    val view = LocalView.current
-    LaunchedEffect(dark) {
-        val window = (view.context as Activity).window
-        val controller = WindowCompat.getInsetsController(window, view)
-        controller.isAppearanceLightStatusBars = !dark
-        controller.isAppearanceLightNavigationBars = !dark
     }
 }

@@ -18,6 +18,20 @@ function isMacAgent(): boolean {
   return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.userAgent);
 }
 
+function isLinuxAgent(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    /\bLinux\b/i.test(navigator.userAgent) &&
+    !/Android/i.test(navigator.userAgent)
+  );
+}
+
+// Jump to tab N (tabs.md). 9 always jumps to the last tab regardless of count.
+function activateTabByNumber(position: number): void {
+  if (position === 9) tabsStore.activateLast();
+  else tabsStore.activateByIndex(position - 1);
+}
+
 // Named shell commands. Both input sources — the keydown handler below and the
 // macOS application menu (apps/tauri/src-tauri/src/app_menu.rs) — dispatch
 // through this one table, so a command can never mean two different things
@@ -100,6 +114,20 @@ export function registerNotesShellShortcuts(deps: NotesShellShortcutDeps): () =>
         return;
       }
     }
+    // Alt+1..9 on Linux, as Firefox and Chrome there bind it. Ctrl+1..9 below
+    // still works too, as it does in Chrome on Linux.
+    if (
+      isLinuxAgent() &&
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      /^[1-9]$/.test(event.key)
+    ) {
+      event.preventDefault();
+      activateTabByNumber(Number(event.key));
+      return;
+    }
 
     const modifier = isMacAgent() ? event.metaKey : event.ctrlKey;
     if (!modifier || event.altKey) return;
@@ -140,10 +168,7 @@ export function registerNotesShellShortcuts(deps: NotesShellShortcutDeps): () =>
       runCommand('quit-app', deps);
     } else if (/^[1-9]$/.test(event.key)) {
       event.preventDefault();
-      const position = Number(event.key);
-      // 9 always jumps to the last tab regardless of count (tabs.md).
-      if (position === 9) tabsStore.activateLast();
-      else tabsStore.activateByIndex(position - 1);
+      activateTabByNumber(Number(event.key));
     }
   }
 
@@ -176,17 +201,16 @@ export function registerNotesShellShortcuts(deps: NotesShellShortcutDeps): () =>
         else return puppetRefusal(400, 'direction must be 1 (next) or -1 (previous)');
         return undefined;
       }),
-      // Cmd+1..9: 9 is always the last tab (tabs.md), like the key.
+      // Ctrl/Cmd+1..9 (Alt+1..9 on Linux): 9 is always the last tab (tabs.md), like the key.
       puppetVerb('ActivateTabByNumber', { number: 'integer' }, (args) => {
         const number = args.number as number;
         if (number < 1 || number > 9) {
           return puppetRefusal(
             400,
-            'number is 1-9, the Cmd+1..9 key (9 = the last tab); a click on a tab is ActivateTab {noteId} instead',
+            'number is 1-9, the Ctrl/Cmd+1..9 key (9 = the last tab); a click on a tab is ActivateTab {noteId} instead',
           );
         }
-        if (number === 9) tabsStore.activateLast();
-        else tabsStore.activateByIndex(number - 1);
+        activateTabByNumber(number);
         return undefined;
       }),
     ],

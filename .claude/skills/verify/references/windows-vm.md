@@ -7,14 +7,10 @@ nothing about Windows. The harness and its quick-start: `scripts/win-vm/README.m
 
 ## Stage the build under test
 
-CI builds the signed NSIS `.exe` only in release and prerelease tag pipelines (`windows:sign`).
-Download that artifact and rebuild the app ISO:
-
-```bash
-export WIN_VM_DIR=~/Developer/win-vm
-cp "FUTO Notes_<ver>_x64-setup.exe" "$WIN_VM_DIR/appiso/futo-setup.exe"
-genisoimage -quiet -o "$WIN_VM_DIR/app.iso" -J -r -V FUTOAPP "$WIN_VM_DIR/appiso/"
-```
+Two builds, both in the README's quick start: a debug build cross-compiled with `cargo xwin` and
+copied in over the guest's ssh (`ssh -p 2222 Quickemu@localhost`), or, for the installer and
+clean-machine launch, the signed NSIS `.exe` that CI builds only in release and prerelease tag
+pipelines (`windows:sign`), staged as `app.iso`. VNC (`localhost:5910`) listens on localhost only.
 
 The Win11 ISO must be fetched once through a real browser: Microsoft IP-blocks scripted downloads.
 

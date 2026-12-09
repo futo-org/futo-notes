@@ -13,7 +13,14 @@ const hoisted = vi.hoisted(() => ({
   openNoteMocks: {
     classifyOpenNote: vi.fn(),
   },
+  networkLink: { up: true },
 }));
+vi.mock('../networkLink', () => ({
+  networkLinkUp: () => hoisted.networkLink.up,
+  refreshNetworkLink: async () => hoisted.networkLink.up,
+}));
+/** What the OS reports about a real network link; tests flip `up`. */
+export const networkLink = hoisted.networkLink;
 export const tauriEventMocks = hoisted.tauriEventMocks;
 export const openNoteMocks = hoisted.openNoteMocks;
 vi.mock('../autoSync', () => ({
@@ -221,6 +228,7 @@ export async function yieldMicrotasks(): Promise<void> {
 
 export function resetSyncManagerHarness(): void {
   autoSyncCallbacks = null;
+  networkLink.up = true;
   tauriEventMocks.listeners.clear();
   vi.mocked(noteExists).mockReset();
   vi.mocked(noteExists).mockResolvedValue(false);

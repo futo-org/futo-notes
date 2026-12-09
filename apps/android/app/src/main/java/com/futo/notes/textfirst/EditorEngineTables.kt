@@ -8,6 +8,7 @@ import uniffi.futo_notes_ffi.EditorTableCommand
 import uniffi.futo_notes_ffi.EditorTableControls
 import uniffi.futo_notes_ffi.EditorSessionException
 import uniffi.futo_notes_ffi.EditorTableDescription
+import uniffi.futo_notes_ffi.EditorBlockCommand
 import uniffi.futo_notes_ffi.EditorTableKey
 import uniffi.futo_notes_ffi.EditorTableOutcome
 import uniffi.futo_notes_ffi.EditorUtf16Range
@@ -129,6 +130,22 @@ internal fun EditorEngine.leaveTableBelow() = command {
     select(next, next, fromView = false)
 }
 
+/**
+ * A tap under a table that ends the note: the engine opens a line after the table that ends the note now
+ * (`OpenLineAfterTable` at its end), the caret on it, and an open cell closes. Nothing when the note no longer ends in
+ * a table (an edit arrived after the tap).
+ */
+internal fun EditorEngine.openLineAfterFinalTable() = command {
+    if (mirror.overlay != null) commitComposition(null)
+    val s = session ?: return@command
+    val end = mirror.text.length.toULong()
+    val change = s.blockCommandUtf16(rev, EditorUtf16Range(end, end), EditorBlockCommand.OpenLineAfterTable) ?: return@command
+    editingCell = false; cellWindow.clear()
+    cellRange = null
+    ui.post { sink.onCell(null) }
+    accept(change)
+}
+
 /** Tab navigation and row insertion are one canonical table-key outcome. */
 internal fun EditorEngine.tableTab(shift: Boolean): Boolean =
     tableKeyMove(if (shift) EditorTableKey.SHIFT_TAB else EditorTableKey.TAB)
@@ -162,27 +179,23 @@ internal fun EditorEngine.publishCell() {
     val overlay = mirror.overlay
     val a = overlay?.start ?: mirror.selStart
     val b = if (overlay != null) overlay.start + overlay.original.length else mirror.selEnd
-    val table = s.inspectTable(rev, s.utf16ToDisplay(rev, EditorUtf16Range(a.toULong(), b.toULong())))
-    val focus = table?.focus
-    val cell = focus?.let { table.rows.getOrNull(it.row.toInt())?.getOrNull(it.column.toInt()) }
-    if (cell == null) {
+    val view = s.cellView(rev, EditorUtf16Range(a.toULong(), b.toULong()))
+    if (view == null) {
         editingCell = false; cellRange = null; cellWindow.clear()
         val toNote = writesDelimiterRow
         if (!holdingCellClose) ui.post { sink.onCell(null, toNote) }
         return
     }
-    val selected = checkNotNull(focus)
-    val rowStart = mirror.toUtf16(checkNotNull(table).rowLines[selected.row.toInt()].start.toInt())
-    val canonical = s.displayToUtf16(rev, cell.content)
+    val canonical = view.start.toInt()..view.end.toInt()
     // A composition replaces what was selected, edge spaces the engine's content leaves out included: the window
     // always covers the marked text (it would otherwise come out empty, with the composition outside it).
-    val start = minOf(canonical.start.toInt(), overlay?.start ?: Int.MAX_VALUE)
-    val end = maxOf(canonical.end.toInt() + (overlay?.let { it.marked.length - it.original.length } ?: 0),
+    val start = minOf(canonical.first, overlay?.start ?: Int.MAX_VALUE)
+    val end = maxOf(canonical.last + (overlay?.let { it.marked.length - it.original.length } ?: 0),
         overlay?.let { it.start + it.marked.length } ?: 0)
     val text = mirror.text
     val w = cellWindow
-    val row = selected.row.toInt()
-    val column = selected.column.toInt()
+    val row = view.row.toInt()
+    val column = view.column.toInt()
     val same = w.row == row && w.column == column
     // The field keeps the spaces typed at the cell's edges: its extent stays put while the display over it
     // still reads as that extent around the engine's content; otherwise it is rebuilt around the content,
@@ -212,8 +225,8 @@ internal fun EditorEngine.publishCell() {
     cellRange = from..to
     val update = CellUpdate(from, to, shown, mirror.selStart - from, mirror.selEnd - from,
         if (overlay != null) overlay.start - from else -1, if (overlay != null) overlay.start - from + overlay.marked.length else -1,
-        seq, rowStart, column, contentStart = canonical.start.toInt(),
-        tableStart = mirror.toUtf16(table.display.start.toInt()), controls = table.controls)
+        seq, view.rowStart.toInt(), column, contentStart = canonical.first,
+        tableStart = view.tableStart.toInt(), controls = view.controls)
     ui.post { sink.onCell(update) }
 }
 

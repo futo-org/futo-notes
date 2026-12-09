@@ -89,6 +89,15 @@ pub(crate) fn folder_path(root: &Path, folder: &str) -> Result<PathBuf, String> 
     Ok(path)
 }
 
+/// The folder a note goes into: the vault root (`""`) or a valid folder path,
+/// so a typed `.Drafts` fails instead of hiding the note from the listing.
+pub(crate) fn validate_note_folder(root: &Path, folder: &str) -> Result<(), String> {
+    if folder.is_empty() {
+        return Ok(());
+    }
+    folder_path(root, folder).map(|_| ())
+}
+
 pub(crate) fn note_path(root: &Path, id: &str) -> Result<PathBuf, String> {
     let path = safe_note_path(root, id)?;
     futo_notes_core::files::vault_fs::validate_path(root, &format!("{id}.md"))?;

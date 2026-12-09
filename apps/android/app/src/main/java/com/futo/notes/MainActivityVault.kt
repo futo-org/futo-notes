@@ -1,9 +1,11 @@
 package com.futo.notes
 
 import androidx.activity.compose.setContent
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.StorageMode
+import com.futo.notes.sync.announceDeviceIdentity
 import com.futo.notes.sync.hosted.HostedStoreBilling
 import com.futo.notes.sync.hosted.HostedSyncBuild
 import com.futo.notes.sync.hosted.hostedSetupForVault
@@ -49,38 +51,69 @@ internal fun MainActivity.initVault(root: File) {
     CrashReporter.install(root, BuildConfig.VERSION_NAME)
 
     val s = NotesStore(root, File(filesDir, "search"), NoteSortPreference.read(prefs))
-    sync = SyncManager(secure, prefs)
+    // One manager per process: a recreated activity re-attaches to the
+    // session its predecessor opened instead of opening a second one.
+    val manager = SyncManager.forVault(s.rootPath, secure, prefs)
+    if (isSyncInitialized() && sync !== manager) sync.detachActivity(this)
+    sync = manager
     // Sync writes bypass local mutations, so project the engine-reported
     // affected rows and deliver the same summary to an open editor.
-    sync.onLocalTreeChanged = { summary -> s.localTreeChanged(summary) }
+    sync.attachStore(this) { summary -> s.localTreeChanged(summary) }
     // Auto-push local edits: every NotesStore mutation signals the live loop,
     // which debounces and pushes to peers (no-op when not connected).
     s.onLocalChange = { sync.noteChanged() }
     s.onSortOrderChanged = { order -> NoteSortPreference.write(prefs, order) }
 
+    // Before the restore: the vault can open after onStart, or after onStop
+    // (startup recovery is async), and the restore must know which.
+    sync.bindActivity(this, lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     // Silent sync-session restore [sync.md:91] — off-main, fire-and-forget,
-    // never gates render. No-op when no password is stored.
-    sync.restoreSession(s.rootPath)
+    // never gates render. No-op when no password is stored, or when a
+    // previous activity's session is still held. The device
+    // identity goes first, off-main (its FFI call can load the library): the
+    // server keys this phone's session row on it, and Devices & access names
+    // the phone with it.
+    lifecycleScope.launch {
+        withContext(Dispatchers.IO) { runCatching { announceDeviceIdentity(contentResolver) } }
+        sync.restoreSession(s.rootPath)
+        reopenUnsavedRecoveryKey(s.rootPath)
+    }
 
-    // Crash-log scan [settings.md:43] — backgrounded, never gates render.
+    // Crash-log scan [settings.md:43] — backgrounded, never gates render. Each
+    // report is scrubbed through the store `s` already owns (no bootstrap
+    // needed), taking its vault gate one report at a time.
     lifecycleScope.launch(Dispatchers.IO) {
-        val pending = CrashReporter.pending(root)
+        if (!prefs.getBoolean(Prefs.CRASH_ENABLED, true)) return@launch
+        val pending = CrashReporter.loadPendingReports(root) { reportJson ->
+            s.withCore { s.core.scrubCrashReport(reportJson) }
+        }
         if (pending.isEmpty()) return@launch
+        // Scrubbing took a while and Settings is usable meanwhile: decide on
+        // what the user chose last, not on what they had at launch.
         if (!prefs.getBoolean(Prefs.CRASH_ENABLED, true)) return@launch
         if (prefs.getBoolean(Prefs.CRASH_ALWAYS_SEND, false)) {
-            CrashReporter.sendAll(root, null)
+            CrashReporter.sendPendingReports(pending, null)
         } else {
-            val json = pending.joinToString("\n\n") { f ->
-                runCatching { f.readText() }.getOrDefault("")
-            }.trim()
-            if (json.isNotEmpty()) {
-                withContext(Dispatchers.Main) { pendingCrashJson.value = json }
-            }
+            withContext(Dispatchers.Main) { pendingCrashReports.value = pending }
         }
     }
 
     store.value = s
     restoreStorePurchases()
+}
+
+/**
+ * A recovery key shown but not yet confirmed saved — the app was killed on the
+ * save screen — brings that screen back at launch, every launch, until it is
+ * confirmed. A local read, no network: Rust answers from the secret store.
+ * Sync itself is not held back; the vault key is already kept.
+ */
+private suspend fun MainActivity.reopenUnsavedRecoveryKey(root: String) {
+    if (!HostedSyncBuild.isEnabled) return
+    val unsaved = withContext(Dispatchers.IO) {
+        runCatching { hostedSetupForVault(secure, root).hasUnsavedRecoveryKey() }.getOrDefault(false)
+    }
+    if (unsaved) unsavedRecoveryKey.value = true
 }
 
 /**

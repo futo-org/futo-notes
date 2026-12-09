@@ -111,6 +111,7 @@
         "memoryVault": "In-memory test vault",
         "unableToRead": "Unable to read notes directory",
         "useFolderFailed": "Could not use that folder.",
+        "appDataFolderRefused": "That folder holds FUTO Notes' own app data. Choose a folder outside it.",
         "changeDirectory": "Change directory",
         "resetToDefault": "Reset to default"
       },
@@ -264,6 +265,7 @@
       "actions": {
         "optionsAccessibilityLabel": "Note options",
         "copyFilePath": "Copy file path",
+        "exportToPdf": "Export to PDF…",
         "moveToFolder": "Move to folder",
         "moveToFolderEllipsis": "Move to folder…",
         "deleteNote": "Delete note",
@@ -273,6 +275,8 @@
       "shareChooserTitle": "Share note",
       "shareFailed": "Couldn't share this note.",
       "pathCopied": "Path copied",
+      "exportedToPdf": "Exported to PDF",
+      "pdfFileFilterName": "PDF document",
       "unavailable": "That note is no longer available.",
       "movedTo": "Moved to {destination}",
       "movedToNotes": "Moved to Notes",
@@ -310,6 +314,20 @@
         "moveFailed": "Couldn't move note. It remains in its current folder.",
         "deleteFailed": "Couldn't delete note. It remains in your notes.",
         "renameFailed": "Couldn't rename note.",
+        "exportPdfFailed": "Couldn't export to PDF: {detail}",
+        "exportPdfNoteChanged": "the open note changed during the export",
+        "exportPdfBlank": "the printed pages came out blank; try again",
+        "exportPdfBusy": "another export is still finishing",
+        "exportPdfNotReady": "the note is still opening; try again",
+        "exportPdfExists": "a file with that name is already there",
+        "exportPdfInvalidPath": "a file can't be saved at that location",
+        "exportPdfWebviewTooOld": "this system's web view is too old to print to PDF; update it and try again",
+        "exportPdfPrintFailed": "the system couldn't print the note",
+        "exportPdfWriteFailed": "the file couldn't be saved there",
+        "exportPdfTimeout": "printing took too long",
+        "exportPdfInvalidOutput": "the printed file couldn't be read",
+        "exportPdfUnexpected": "something went wrong",
+        "exportPdfReasonDetail": "{reason} ({detail})",
         "confirmationUnavailable": "Unable to show confirmation dialog.",
         "externalOpenFailed": "Could not open Markdown file: {detail}"
       },
@@ -500,7 +518,8 @@
         "headingOne": "Heading 1",
         "headingTwo": "Heading 2",
         "headingThree": "Heading 3",
-        "codeBlock": "Code block"
+        "codeBlock": "Code block",
+        "table": "Table"
       },
       "selectionToolbar": {
         "accessibilityLabel": "Text formatting",
@@ -613,6 +632,28 @@
         "addColumnRight": "Add to right",
         "deleteColumn": "Delete column",
         "deleteTable": "Delete table"
+      },
+      "tablePicker": {
+        "add": "Add",
+        "rows": {
+          "plural": "count",
+          "variants": {
+            "one": "row",
+            "other": "rows"
+          }
+        },
+        "columns": {
+          "plural": "count",
+          "variants": {
+            "one": "column",
+            "other": "columns"
+          }
+        },
+        "size": "Table size",
+        "addRow": "Add row",
+        "removeRow": "Remove row",
+        "addColumn": "Add column",
+        "removeColumn": "Remove column"
       }
     },
     "sync": {
@@ -634,6 +675,7 @@
       "restartPasswordPlaceholder": "Required after restart",
       "passwordSaved": "Password saved",
       "passwordSavedOnDevice": "Password saved on this device.",
+      "secretsInFile": "Stored in a file because no system keyring is running.",
       "working": "Working...",
       "connect": "Connect",
       "lastSyncValue": "Last sync: {time}",
@@ -703,7 +745,7 @@
             "body": "This device still holds the key to a vault from an earlier sign-in. To sign in with a different FUTO account, forget it first.",
             "button": "Forget this vault…",
             "confirmationTitle": "Forget this vault?",
-            "confirmationBody": "This device forgets the vault's key and its sign-in. The notes on this device stay, but they stop syncing with that account. To sync them with it again, sign in and unlock with the vault password, the recovery key or another device.",
+            "confirmationBody": "This device forgets the vault's key and its sign-in. The notes on this device stay, but they stop syncing with that account. To sync them with it again, sign in and unlock with the recovery key or another device.",
             "confirmAction": "Forget vault"
           }
         },
@@ -727,6 +769,11 @@
             "pending": "Your purchase is waiting for approval. Sync starts once the store confirms it.",
             "restoreNothing": "No subscription was found to restore."
           }
+        },
+        "createVault": {
+          "title": "Create your vault",
+          "body": "Your notes are encrypted on this device before they leave it. Next you get a recovery key: with it, and only with it, you can open your notes on a new device when no other device is at hand.",
+          "button": "Create vault"
         },
         "vaultPassword": {
           "label": "Vault password",
@@ -755,9 +802,9 @@
         },
         "recoveryKey": {
           "title": "Save your recovery key",
-          "body": "This key is the way back into your notes if you lose every device and forget your vault password.",
+          "body": "This key is the only way back into your notes if you lose every device.",
           "warning": "FUTO cannot recover your vault without it. Nobody at FUTO has a copy.",
-          "shownOnce": "You will not be shown this key again.",
+          "shownOnce": "Once you continue, you will not be shown this key again.",
           "accessibilityLabel": "Your recovery key",
           "copy": "Copy",
           "saveFile": "Save file",
@@ -781,8 +828,9 @@
           "vaultPasswordLabel": "Vault password",
           "vaultPasswordPlaceholder": "Your vault password",
           "recoveryKeyLabel": "Recovery key",
-          "recoveryKeyPlaceholder": "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345",
+          "recoveryKeyPlaceholder": "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01",
           "recoveryKeyHint": "Dashes and capitals do not matter.",
+          "noRecoveryKey": "This vault was set up by an earlier test version and has no recovery key. Open it here by scanning from a device that already has your notes.",
           "button": "Unlock"
         },
         "pairing": {
@@ -844,7 +892,7 @@
               "title": "This device has no camera",
               "body": "There is nothing here to read a pairing code with."
             },
-            "fallback": "You can set the other device up without a camera: on that device choose “Vault password” and type it.",
+            "fallback": "You can set the other device up without a camera: on that device choose “Recovery key” and type it. If you don’t have it, choose “New recovery key” on this device first.",
             "openSettings": "Open Settings",
             "android": {
               "rationale": {
@@ -861,6 +909,11 @@
           "manageAccount": "Manage FUTO account",
           "changeVaultPassword": "Change vault password",
           "newRecoveryKey": "New recovery key",
+          "newRecoveryKeyConfirmation": {
+            "title": "Replace your recovery key?",
+            "body": "Your current recovery key stops working as soon as the new one appears. Your notes stay as they are.",
+            "confirmAction": "Replace key"
+          },
           "signOut": "Sign out",
           "state": {
             "active": "Active",
@@ -983,6 +1036,87 @@
           "title": "Signed-in devices",
           "body": "Signing a device out stops it syncing until it signs in again. Its notes stay on it."
         }
+      },
+      "serverInfo": {
+        "heading": "Your server",
+        "version": "Version",
+        "versionUnknown": "Unknown",
+        "updateLink": "How to update your server",
+        "tooOldForPairing": "Your server needs updating before you can pair agents. Notes keep syncing as they are."
+      },
+      "pairing": {
+        "sectionHeading": "Access",
+        "open": "Pair a device or agent",
+        "title": "Pair a device or agent",
+        "intro": "You'll get a prompt to paste to your agent. It lets one agent in, once.",
+        "accessHeading": "What can it do?",
+        "accessRead": "Read all notes",
+        "accessReadDetail": "It can't change anything",
+        "accessWrite": "Read and write all notes",
+        "accessWriteDetail": "It can add, edit, rename and move notes",
+        "createInvite": "Create invite",
+        "creating": "Creating invite…",
+        "finePrint": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Works once. Expires in {minutes} minute if unused.",
+            "other": "Works once. Expires in {minutes} minutes if unused."
+          }
+        },
+        "readyTitle": "Invite ready",
+        "pasteHint": "Paste this to your agent.",
+        "copyPrompt": "Copy prompt",
+        "copied": "Copied",
+        "waiting": "Waiting for it to connect · {remaining}",
+        "cancelInvite": "Cancel invite",
+        "connectedTitle": "{deviceName} connected",
+        "accessLabel": "Access",
+        "connectedLabel": "Connected",
+        "connectedValue": "{time} · {ipAddress}",
+        "serverSaw": "your server saw",
+        "notExpected": "Not what you expected? Remove it now.",
+        "expiredTitle": "This invite expired",
+        "expiredBody": "Nobody used it. Make a new one when your agent is ready.",
+        "newInvite": "Make a new invite",
+        "promptRead": "Connect to my FUTO Notes. If the futo-notes command-line client isn't installed, install it first (how: {cliUrl}). Then run:\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nPick a name I'll recognize: it shows in my list of devices. The link works once and expires in {minutes} minutes. It gives read-only access to all my notes.",
+        "promptWrite": "Connect to my FUTO Notes. If the futo-notes command-line client isn't installed, install it first (how: {cliUrl}). Then run:\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nPick a name I'll recognize: it shows in my list of devices. The link works once and expires in {minutes} minutes. It gives read and write access to all my notes.",
+        "errorNetwork": "Couldn't reach your server. Check your connection and try again.",
+        "errorGeneric": "Couldn't create the invite. Try again.",
+        "usedTitle": "Invite used",
+        "expiredScreenTitle": "Invite expired"
+      },
+      "access": {
+        "title": "Devices & access",
+        "devicesHeading": "Your devices",
+        "agentsHeading": "Agents",
+        "invitesHeading": "Unused invites",
+        "thisDevice": "This device",
+        "unnamedDevice": "Unnamed device",
+        "lastUsed": "Last used: {time}",
+        "agentRead": "Read · all notes · Last used: {time}",
+        "agentWrite": "Read and write · all notes · Last used: {time}",
+        "accessRead": "Read · all notes",
+        "accessWrite": "Read and write · all notes",
+        "inviteRead": "Invite · Read all notes",
+        "inviteWrite": "Invite · Read and write all notes",
+        "inviteExpires": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Expires in {minutes} minute",
+            "other": "Expires in {minutes} minutes"
+          }
+        },
+        "noAgents": "No agents yet.",
+        "connectedLabel": "Connected",
+        "fromLabel": "From",
+        "lastUsedLabel": "Last used",
+        "remove": "Remove access",
+        "removeTitle": "Remove {deviceName}?",
+        "removeBody": "It can't sync from now on. Notes it already downloaded stay on that machine.",
+        "removeConfirm": "Remove",
+        "loadFailed": "Couldn't load devices and access. Try again.",
+        "removeFailed": "Couldn't remove access. Try again.",
+        "retry": "Try again"
       }
     },
     "storage": {
@@ -1219,7 +1353,6 @@
       },
       "card": {
         "eyebrow": "Client license",
-        "productName": "FUTO Notes",
         "keyLabel": "Key",
         "termPerpetual": "Perpetual",
         "termValidUntil": "Valid until {date}",
@@ -1229,6 +1362,10 @@
     },
     "feedback": {
       "placeholder": "What would you like us to hear?",
+      "messageLabel": "Feedback",
+      "emailLabel": "Email (optional)",
+      "emailPlaceholder": "So we can reply to you",
+      "emailInvalid": "That email address doesn't look right.",
       "addScreenshot": "Add screenshot",
       "attachedScreenshot": "Attached screenshot {index}",
       "removeScreenshot": "Remove screenshot {index}",
@@ -1242,7 +1379,7 @@
     },
     "cli": {
       "help": {
-        "about": "FUTO Notes from the command line: one local Markdown vault, search, and end-to-end encrypted sync with a self-hosted server.",
+        "about": "FUTO Notes from the command line: one local Markdown vault, search, and end-to-end encrypted sync with a self-hosted server or the hosted service.",
         "afterHelp": "Commands that change notes print the final note ID. A failed command may already have saved its change, so do not automatically repeat create or append.",
         "usageHeading": "Usage:",
         "commandsHeading": "Commands",
@@ -1255,10 +1392,13 @@
         "init": "Set the vault folder this CLI uses",
         "initPath": "The vault folder; created if it does not exist",
         "status": "Show the vault, the server, and whether a password command is set, without using the network",
-        "auth": "Sign in to or out of a sync server",
+        "auth": "Connect to or disconnect from a sync server",
         "login": "Sign in to a self-hosted sync server and run the first sync",
         "server": "The sync server address (http:// or https://)",
         "passwordCommand": "A command that prints the sync password, run without a shell",
+        "pair": "Connect with a one-time invite link from the FUTO Notes app, without a password, and run the first sync",
+        "pairLink": "The invite link, including the part after #",
+        "pairName": "A name for this machine in the app’s Devices & access list (default: futo-notes CLI on <hostname>)",
         "logout": "Stop syncing this vault; notes stay where they are",
         "list": "List note IDs",
         "listFolder": "Only notes directly in this folder ('' for the top level)",
@@ -1268,7 +1408,7 @@
         "query": "The search text",
         "searchLimit": "Show at most this many results (default 20)",
         "create": "Create a note; never overwrites an existing one",
-        "append": "Add text to the end of an existing note",
+        "append": "Add text to the end of an existing note, exactly as given: no space or line break is added before or after it",
         "body": "The note text",
         "stdin": "Read the note text from standard input",
         "edit": "Edit a note in $VISUAL or $EDITOR",
@@ -1286,7 +1426,9 @@
         "valueTitle": "TITLE",
         "valueUrl": "URL",
         "valueFolder": "FOLDER",
-        "valueCommand": "COMMAND"
+        "valueCommand": "COMMAND",
+        "valueLink": "LINK",
+        "valueName": "NAME"
       },
       "prompt": {
         "password": "Sync password:"
@@ -1297,11 +1439,17 @@
         "server": "Server: {server}",
         "localOnly": "local only",
         "passwordCommandSet": "Password command: set",
-        "passwordCommandUnset": "Password command: not set"
+        "passwordCommandUnset": "Password command: not set",
+        "paired": "Sign-in: paired ({access})",
+        "credentialsMissing": "credentials missing"
       },
       "auth": {
         "signedIn": "Signed in to {server}.",
-        "signedOut": "Signed out. Notes in the vault were not changed."
+        "signedOut": "Signed out. Notes in the vault were not changed.",
+        "paired": "Paired with {server} ({access}).",
+        "accessRead": "read",
+        "accessWrite": "read and write",
+        "defaultName": "futo-notes CLI on {host}"
       },
       "sync": {
         "running": "Syncing…",
@@ -1352,7 +1500,15 @@
         "syncIncomplete": "Sync did not finish. Local edits are kept; run sync again.",
         "syncIncompleteDetail": "Sync did not finish: {detail} Local edits are kept; run sync again.",
         "interrupted": "Sync was interrupted. Run sync again to finish.",
-        "firstSyncFailed": "Signed in, but the first sync failed. {detail}"
+        "firstSyncFailed": "Signed in, but the first sync failed. {detail}",
+        "inviteLink": "That is not a FUTO Notes invite link. Copy the whole link, including the part after #.",
+        "inviteInvalid": "This invite is not valid: it was already used, cancelled, or expired. Ask for a new invite.",
+        "serverTooOld": "This server needs updating before it can pair. Ask the person who runs it to update it.",
+        "deviceName": "The name must be 1 to 100 characters.",
+        "accessRemoved": "This device's access to your notes was removed. Ask for a new invite to reconnect.",
+        "readOnly": "This device has read-only access to these notes, so it cannot change them. Nothing was written.",
+        "credentialsMissing": "The pairing credentials are missing. Run futo-notes auth logout, then pair again with a new invite.",
+        "credentialsUnreadable": "Cannot read the pairing credentials at {path}: {detail}"
       }
     }
   }

@@ -5,7 +5,10 @@ use std::sync::mpsc;
 use super::{devtools_mouse_event, Sent, Step};
 
 #[cfg(target_os = "windows")]
-pub(super) fn view_size(webview: &tauri::webview::PlatformWebview) -> Result<(f64, f64), String> {
+pub(super) fn view_size(
+    webview: &tauri::webview::PlatformWebview,
+    _pixel_ratio: Option<f64>,
+) -> Result<(f64, f64), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller3;
     use windows_core::Interface;
 
@@ -32,6 +35,7 @@ pub(super) fn view_size(webview: &tauri::webview::PlatformWebview) -> Result<(f6
 pub(super) fn send_event(
     webview: &tauri::webview::PlatformWebview,
     step: Step,
+    _pixel_ratio: Option<f64>,
 ) -> Result<Sent, String> {
     Ok(vec![devtools(
         webview,

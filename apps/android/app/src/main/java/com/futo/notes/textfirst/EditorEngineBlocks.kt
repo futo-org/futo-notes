@@ -28,7 +28,10 @@ internal fun EditorEngine.liftedBlock(offset: Int): LiftedBlock? {
 internal fun EditorEngine.blockSlots(offset: Int, within: IntRange): List<BlockSlot> {
     val s = session ?: return emptyList()
     val range = EditorByteRange(mirror.toByte(within.first).toULong(), mirror.toByte(within.last).toULong())
-    return s.blockSlots(rev, byteAt(offset), range).map { BlockSlot(mirror.toUtf16(it.offset.toInt()), it.end) }
+    val slots = s.blockSlots(rev, byteAt(offset), range)
+    // One crossing for every slot's offset, not one each.
+    val offsets = mirror.toUtf16All(slots.map { it.offset })
+    return slots.mapIndexed { i, slot -> BlockSlot(offsets[i], slot.end) }
 }
 
 /**

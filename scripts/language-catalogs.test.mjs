@@ -33,7 +33,7 @@ describe('language catalogs', () => {
   it('validates every repository catalog together', () => {
     const validation = validateLanguageCatalogs();
     expect(validation.errors).toEqual([]);
-    expect([...validation.catalogs.keys()]).toEqual(['en', 'zh-Hans']);
+    expect([...validation.catalogs.keys()]).toEqual(['de', 'en', 'es', 'fr', 'ko', 'zh-Hans']);
   });
 
   it('recognizes placeholders and escaped literal braces', () => {
@@ -151,7 +151,7 @@ describe('language catalogs', () => {
     );
   });
 
-  it('reports completeness findings, except for English-only CLI messages', () => {
+  it('reports completeness findings, except for English-only CLI messages and word-free templates (escaped literal braces still count as words)', () => {
     const directory = temporaryCatalogDirectory();
     writeFileSync(
       path.join(directory, 'en.json'),
@@ -159,13 +159,22 @@ describe('language catalogs', () => {
         catalog('English', 'English', {
           save: 'Save',
           cancel: 'Cancel {name}',
+          device: '{name} ({platform})',
+          literal: '{{stop}} {name}',
           cli: { help: 'Show help' },
         }),
       ),
     );
     writeFileSync(
       path.join(directory, 'fr.json'),
-      JSON.stringify(catalog('French', 'Français', { save: 'Save', extra: 'Supplément' })),
+      JSON.stringify(
+        catalog('French', 'Français', {
+          save: 'Save',
+          device: '{name} ({platform})',
+          literal: '{{stop}} {name}',
+          extra: 'Supplément',
+        }),
+      ),
     );
     const validation = validateLanguageCatalogs({
       languagesDirectory: directory,
@@ -174,10 +183,11 @@ describe('language catalogs', () => {
 
     expect(validation.errors).toEqual([]);
     expect(auditLanguageCatalogs(validation)).toEqual({
-      summaries: ['fr: 1/3 messages (33%)'],
+      summaries: ['fr: 3/5 messages (60%)'],
       warnings: [
         'fr.json: cancel: missing translation',
         'fr.json: extra: message does not exist in en.json',
+        'fr.json: literal: translation is unchanged from English',
         'fr.json: save: translation is unchanged from English',
       ],
     });

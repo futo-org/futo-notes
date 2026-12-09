@@ -49,4 +49,16 @@ class AppNavigatorTest {
         unregister()
     }
 
+
+    @Test
+    fun `popToSync leaves the pairing screens for the Sync screen`() {
+        val navigator = navigator()
+        navigator.openSettings()
+        navigator.openSync()
+        navigator.openSyncAccess()
+        navigator.openSyncAgent("s-phone")
+        navigator.popToSync()
+
+        assertEquals(Screen.Sync, navigator.currentScreen)
+    }
 }

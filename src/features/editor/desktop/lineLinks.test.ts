@@ -57,8 +57,8 @@ describe('a line read from the engine', () => {
     // Display: "x bold y": "bo" bold inside the link "bold".
     const model = await linesOf('x [**bo**ld](u) y');
     expect(classedRuns(model.lines[0])).toEqual([
-      { start: 2, end: 4, className: 'bold link' },
-      { start: 4, end: 6, className: 'link' },
+      { start: 2, end: 4, className: 'bold link', destination: 'u' },
+      { start: 4, end: 6, className: 'link', destination: 'u' },
     ]);
   });
 });

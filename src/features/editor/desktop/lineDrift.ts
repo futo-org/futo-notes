@@ -6,6 +6,7 @@ import { drawLine } from './lineElements';
 import { drawnCodeChrome, isCodeChrome } from './codeBlockChrome';
 import { withoutPictureState } from './pictureElements';
 import { TABLE_SCROLL } from './tableRowElements';
+import { PRINT_KEEP } from './printKeeps';
 
 function describeLine(line: Line | undefined): string {
   if (!line) return 'no line';
@@ -49,6 +50,9 @@ export function lineModelDrift(shown: readonly Line[], read: readonly Line[]): s
 function describeElement(element: HTMLElement): string {
   // A picture's load and selection are the page's, not its line's.
   if (element.querySelector('.atom.image')) element = withoutPictureState(element);
+  // So are what an export gives a link's anchor while it prints (lineSegments.ts
+  // `anchorsForPrint`) and the room it keeps under a line (printKeeps.ts).
+  if (element.querySelector('a[href]')) element = withoutPrintAnchors(element);
   const attributes = [...element.attributes]
     .filter((attribute) => attribute.name !== 'style' && attribute.name !== 'data-writing')
     .map((attribute) => `${attribute.name}=${attribute.value}`)
@@ -64,9 +68,19 @@ function describeElement(element: HTMLElement): string {
     content = chrome + rest.innerHTML;
   }
   const style = [...element.style]
-    .filter((name) => name !== TABLE_SCROLL)
+    .filter((name) => name !== TABLE_SCROLL && name !== PRINT_KEEP)
     .map((name) => `${name}: ${element.style.getPropertyValue(name)}`);
   return JSON.stringify([attributes, style, content]);
+}
+
+/** A copy of `element` with its anchors as a line draws them, not as an export readies them. */
+function withoutPrintAnchors(element: HTMLElement): HTMLElement {
+  const copy = element.cloneNode(true) as HTMLElement;
+  for (const anchor of copy.querySelectorAll('a[href]')) {
+    anchor.removeAttribute('href');
+    anchor.removeAttribute('draggable');
+  }
+  return copy;
 }
 
 /** The first of `elements` (indices `from` to `to`) that does not draw what a new element

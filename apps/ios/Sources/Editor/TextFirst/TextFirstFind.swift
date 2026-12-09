@@ -279,6 +279,15 @@ extension TextFirstEditorController {
             let at = content.location(manager.documentRange.location, offsetBy: match.location)
         else { return }
         manager.ensureLayout(for: NSTextRange(location: at))
+        // A distant fragment's y is an estimate until TextKit moves its viewport there.
+        // Establish the destination before reading its geometry or the scrollable height.
+        let layout = manager.textViewportLayoutController
+        if layout.viewportRange?.contains(at) != true {
+            let origin = layout.relocateViewport(to: at)
+            textView.setContentOffset(
+                CGPoint(x: textView.contentOffset.x, y: origin + inset.top), animated: false)
+        }
+        textView.layoutIfNeeded()
         guard let fragment = manager.textLayoutFragment(for: at) else { return }
         let base = manager.offset(
             from: manager.documentRange.location, to: fragment.rangeInElement.location)

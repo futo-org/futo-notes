@@ -5,10 +5,6 @@
 //! again until the reader's carry settles. A position converts by finding its
 //! line through the per-line size index, then stepping over the line's
 //! hidden pieces.
-//!
-//! Only `EditorSession` under the `engine` feature (never in a shipping
-//! build) calls this module until the surface moves onto it.
-#![allow(dead_code)]
 
 mod code_block;
 mod command;
@@ -272,16 +268,6 @@ impl Engine {
             Affinity::Backward => lo,
             Affinity::Forward => hi,
         }))
-    }
-
-    pub fn display_at(
-        &self,
-        expected: Revision,
-        offset: SourceOffset,
-    ) -> Result<DisplayOffset, EditorError> {
-        self.check_revision(expected)?;
-        self.check_source(offset.0)?;
-        Ok(DisplayOffset(self.display_of(offset.0)))
     }
 
     fn check_source(&self, at: usize) -> Result<(), EditorError> {

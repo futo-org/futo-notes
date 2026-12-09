@@ -323,6 +323,13 @@ impl NoteStore {
             .map_err(NoteError::Io)
     }
 
+    /// A pending crash report with user data replaced by placeholders, or
+    /// `None` when it is not a JSON object — skip that report, never send it
+    /// unscrubbed. Walks the vault: call off the main thread.
+    pub fn scrub_crash_report(&self, report_json: String) -> Option<String> {
+        self.inner.scrub_crash_report(&report_json)
+    }
+
     pub fn search(&self, query: String, limit: Option<u32>) -> Result<Vec<SearchHit>, NoteError> {
         self.inner
             .search(&query, limit.map(|value| value as usize))

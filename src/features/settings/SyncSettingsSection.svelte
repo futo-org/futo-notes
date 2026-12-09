@@ -3,6 +3,7 @@
   import { puppetRefusal, puppetVerb, registerPuppetVerbs } from '$app/puppet/puppetRegistry';
   import { localizedRelativeTime, localizedText } from '$shared/localization';
 
+  import ServerAccessGroups from './agentPairing/ServerAccessGroups.svelte';
   import type { SyncSettings } from './createSyncSettings.svelte';
 
   interface Props {
@@ -158,5 +159,16 @@
     {:else if reconnecting}
       <p class="settings-btn-desc settings-hint">{localizedText('sync.status.reconnecting')}</p>
     {/if}
+    {#if sync.secretsInFile}
+      <p class="settings-btn-desc settings-hint">{localizedText('sync.secretsInFile')}</p>
+    {/if}
   </div>
 </section>
+
+<!-- Your server and Access: only while connected to a self-hosted server, which is the only
+     server this section connects to. -->
+{#if sync.connected}
+  {#key sync.url}
+    <ServerAccessGroups serverUrl={sync.url} />
+  {/key}
+{/if}

@@ -132,3 +132,44 @@ fn mirror_converts_a_list_of_display_bytes_in_one_call() {
         Err(EditorMirrorError::OutOfRange)
     ));
 }
+
+#[test]
+fn cell_view_names_the_cell_its_row_and_table_in_utf16_and_what_the_menus_may_do() {
+    use futo_notes_ffi::EditorUtf16Range;
+    let tree = support::TempTree::new();
+    std::fs::create_dir_all(tree.path("vault")).unwrap();
+    let store = futo_notes_ffi::NoteStore::new(support::path_string(&tree.path("vault")));
+    // A heading with a wide character first: every offset below is UTF-16, not bytes.
+    let source = "# \u{1F600} t\n\n| a | b |\n| - | - |\n| c | dd |\n";
+    store
+        .create_note("t".into(), "".into(), source.into())
+        .unwrap();
+    let session = store.open_editor("t".into()).unwrap();
+    let display = session.display_text().unwrap();
+    let units = |needle: &str| {
+        display[..display.find(needle).unwrap()]
+            .encode_utf16()
+            .count() as u64
+    };
+    let at = units("dd");
+    let view = session
+        .cell_view(
+            session.revision().unwrap(),
+            EditorUtf16Range { start: at, end: at },
+        )
+        .unwrap()
+        .expect("a caret in a cell");
+    assert_eq!((view.row, view.column), (1, 1));
+    assert_eq!((view.start, view.end), (at, at + 2));
+    assert_eq!(view.table_start, units("| a"));
+    assert_eq!(view.row_start, units("| c"));
+    assert!(view.controls.is_some());
+    // Outside the table there is no cell.
+    assert!(session
+        .cell_view(
+            session.revision().unwrap(),
+            EditorUtf16Range { start: 3, end: 3 },
+        )
+        .unwrap()
+        .is_none());
+}

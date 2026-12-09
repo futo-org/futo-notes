@@ -5,7 +5,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.futo.notes.Prefs
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.futo_notes_ffi.LicensePair
 
@@ -81,5 +83,17 @@ class LicenseStorageTest {
         assertNull(storage.read())
         assertNull(preferences.getString(Prefs.LICENSE_KEY, null))
         assertNull(preferences.getString(Prefs.LICENSE_ACTIVATION, null))
+    }
+
+    /** The recorded Buy origin lives and dies with the license: clearing the
+     *  pair (Remove, Full reset) forgets it too. */
+    @Test
+    fun clearingForgetsWhereTheLastBuyStarted() {
+        storage.buyStartedInIconPicker = true
+        assertTrue(storage.buyStartedInIconPicker)
+
+        storage.clear()
+
+        assertFalse(storage.buyStartedInIconPicker)
     }
 }

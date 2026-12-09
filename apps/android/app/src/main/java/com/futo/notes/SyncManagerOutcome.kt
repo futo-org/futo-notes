@@ -21,7 +21,7 @@ suspend fun SyncManager.syncNow() {
         try {
             val summary = c.syncNow()
             applyOutcome(summary)
-            if (wroteLocalChanges(summary)) onLocalTreeChanged?.invoke(summary)
+            if (wroteLocalChanges(summary)) reportLocalTreeChanged(summary)
         } catch (e: Exception) {
             // Re-login for both a collapsed vault and an expired bearer token.
             // The same-vault path keeps the persisted cursor/object map, so
@@ -34,6 +34,7 @@ suspend fun SyncManager.syncNow() {
                 lastErrorDiagnostic = describe(e)
                 c.stopLive()
                 live = false
+                liveListener = null
                 statusMessage = LocalizedMessage("sync.status.error")
                 errorMessage = LocalizedMessage("sync.errors.accountPendingDeletion")
             } else {
@@ -74,6 +75,8 @@ internal fun SyncManager.healSession(fallbackMessage: String) {
     }
     healing = true
     client?.stopLive()
+    live = false
+    liveListener = null
     scope.launch {
         try {
             storageMigrationGate.runAccessIfAvailable {
@@ -104,6 +107,32 @@ internal fun SyncManager.healSession(fallbackMessage: String) {
             healing = false
         }
     }
+}
+
+/**
+ * Log the self-hosted session in again with the stored password and wait for
+ * it, for a pairing call the server answered 401 (a password session expires
+ * after 7 days). The same rebuild [healSession] runs, awaited, so the caller
+ * can retry once. False when there is no password to log in with or the login
+ * did not produce a session.
+ */
+internal suspend fun SyncManager.reauthenticate(): Boolean {
+    val root = notesRoot ?: return false
+    if (sessionMode != SyncManager.SessionMode.SELF_HOSTED || healing) return false
+    val before = client
+    healing = true
+    try {
+        storageMigrationGate.runAccessIfAvailable {
+            val password = withContext(Dispatchers.IO) {
+                runCatching { secure?.loadPassword() }.getOrNull()
+            } ?: return@runAccessIfAvailable
+            client?.stopLive()
+            connectAndSyncLocked(root, password)
+        }
+    } finally {
+        healing = false
+    }
+    return connected && client != null && client !== before
 }
 
 internal fun SyncManager.handleLiveError(message: String) {

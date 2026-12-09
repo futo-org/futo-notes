@@ -15,9 +15,10 @@ use tauri::{AppHandle, State};
 
 use super::frontend_contract::{
     BillingStatusOutput, EntitlementOutcomeOutput, HostedErrorOutput, PairingCodeOutput,
-    PairingOutcomeOutput, ScannedPairingOutput, SetupStepOutput, SignInFlowOutput,
+    PairingOutcomeOutput, RecoveryKeyToSaveOutput, ScannedPairingOutput, SetupStepOutput,
+    SignInFlowOutput,
 };
-use super::password_store::KeyringVaultSecrets;
+use super::password_store::{data_dir, KeyringVaultSecrets};
 use crate::application_state::AppState;
 
 /// The hosted setup attempt in progress, if any, plus the scanned pairing code
@@ -137,7 +138,8 @@ fn build(app: &AppHandle, server_url: Option<&str>) -> Result<HostedSetup, Hoste
         &futo_notes_sync::hosted_server(),
         server_url,
     )?)?;
-    let secrets = KeyringVaultSecrets::for_vault(root, setup.server_url())
+    let data_dir = data_dir(app).map_err(|reason| HostedErrorOutput::SecretStore { reason })?;
+    let secrets = KeyringVaultSecrets::for_vault(root, setup.server_url(), &data_dir)
         .map_err(|reason| HostedErrorOutput::SecretStore { reason })?;
     Ok(setup.with_secrets(Arc::new(secrets)))
 }
@@ -249,38 +251,14 @@ pub async fn e2ee_hosted_current_step(
         .map_err(Into::into)
 }
 
-/// The shortest vault password the engine will create a vault with, so the
-/// strength meter and the Continue button agree with what Rust does.
+/// Creates the vault. The recovery key it issues is not answered here: the
+/// step becomes `saveRecoveryKey` and the save screen reads the key with
+/// `e2ee_hosted_recovery_key_to_save`, so a restart before it is confirmed
+/// shows the same key again. A second call is refused.
 #[tauri::command]
-pub async fn e2ee_hosted_min_vault_password_length() -> Result<u32, HostedErrorOutput> {
-    Ok(futo_notes_sync::MIN_VAULT_PASSWORD_CHARS as u32)
-}
-
-/// Creates the vault and answers with its recovery key, formatted for the save
-/// screen. **This is the only time it exists** — nothing here keeps a copy,
-/// and a second call is refused.
-#[tauri::command]
-pub async fn e2ee_hosted_create_vault(
-    state: State<'_, AppState>,
-    vault_password: String,
-) -> Result<String, HostedErrorOutput> {
+pub async fn e2ee_hosted_create_vault(state: State<'_, AppState>) -> Result<(), HostedErrorOutput> {
     let setup = state.hosted.current()?;
-    setup
-        .create_vault(&vault_password)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn e2ee_hosted_unlock_with_vault_password(
-    state: State<'_, AppState>,
-    vault_password: String,
-) -> Result<(), HostedErrorOutput> {
-    let setup = state.hosted.current()?;
-    setup
-        .unlock_with_vault_password(&vault_password)
-        .await
-        .map_err(Into::into)
+    setup.create_vault().await.map_err(Into::into)
 }
 
 /// A mistyped character is reported as a typo without anything leaving the
@@ -297,62 +275,56 @@ pub async fn e2ee_hosted_unlock_with_recovery_key(
         .map_err(Into::into)
 }
 
-/// Sets a new vault password, from the account card. Asks for no current
-/// secret: this device already holds the vault key, and a device paired by QR
-/// never knew the old password. The vault key itself does not change, so every
-/// other device carries on untouched.
+/// Issues a new recovery key, from the account card. **The old key stops
+/// working.** Like `e2ee_hosted_create_vault` it answers nothing: the step
+/// becomes `saveRecoveryKey`, with `replacesOld` set.
 ///
 /// `vaultKeyChangedElsewhere` means another device re-wrapped in between;
 /// nothing was overwritten, and calling this again lands.
 #[tauri::command]
-pub async fn e2ee_hosted_change_vault_password(
-    state: State<'_, AppState>,
-    new_password: String,
-) -> Result<(), HostedErrorOutput> {
-    let setup = state.hosted.current()?;
-    setup
-        .change_vault_password(&new_password)
-        .await
-        .map_err(Into::into)
-}
-
-/// Issues a new recovery key and answers with it, for the same save screen the
-/// wizard uses. **The old key stops working**, and like `e2ee_hosted_create_vault`
-/// nothing here keeps a copy of what it returns.
-#[tauri::command]
 pub async fn e2ee_hosted_new_recovery_key(
     state: State<'_, AppState>,
-) -> Result<String, HostedErrorOutput> {
+) -> Result<(), HostedErrorOutput> {
     let setup = state.hosted.current()?;
     setup.new_recovery_key().await.map_err(Into::into)
 }
 
-/// What this computer calls itself: on the other device's pairing
-/// confirmation sheet, and in the account's devices list.
-///
-/// The shell's job, not the engine's: iOS and Android read a name a person set
-/// in Settings, and a desktop's equivalent is its hostname, without the local
-/// domain a network appends (`giantmac.localdomain` reads as `giantmac`). The
-/// OS follows, since one person's laptop often runs two. A machine with no
-/// readable hostname still says something, because both places name the
-/// device a vault key or a session belongs to.
-fn desktop_device_name() -> String {
-    let host = gethostname::gethostname()
-        .into_string()
-        .ok()
-        .and_then(|name| name.trim().split('.').next().map(str::to_owned))
-        .filter(|name| !name.is_empty());
-    let os = if cfg!(target_os = "macos") {
-        "macOS"
-    } else if cfg!(target_os = "windows") {
-        "Windows"
-    } else {
-        "Linux"
-    };
-    match host {
-        Some(host) => format!("{host} ({os})"),
-        None => format!("Desktop ({os})"),
-    }
+/// The recovery key this device issued and the person has not yet confirmed
+/// saving, for the save screen. Read from the secret store, no request.
+/// `null` when there is none.
+#[tauri::command]
+pub async fn e2ee_hosted_recovery_key_to_save(
+    state: State<'_, AppState>,
+) -> Result<Option<RecoveryKeyToSaveOutput>, HostedErrorOutput> {
+    let setup = state.hosted.current()?;
+    setup
+        .recovery_key_to_save()
+        .await
+        .map(|to_save| to_save.map(Into::into))
+        .map_err(Into::into)
+}
+
+/// "I saved my recovery key": forgets this device's copy, after which nothing
+/// can show the key again. Confirming twice is fine.
+#[tauri::command]
+pub async fn e2ee_hosted_confirm_recovery_key_saved(
+    state: State<'_, AppState>,
+) -> Result<(), HostedErrorOutput> {
+    let setup = state.hosted.current()?;
+    setup.confirm_recovery_key_saved().await.map_err(Into::into)
+}
+
+/// Whether a recovery key is waiting to be confirmed, read locally with no
+/// request, so a cold start can bring the save screen back before anything
+/// else.
+#[tauri::command]
+pub async fn e2ee_hosted_has_unsaved_recovery_key(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    server_url: Option<String>,
+) -> Result<bool, HostedErrorOutput> {
+    let setup = state.hosted.adopt_or_build(&app, server_url.as_deref())?;
+    setup.has_unsaved_recovery_key().await.map_err(Into::into)
 }
 
 /// The name a person gave, or this computer's own.
@@ -360,7 +332,7 @@ fn named_or_this_computer(device_name: Option<String>) -> String {
     device_name
         .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(desktop_device_name)
+        .unwrap_or_else(crate::device_identity::computer_name)
 }
 
 /// Opens a pairing and returns the code for this device to show as a QR.

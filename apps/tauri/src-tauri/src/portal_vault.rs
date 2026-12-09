@@ -77,7 +77,8 @@ pub(crate) fn inotify_is_unreliable(root: &Path) -> bool {
     is_portal_path(root)
 }
 
-/// The real location behind a doc-portal path, for display only. `None` when
+/// The real location behind a doc-portal path, for display and for refusing the
+/// app data dir as a vault (`vault_location`). `None` when
 /// `path` is not a portal path or the portal cannot answer.
 pub(crate) fn host_path(path: &Path) -> Option<PathBuf> {
     #[cfg(target_os = "linux")]

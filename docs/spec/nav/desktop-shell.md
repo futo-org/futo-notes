@@ -45,16 +45,37 @@
   DEV badge, and the macOS Dock and Cmd-Tab entry reads
   `FUTO Notes (Dev) · <branch>`. A detached HEAD keeps the plain dev identity.
   → tauri-dev.mjs, App.svelte, SidebarHeader.svelte, dev_app_name.rs
+- A debug build launched by `just tauri-dev --log` writes its Rust log lines
+  and its webview console (`[webview]` lines) to the checkout's
+  `.tauri-data/tauri-dev.log` as well as stderr: one file per checkout, never in
+  a vault, a new file at each launch; `just desktop-logs` reads it. Cargo's build
+  output stays in the terminal. A launch without `--log` forwards no console and
+  removes the last run's file; a release build writes no such file and forwards
+  no console. → dev_log_file.rs, installDevConsoleForwarding.ts,
+  dev_console_log.rs
 - Debian and RPM packages install a hidden `futo-notes-tauri.desktop` identity
   alias matching the native Wayland app ID, so compositors resolve the FUTO
   Notes icon in Alt+Tab. The visible `FUTO Notes.desktop` launcher remains in
-  place for existing taskbar pins and Markdown associations. →
+  place for existing taskbar pins. →
   linux/futo-notes-tauri.desktop, tauri.conf.json, linux-packaging.test.mjs
-- Linux packages advertise the app in the freedesktop Office category, add
-  `notes` / `markdown` search keywords, and register `text/markdown` for `.md`
-  and `.markdown`, so file managers offer FUTO Notes under **Open With**. Tauri's
-  `Productivity` bundle category is the source value that emits `Office` in the
-  desktop entry. → tauri.conf.json, linux/futo-notes.desktop.hbs
+- The AppImage's launch hook moves `XDG_ACTIVATION_TOKEN` into `DESKTOP_STARTUP_ID`
+  when that is unset, and unsets the token, so a window under XWayland
+  (`GDK_BACKEND=x11`; the default through 2.0.6 with no NVIDIA GPU) ends the
+  desktop's launch and the dock shows it with its icon at once; an in-app restart
+  inherits no spent id, except the one that updates from 2.0.5 or earlier. GNOME
+  sets both to the same value, AppImageLauncher drops `DESKTOP_STARTUP_ID` before
+  it runs an AppImage, and GTK reads only that one.
+  2.0.5 integrated by AppImageLauncher 3.0 on Ubuntu 26.04: launched from a pinned
+  dock icon, the icon turned into a generic gear for about 7 seconds; launched from
+  search, the window had no dock entry for 8 to over 20 seconds.
+  → scripts/patch-appimage.mjs, scripts/patch-appimage.test.mjs
+- Linux packages advertise the app in the freedesktop Office category and add
+  `notes` / `markdown` search keywords. Tauri's `Productivity` bundle category is
+  the source value that emits `Office` in the desktop entry.
+  → tauri.conf.json, linux/futo-notes.desktop.hbs
+- The app registers no file-type associations on any platform: it opens only
+  notes inside its vault, so the OS never offers it under **Open With** for
+  `.md` files. → tauri.conf.json
 - The window is not shown until the shell has painted in its theme: it is
   created hidden and revealed on first render once the stored theme preference
   has been applied, so launching never flashes the webview's white, and an
@@ -62,9 +83,29 @@
   answers. Rust reveals it regardless after a timeout, so a frontend that never
   paints or a read that never answers delays the window rather than losing it.
   → window_reveal.rs, App.svelte, createAppBootstrap.svelte.ts
+- A release build brings the window to the front as it reveals it, so a launch
+  the OS did not activate — a relaunch after an update — opens in front of the
+  other apps, not behind them; _(macOS)_ an app the user is typing in stays in
+  front. Once shown, the window never takes the front back from a later reveal.
+  Debug builds skip that focus request, so a dev app an agent launches comes to
+  the front only as far as its launch does.
+  → window_reveal.rs, docs/qa/desktop-relaunch-focus.md
+
+  > **Gap:** _(Linux)_ revealed by the frontend (the normal path), the window is
+  > shown but not focused: tao only queues `show` on GTK's main loop, so the
+  > `set_focus` right after it finds the window still hidden and drops it. On
+  > Wayland a focus request would also need an activation token, which a
+  > relaunched process does not have.
+
 - Window size, position, maximized and fullscreen state persist across launches,
   validated against the attached monitors so an unplugged display cannot strand
   the window off-screen. → application.rs (tauri-plugin-window-state)
+
+  > **Gap:** _(Linux)_ on native Wayland, the default on a Wayland session, the
+  > saved position is not restored: Wayland gives an app no request that places
+  > its own window, so the compositor chooses where it opens. Read from the
+  > protocol, not measured on a desktop.
+
 - The window cannot be resized below 720×600: the default sidebar plus a usable
   editor, with room for the 600px Settings dialog and its margins, and no
   wider than half of a 1440pt screen. A smaller size saved before the minimum
@@ -99,7 +140,7 @@
   tao reports no ThemeChanged for the app's own unpin. The reported change and
   then the media query are fallbacks only where nothing answers. → theme.ts
   `resolveAutoTheme`, windowAppearance.ts `releaseNativeWindowAppearance`,
-  platform_integration.rs `read_desktop_color_scheme`
+  platform_integration/desktop_color_scheme.rs `read_desktop_color_scheme`
 - One desktop light/dark change can arrive alongside unrelated portal signals
   on the same `SettingChanged` stream, and only an exact
   `org.freedesktop.appearance` / `color-scheme` namespace+key match re-resolves
@@ -167,6 +208,9 @@
   open-in-background-tab modifier. → installDesktopContextMenuGuard.ts
 - Settings opens with ⌘, and the sidebar toggles with ⌘\ (Ctrl elsewhere). →
   registerNotesShellShortcuts.ts
+- _(Linux)_ Insert does nothing: there is no overwrite mode, so no block caret and no
+  typing over the next character, in the editor or any text field in the app window. →
+  platform_integration/switch_off_overwrite_key.rs
 - Quitting flushes a pending note save first, on every platform. Ctrl+Q on
   Linux and Windows and ⌘Q / App ▸ Quit on macOS close the app window through
   the normal close path; the macOS Quit item is a custom item that closes the

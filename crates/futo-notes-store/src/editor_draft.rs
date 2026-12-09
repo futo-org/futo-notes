@@ -1,7 +1,7 @@
 //! Baseline-aware editor identity changes. Ordinary CRUD remains in the store.
 use super::{
-    io_error, make_id, paths, sanitize_folder_path, split_id, vault, vault_mutation_guard,
-    ErrorKind, FlushDisposition, LocalNoteStore, MutationResult,
+    io_error, join_id, paths, split_id, vault, vault_mutation_guard, ErrorKind, FlushDisposition,
+    LocalNoteStore, MutationResult,
 };
 
 impl LocalNoteStore {
@@ -87,10 +87,10 @@ impl LocalNoteStore {
     ) -> Result<MutationResult, String> {
         let _gate = self.lock_gate()?;
         let _vault_mutation = vault_mutation_guard()?;
-        let folder = sanitize_folder_path(folder);
+        paths::validate_note_folder(&self.root, folder)?;
         let (_, title) = split_id(id);
         Ok(self
-            .save_draft_as_locked(id, &make_id(&folder, &title), base, content)?
+            .save_draft_as_locked(id, &join_id(folder, &title), base, content)?
             .1)
     }
 }

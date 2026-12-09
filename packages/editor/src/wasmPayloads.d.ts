@@ -48,6 +48,7 @@ export type BlockCommand =
   | 'OpenLineAfterCodeBlock'
   | 'OpenCodeLineBelow'
   | 'OpenCodeLineAbove'
+  | 'OpenLineAfterTable'
   /** An empty table at the caret: `rows` rows, the header row included, of `columns` cells. */
   | { Table: { rows: number; columns: number } };
 export type TableKey = 'Tab' | 'ShiftTab' | 'Enter' | 'ModEnter' | 'ShiftEnter';

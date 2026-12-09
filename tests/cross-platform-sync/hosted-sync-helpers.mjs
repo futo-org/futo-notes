@@ -9,8 +9,8 @@ import { assert } from './waits-and-assertions.mjs';
 //
 // These drive the REAL desktop app through the whole hosted flow against
 // futo-notes-server's hosted test stack: sign in through mock-oidc, choose a
-// region, pay through the mock web checkout, create or unlock the vault, and
-// reach a first sync. Each scenario is one account: the runner hands it a
+// region, pay through the mock web checkout, create the vault and confirm its
+// recovery key saved (or unlock it by recovery key), and reach a first sync. Each scenario is one account: the runner hands it a
 // `server` whose `sub` no other scenario signs in as.
 //
 // Two things stand in for hardware that a test process does not have, and
@@ -27,53 +27,50 @@ import { assert } from './waits-and-assertions.mjs';
 // hostedStackSource() and the skip in main()), and an OS secret store, because
 // the desktop keeps its hosted secrets in the keyring and nowhere else.
 
-const HOSTED_VAULT_PASSWORD = 'a long enough vault password';
-
 /** The address the account card shows for this scenario's test user. */
 export function hostedEmail(server) {
   return `${server.sub}@example.test`;
 }
 
 /**
- * Runs the wizard on [client] as this scenario's account. `authTime` backdates
- * the sign-in, for a scenario whose account deletion must ask to sign in again.
+ * Runs the wizard on [client] as this scenario's account. A new vault's
+ * recovery key is confirmed saved on the way (the save screen's tick and
+ * Continue); a vault that exists is unlocked with `options.recoveryKey`.
+ * `authTime` backdates the sign-in, for a scenario whose account deletion must
+ * ask to sign in again.
  */
 export function hostedConnect(client, server, options = {}, { authTime } = {}) {
-  return client.connectHosted(
-    {
-      serverUrl: server.url,
-      vaultPassword: HOSTED_VAULT_PASSWORD,
-      ...options,
-    },
-    { sub: server.sub, authTime },
-  );
+  return client.connectHosted({ serverUrl: server.url, ...options }, { sub: server.sub, authTime });
+}
+
+/** The recovery key [client]'s save screen last showed. */
+export async function hostedRecoveryKey(client) {
+  const key = (await client.hostedProgress()).recoveryKey;
+  assertRecoveryKeyShape(key, client.name);
+  return key;
 }
 
 /**
- * Seven groups of four: 27 Crockford base32 data characters and one check
- * character (ADR 0003 decision 6; the alphabets are in `recovery_key.rs`).
+ * Fourteen groups of four: 52 Crockford base32 data characters and four check
+ * characters from the same alphabet (the layout is documented in
+ * `recovery_key.rs`).
  *
- * Crockford's data alphabet leaves out I, L, O and U so a handwritten key
- * cannot be misread; the check character has its own longer alphabet, which
- * puts U and four punctuation marks back — so the last character is matched
- * separately, not by the data pattern. A key that came back unformatted, or
- * empty, is one a person cannot write down or type back.
+ * Crockford's alphabet leaves out I, L, O and U so a handwritten key cannot be
+ * misread. A key that came back unformatted, or empty, is one a person cannot
+ * write down or type back.
  *
- * Asserted as a shape rather than a value: the key is 128 bits of entropy and
+ * Asserted as a shape rather than a value: the key is 256 bits of entropy and
  * differs every run.
  */
-const CROCKFORD_DATA = '[0-9A-HJKMNP-TV-Z]';
-const CROCKFORD_CHECK = '[0-9A-HJKMNP-TV-Z*~$=U]';
-const RECOVERY_KEY_SHAPE = new RegExp(
-  `^(${CROCKFORD_DATA}{4}-){6}${CROCKFORD_DATA}{3}${CROCKFORD_CHECK}$`,
-);
+const CROCKFORD = '[0-9A-HJKMNP-TV-Z]';
+const RECOVERY_KEY_SHAPE = new RegExp(`^(${CROCKFORD}{4}-){13}${CROCKFORD}{4}$`);
 
 export function assertRecoveryKeyShape(key, who) {
   assert(typeof key === 'string', `${who}: no recovery key was produced`);
   assert(
     RECOVERY_KEY_SHAPE.test(key),
-    `${who}: recovery key is not 27 Crockford characters plus a check character, ` +
-      `in seven groups of four: ${JSON.stringify(key)}`,
+    `${who}: recovery key is not 56 Crockford characters in fourteen groups of four: ` +
+      JSON.stringify(key),
   );
 }
 

@@ -191,8 +191,6 @@ internal class TfTableRow(
     }
     /** The column whose box holds [x] (relative to the row's left), or -1 outside the table. */
     fun columnAt(x: Float): Int = if (x < 0f || x >= width()) -1 else ((x + scroll.x) / cellWidth).toInt().takeIf { it in 0 until columns } ?: -1
-    fun cellAt(x: Float): GridCell? = if (x < 0f || x >= width()) null
-        else row.cells.getOrNull(((x + scroll.x) / cellWidth).toInt())
     /** Scroll the grid so the cell holding [offset] shows; true when it moved. */
     fun revealCell(offset: Int): Boolean {
         val column = row.cells.indexOfFirst { offset in it.start..it.end }

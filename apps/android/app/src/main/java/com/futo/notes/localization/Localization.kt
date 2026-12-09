@@ -125,6 +125,10 @@ class Localization private constructor(
     fun localizedAbsoluteDate(timestampMillis: Long): String =
         AndroidLocalizationRules.formatAbsoluteDate(formatLanguageTag, timestampMillis)
 
+    /** A date and a time of day — "Connected Nov 19, 2026, 2:14 PM". */
+    fun localizedDateTime(timestampMillis: Long): String =
+        AndroidLocalizationRules.formatDateTime(formatLanguageTag, timestampMillis)
+
     /**
      * The year alone.
      *

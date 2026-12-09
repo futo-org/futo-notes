@@ -66,4 +66,16 @@ class TextFirstComposingTapTest {
         withTimeout(5_000) { while (!c.sourceText()!!.contains("- [x] task")) delay(20) }
         assertTrue("the composed word is in the note", c.sourceText()!!.startsWith(word))
     }
+
+    /** The keyboard moves the caret inside the word it is composing: the selection is the engine's, never a crash. */
+    @Test fun aCaretMovedInsideTheComposingWordLeavesTheNoteWorking() = textFirstSession("intro\n") { c ->
+        val view = c.view
+        withTimeout(5_000) { while (view.layout == null) delay(20) }
+        composeThenPointAt(view) { 0 }
+        withContext(Dispatchers.Main) { view.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!.setSelection(5, 5) }
+        delay(300)
+        withContext(Dispatchers.Main) { view.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!.finishComposingText() }
+        withTimeout(5_000) { while (c.sourceText()?.startsWith(word) != true) delay(20) }
+        assertTrue("the composed word is in the note", c.sourceText()!!.startsWith(word))
+    }
 }

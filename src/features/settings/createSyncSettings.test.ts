@@ -30,6 +30,7 @@ const disconnectE2ee = vi.fn();
 const forgetStoredSyncPassword = vi.fn();
 const reauthenticateE2ee = vi.fn();
 const hasStoredSyncPassword = vi.fn(() => false);
+const syncSecretsInFile = vi.fn(async () => false);
 type ProgressListener = ((p: { phase: string; current: number; total: number }) => void) | null;
 let progressListener: ProgressListener = null;
 vi.mock('$features/sync/syncServiceE2ee', () => ({
@@ -38,6 +39,7 @@ vi.mock('$features/sync/syncServiceE2ee', () => ({
   forgetStoredSyncPassword: (...args: unknown[]) => forgetStoredSyncPassword(...args),
   reauthenticateE2ee: (...args: unknown[]) => reauthenticateE2ee(...args),
   hasStoredSyncPassword: () => hasStoredSyncPassword(),
+  syncSecretsInFile: () => syncSecretsInFile(),
   setSyncProgressListener: (listener: ProgressListener) => {
     progressListener = listener;
   },
@@ -181,6 +183,21 @@ describe('createSyncSettings', () => {
     expect(disconnectE2ee).not.toHaveBeenCalled();
     expect(sync.passwordSaved).toBe(false);
     expect(sync.connected).toBe(true);
+  });
+
+  it('the file-storage line follows where the secrets are, refreshed after a forget', async () => {
+    appStateMock.e2eeServerUrl = 'https://notes.example.com';
+    appStateMock.e2eeCollectionId = 'collection';
+    hasStoredSyncPassword.mockReturnValue(true);
+    confirmDialog.mockResolvedValue(true);
+    syncSecretsInFile.mockResolvedValue(true);
+    const sync = createSyncSettings();
+    sync.refreshSecretStorage();
+    await vi.waitFor(() => expect(sync.secretsInFile).toBe(true));
+
+    syncSecretsInFile.mockResolvedValue(false);
+    await sync.forgetPassword();
+    await vi.waitFor(() => expect(sync.secretsInFile).toBe(false));
   });
 
   // Crash #1788: both are fired un-awaited from the Settings UI, and both end in

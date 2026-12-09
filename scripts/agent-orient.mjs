@@ -271,7 +271,7 @@ function formatOrientation(d) {
   const nm = d.nodeModules ? 'node_modules ok' : 'node_modules MISSING → just install';
   const tg = d.target.exists
     ? `target/ ok (${d.target.profiles.join(', ') || 'no profiles built'})`
-    : 'target/ cold (first cargo build ahead; `just wt new` would have reflinked one)';
+    : 'target/ cold (first cargo build ahead)';
   L.push(`  caches:   ${nm} · ${tg}`);
   L.push(
     `  devices:  ${d.devices.length ? d.devices.join(', ') + ' (claimed by this worktree)' : 'none claimed (just qa-claim <ios|android>)'}`,

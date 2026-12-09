@@ -12,10 +12,6 @@
       "count": 1,
       "why": "a tag suggestion under the tag field, labelled by the tag: AddTag"
     },
-    "src/features/folders/CreateFolderModal.svelte": {
-      "count": 1,
-      "why": "the confirm button, labelled by the caller (Create, Create and move): SubmitNewFolder"
-    },
     "src/features/folders/FolderPickerModal.svelte": {
       "count": 1,
       "why": "a destination row, labelled by its folder path: PickFolder"
@@ -78,7 +74,7 @@
     },
     "src/features/settings/hosted/UnlockStep.svelte": {
       "count": 1,
-      "why": "the three unlock-method buttons, each labelled from its method (sync.hosted.unlock.doors.*): SelectUnlockMethod"
+      "why": "the two unlock-method buttons, each labelled from its method (sync.hosted.unlock.doors.*): SelectUnlockMethod"
     },
     "src/features/editor/desktop/FormatToolbar.svelte": {
       "count": 2,
@@ -87,6 +83,10 @@
     "src/features/settings/hosted/RegionStep.svelte": {
       "count": 1,
       "why": "the region radio rows, each labelled with the server's own region name (GET /api/regions): ChooseRegion"
+    },
+    "src/features/settings/agentPairing/DevicesAccessDialog.svelte": {
+      "count": 1,
+      "why": "an agent's row in Devices & access, labelled by the name the agent gave itself: OpenAgent"
     }
   },
   "noControl": {
@@ -101,7 +101,6 @@
     "desktop:ReopenTab": "a keyboard shortcut (registerNotesShellShortcuts.ts)",
     "desktop:ActivateTabByNumber": "Cmd+1..9, a keyboard shortcut (registerNotesShellShortcuts.ts); a tab click is ActivateTab",
     "desktop:CancelAddingTag": "Escape in the tag field, AddTag's control",
-    "desktop:SubmitNewFolder": "the dialog's confirm button, labelled by its caller (Create, Create and move)",
     "desktop:ToggleFolder": "a folder row, labelled by its path; futo-puppet pairs it by the row's folder=",
     "desktop:OpenFolderContextMenu": "a right-click on a folder row, labelled by its path",
     "desktop:OpenNoteContextMenu": "a right-click on a note row, labelled by its title",
@@ -124,16 +123,16 @@
     "desktop:CancelLink": "Escape in the Link field, or a press outside it: keys and a dismissal, not a labelled control",
     "desktop:PickLinkSuggestion": "a row of the [[ suggestions, labelled by the note's title",
     "desktop:PickSlashItem": "a row of the `/` menu, labelled by the item's own name (slashItems.ts); the menu is built in TypeScript",
-    "desktop:SelectUnlockMethod": "the three unlock-method buttons are labelled from the method's name, so no one key names them",
+    "desktop:SelectUnlockMethod": "the two unlock-method buttons are labelled from the method's name, so no one key names them",
     "desktop:SpinCoin": "a click on the supporter coin, a 3D canvas with no label",
     "desktop:ToggleNoteActionsMenu": "the note's ⋯ button, labelled through DropdownMenu's label prop, which the source scan does not follow",
-    "desktop:SetSortOrder": "a row of the sort menu, labelled from its entries (DropdownMenu.svelte)"
+    "desktop:SetSortOrder": "a row of the sort menu, labelled from its entries (DropdownMenu.svelte)",
+    "desktop:OpenAgent": "an agent's row in Devices & access, labelled by the agent's own name; its row carries data-agent-session-id"
   },
   "unclaimed": {
     "desktop:editor.tags.removeAccessibilityLabel": "RemoveTag, whose label takes the tag's name",
     "desktop:editor.tags.createTag": "the create-tag suggestion under the tag field: AddTag, whose label takes the typed name",
     "desktop:sync.errors.dismissWithMessageAccessibilityLabel": "ClearSyncStatus, whose label takes the error",
-    "desktop:feedback.removeScreenshot": "RemoveFeedbackAttachment, whose label takes the screenshot's number",
-    "desktop:sync.hosted.vaultPassword.placeholder": "the vault password field: CreateVault's and ChangeVaultPassword's vaultPassword; its placeholder carries {minimum}, so no row can be matched to it"
+    "desktop:feedback.removeScreenshot": "RemoveFeedbackAttachment, whose label takes the screenshot's number"
   }
 }

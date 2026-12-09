@@ -201,6 +201,21 @@ export function createNoteSession(deps: NoteSessionDeps): NoteSession {
     hasUnseenChanges: hasUnseenEditorChanges,
   });
 
+  /** Every hand-over of a note to the editor, counted as it starts and again as it settles:
+   *  what the window shows can change at either. Export to PDF reads it to know the note it
+   *  prints stayed open (note-actions.md). */
+  let noteSwitches = 0;
+  function handToEditor(noteId: string | null): Promise<void> | void {
+    noteSwitches += 1;
+    const opening = deps.openEditorNote(noteId, deps.isVaultLocked?.() ?? false);
+    const settled = (): void => {
+      noteSwitches += 1;
+    };
+    if (opening) opening.then(settled, settled);
+    else settled();
+    return opening;
+  }
+
   /* The editor reports the outgoing note's last coalesced change as it lets go of it;
    * when the session has already moved off that note, it is not an edit of the one it
    * now holds. (A note switch hands the editor over before moving, so its own change
@@ -208,7 +223,7 @@ export function createNoteSession(deps: NoteSessionDeps): NoteSession {
   function openInEditor(noteId: string | null): void {
     suppressSaveOnChange = true;
     try {
-      void deps.openEditorNote(noteId, deps.isVaultLocked?.() ?? false);
+      void handToEditor(noteId);
     } finally {
       suppressSaveOnChange = false;
     }
@@ -228,7 +243,7 @@ export function createNoteSession(deps: NoteSessionDeps): NoteSession {
       createdNoteId !== null && createdNoteId !== noteId && deps.getEditorContent() === ''
         ? createdNoteId
         : null;
-    await deps.openEditorNote(noteId, deps.isVaultLocked?.() ?? false);
+    await handToEditor(noteId);
     if (createdNoteId !== newestOpenedNoteId) createdNoteId = null;
     if (abandoned === null || abandoned === newestOpenedNoteId) return;
     void deleteNote(abandoned).then(
@@ -387,6 +402,9 @@ export function createNoteSession(deps: NoteSessionDeps): NoteSession {
     },
     get editVersion() {
       return editVersion;
+    },
+    get noteSwitches() {
+      return noteSwitches;
     },
     get lastEditTime() {
       return lastEditTime;

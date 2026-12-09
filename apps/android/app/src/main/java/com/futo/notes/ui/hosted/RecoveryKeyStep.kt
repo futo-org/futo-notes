@@ -1,5 +1,6 @@
 package com.futo.notes.ui.hosted
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -35,13 +36,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * The recovery key, shown exactly once.
+ * The recovery key, shown until the person says they saved it.
  *
- * Rust returns it from `createVault` and keeps no copy, the model holds it only
- * while this screen is up, and continuing past here ends it — so there is no way
- * to ask for it again (ADR 0003, decision 3). Copy and the system share sheet
- * are the two ways off the device; the checkbox gates Continue, and there is no
- * type-back.
+ * Rust keeps the key in the secret store from `createVault` (or `newRecoveryKey`)
+ * until Continue confirms it, so this screen comes back after a restart and
+ * there is no way past it but Continue: no close, no skip, and system Back
+ * does nothing here. Once confirmed, Rust forgets the key and nothing can show
+ * it again. Copy and the system share sheet are the two ways off the device;
+ * the checkbox gates Continue, and there is no type-back.
  */
 @Composable
 fun ColumnScope.RecoveryKeyStep(
@@ -63,6 +65,8 @@ fun ColumnScope.RecoveryKeyStep(
 ) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
+
+    BackHandler {}
 
     PuppetVerbScope {
         listOf(
@@ -109,7 +113,8 @@ fun ColumnScope.RecoveryKeyStep(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            recoveryKey,
+            // Four groups a line, so a line never breaks inside a group.
+            recoveryKey.split("-").chunked(4).joinToString("\n") { it.joinToString("-") },
             style = FutoType.body.copy(fontFamily = FontFamily.Monospace),
             color = c.textPrimary,
             modifier = Modifier

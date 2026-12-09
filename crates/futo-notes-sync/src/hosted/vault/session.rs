@@ -7,7 +7,7 @@ impl HostedSetup {
     /// run. The step after [`SetupStep::Ready`], and the mirror image of
     /// [`HostedSetup::sign_out`].
     ///
-    /// Every door out of the wizard ends here — a vault password, a recovery
+    /// Every door out of the wizard ends here — creating the vault, a recovery
     /// key, or a paired device — because all three end with the same two
     /// secrets in the same place. It is safe to call again: connecting an
     /// already-connected session rebuilds it from the same facts, which is what
@@ -229,9 +229,9 @@ impl HostedSetup {
     /// "Forget this vault", offered on the sign-in screen: the same sequence
     /// as [`HostedSetup::sign_out`] — revoke whatever session this device
     /// still holds (best-effort), forget the vault key, the account it belongs
-    /// to, the session and storage refresh tokens, the region endpoint and any
-    /// sign-in in progress, and demote this vault's sync state as disconnect
-    /// does. The notes on disk stay.
+    /// to, the session and storage refresh tokens, the region endpoint, any
+    /// sign-in in progress and any recovery key still to save, and demote this
+    /// vault's sync state as disconnect does. The notes on disk stay.
     ///
     /// It exists for a device that can no longer sign out because it is no
     /// longer signed in: one revoked from another device keeps its vault key
@@ -266,6 +266,7 @@ impl HostedSetup {
             let refresh = store.delete_storage_refresh_token();
             let endpoint = store.delete_region_endpoint();
             let pending = store.delete_pending_sign_in();
+            let recovery = store.delete_pending_recovery_key();
             // The person chose to leave: the next sign-in asks for
             // credentials. Best-effort, and never a reason to report the
             // sign-out failed.
@@ -275,6 +276,7 @@ impl HostedSetup {
                 .and(refresh)
                 .and(endpoint)
                 .and(pending)
+                .and(recovery)
         })
         .await;
 

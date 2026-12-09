@@ -10,9 +10,9 @@ import { lapseSubscription } from '../lib/hosted-stack-browser.mjs';
 import { restartDesktopTauriInstance } from '../lib/tauri-instance.mjs';
 import {
   assertNeverArrives,
-  assertRecoveryKeyShape,
   hostedConnect,
   hostedEmail,
+  hostedRecoveryKey,
   syncRefusal,
   waitForSyncedNote,
 } from './hosted-sync-helpers.mjs';
@@ -20,15 +20,18 @@ import { REPO_ROOT } from './run-state.mjs';
 import { assert, assertEqual } from './waits-and-assertions.mjs';
 
 /**
- * A brand-new account signs in, chooses its region, subscribes, chooses a
- * vault password, is shown a recovery key once, and reaches a first sync.
+ * A brand-new account signs in, gets a region without being asked, subscribes,
+ * creates a vault with no password, confirms its recovery key saved, and
+ * reaches a first sync.
  */
 export async function hostedNoVaultShapeReachesAFirstSync(a, _b, server) {
-  const account = await hostedConnect(a, server, { regionId: 'eu-central' });
+  const account = await hostedConnect(a, server);
 
   assertEqual(account.step, 'ready', 'the wizard should finish on the account card');
   assertEqual(account.email, hostedEmail(server), 'the account card names who is signed in');
-  assertEqual(account.region, 'eu-central', 'the account lives in the region it chose');
+  // Every stack region runs on this machine, so which one is fastest is not
+  // predictable; that one was chosen at all is.
+  assert(account.region, 'the account was given a region without being asked');
   assert(account.billing?.entitled === true, 'the account may write after checkout');
   assertEqual(account.banner, 'none', 'a paid-up account shows no banner');
 
@@ -42,7 +45,7 @@ export async function hostedNoVaultShapeReachesAFirstSync(a, _b, server) {
     new URL(progress.opened[0]).searchParams.get('redirect_uri')?.startsWith('http://127.0.0.1:'),
     `desktop signs in through a loopback redirect: ${progress.opened[0]}`,
   );
-  assertRecoveryKeyShape(progress.recoveryKey, a.name);
+  await hostedRecoveryKey(a);
 
   // The wizard exists to reach a sync, so the proof is a note on the server.
   const noteId = 'hosted first sync';
@@ -62,18 +65,22 @@ export async function hostedNoVaultShapeReachesAFirstSync(a, _b, server) {
 }
 
 /**
- * A second device signs in, finds a vault already there, and unlocks it by
- * typing the vault password — no region, no subscribe step, no recovery key.
+ * A device with nothing but the recovery key gets in — typed the way a person
+ * retypes one, in lower case with the dashes left out.
  */
-export async function hostedVaultExistsUnlocksByVaultPassword(a, b, server) {
+export async function hostedVaultExistsUnlocksByRecoveryKey(a, b, server) {
   await hostedConnect(a, server);
-  const noteId = 'hosted by password';
-  const body = '# By password\nTyped on the first device.';
+  const recoveryKey = await hostedRecoveryKey(a);
+
+  const noteId = 'hosted by recovery key';
+  const body = '# By recovery key\nTyped on the first device.';
   await a.writeNote(noteId, body);
   await a.syncNow();
 
-  const account = await hostedConnect(b, server);
-  assertEqual(account.step, 'ready', 'the second device should reach the account card');
+  const account = await hostedConnect(b, server, {
+    recoveryKey: recoveryKey.toLowerCase().replaceAll('-', ''),
+  });
+  assertEqual(account.step, 'ready', 'the recovery key should unlock the vault');
 
   const progress = await b.hostedProgress();
   assertEqual(
@@ -84,33 +91,8 @@ export async function hostedVaultExistsUnlocksByVaultPassword(a, b, server) {
   assertEqual(
     progress.recoveryKey,
     null,
-    'the recovery key is shown on a fresh vault only, never on an unlock',
+    'an unlock by recovery key lands on the account card, never on a save screen',
   );
-
-  await waitForSyncedNote(b, noteId, body);
-}
-
-/**
- * A device with nothing but the recovery key gets in — typed the way a person
- * retypes one, in lower case with the dashes left out.
- */
-export async function hostedVaultExistsUnlocksByRecoveryKey(a, b, server) {
-  await hostedConnect(a, server);
-  const recoveryKey = (await a.hostedProgress()).recoveryKey;
-  assertRecoveryKeyShape(recoveryKey, a.name);
-
-  const noteId = 'hosted by recovery key';
-  const body = '# By recovery key\nTyped on the first device.';
-  await a.writeNote(noteId, body);
-  await a.syncNow();
-
-  const account = await hostedConnect(b, server, {
-    door: 'recoveryKey',
-    // No vault password at all: the door must not quietly fall back to one.
-    vaultPassword: undefined,
-    recoveryKey: recoveryKey.toLowerCase().replaceAll('-', ''),
-  });
-  assertEqual(account.step, 'ready', 'the recovery key should unlock the vault');
 
   await waitForSyncedNote(b, noteId, body);
 }
@@ -158,7 +140,7 @@ export async function hostedPairingBetweenTwoDesktopInstances(a, b, server) {
  */
 export async function hostedLapsedSubscriptionPausesWritesAndKeepsReads(a, b, server) {
   await hostedConnect(a, server);
-  await hostedConnect(b, server);
+  await hostedConnect(b, server, { recoveryKey: await hostedRecoveryKey(a) });
 
   const arriving = 'hosted lapsed arrival';
   const arrivingBody = '# Pushed before the lapse\nThis still has to reach the other device.';
@@ -302,7 +284,7 @@ export async function hostedPendingDeletionThenRestore(a, _b, server) {
  */
 export async function hostedRevokingADeviceSignsItOut(a, b, server) {
   await hostedConnect(a, server);
-  await hostedConnect(b, server);
+  await hostedConnect(b, server, { recoveryKey: await hostedRecoveryKey(a) });
 
   const devices = await a.hostedDevices();
   const own = devices.filter((device) => device.current);
@@ -367,7 +349,7 @@ async function waitForLaunchSync(client, id, expected, since, timeoutMs = 90_000
  */
 export async function hostedRestartSyncsAtLaunchWithoutOpeningSettings(a, b, server) {
   await hostedConnect(a, server);
-  await hostedConnect(b, server);
+  await hostedConnect(b, server, { recoveryKey: await hostedRecoveryKey(a) });
 
   // A baseline both devices agree on, so the restart starts from a real
   // synced state rather than an empty one.

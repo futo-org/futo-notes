@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -340,5 +341,6 @@ private fun materialIcon(name: String): ImageVector = when (name) {
     "undo" -> Icons.AutoMirrored.Filled.Undo
     "redo" -> Icons.AutoMirrored.Filled.Redo
     "code" -> Icons.Filled.Code
+    "table" -> Icons.Filled.TableChart
     else -> Icons.Filled.Title
 }

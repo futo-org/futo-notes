@@ -8,13 +8,14 @@ The sync server lives in a separate repo:
 
 <https://gitlab.futo.org/futo-notes/futo-notes-server>
 
-## Command-line client (early preview)
+## Command-line client
 
-`futo-notes`, a terminal client for one vault on a headless Linux machine, lives in
-[apps/cli](./apps/cli); its behavior is specified in [docs/spec/cli.md](./docs/spec/cli.md).
-It is an early preview for dogfooding, not a release: build it with `just build-cli-static`, or
-download the binary from the manual `build:cli:linux` CI job. Do not point it at a vault the
-desktop app has open: the two do not coordinate writes, so running both on one vault can lose edits.
+`futo-notes`, a terminal client for one vault on a headless Linux or macOS machine, lives in
+[apps/cli](./apps/cli/README.md); its behavior is specified in [docs/spec/cli.md](./docs/spec/cli.md).
+Every release carries it for Linux (x86_64, arm64) and macOS (arm64, x86_64): the
+[install page](./apps/cli/README.md) has the download, checksum and setup steps. Do not point it at
+a vault the desktop app has open: the two do not coordinate writes, so running both on one vault
+can lose edits.
 
 ## Development
 
@@ -33,13 +34,31 @@ FUTO Notes enables this workaround automatically when it detects an NVIDIA GPU. 
 `WEBKIT_DISABLE_DMABUF_RENDERER` environment value always takes precedence. To test or force the
 GPU path despite NVIDIA detection, launch with `FUTO_NOTES_SOFTWARE_RENDER=0`.
 
-On a Wayland session FUTO Notes runs under XWayland, where text stays sharp at fractional display
-scales, except with an NVIDIA GPU, where XWayland can leave the window blank and the app runs on
-native Wayland. If the window is blank or stops updating on a Wayland session, run it on native
-Wayland:
+On a Wayland session FUTO Notes runs on native Wayland. At a fractional display scale (1.25×,
+1.6×) text there can look slightly soft, because WebKitGTK on Wayland draws only at whole-number
+scales. Running it under XWayland can draw sharper text on desktops that let X11 apps scale
+themselves (KDE's "apply scaling themselves"):
 
 ```bash
-GDK_BACKEND=wayland futo-notes-tauri
+GDK_BACKEND=x11 futo-notes-tauri
 ```
 
-`GDK_BACKEND=x11` runs it under XWayland.
+Under XWayland the window can stay blank on NVIDIA GPUs, and some desktops (COSMIC) draw their own
+title bar above the app's. Versions 2.0.0 through 2.0.6 ran under XWayland by default; if the
+window is blank or stops updating on one of those, run it with `GDK_BACKEND=wayland` instead.
+
+If a note's tab opens but its content never loads and the window stops responding, and the
+terminal shows `the web process ended (Crashed)`, check whether the CPU has AVX:
+
+```bash
+grep -m1 '^flags' /proc/cpuinfo | grep -qw avx && echo AVX || echo "no AVX"
+```
+
+Many older Pentium and Celeron models have none, and WebKitGTK 2.52 crashes on them. FUTO Notes
+switches off the WebKit features that reach that crash by itself. If a note still never loads,
+quit FUTO Notes completely (if the frozen window won't close, end it from your system monitor),
+then start it with WebKit's JavaScript JIT off:
+
+```bash
+JSC_useJIT=0 futo-notes-tauri
+```

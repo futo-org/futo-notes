@@ -14,6 +14,7 @@ use super::*;
 use crate::checkpoint::{self, ConnectedState, ObjectState};
 
 mod cancel_wait;
+mod closest_region;
 mod forget_vault;
 mod saved_vault;
 mod sign_in;
@@ -278,18 +279,23 @@ async fn a_mistyped_recovery_key_never_reaches_the_network() {
         .unwrap()
         .with_secrets(Arc::new(TestSecrets::default()) as Arc<dyn VaultSecrets>);
 
-    // A real recovery key with one data character changed and the check
-    // character left alone — exactly what a typo looks like.
-    let key = futo_notes_core::e2ee::RecoveryKey::from_bytes([0x11; 16]).to_string();
-    let mut typed: Vec<char> = key.chars().collect();
-    let first = typed.iter().position(char::is_ascii_alphanumeric).unwrap();
-    typed[first] = if typed[first] == '2' { '3' } else { '2' };
-    let typo: String = typed.into_iter().collect();
+    // Real recovery keys of both versions with one data character changed
+    // and the check characters left alone — exactly what a typo looks like.
+    use futo_notes_core::e2ee::RecoveryKey;
+    for key in [
+        RecoveryKey::from_bytes([0x11; 32]),
+        RecoveryKey::from_v1_bytes([0x11; 16]),
+    ] {
+        let mut typed: Vec<char> = key.to_string().chars().collect();
+        let first = typed.iter().position(char::is_ascii_alphanumeric).unwrap();
+        typed[first] = if typed[first] == '2' { '3' } else { '2' };
+        let typo: String = typed.into_iter().collect();
 
-    assert_eq!(
-        setup.unlock_with_recovery_key(&typo).await.unwrap_err(),
-        HostedError::RecoveryKeyTypo
-    );
+        assert_eq!(
+            setup.unlock_with_recovery_key(&typo).await.unwrap_err(),
+            HostedError::RecoveryKeyTypo
+        );
+    }
     assert_eq!(
         setup
             .unlock_with_recovery_key("not a recovery key")

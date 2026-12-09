@@ -13,7 +13,12 @@ mod close_deadline;
 mod desktop_settings;
 #[cfg(all(target_os = "macos", debug_assertions))]
 mod dev_app_name;
+#[cfg(debug_assertions)]
+mod dev_console_log;
+#[cfg(debug_assertions)]
+mod dev_log_file;
 mod dev_open_url;
+mod device_identity;
 mod editor_host;
 mod external_file_open;
 mod filesystem_watcher;
@@ -25,6 +30,7 @@ mod local_notes;
 mod macos_terminate;
 mod open_url_behind;
 mod panic_reporter;
+mod pdf_export;
 mod platform_integration;
 mod portal_vault;
 mod puppet_input;

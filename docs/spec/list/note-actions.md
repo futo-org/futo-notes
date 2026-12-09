@@ -1,7 +1,10 @@
 ## Note actions (menu)
 
 - An open note's overflow menu offers: **Copy file path** (full filesystem path to
-  clipboard), **Move to folder**, **Delete note**. → NotesShell.svelte note menu
+  clipboard), **Export to PDF…** _(desktop)_, **Move to folder**, **Delete note**.
+  → NoteWorkspace.svelte note menu, `createCurrentNoteActions.svelte.ts`
+- What "Export to PDF…" does, from the save dialog to the PDF it writes:
+  [Export to PDF](export-pdf.md). _(desktop)_
 - "Move to folder" opens a folder picker (root "Notes" + folder tree, nesting
   shown); picking a destination moves the file, keeps the note open under its
   new id, and rewrites backlinks. → FolderPickerModal.svelte

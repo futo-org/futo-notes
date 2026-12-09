@@ -65,7 +65,10 @@ fn answer_pressed_mouse_buttons_for_our_gestures() {
 
 /// The web view's size in CSS px.
 #[cfg(target_os = "macos")]
-pub(super) fn view_size(webview: &tauri::webview::PlatformWebview) -> Result<(f64, f64), String> {
+pub(super) fn view_size(
+    webview: &tauri::webview::PlatformWebview,
+    _pixel_ratio: Option<f64>,
+) -> Result<(f64, f64), String> {
     // SAFETY: `with_webview` runs this on the main thread with the live
     // WKWebView, which is an NSView, for the duration of the call.
     let view: &objc2_app_kit::NSView = unsafe { &*webview.inner().cast() };
@@ -77,6 +80,7 @@ pub(super) fn view_size(webview: &tauri::webview::PlatformWebview) -> Result<(f6
 pub(super) fn send_event(
     webview: &tauri::webview::PlatformWebview,
     step: Step,
+    _pixel_ratio: Option<f64>,
 ) -> Result<Sent, String> {
     use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSView};
     use objc2_foundation::{NSPoint, NSProcessInfo};

@@ -6,9 +6,10 @@ import Synchronization
 // Native crash pipeline for the iOS app — the counterpart of the desktop pair
 // src/features/system/crashHandler.ts (capture) + src/features/system/crashReporter.ts (upload) and
 // Tauri-Android's logcat capture. Handlers write a JSON report into
-// `<vault>/.crashlogs/`; the NEXT launch scans the dir and either auto-uploads
-// ("Always send") or surfaces the Crash Report sheet. Files are deleted after
-// send/dismiss, mirroring desktop App.svelte's initCrashReporting lifecycle.
+// `<vault>/.crashlogs/`; the NEXT launch scans the dir, scrubs each report of
+// user data, and either auto-uploads ("Always send") or surfaces the Crash
+// Report sheet. Files are deleted after send/dismiss, mirroring desktop's
+// src/features/system/createCrashReporting.svelte.ts lifecycle.
 
 // ── Reporter ─────────────────────────────────────────────────────────────────
 
@@ -17,12 +18,14 @@ final class CrashReporter: ObservableObject {
     static let shared = CrashReporter()
 
     /// Reports found on launch that need the user's decision (reporting enabled
-    /// but not always-send). Non-empty drives the Crash Report sheet.
+    /// but not always-send), already scrubbed. Non-empty drives the Crash Report
+    /// sheet, and Send posts exactly these.
     @Published var pendingReports: [PendingReport] = []
 
     struct PendingReport: Identifiable {
         /// The on-disk filename — doubles as the stable identity.
         let id: String
+        /// Scrubbed of user data (``loadReports(from:vault:)``).
         let report: [String: Any]
 
         var summary: String { report["error"] as? String ?? "Native crash" }
@@ -200,10 +203,14 @@ final class CrashReporter: ObservableObject {
     /// backgrounded `.task` — never gates first render. Disabled → leave files
     /// (mirrors desktop); always-send → upload + delete; otherwise surface the
     /// sheet for the user's decision.
-    func processPendingReports() async {
-        guard UserDefaults.standard.bool(forKey: Self.enabledKey) else { return }
-        let loaded = await Self.loadReports()
+    func processPendingReports(vault: NoteVault) async {
+        guard UserDefaults.standard.bool(forKey: Self.enabledKey), let dir = futoCrashlogsDir
+        else { return }
+        let loaded = await Self.loadReports(from: dir, vault: vault)
         guard !loaded.isEmpty else { return }
+        // Scrubbing took a while and Settings is usable meanwhile: decide on what
+        // the user chose last, not on what they had at launch.
+        guard UserDefaults.standard.bool(forKey: Self.enabledKey) else { return }
 
         if UserDefaults.standard.bool(forKey: Self.alwaysSendKey) {
             let ok = await Self.upload(loaded.map(\.report), userDescription: nil)
@@ -236,17 +243,25 @@ final class CrashReporter: ObservableObject {
 
     // ── File + network plumbing ──
 
-    private static func loadReports() async -> [PendingReport] {
-        guard let dir = futoCrashlogsDir else { return [] }
-        return await Task.detached(priority: .utility) { () -> [PendingReport] in
+    /// THE read point for pending crash reports: each one scrubbed of user data
+    /// by the Rust rule before anything can show or send it. A report that cannot
+    /// be read or that the scrubber returns nil for is skipped, and its file stays
+    /// for a later launch.
+    static func loadReports(from dir: URL, vault: NoteVault) async -> [PendingReport] {
+        await Task.detached(priority: .utility) { () -> [PendingReport] in
             let files = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-            return files.filter { $0.hasSuffix(".json") }.sorted().compactMap { name in
+            var pending: [PendingReport] = []
+            for name in files.filter({ $0.hasSuffix(".json") }).sorted() {
                 guard
-                    let data = try? Data(contentsOf: dir.appendingPathComponent(name)),
-                    let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-                else { return nil }
-                return PendingReport(id: name, report: dict)
+                    let reportJson = try? String(
+                        contentsOf: dir.appendingPathComponent(name), encoding: .utf8),
+                    let scrubbed = vault.scrubCrashReport(reportJson),
+                    let report = (try? JSONSerialization.jsonObject(with: Data(scrubbed.utf8)))
+                        as? [String: Any]
+                else { continue }
+                pending.append(PendingReport(id: name, report: report))
             }
+            return pending
         }.value
     }
 
@@ -260,7 +275,8 @@ final class CrashReporter: ObservableObject {
     }
 
     /// Batch POST first ({crashes: [...]}), individual fallback — the same
-    /// strategy as crashReporter.ts sendAllPendingReports.
+    /// strategy as crashReporter.ts sendPendingReports. The user's description
+    /// is added to the scrubbed reports as typed.
     private static func upload(
         _ reports: [[String: Any]], userDescription: String?
     ) async -> Bool {

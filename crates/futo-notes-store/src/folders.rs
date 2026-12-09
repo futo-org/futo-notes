@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
-use futo_notes_model::sanitize_folder_path;
+use futo_notes_model::{make_id, split_id};
 
 use crate::relink::{prepare_relinks, rename_changes, same_physical};
 use crate::{
@@ -12,13 +12,18 @@ use crate::{
     LocalNoteStore, MutationResult,
 };
 
+fn sanitize_typed_folder_name(path: &str) -> String {
+    let (parent, name) = split_id(path);
+    make_id(&parent, &name)
+}
+
 impl LocalNoteStore {
     pub fn create_folder(&self, raw: &str) -> Result<MutationResult, String> {
         let _gate = self.lock_gate()?;
-        let clean = sanitize_folder_path(raw);
-        if clean.is_empty() {
+        if raw.is_empty() {
             return Ok(self.finish_mutation(Vec::new(), MutationResult::default()));
         }
+        let clean = sanitize_typed_folder_name(raw);
         paths::folder_path(&self.root, &clean)?;
         vault_fs::create_dir_all(&self.root, &clean)?;
         Ok(self.finish_mutation(Vec::new(), MutationResult::default()))
@@ -26,11 +31,8 @@ impl LocalNoteStore {
 
     pub fn rename_folder(&self, from: &str, to: &str) -> Result<MutationResult, String> {
         let _gate = self.lock_gate()?;
-        paths::folder_path(&self.root, from)?;
         paths::folder_path(&self.root, to)?;
-        let from = sanitize_folder_path(from);
-        let to = sanitize_folder_path(to);
-        self.relocate_folder(&from, &to)
+        self.relocate_folder(from, &sanitize_typed_folder_name(to))
     }
 
     pub fn move_folder(
@@ -40,36 +42,29 @@ impl LocalNoteStore {
     ) -> Result<MutationResult, String> {
         let _gate = self.lock_gate()?;
         paths::folder_path(&self.root, from)?;
-        let from = sanitize_folder_path(from);
-        let destination_parent = if destination_parent.is_empty() {
-            String::new()
-        } else {
-            paths::folder_path(&self.root, destination_parent)?;
-            sanitize_folder_path(destination_parent)
-        };
         if destination_parent == from || destination_parent.starts_with(&format!("{from}/")) {
             return Err("cannot move a folder into itself or a descendant".to_owned());
         }
         if !destination_parent.is_empty()
-            && !paths::folder_path(&self.root, &destination_parent)?.is_dir()
+            && !paths::folder_path(&self.root, destination_parent)?.is_dir()
         {
             return Err("destination folder does not exist".to_owned());
         }
 
-        let leaf = from.rsplit('/').next().unwrap_or(&from);
+        let leaf = from.rsplit('/').next().unwrap_or(from);
         let wanted = if destination_parent.is_empty() {
             leaf.to_owned()
         } else {
             format!("{destination_parent}/{leaf}")
         };
-        let to = paths::unique_folder_path(&self.root, &wanted, Some(&from))?;
-        self.relocate_folder(&from, &to)
+        let to = paths::unique_folder_path(&self.root, &wanted, Some(from))?;
+        self.relocate_folder(from, &to)
     }
 
     fn relocate_folder(&self, from: &str, to: &str) -> Result<MutationResult, String> {
         let _vault_mutation = vault_mutation_guard()?;
-        let source = paths::folder_path(&self.root, &from)?;
-        let destination = paths::folder_path(&self.root, &to)?;
+        let source = paths::folder_path(&self.root, from)?;
+        let destination = paths::folder_path(&self.root, to)?;
         if !source.is_dir() {
             return Err("source folder does not exist".to_owned());
         }
@@ -141,9 +136,7 @@ impl LocalNoteStore {
     pub fn delete_folder_and_notes(&self, folder: &str) -> Result<MutationResult, String> {
         let _gate = self.lock_gate()?;
         let _vault_mutation = vault_mutation_guard()?;
-        paths::folder_path(&self.root, folder)?;
-        let folder = sanitize_folder_path(folder);
-        let target = paths::folder_path(&self.root, &folder)?;
+        let target = paths::folder_path(&self.root, folder)?;
         if !target.exists() {
             return Ok(self.finish_mutation(Vec::new(), MutationResult::default()));
         }
@@ -211,9 +204,7 @@ impl LocalNoteStore {
     {
         let _gate = self.lock_gate()?;
         let _vault_mutation = vault_mutation_guard()?;
-        paths::folder_path(&self.root, folder)?;
-        let folder = sanitize_folder_path(folder);
-        let target = paths::folder_path(&self.root, &folder)?;
+        let target = paths::folder_path(&self.root, folder)?;
         if !target.exists() {
             return Ok(self.finish_mutation(Vec::new(), MutationResult::default()));
         }

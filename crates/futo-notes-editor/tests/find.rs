@@ -130,23 +130,19 @@ fn stepping_wraps_selects_and_closes_without_editing() {
 }
 
 #[test]
-fn input_maps_matches_without_scanning_and_rejects_stale_scans() {
+fn input_maps_matches_and_rejects_stale_scans() {
     let source = "cat one\n\ncat two\n\nbird cat three\n\ncat four";
     let mut session = EditorSession::open(source);
     session.find_set_query(Revision(0), "cat").unwrap();
     let request = session.find_scan_request().unwrap();
-    let before = session.find_work();
-    assert_eq!(before.scans, 1);
 
-    // Typing costs no scan, and every match maps across the edit.
+    // Every match maps across the edit; the engine's find tests count scans.
     let mut accept = |_: &futo_notes_editor::SourceEdit| Ok(());
     session
         .replace(Revision(0), range(4, 4), "ZZZ", &mut accept)
         .unwrap();
-    assert_eq!(session.find_work(), before);
     let report = session.find_report();
     assert!(report.stale);
-    assert_eq!(session.find_work(), before);
     let display = session.display_text();
     let mapped = session
         .find_matches(Revision(1), range(0, display.len()))
@@ -161,11 +157,9 @@ fn input_maps_matches_without_scanning_and_rejects_stale_scans() {
 
     // A scan taken before the edit is rejected; a fresh one lands exactly.
     assert!(session.find_apply_scan(&request.run()).is_none());
-    assert_eq!(session.find_work(), before);
     let fresh = session.find_scan_request().unwrap();
     let report = session.find_apply_scan(&fresh.run()).unwrap();
     assert_eq!((report.total, report.stale), (4, false));
-    assert_eq!(session.find_work().scans, 2);
 
     // Closing and reopening invalidates an in-flight scan for the old query.
     let pending = session.find_scan_request().unwrap();
@@ -206,36 +200,17 @@ fn input_maps_matches_without_scanning_and_rejects_stale_scans() {
         .find_apply_scan(&mine.find_scan_request().unwrap().run())
         .is_some());
 
-    // Many keystrokes never scan either, and a flood still ends consistent.
-    let scans = session.find_work().scans;
+    // A flood of keystrokes still ends consistent.
     for revision in 1..=80u64 {
         let end = session.display_text().len();
         session
             .replace(Revision(revision), range(end, end), "!", &mut accept)
             .unwrap();
     }
-    assert_eq!(session.find_work().scans, scans);
     let report = session.find_report();
     assert!(report.stale);
     let fresh = session.find_scan_request().unwrap();
     assert_eq!(session.find_apply_scan(&fresh.run()).unwrap().total, 4);
-}
-
-#[test]
-fn table_barriers_scan_each_run_once_not_once_per_pipe_line() {
-    let line = "a | b | c | d\n";
-    let mut source = String::from("```\n");
-    source.push_str(&line.repeat(4000));
-    source.push_str("```\n\n| h | i |\n| - | - |\n| hit | x |\n");
-    let mut session = EditorSession::open(&source);
-    let report = session.find_set_query(Revision(0), "hit").unwrap();
-    assert_eq!(report.total, 1);
-    let bytes = session.find_work().barrier_bytes;
-    assert!(
-        bytes <= 2 * source.len() as u64,
-        "barrier pass read {bytes} bytes of {}",
-        source.len()
-    );
 }
 
 #[test]

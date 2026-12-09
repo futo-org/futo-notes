@@ -65,7 +65,7 @@ describe('desktop localization', () => {
   it('corrects an unavailable stored language to System', () => {
     const harness = localizationHarness(['zh-CN']);
 
-    expect(harness.localization.setSelectedLanguageTag('fr')).toBeNull();
+    expect(harness.localization.setSelectedLanguageTag('und')).toBeNull();
     expect(harness.localization.selectedLanguageTag).toBeNull();
     expect(harness.localization.effectiveLanguage.tag).toBe('zh-Hans');
   });

@@ -49,7 +49,10 @@ internal fun TextFirstEditText.routeTouch(event: MotionEvent): Boolean {
         cancelNativeTouch(event)
         return true
     }
+    // A press that selects at once is a double tap's second (the platform's word): fitted like a hold's (HoldSelectsWord).
+    val before = if (event.actionMasked == MotionEvent.ACTION_DOWN) (selectionStart to selectionEnd) else null
     return nativeTouch(event).also {
+        if (before != null && before != (selectionStart to selectionEnd)) selectObjectForItsLineBreak()
         imageTouch.settleSelection(); codeTouch.settleTap(event); lineBelowHandle.onTouch(event); revealTappedCaret(event)
     }
 }

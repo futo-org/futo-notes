@@ -41,6 +41,35 @@ function Get-PythonExe {
     return $null
 }
 
+# A fresh VM can come up with a winget package index it cannot read: every
+# install below then fails with "0x8a15000f : Data required by the source is
+# missing" (v2.0.6-3). Rebuild the index first. Neither step may stop the
+# script: on a healthy VM they are no-ops, and the installs report for
+# themselves. The clock is printed because a wrong clock breaks the index
+# download the same way.
+Write-Host "VM clock (UTC): $((Get-Date).ToUniversalTime().ToString('o'))"
+# v2.0.6-4: the VM came up exactly two hours ahead of real time and winget
+# refused its own index. Set the clock from a web server's Date header, which
+# needs no time service and works whatever the VM thinks its time zone is.
+try {
+    $head = Invoke-WebRequest -Uri "https://www.microsoft.com" -Method Head -UseBasicParsing -TimeoutSec 15
+    $real = [DateTimeOffset]::Parse($head.Headers["Date"]).UtcDateTime
+    $skew = ((Get-Date).ToUniversalTime() - $real).TotalSeconds
+    Write-Host "Real time (UTC): $($real.ToString('o')), VM clock is off by $([int]$skew) s"
+    if ([Math]::Abs($skew) -gt 900) {
+        Set-Date -Date $real.ToLocalTime() | Out-Null
+        Write-Host "VM clock set (UTC): $((Get-Date).ToUniversalTime().ToString('o'))"
+    }
+} catch {
+    Write-Host "clock check failed: $_"
+}
+try {
+    winget source reset --force
+    winget source update
+} catch {
+    Write-Host "winget source repair failed: $_"
+}
+
 # Python (needed by node-gyp for native modules like better-sqlite3)
 $pythonExe = Get-PythonExe
 if (-not $pythonExe) {

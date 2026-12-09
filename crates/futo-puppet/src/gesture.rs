@@ -29,9 +29,13 @@ pub(crate) fn desktop_input_script(command: &str, input: &Value) -> String {
     } else {
         "pointer"
     };
+    let arguments = json!({ argument: input });
+    if command == "puppet_key" {
+        return format!("await window.__TAURI__.core.invoke({command:?}, {arguments})");
+    }
+    // A pointer also carries the page's devicePixelRatio: Linux scales CSS px to widget px by it.
     format!(
-        "await window.__TAURI__.core.invoke({command:?}, {})",
-        json!({ argument: input })
+        "await window.__TAURI__.core.invoke({command:?}, {{...{arguments}, pixelRatio: window.devicePixelRatio}})"
     )
 }
 

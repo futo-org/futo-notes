@@ -31,22 +31,27 @@
 
 - **Desktop shows offline when the network is gone, whatever the browser says.**
   The offline icon outranks the syncing, reconnecting, and ⚠ indicators. It
-  shows when the webview reports offline, and also when a sync cycle or the live
-  stream fails because the device has no network: no route out (`Network is
-  unreachable`, `Network is down`, Windows' `unreachable network`) or no name
-  resolution (`dns error`). macOS WebKit keeps `navigator.onLine` true while any
-  interface has an address, and a VPN tunnel such as Tailscale keeps one with
-  Wi-Fi off, so the browser signal alone left the reconnecting spinner up. Such a
-  failure enters neither the reconnecting state nor the 3-minute escalation and
-  toasts nothing (manual Sync now still reports it). Retries continue; the next
-  completed cycle, a stream reconnect, the webview's `online` event, or any
-  failure that reached the network (refused, timed out, an HTTP error) clears
-  offline, so it never hides a ⚠. A refused or timed-out connection is not
-  offline — it may be the server — and keeps the reconnecting path. Trade-off:
-  a server hostname that stops resolving while the network is up also reads as
-  offline, because the OS words it the same as having no DNS at all; Sync now
-  still reports it. → syncErrorClassification.ts
-  (`isNoNetworkError`), syncManager.svelte.ts (`syncOffline`)
+  shows when the webview reports offline, and also when no real network link is
+  up: no interface other than loopback, a tunnel (Tailscale, WireGuard, VPN
+  `utun`), or a host-only virtual network (Docker, VM bridges) has a routable
+  address. macOS WebKit keeps `navigator.onLine` true while any interface has an
+  address, and Tailscale's tunnel keeps one with Wi-Fi off, so a sync to a
+  Tailscale address timed out like a dead server and left the reconnecting
+  spinner up. The link is checked as each sync cycle starts (no link → offline at once; a
+  link back clears it) and again when a cycle fails, and decides
+  how a transport failure is read: with no link it enters neither the
+  reconnecting state nor the 3-minute escalation and toasts nothing (manual
+  Sync now still reports it). A live-stream failure uses the last answer and
+  refreshes it, so the first stream failure after the link drops may read as
+  reconnecting until the next check. The check only labels: cycles still run
+  with no link, and an unreadable or slow (over 1s) check counts as a link, so a
+  wrong answer cannot stop sync. A completed cycle, a stream reconnect, the
+  webview's `online` event, or any failure that is not a transport failure
+  while the link is down clears offline, so it never hides a ⚠; with a link up,
+  refused and timed-out connections keep the reconnecting path. Desktop only. →
+  apps/tauri/src-tauri/src/sync/network_link.rs (`network_link_up`),
+  networkLink.ts, autoSync.ts (`performSync`), syncManager.svelte.ts
+  (`isNoNetworkFailure`, `syncOffline`)
 
 - **Native shells surface per-item failures on their Sync screen.** The FFI
   `SyncSummary` carries the per-item `failures` (kind, HTTP status) plus the

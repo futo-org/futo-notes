@@ -27,19 +27,6 @@ function isTransportError(error: unknown): boolean {
   );
 }
 
-// The OS saying the device has no network at all, rather than that one server
-// is down: no route out (macOS/Linux `Network is unreachable`, `Network is
-// down`; Windows `...attempted to an unreachable network`) or no name resolution.
-// A refused or timed-out connection is not here — that can be the server.
-const NO_NETWORK_ERROR = /dns error|network is unreachable|unreachable network|network is down/i;
-
-/** The failure means this device is offline. The browser's own signal cannot
- * be trusted for that: macOS WebKit keeps `navigator.onLine` true while any
- * interface has an address, and a VPN tunnel (Tailscale) keeps one with Wi-Fi off. */
-export function isNoNetworkError(error: unknown): boolean {
-  return isTransportError(error) && NO_NETWORK_ERROR.test(errorText(error));
-}
-
 export function classifySyncError(error: unknown): SyncErrorClass {
   return isTransportError(error) ? 'transient' : 'actionable';
 }

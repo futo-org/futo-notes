@@ -56,3 +56,36 @@ fn code_dims_inline_formats() {
     assert!(h.active.contains(&"code-block"));
     assert!(h.disabled.contains(&"bold"));
 }
+
+#[test]
+fn a_command_the_engine_leaves_out_of_allowed_is_dimmed() {
+    // In code only Code block acts (portable-core/block-commands.md); the block and picture items dim.
+    let h = toolbar_highlights(&state("```\nx\n```\n", 0, 1));
+    for id in [
+        "heading-1",
+        "heading-2",
+        "heading-3",
+        "quote",
+        "bullet-list",
+        "ordered-list",
+        "task-list",
+        "table",
+        "camera",
+        "image",
+    ] {
+        assert!(h.disabled.contains(&id), "{id} should dim in code");
+    }
+    assert!(!h.disabled.contains(&"code-block"));
+    // In a paragraph every one of them acts.
+    let plain = toolbar_highlights(&state("plain\n", 0, 0));
+    for id in [
+        "heading-1",
+        "quote",
+        "bullet-list",
+        "code-block",
+        "table",
+        "image",
+    ] {
+        assert!(!plain.disabled.contains(&id), "{id} should be enabled");
+    }
+}

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use futo_notes_core::journal::Journal;
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::{mpsc, watch, Mutex};
 
 use crate::checkpoint::ConnectedState;
 use crate::server::HttpClients;
@@ -30,6 +30,10 @@ pub(super) struct LiveTask {
     cancel: mpsc::Sender<()>,
     note_changed: mpsc::Sender<()>,
     task: tokio::task::JoinHandle<()>,
+    /// Turns true when the task returns; its sender drops, closing it, if
+    /// the task is aborted instead. Outlives the handle, so a stop that comes
+    /// after the one that took this task can still wait for it.
+    finished: watch::Receiver<bool>,
 }
 
 impl LiveTask {
@@ -42,8 +46,19 @@ impl LiveTask {
         self.task.abort();
     }
 
+    pub(super) fn finished(&self) -> watch::Receiver<bool> {
+        self.finished.clone()
+    }
+
+    /// Asks the task to stop after its current cycle, at once rather than
+    /// when a future is polled, so a later stop never waits on a task that
+    /// was never told to stop.
+    pub(super) fn request_stop(&self) {
+        let _ = self.cancel.try_send(());
+    }
+
     pub(super) async fn stop_and_wait(self) {
-        let _ = self.cancel.send(()).await;
+        self.request_stop();
         let _ = self.task.await;
     }
 }
@@ -59,24 +74,62 @@ pub(super) fn spawn_live_task(
 ) -> LiveTask {
     let (cancel_sender, cancel_receiver) = mpsc::channel(1);
     let (note_changed_sender, note_changed_receiver) = mpsc::channel(1);
-    let task = tokio::spawn(runner::run_live_task(
-        LiveTaskContext {
-            state,
-            cycle_gate,
-            root,
-            listener,
-            pre_write,
-            journal,
-            clients,
-        },
-        cancel_receiver,
-        note_changed_receiver,
-    ));
+    let (finished_sender, finished) = watch::channel(false);
+    let task = tokio::spawn(async move {
+        runner::run_live_task(
+            LiveTaskContext {
+                state,
+                cycle_gate,
+                root,
+                listener,
+                pre_write,
+                journal,
+                clients,
+            },
+            cancel_receiver,
+            note_changed_receiver,
+        )
+        .await;
+        let _ = finished_sender.send(true);
+    });
 
     LiveTask {
         cancel: cancel_sender,
         note_changed: note_changed_sender,
         task,
+        finished,
+    }
+}
+
+/// Resolves once the task behind `finished` has returned or was aborted.
+pub(super) async fn wait_finished(mut finished: watch::Receiver<bool>) {
+    let _ = finished.wait_for(|done| *done).await;
+}
+
+/// Still running: not returned, not aborted.
+pub(super) fn still_running(finished: &watch::Receiver<bool>) -> bool {
+    !*finished.borrow() && finished.has_changed().is_ok()
+}
+
+/// A task running `body` with this module's cancel channel, for tests.
+#[cfg(test)]
+pub(super) fn spawn_for_test<F>(body: impl FnOnce(mpsc::Receiver<()>) -> F) -> LiveTask
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    let (cancel, receive_cancel) = mpsc::channel(1);
+    let (note_changed, _) = mpsc::channel(1);
+    let (finished_sender, finished) = watch::channel(false);
+    let body = body(receive_cancel);
+    let task = tokio::spawn(async move {
+        body.await;
+        let _ = finished_sender.send(true);
+    });
+    LiveTask {
+        cancel,
+        note_changed,
+        task,
+        finished,
     }
 }
 
@@ -88,21 +141,13 @@ mod tests {
 
     #[tokio::test]
     async fn graceful_stop_waits_for_task_cleanup_instead_of_aborting_it() {
-        let (cancel, mut receive_cancel) = mpsc::channel(1);
-        let (note_changed, _) = mpsc::channel(1);
         let cleaned_up = Arc::new(AtomicBool::new(false));
         let observed_cleanup = Arc::clone(&cleaned_up);
-        let task = tokio::spawn(async move {
+        spawn_for_test(|mut receive_cancel| async move {
             receive_cancel.recv().await;
             tokio::task::yield_now().await;
             observed_cleanup.store(true, Ordering::Relaxed);
-        });
-
-        LiveTask {
-            cancel,
-            note_changed,
-            task,
-        }
+        })
         .stop_and_wait()
         .await;
 

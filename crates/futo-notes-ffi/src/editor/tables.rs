@@ -123,6 +123,19 @@ impl From<editor::TableAlignment> for EditorTableAlignment {
     }
 }
 
+impl From<editor::TableControls> for EditorTableControls {
+    fn from(controls: editor::TableControls) -> Self {
+        Self {
+            insert_row_above: controls.insert_row_above,
+            insert_row_below: controls.insert_row_below,
+            delete_row: controls.delete_row,
+            insert_column_left: controls.insert_column_left,
+            insert_column_right: controls.insert_column_right,
+            delete_column: controls.delete_column,
+        }
+    }
+}
+
 impl From<editor::TableDescription> for EditorTableDescription {
     fn from(value: editor::TableDescription) -> Self {
         let source = |range: editor::SourceRange| EditorSourceByteRange {
@@ -152,14 +165,7 @@ impl From<editor::TableDescription> for EditorTableDescription {
                 row: focus.row as u32,
                 column: focus.column as u32,
             }),
-            controls: value.controls.map(|controls| EditorTableControls {
-                insert_row_above: controls.insert_row_above,
-                insert_row_below: controls.insert_row_below,
-                delete_row: controls.delete_row,
-                insert_column_left: controls.insert_column_left,
-                insert_column_right: controls.insert_column_right,
-                delete_column: controls.delete_column,
-            }),
+            controls: value.controls.map(Into::into),
             row_lines: value.row_lines.into_iter().map(Into::into).collect(),
             delimiter_line: value.delimiter_line.map(Into::into),
         }

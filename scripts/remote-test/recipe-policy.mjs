@@ -37,6 +37,7 @@ const REFUSED = [
   ['tauri-dev', 'interactive'],
   ['android-drive', 'localMachine'],
   ['journal', 'localMachine'],
+  ['desktop-logs', 'localMachine'],
   // Needs root.
   ['deploy-deb', 'sudo'],
   ['deploy-rpm', 'sudo'],

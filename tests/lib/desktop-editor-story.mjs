@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { releaseVaultRefusal } from '../../scripts/lib/release-vault.mjs';
 
 const filter = process.argv[2]?.toLowerCase();
 const results = [];
@@ -27,6 +28,18 @@ export const read = (command, args = {}) =>
 /** `act('do', 'Verb', {args})`, `act('type', {text})`: strings pass as they are. */
 export const act = (command, ...args) =>
   puppet(command, ...args.map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg))));
+/** The rightmost point on row `y` of the editor `box` that the editor takes: right of every row,
+ *  but clear of the window's edge, whose last 5 px times its scale are an undecorated Linux
+ *  window's resize handle (10 CSS px at 2x), and of the pane's scrollbar once the note
+ *  overflows it. */
+export function rightOfTheRows(box, y) {
+  for (let x = box.x + box.w - 16; x > box.x; x -= 2) {
+    const hit = read('at', { x, y });
+    // The editor under the point is not enough: the topmost element there takes the press.
+    if (hit.editor && hit.stack[0]?.component === 'DesktopEditor.svelte') return { x, y };
+  }
+  throw new Error(`nothing right of the rows at y ${y} takes the editor`);
+}
 export const lines = () => read('doc').lines.map((line) => [line.kind, line.text]);
 /** A verb on a note's sidebar row, reached first as a person would: with a small window or
  *  a long vault the row is below the sidebar's fold, and Puppet refuses a row it cannot see. */
@@ -159,19 +172,17 @@ export async function inScratchNote(run) {
 }
 
 /** The vault the running dev app of this checkout reads (the folder `scripts/tauri-dev.mjs`
- *  names in `.tauri-data/notes-dir-override.json`); never the user's real one. */
-export function devVault() {
-  const overridePath = join(
-    import.meta.dirname,
-    '..',
-    '..',
-    '.tauri-data',
-    'notes-dir-override.json',
-  );
-  const { notesDir } = JSON.parse(readFileSync(overridePath, 'utf8'));
-  if (resolve(notesDir) === join(homedir(), 'Documents', 'futo-notes')) {
-    throw new Error(`Dev vault is the real vault: ${notesDir}`);
-  }
+ *  names in `.tauri-data/notes-dir-override.json`). Stories write and delete notes there, so it
+ *  is never the release vault, a folder inside it or one holding it, however the path reaches
+ *  it (compared by the folder each names on disk, not by spelling). `dataDir` and `home` are
+ *  for tests. */
+export function devVault({
+  dataDir = join(import.meta.dirname, '..', '..', '.tauri-data'),
+  home = homedir(),
+} = {}) {
+  const { notesDir } = JSON.parse(readFileSync(join(dataDir, 'notes-dir-override.json'), 'utf8'));
+  const refusal = releaseVaultRefusal(notesDir, home);
+  if (refusal) throw new Error(`Dev vault: ${refusal}`);
   return notesDir;
 }
 

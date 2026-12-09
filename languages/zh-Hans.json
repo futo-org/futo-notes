@@ -111,6 +111,7 @@
         "memoryVault": "内存测试笔记库",
         "unableToRead": "无法读取笔记目录",
         "useFolderFailed": "无法使用该文件夹。",
+        "appDataFolderRefused": "该文件夹存放着 FUTO 笔记自身的应用数据。请选择该文件夹之外的其他文件夹。",
         "changeDirectory": "更改目录",
         "resetToDefault": "恢复默认位置"
       },
@@ -264,6 +265,7 @@
       "actions": {
         "optionsAccessibilityLabel": "笔记选项",
         "copyFilePath": "复制文件路径",
+        "exportToPdf": "导出为 PDF…",
         "moveToFolder": "移至文件夹",
         "moveToFolderEllipsis": "移至文件夹…",
         "deleteNote": "删除笔记",
@@ -273,6 +275,8 @@
       "shareChooserTitle": "共享笔记",
       "shareFailed": "无法共享此笔记。",
       "pathCopied": "已复制路径",
+      "exportedToPdf": "已导出为 PDF",
+      "pdfFileFilterName": "PDF 文档",
       "unavailable": "该笔记已不可用。",
       "movedTo": "已移至{destination}",
       "movedToNotes": "已移至“笔记”",
@@ -310,6 +314,20 @@
         "moveFailed": "无法移动笔记。笔记仍在当前文件夹中。",
         "deleteFailed": "无法删除笔记。笔记仍保留在你的笔记中。",
         "renameFailed": "无法重命名笔记。",
+        "exportPdfFailed": "无法导出为 PDF：{detail}",
+        "exportPdfNoteChanged": "导出期间打开的笔记已更改",
+        "exportPdfBlank": "打印出的页面是空白的；请重试",
+        "exportPdfBusy": "另一个导出仍在进行中",
+        "exportPdfNotReady": "笔记仍在打开；请重试",
+        "exportPdfExists": "该位置已有同名文件",
+        "exportPdfInvalidPath": "无法在该位置保存文件",
+        "exportPdfWebviewTooOld": "此系统的网页视图版本过旧，无法打印为 PDF；请更新后重试",
+        "exportPdfPrintFailed": "系统无法打印此笔记",
+        "exportPdfWriteFailed": "无法将文件保存到该位置",
+        "exportPdfTimeout": "打印耗时过长",
+        "exportPdfInvalidOutput": "无法读取打印出的文件",
+        "exportPdfUnexpected": "出现了问题",
+        "exportPdfReasonDetail": "{reason}（{detail}）",
         "confirmationUnavailable": "无法显示确认对话框。",
         "externalOpenFailed": "无法打开 Markdown 文件：{detail}"
       },
@@ -495,7 +513,8 @@
         "headingOne": "标题 1",
         "headingTwo": "标题 2",
         "headingThree": "标题 3",
-        "codeBlock": "代码块"
+        "codeBlock": "代码块",
+        "table": "表格"
       },
       "selectionToolbar": {
         "accessibilityLabel": "文本格式",
@@ -608,6 +627,26 @@
         "addColumnRight": "在右侧添加",
         "deleteColumn": "删除列",
         "deleteTable": "删除表格"
+      },
+      "tablePicker": {
+        "add": "添加",
+        "rows": {
+          "plural": "count",
+          "variants": {
+            "other": "行"
+          }
+        },
+        "columns": {
+          "plural": "count",
+          "variants": {
+            "other": "列"
+          }
+        },
+        "size": "表格大小",
+        "addRow": "添加行",
+        "removeRow": "删除行",
+        "addColumn": "添加列",
+        "removeColumn": "删除列"
       }
     },
     "sync": {
@@ -629,6 +668,7 @@
       "restartPasswordPlaceholder": "重新启动后必填",
       "passwordSaved": "密码已保存",
       "passwordSavedOnDevice": "密码已保存在此设备上。",
+      "secretsInFile": "由于没有运行中的系统密钥环，已保存在文件中。",
       "working": "正在处理...",
       "connect": "连接",
       "lastSyncValue": "上次同步：{time}",
@@ -698,7 +738,7 @@
             "body": "此设备仍保存着之前登录时的保险库密钥。要使用其他 FUTO 账户登录，请先忘记它。",
             "button": "忘记此保险库…",
             "confirmationTitle": "忘记此保险库？",
-            "confirmationBody": "此设备将忘记该保险库的密钥及其登录信息。此设备上的笔记会保留，但不再与该账户同步。要重新同步，请登录该账户，并使用保险库密码、恢复密钥或另一台设备解锁。",
+            "confirmationBody": "此设备将忘记该保险库的密钥及其登录信息。此设备上的笔记会保留，但不再与该账户同步。要重新同步，请登录该账户，并使用恢复密钥或另一台设备解锁。",
             "confirmAction": "忘记保险库"
           }
         },
@@ -722,6 +762,11 @@
             "pending": "你的购买正在等待批准。商店确认后同步就会开始。",
             "restoreNothing": "没有找到可恢复的订阅。"
           }
+        },
+        "createVault": {
+          "title": "创建你的笔记库",
+          "body": "你的笔记在离开此设备之前就已在设备上加密。接下来你会得到一个恢复密钥：在没有其他设备可用时，只有凭它才能在新设备上打开你的笔记。",
+          "button": "创建笔记库"
         },
         "vaultPassword": {
           "label": "笔记库密码",
@@ -750,9 +795,9 @@
         },
         "recoveryKey": {
           "title": "保存你的恢复密钥",
-          "body": "如果你丢失了所有设备并忘记了笔记库密码，这个密钥是你找回笔记的途径。",
+          "body": "如果你丢失了所有设备，这个密钥是你找回笔记的唯一途径。",
           "warning": "没有它，FUTO 无法恢复你的笔记库。FUTO 的任何人都没有副本。",
-          "shownOnce": "此密钥不会再次显示。",
+          "shownOnce": "继续后，将不会再次显示此密钥。",
           "accessibilityLabel": "你的恢复密钥",
           "copy": "复制",
           "saveFile": "保存文件",
@@ -776,8 +821,9 @@
           "vaultPasswordLabel": "笔记库密码",
           "vaultPasswordPlaceholder": "你的笔记库密码",
           "recoveryKeyLabel": "恢复密钥",
-          "recoveryKeyPlaceholder": "例如 ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345",
+          "recoveryKeyPlaceholder": "例如 ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01",
           "recoveryKeyHint": "短横线和大小写均不影响。",
+          "noRecoveryKey": "此笔记库由早期测试版本设置，没有恢复密钥。请在已有你笔记的设备上扫描，以在此处打开它。",
           "button": "解锁"
         },
         "pairing": {
@@ -839,7 +885,7 @@
               "title": "此设备没有相机",
               "body": "此设备无法读取配对码。"
             },
-            "fallback": "你可以在没有相机的情况下设置另一台设备：在那台设备上选择“笔记库密码”并输入密码。",
+            "fallback": "你可以在没有相机的情况下设置另一台设备：在那台设备上选择“恢复密钥”并输入。如果你没有它，请先在此设备上选择“新的恢复密钥”。",
             "openSettings": "打开设置",
             "android": {
               "rationale": {
@@ -856,6 +902,11 @@
           "manageAccount": "管理 FUTO 账户",
           "changeVaultPassword": "更改笔记库密码",
           "newRecoveryKey": "新的恢复密钥",
+          "newRecoveryKeyConfirmation": {
+            "title": "替换你的恢复密钥？",
+            "body": "新密钥出现的那一刻，当前的恢复密钥就会失效。你的笔记保持不变。",
+            "confirmAction": "替换密钥"
+          },
           "signOut": "退出登录",
           "state": {
             "active": "有效",
@@ -978,6 +1029,85 @@
           "title": "已登录的设备",
           "body": "退出某台设备的登录后，它将停止同步，直到重新登录。该设备上的笔记会保留。"
         }
+      },
+      "serverInfo": {
+        "heading": "你的服务器",
+        "version": "版本",
+        "versionUnknown": "未知",
+        "updateLink": "如何更新你的服务器",
+        "tooOldForPairing": "你的服务器需要先更新，才能配对智能体。笔记会照常同步。"
+      },
+      "pairing": {
+        "sectionHeading": "访问",
+        "open": "配对设备或智能体",
+        "title": "配对设备或智能体",
+        "intro": "你会得到一段提示词，粘贴给你的智能体即可。它只允许一个智能体接入，且只能用一次。",
+        "accessHeading": "它可以做什么？",
+        "accessRead": "读取所有笔记",
+        "accessReadDetail": "它无法更改任何内容",
+        "accessWrite": "读取和写入所有笔记",
+        "accessWriteDetail": "它可以添加、编辑、重命名和移动笔记",
+        "createInvite": "创建邀请",
+        "creating": "正在创建邀请…",
+        "finePrint": {
+          "plural": "minutes",
+          "variants": {
+            "other": "只能使用一次。若未使用，将在 {minutes} 分钟后过期。"
+          }
+        },
+        "readyTitle": "邀请已就绪",
+        "pasteHint": "请将此内容粘贴给你的智能体。",
+        "copyPrompt": "复制提示词",
+        "copied": "已复制",
+        "waiting": "正在等待它连接 · {remaining}",
+        "cancelInvite": "取消邀请",
+        "connectedTitle": "{deviceName} 已连接",
+        "accessLabel": "访问权限",
+        "connectedLabel": "连接时间",
+        "connectedValue": "{time} · IP {ipAddress}",
+        "serverSaw": "服务器所见",
+        "notExpected": "不是你预期的？请立即移除它。",
+        "expiredTitle": "此邀请已过期",
+        "expiredBody": "没有人使用它。等你的智能体准备好后，再创建一个新的。",
+        "newInvite": "创建新邀请",
+        "promptRead": "请连接我的 FUTO 笔记。如果还没有安装 futo-notes 命令行客户端，请先安装（方法见：{cliUrl}）。然后运行：\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<为你自己起的名字>\" '{link}'\n\n请起一个我认得出的名字：它会显示在我的设备列表中。此链接只能使用一次，{minutes} 分钟后过期。它授予对我所有笔记的只读访问权限。",
+        "promptWrite": "请连接我的 FUTO 笔记。如果还没有安装 futo-notes 命令行客户端，请先安装（方法见：{cliUrl}）。然后运行：\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<为你自己起的名字>\" '{link}'\n\n请起一个我认得出的名字：它会显示在我的设备列表中。此链接只能使用一次，{minutes} 分钟后过期。它授予对我所有笔记的读取和写入权限。",
+        "errorNetwork": "无法连接到你的服务器。请检查网络连接后重试。",
+        "errorGeneric": "无法创建邀请。请重试。",
+        "usedTitle": "邀请已使用",
+        "expiredScreenTitle": "邀请已过期"
+      },
+      "access": {
+        "title": "设备与访问权限",
+        "devicesHeading": "你的设备",
+        "agentsHeading": "智能体",
+        "invitesHeading": "未使用的邀请",
+        "thisDevice": "此设备",
+        "unnamedDevice": "未命名设备",
+        "lastUsed": "上次使用：{time}",
+        "agentRead": "读取 · 所有笔记 · 上次使用：{time}",
+        "agentWrite": "读取和写入 · 所有笔记 · 上次使用：{time}",
+        "accessRead": "读取 · 所有笔记",
+        "accessWrite": "读取和写入 · 所有笔记",
+        "inviteRead": "邀请 · 读取所有笔记",
+        "inviteWrite": "邀请 · 读取和写入所有笔记",
+        "inviteExpires": {
+          "plural": "minutes",
+          "variants": {
+            "other": "将在 {minutes} 分钟后过期"
+          }
+        },
+        "noAgents": "还没有智能体。",
+        "connectedLabel": "连接时间",
+        "fromLabel": "来自",
+        "lastUsedLabel": "上次使用",
+        "remove": "移除访问权限",
+        "removeTitle": "要移除 {deviceName} 吗？",
+        "removeBody": "此后它将无法同步。它已下载的笔记会保留在那台设备上。",
+        "removeConfirm": "移除",
+        "loadFailed": "无法加载设备和访问权限。请重试。",
+        "removeFailed": "无法移除访问权限。请重试。",
+        "retry": "重试"
       }
     },
     "storage": {
@@ -1202,7 +1332,6 @@
       },
       "card": {
         "eyebrow": "客户端许可证",
-        "productName": "FUTO 笔记",
         "keyLabel": "密钥",
         "termPerpetual": "永久",
         "termValidUntil": "有效期至 {date}",
@@ -1212,6 +1341,10 @@
     },
     "feedback": {
       "placeholder": "你想让我们听到什么？",
+      "messageLabel": "反馈",
+      "emailLabel": "邮箱（可选）",
+      "emailPlaceholder": "以便我们回复你",
+      "emailInvalid": "邮箱地址格式不正确。",
       "addScreenshot": "添加截图",
       "attachedScreenshot": "已附加截图 {index}",
       "removeScreenshot": "移除截图 {index}",

@@ -7,13 +7,15 @@
 #
 # Scripts live in the repo (scripts/win-vm/); the heavy artifacts (ISOs, disk,
 # frames) live in the DATA dir $WIN_VM_DIR (default ~/Developer/win-vm), kept
-# OUT of the repo. Stage there: Win11.iso, virtio-win.iso, app.iso, and the
-# quickget `windows-11-English-United-States/unattended.iso`.
+# OUT of the repo. Stage there: Win11.iso, virtio-win.iso, app.iso, and
+# `windows-11-English-United-States/unattended.iso` (built from ./unattended/).
 #
 # UEFI (OVMF) + emulated TPM 2.0 (swtpm). SATA system disk so the unattended
 # install doesn't depend on virtio driver-injection. Drive order matches the
-# quickemu autounattend.xml: D:=Win11.iso E:=virtio-win F:=unattended G:=app.
-# Control via QMP at $WIN_VM_DIR/run/qmp.sock; watch via VNC on :10 (port 5910).
+# autounattend.xml: D:=Win11.iso E:=virtio-win F:=unattended G:=app.
+# Control via QMP at $WIN_VM_DIR/run/qmp.sock and the guest's OpenSSH server on
+# localhost:$WIN_VM_SSH_PORT (default 2222); watch via VNC on localhost:5910.
+# WIN_VM_CPUS / WIN_VM_MEMORY_MB size it (default 4 / 8192; building Rust in the guest wants more).
 set -euo pipefail
 DIR="${WIN_VM_DIR:-$HOME/Developer/win-vm}"
 RUN="$DIR/run"; mkdir -p "$RUN"
@@ -26,24 +28,32 @@ WIN_ISO="$DIR/Win11.iso"
 VIRTIO_ISO="$DIR/virtio-win.iso"
 UNATTEND_ISO="$DIR/windows-11-English-United-States/unattended.iso"
 APP_ISO="$DIR/app.iso"
-# OVMF firmware paths below are Fedora's (edk2-ovmf package); override
-# OVMF_CODE / OVMF_VARS_SRC for other distros (e.g. /usr/share/OVMF/).
-OVMF_CODE="${OVMF_CODE:-/usr/share/edk2/ovmf/OVMF_CODE.fd}"
-OVMF_VARS_SRC="${OVMF_VARS_SRC:-/usr/share/edk2/ovmf/OVMF_VARS.fd}"
+SSH_PORT="${WIN_VM_SSH_PORT:-2222}"
+# OVMF firmware: Fedora's edk2-ovmf paths, else Arch's; override OVMF_CODE /
+# OVMF_VARS_SRC for other distros (e.g. /usr/share/OVMF/).
+OVMF="/usr/share/edk2/ovmf"; OVMF_SUFFIX=".fd"
+[ -d "$OVMF" ] || { OVMF="/usr/share/edk2/x64"; OVMF_SUFFIX=".4m.fd"; }
+OVMF_CODE="${OVMF_CODE:-$OVMF/OVMF_CODE$OVMF_SUFFIX}"
+OVMF_VARS_SRC="${OVMF_VARS_SRC:-$OVMF/OVMF_VARS$OVMF_SUFFIX}"
 
 [ -f "$DISK" ] || qemu-img create -f qcow2 "$DISK" 64G >/dev/null
 [ -f "$VARS" ] || cp "$OVMF_VARS_SRC" "$VARS"
 
-# swtpm (TPM 2.0) socket — start once.
-if [ ! -S "$TPMSOCK" ]; then
-  swtpm socket --tpmstate dir="$TPMSTATE" --ctrl type=unixio,path="$TPMSOCK" \
-    --tpm2 --flags startup-clear --daemon
-fi
+# swtpm (TPM 2.0), one per boot: --terminate ends it with qemu, so a socket left
+# by a killed run is stale and replaced rather than trusted.
+rm -f "$TPMSOCK"
+swtpm socket --tpmstate dir="$TPMSTATE" --ctrl type=unixio,path="$TPMSOCK" \
+  --tpm2 --flags startup-clear --terminate --daemon
+
+# G: (app.iso) is optional: a build can also reach the guest over ssh.
+APP_DRIVE=()
+[ -f "$APP_ISO" ] && APP_DRIVE=(-drive id=app,if=none,media=cdrom,readonly=on,file="$APP_ISO"
+  -device ide-cd,drive=app,bus=sata.4)
 
 exec qemu-system-x86_64 \
   -name futo-win11 \
   -machine q35,smm=on,accel=kvm \
-  -cpu host -smp 4 -m 8192 \
+  -cpu host -smp "${WIN_VM_CPUS:-4}" -m "${WIN_VM_MEMORY_MB:-8192}" \
   -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
   -drive if=pflash,format=raw,file="$VARS" \
   -chardev socket,id=chrtpm,path="$TPMSOCK" \
@@ -58,14 +68,13 @@ exec qemu-system-x86_64 \
   -device ide-cd,drive=virtio,bus=sata.2 \
   -drive id=unatt,if=none,media=cdrom,readonly=on,file="$UNATTEND_ISO" \
   -device ide-cd,drive=unatt,bus=sata.3 \
-  -drive id=app,if=none,media=cdrom,readonly=on,file="$APP_ISO" \
-  -device ide-cd,drive=app,bus=sata.4 \
+  "${APP_DRIVE[@]}" \
   -device qemu-xhci,id=xhci \
   -device usb-tablet,bus=xhci.0 \
   -device usb-kbd,bus=xhci.0 \
-  -netdev user,id=net0 -device e1000e,netdev=net0 \
+  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:"$SSH_PORT"-:22 -device e1000e,netdev=net0 \
   -vga std \
-  -vnc :10 \
+  -vnc 127.0.0.1:10 \
   -qmp unix:"$QMP",server,nowait \
   -monitor none -serial null \
   -rtc base=localtime

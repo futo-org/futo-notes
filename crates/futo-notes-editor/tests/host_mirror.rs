@@ -289,3 +289,31 @@ fn a_delete_of_more_than_one_character_at_a_caret_is_a_word_delete_on_the_engine
         (2, 4)
     );
 }
+
+#[test]
+fn a_change_made_against_another_revision_is_refused_and_changes_nothing() {
+    let mut m = DisplayMirror::new("abc");
+    // No revision told yet: nothing can be at it.
+    assert_eq!(
+        m.apply_change_at(0, 1, 1, 1, "X", (2, 2)),
+        Err(MirrorError::StaleRevision)
+    );
+    m.set_revision(4);
+    assert_eq!(
+        m.apply_change_at(3, 4, 1, 1, "X", (2, 2)),
+        Err(MirrorError::StaleRevision)
+    );
+    assert_eq!((m.text().as_str(), m.revision()), ("abc", Some(4)));
+    let edit = m.apply_change_at(4, 5, 1, 1, "X", (2, 2)).unwrap();
+    assert_eq!((edit.start, edit.end, edit.inserted_utf16), (1, 1, 1));
+    assert_eq!((m.text().as_str(), m.revision()), ("aXbc", Some(5)));
+    // A refused coordinate leaves the revision where it was: the change did not happen.
+    assert_eq!(
+        m.apply_change_at(5, 6, 99, 99, "Y", (0, 0)),
+        Err(MirrorError::OutOfRange)
+    );
+    assert_eq!(m.revision(), Some(5));
+    // A selection change advances the revision without touching the text.
+    m.set_revision(6);
+    assert!(m.apply_change_at(6, 7, 0, 0, "", (0, 0)).is_ok());
+}

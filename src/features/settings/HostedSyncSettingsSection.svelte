@@ -6,12 +6,13 @@
   import type { HostedSyncSettings, UnlockDoor } from './hostedSyncScreens';
   import type { SyncSettings } from './createSyncSettings.svelte';
   import SyncSettingsSection from './SyncSettingsSection.svelte';
+  import ServerAccessGroups from './agentPairing/ServerAccessGroups.svelte';
+  import CreateVaultStep from './hosted/CreateVaultStep.svelte';
   import HostedAccountCard from './hosted/HostedAccountCard.svelte';
   import PendingDeletionStep from './hosted/PendingDeletionStep.svelte';
   import RecoveryKeyStep from './hosted/RecoveryKeyStep.svelte';
   import RegionStep from './hosted/RegionStep.svelte';
   import UnlockStep from './hosted/UnlockStep.svelte';
-  import VaultPasswordStep from './hosted/VaultPasswordStep.svelte';
 
   interface Props {
     hosted: HostedSyncSettings;
@@ -26,20 +27,18 @@
 
   /**
    * "Use my own server" belongs to someone who has not set hosted sync up.
-   * The account card hides it, and so do the two detours off it — changing the
-   * vault password, and the replacement recovery key — because a person there
-   * is signed in and syncing, not choosing a server.
+   * The account card hides it, and so does the recovery-key save screen: that
+   * screen has no way out but confirming the key is saved.
    */
   const settingUp = $derived(
     hosted.screen !== 'account' &&
       hosted.screen !== 'pendingDeletion' &&
-      hosted.screen !== 'changeVaultPassword' &&
-      !(hosted.screen === 'recoveryKey' && hosted.recoveryKeyReplaced),
+      hosted.screen !== 'recoveryKey',
   );
 
   /**
    * Leaving the scan door stops waiting on the code it was showing. Without
-   * this, walking away to type a vault password would leave a poll running
+   * this, walking away to type the recovery key would leave a poll running
    * against a code nobody is looking at.
    */
   function chooseDoor(door: UnlockDoor): void {
@@ -227,22 +226,7 @@
         <p class="hosted-body">{localizedText('sync.hosted.subscribe.unavailable')}</p>
       {/if}
     {:else if hosted.screen === 'createVault'}
-      <VaultPasswordStep
-        purpose="create"
-        minimumLength={hosted.minVaultPasswordLength}
-        busy={hosted.busy}
-        onsubmit={(vaultPassword) => hosted.createVault(vaultPassword)}
-      />
-    {:else if hosted.screen === 'changeVaultPassword'}
-      <!-- The same screen, asking for no current secret: this device holds
-           the vault key, and one paired by QR never knew the old password. -->
-      <VaultPasswordStep
-        purpose="change"
-        minimumLength={hosted.minVaultPasswordLength}
-        busy={hosted.busy}
-        onsubmit={(vaultPassword) => hosted.changeVaultPassword(vaultPassword)}
-        oncancel={() => hosted.backToAccount()}
-      />
+      <CreateVaultStep busy={hosted.busy} oncreate={() => hosted.createVault()} />
     {:else if hosted.screen === 'recoveryKey' && hosted.recoveryKey}
       <RecoveryKeyStep
         recoveryKey={hosted.recoveryKey}
@@ -257,12 +241,12 @@
     {:else if hosted.screen === 'unlock'}
       <UnlockStep
         door={hosted.unlockDoor}
+        hasRecoveryKey={hosted.hasRecoveryKey}
         busy={hosted.busy}
         pairing={hosted.pairing}
         pairingPayload={hosted.pairingPayload}
         pairingExpiresAt={hosted.pairingExpiresAt}
         ondoor={chooseDoor}
-        onvaultpassword={(vaultPassword) => hosted.unlockWithPassword(vaultPassword)}
         onrecoverykey={(typed) => hosted.unlockWithRecoveryKey(typed)}
         onshowpairingcode={() => hosted.showPairingCode()}
         oncancelpairing={() => hosted.cancelPairing()}
@@ -271,14 +255,11 @@
       <HostedAccountCard
         account={hosted.account}
         billing={hosted.billing}
-        devices={hosted.devices}
         busy={hosted.busy}
         serverUrl={hosted.serverUrl}
         onmanage={() => hosted.manageSubscription()}
         onmanageaccount={() => hosted.manageFutoAccount()}
-        onchangevaultpassword={() => hosted.beginChangeVaultPassword()}
         onnewrecoverykey={() => hosted.newRecoveryKey()}
-        onrevokedevice={(sessionId) => hosted.revokeDevice(sessionId)}
         ondeleteaccount={() => hosted.deleteAccount()}
         onsignout={() => hosted.signOut()}
       />
@@ -297,8 +278,26 @@
         {localizedText('sync.hosted.cancel')}
       </button>
     {/if}
+    <!-- Said once: the disclosed self-hosted section below says it when open. -->
+    {#if sync.secretsInFile && !(settingUp && hosted.selfHostedOpen)}
+      <p class="settings-btn-desc settings-hint">{localizedText('sync.secretsInFile')}</p>
+    {/if}
   </div>
 </section>
+
+<!-- Pair a device or agent and Devices & access: the account card's one list of devices (it
+     replaces the old signed-in devices list), the same dialogs as a self-hosted server. -->
+{#if hosted.screen === 'account'}
+  {#key hosted.serverUrl}
+    <ServerAccessGroups
+      serverUrl={hosted.serverUrl}
+      hosted={{
+        revokeSession: (sessionId) => hosted.revokeSession(sessionId),
+        sessionRefused: () => void hosted.sessionRefused(),
+      }}
+    />
+  {/key}
+{/if}
 
 <!-- Self-hosting is unchanged and stays available: this is literally the
      screen the flag-off build renders, disclosed rather than reimplemented

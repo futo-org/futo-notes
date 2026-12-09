@@ -7,13 +7,20 @@ final class AppIconTests: XCTestCase {
     func testSelectingAnIconKeepsPickerOpenAndDoneReturnsToSettings() {
         // Choosing most icons comes with a license, and the license is the one
         // cross-run state a simulator keeps: activate the staging pair first.
-        // The landing opens the picker over Settings by itself.
+        // No Buy came before this link, so it activates with the toast alone and
+        // the picker is opened by hand.
         let app = makeIsolatedApplication()
         app.launch()
         XCTAssertTrue(app.buttons["nav-settings"].waitForExistence(timeout: 20))
         XCUIDevice.shared.system.open(deepLink)
-        XCTAssertTrue(app.navigationBars["App icon"].waitForExistence(timeout: 15))
-        let row = app.buttons["settings-app-icon"]
+        XCTAssertTrue(
+            app.staticTexts.matching(identifier: "License activated").firstMatch
+                .waitForExistence(timeout: 15))
+        XCTAssertFalse(app.navigationBars["App icon"].exists, "a link without a picker Buy landed")
+        openSettings(app)
+        let row = scrollToAppIconRow(app)
+        row.tap()
+        XCTAssertTrue(app.navigationBars["App icon"].waitForExistence(timeout: 10))
 
         // One switch to any choice other than the current one.
         let choice = ["futo", "website"]
@@ -120,23 +127,22 @@ final class AppIconTests: XCTestCase {
         iconIds.dropFirst(2).map { app.buttons["app-icon-\($0)"] }
     }
 
-    /// Activating by deep link lands on the picker over Settings with the
-    /// one-time header; the licensed grid keeps the coin on all but Standard and Reversed
-    /// and drops the footnote, and reopening shows the plain grid.
+    /// Buy from the picker's ask, then the deep link checkout fires: the
+    /// purchase lands back on the picker with the one-time header; the licensed
+    /// grid keeps the coin on all but Standard and Reversed and drops the
+    /// footnote, and reopening shows the plain grid.
     @MainActor
     func testActivationLandsOnThePickerWithAOneTimeHeader() {
         let app = makeIsolatedApplication()
         // The toast lives ~3.5 s from the activation, and `system.open` and the sheet
         // animations block this process for most of that. Hold it open so the test
         // asks what it means to: is the toast drawn over the picker?
-        app.launchArguments += [
-            "-FUTOLicenseStorefront", "USA", "-FUTOTransientSeconds", "60",
-        ]
-        app.launch()
-        openSettings(app)
-        removeLicense(app)
-        app.navigationBars["Settings"].buttons["Done"].tap()
-        XCTAssertTrue(app.buttons["nav-settings"].waitForExistence(timeout: 10))
+        app.launchArguments += ["-FUTOTransientSeconds", "60"]
+        openUnlicensedPicker(app, storefront: "USA")
+        Self.licenseTiles(app).first { !$0.isSelected }!.tap()
+        let buy = app.buttons["app-icon-ask-buy"]
+        XCTAssertTrue(buy.waitForExistence(timeout: 5))
+        buy.tap()  // Leaves for checkout in Safari; the link below is its return.
 
         XCUIDevice.shared.system.open(deepLink)
 

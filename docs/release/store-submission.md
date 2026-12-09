@@ -36,12 +36,16 @@ the review-notes copy. This reflects FUTO Notes' actual data behavior:
 | ------------------------------------------------------------------------------ | ------------------ | ----------------- | ----------------- |
 | Diagnostics → **Crash Data**                                                   | No                 | No                | App Functionality |
 | Diagnostics → **Other Diagnostic Data** (device model, OS version, session id) | No                 | No                | App Functionality |
+| Contact Info → **Email Address** (optional, typed into Send feedback)          | Yes                | No                | App Functionality |
+
+The feedback email is used only to reply to that feedback (customer support,
+which Apple counts as App Functionality).
 
 Everything else → **Data Not Collected**, because:
 
-- Note content and login email/password are transmitted **only to the user's
-  own self-hosted server**, end-to-end encrypted; FUTO neither receives nor
-  stores them. They are not "collected by the developer."
+- Note content and the sync login email/password are transmitted **only to
+  the user's own self-hosted server**, end-to-end encrypted; FUTO neither
+  receives nor stores them. They are not "collected by the developer."
 - No identifiers, usage data, location, or contacts are gathered.
 - **Purchases**: the license is bought on the web, so the app receives no
   purchase history, receipt, or customer identity. The one case where anything
@@ -171,8 +175,12 @@ just release-notes-check v1.7.2
     processed off-device (sent to `notes-crashlog.futo.org`). Optional
     (user can opt out in Settings). Not linked to a user identity.
   - **Diagnostics → Other** (device model, OS, session id) — same treatment.
-- **Data NOT collected by the developer:** note content, email, files — these go
-  only to the user's self-hosted server, E2EE; FUTO does not receive them.
+  - **Personal info → Email address** — Collected, **not** shared, optional
+    (only if the user types one into Settings → Send feedback). Purpose: App
+    functionality (replying to that feedback).
+- **Data NOT collected by the developer:** note content, sync login email,
+  files — these go only to the user's self-hosted server, E2EE; FUTO does not
+  receive them.
 - **Is all data encrypted in transit?** → Yes (HTTPS; note content additionally
   E2EE before upload).
 - **Do you provide a way for users to request data deletion?** → Yes. Explain:
@@ -294,8 +302,9 @@ your identity and are not used for tracking or advertising.
 Feedback (optional, only when you send it): Settings -> Send feedback lets you
 send us a bug report, feature request or comment. Only what you type, any
 screenshots you attach, and your app version, platform, OS version and device
-model are sent to notes-crashlog.futo.org. No account is required, your notes
-are never included, and we cannot reply to individual messages.
+model are sent to notes-crashlog.futo.org. No account is required and your notes
+are never included. You may add an email address if you want a reply; we use it
+only to answer that message. Leave it blank to stay anonymous.
 
 License (optional): FUTO Notes asks you to pay for it, and nothing in the app
 enforces that. If you buy a license, you buy it on our website, not in the app. The app stores your license key on your device

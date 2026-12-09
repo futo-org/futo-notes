@@ -87,11 +87,6 @@ pub enum HostedError {
     VaultAlreadyExists,
     #[error("this account has no vault yet")]
     NoVault,
-    #[error("a vault password must be at least {minimum} characters")]
-    VaultPasswordTooShort { minimum: u32 },
-    /// The one failure a person fixes by typing again.
-    #[error("that is not this vault's password")]
-    WrongVaultPassword,
     /// Not a recovery key at all. Caught on the device.
     #[error("that does not look like a recovery key")]
     RecoveryKeyFormat,
@@ -148,10 +143,6 @@ impl From<sync::HostedError> for HostedError {
             sync::HostedError::NotEntitled => Self::NotEntitled,
             sync::HostedError::VaultAlreadyExists => Self::VaultAlreadyExists,
             sync::HostedError::NoVault => Self::NoVault,
-            sync::HostedError::VaultPasswordTooShort { minimum } => {
-                Self::VaultPasswordTooShort { minimum }
-            }
-            sync::HostedError::WrongVaultPassword => Self::WrongVaultPassword,
             sync::HostedError::RecoveryKeyFormat => Self::RecoveryKeyFormat,
             sync::HostedError::RecoveryKeyTypo => Self::RecoveryKeyTypo,
             sync::HostedError::WrongRecoveryKey => Self::WrongRecoveryKey,

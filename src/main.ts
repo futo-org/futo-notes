@@ -1,3 +1,5 @@
+// First, so a dev build forwards the console before any other module evaluates.
+import '$lib/platform/installDevConsoleForwarding';
 import { mount } from 'svelte';
 import { installPuppetInspector } from '$app/puppet/installPuppetInspector';
 import { installGlobalHandlers } from '$features/system/crashHandler';

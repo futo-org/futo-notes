@@ -13,6 +13,7 @@ vi.mock('./submitFeedback', () => ({
 const { createFeedbackForm, MAX_ATTACHMENTS } = await import('./createFeedbackForm.svelte');
 
 const savedDraft = () => window.localStorage.getItem('futo_feedback_draft') ?? '';
+const savedEmail = () => window.localStorage.getItem('futo_feedback_email') ?? '';
 
 function pngOfSize(bytes: number): PickedImage {
   const data = new Uint8Array(bytes);
@@ -49,6 +50,44 @@ describe('createFeedbackForm', () => {
     expect(onsent).toHaveBeenCalled();
     expect(form.message).toBe('');
     expect(savedDraft()).toBe('');
+  });
+
+  it('sends the trimmed email and keeps it for the next feedback', async () => {
+    const form = createFeedbackForm(() => {});
+    form.setMessage('reply please');
+    form.setEmail(' sam@example.com ');
+    await form.send();
+
+    expect(submitFeedback).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'sam@example.com' }),
+    );
+    expect(form.email).toBe(' sam@example.com ');
+    expect(createFeedbackForm(() => {}).email).toBe(' sam@example.com ');
+  });
+
+  it('sends no email when the field is blank', async () => {
+    const form = createFeedbackForm(() => {});
+    form.setMessage('anonymous');
+    form.setEmail('   ');
+    await form.send();
+
+    expect(submitFeedback.mock.calls[0][0].email).toBeUndefined();
+    expect(savedEmail()).toBe('');
+  });
+
+  it('refuses a malformed email without sending or losing anything', async () => {
+    const onsent = vi.fn();
+    const form = createFeedbackForm(onsent);
+    form.setMessage('reply please');
+    for (const email of ['sam', 'sam@example', 'sam @example.com', `${'x'.repeat(250)}@b.co`]) {
+      form.setEmail(email);
+      await form.send();
+      expect(form.error, email).toBe("That email address doesn't look right.");
+    }
+
+    expect(submitFeedback).not.toHaveBeenCalled();
+    expect(onsent).not.toHaveBeenCalled();
+    expect(form.message).toBe('reply please');
   });
 
   it('keeps the message so the user can retry when the send fails', async () => {

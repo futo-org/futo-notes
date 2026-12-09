@@ -8,13 +8,18 @@ import Foundation
 /// The iOS wizard's own scenario coverage moved to Kotlin's
 /// `HostedSetupModelTest.kt` (test-reduction lever C, 2026-09-24); this fake
 /// survives because `SyncManagerRestoreTests.swift` still needs it to drive
-/// `SyncManager` — a second copy of it there would be the same stand-in
-/// written twice. Not itself a test.
+/// `SyncManager`, the App Store tests drive the wizard's purchase with it, and
+/// `HostedRecoveryKeyTests.swift` the save screen. Not itself a test.
 class StandInHostedSetupClient: HostedSetupClientProtocol {
     var signedIn = false
     var entitled = false
     var vaultHasKeyMaterial = false
     var deviceHoldsKey = false
+    /// False for a vault an earlier test version set up with a password and
+    /// no recovery key: pairing is then its only door.
+    var vaultOpensWithRecoveryKey = true
+    /// What Rust keeps in the Keychain until the person confirms saving it.
+    private(set) var pendingRecoveryKey: RecoveryKeyToSave?
 
     var signedInAs = HostedSession(
         userId: "user-1", email: "person@futo.org", name: "Person")
@@ -26,7 +31,7 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
     var source: BillingSource = .web
     var storeAccountToken = "token"
     var portalURL = "https://pay.example/portal"
-    var recoveryKey = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"
+    var recoveryKey = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01"
 
     var pairingCode = PairingCode(
         payload: #"{"futo_notes_pairing":1,"id":"pairing-1"}"#,
@@ -70,7 +75,6 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
     var region: Region? = Region(
         id: "us-east", name: "United States", description: "", endpoint: "https://us.example")
     var deletion: AccountDeletion?
-    var devices: [DeviceSession] = []
 
     private var accountNow: Account {
         Account(
@@ -102,10 +106,6 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
         try record("restoreAccount")
         deletion = nil
         return accountNow
-    }
-    func sessions() async throws -> [DeviceSession] {
-        try record("sessions")
-        return devices
     }
     func revokeSession(sync: SyncClient, sessionId: String) async throws -> RevokeOutcome {
         try record("revokeSession")
@@ -180,7 +180,12 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
     func currentStep() async throws -> SetupStep {
         try record("currentStep")
         if !signedIn { return .signIn }
-        if vaultHasKeyMaterial { return deviceHoldsKey ? .ready : .unlock }
+        if vaultHasKeyMaterial {
+            guard deviceHoldsKey else {
+                return .unlock(hasRecoveryKey: vaultOpensWithRecoveryKey)
+            }
+            return pendingRecoveryKey == nil ? .ready : .saveRecoveryKey
+        }
         return entitled ? .createVault : .subscribe
     }
 
@@ -217,17 +222,27 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
         return .entitled(status: try await billingStatus())
     }
 
-    func createVault(vaultPassword: String) async throws -> String {
+    func createVault() async throws {
         try record("createVault")
         if vaultHasKeyMaterial { throw HostedError.VaultAlreadyExists }
         vaultHasKeyMaterial = true
         deviceHoldsKey = true
-        return recoveryKey
+        pendingRecoveryKey = RecoveryKeyToSave(recoveryKey: recoveryKey, replacesOld: false)
     }
 
-    func unlockWithVaultPassword(vaultPassword: String) async throws {
-        try record("unlockWithVaultPassword")
-        deviceHoldsKey = true
+    func recoveryKeyToSave() async throws -> RecoveryKeyToSave? {
+        try record("recoveryKeyToSave")
+        return pendingRecoveryKey
+    }
+
+    func confirmRecoveryKeySaved() async throws {
+        try record("confirmRecoveryKeySaved")
+        pendingRecoveryKey = nil
+    }
+
+    func hasUnsavedRecoveryKey() async throws -> Bool {
+        try record("hasUnsavedRecoveryKey")
+        return pendingRecoveryKey != nil
     }
 
     func unlockWithRecoveryKey(typed: String) async throws {
@@ -260,6 +275,7 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
         try record("forgetVault")
         signedIn = false
         deviceHoldsKey = false
+        pendingRecoveryKey = nil
     }
 
     func connectSync(sync: SyncClient) async throws {
@@ -271,22 +287,16 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
         return signedIn && deviceHoldsKey
     }
 
-    /// The two account-card re-wraps. Both hold the rule the engine holds:
-    /// a device that does not have the vault key has nothing to re-wrap,
-    /// and neither asks for a current secret.
-    var vaultPassword = "a long enough vault password"
-    var replacementRecoveryKey = "ZYXW-VTSR-QPNM-KJHG-FEDC-BA98-7654"
+    /// The account card's re-wrap. It holds the rule the engine holds: a
+    /// device that does not have the vault key has nothing to re-wrap.
+    var replacementRecoveryKey =
+        "ZYXW-VTSR-QPNM-KJHG-FEDC-BA98-7654-3210-ZYXW-VTSR-QPNM-KJHG-FEDC-BA98"
 
-    func changeVaultPassword(newPassword: String) async throws {
-        try record("changeVaultPassword")
-        guard deviceHoldsKey else { throw HostedError.VaultLocked }
-        vaultPassword = newPassword
-    }
-
-    func newRecoveryKey() async throws -> String {
+    func newRecoveryKey() async throws {
         try record("newRecoveryKey")
         guard deviceHoldsKey else { throw HostedError.VaultLocked }
-        return replacementRecoveryKey
+        pendingRecoveryKey = RecoveryKeyToSave(
+            recoveryKey: replacementRecoveryKey, replacesOld: true)
     }
 
     private func record(_ call: String) throws {
@@ -296,4 +306,17 @@ class StandInHostedSetupClient: HostedSetupClientProtocol {
             throw failure
         }
     }
+}
+
+/// A shell that does nothing: the tests that drive the wizard read its state,
+/// not the sheets it would open.
+@MainActor
+final class SilentHostedSetupShell: HostedSetupShell {
+    var deviceName: String { "Test iPhone (iOS)" }
+    func openSignInSheet(_ url: URL, callbackScheme: String, onFinish: @escaping (URL?) -> Void) {}
+    func openAuthSheet(_ url: URL, onDismiss: @escaping () -> Void) {}
+    func closeAuthSheet() {}
+    func copyToPasteboard(_ text: String) {}
+    func share(_ text: String) {}
+    func announce(_ message: LocalizedMessage) {}
 }

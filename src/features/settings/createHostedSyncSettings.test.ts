@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 const writeClipboardText = vi.hoisted(() => vi.fn(async () => {}));
 const signIn = vi.hoisted(() => {
@@ -11,6 +11,13 @@ const signIn = vi.hoisted(() => {
   };
 });
 const openExternalUrl = vi.hoisted(() => vi.fn());
+const vault = vi.hoisted(() => ({
+  step: { kind: 'signIn' } as { kind: string; hasRecoveryKey?: boolean },
+  toSave: null as { recoveryKey: string; replacesOld: boolean } | null,
+  create: vi.fn(async () => {}),
+  confirm: vi.fn(async () => {}),
+  replace: vi.fn(async () => {}),
+}));
 const account = vi.hoisted(() => ({
   signOut: vi.fn(async () => 'https://notes.example/account/sign-out'),
   page: vi.fn(async (sub: string) => `https://notes.example/account?sub=${sub}`),
@@ -19,20 +26,27 @@ const account = vi.hoisted(() => ({
 
 vi.mock('$lib/platform/tauri', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  createHostedVault: async () => 'ABCD-EFGH',
+  createHostedVault: vault.create,
+  recoveryKeyToSave: async () => vault.toSave,
+  confirmRecoveryKeySaved: vault.confirm,
+  newRecoveryKey: vault.replace,
+  hostedAccount: async () => ({ email: 'person@futo.org', region: null }),
+  hostedBillingStatus: async () => null,
   beginHostedSignIn: signIn.begin,
   awaitHostedSignIn: signIn.awaited,
   debugFinishHostedSignIn: signIn.finish,
   hostedSignOut: account.signOut,
   hostedAccountPage: account.page,
-  hostedCurrentStep: async () => ({ kind: 'signIn' }),
+  hostedCurrentStep: async () => vault.step,
   hostedHoldsVault: async () => false,
 }));
 vi.mock('$shared/dialogs/confirmDialog', () => ({ confirmDialog: async () => true }));
 vi.mock('$features/sync/syncServiceE2ee', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   forgetHostedE2ee: account.forget,
+  connectHostedE2ee: async () => {},
 }));
+vi.mock('$features/sync/autoSync', () => ({ requestSync: async () => ({}) }));
 vi.mock('$lib/platform/openExternalUrl', () => ({ openExternalUrl }));
 vi.mock('$lib/platform', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -44,12 +58,95 @@ import type { AccountOutput } from '$features/sync/syncContract.generated';
 
 import { createHostedSyncSettings } from './createHostedSyncSettings.svelte';
 
-it('Copy records the recovery key it put on the clipboard', async () => {
+const KEY = 'ABCD-EFGH-JKMN-PQRS';
+
+/** Creating the vault, with Rust then answering the save screen. */
+async function createdVault() {
+  vault.step = { kind: 'createVault' };
+  vault.toSave = null;
+  vault.create.mockImplementationOnce(async () => {
+    vault.step = { kind: 'saveRecoveryKey' };
+    vault.toSave = { recoveryKey: KEY, replacesOld: false };
+  });
   const hosted = createHostedSyncSettings();
-  await hosted.createVault('a vault password');
+  await hosted.createVault();
+  return hosted;
+}
+
+afterEach(() => {
+  vault.step = { kind: 'signIn' };
+  vault.toSave = null;
+});
+
+it('Creating a vault asks for nothing and lands on the save screen with the key Rust holds', async () => {
+  const hosted = await createdVault();
+  expect(vault.create).toHaveBeenCalledWith();
+  expect(hosted.screen).toBe('recoveryKey');
+  expect(hosted.recoveryKey).toBe(KEY);
+  expect(hosted.recoveryKeyReplaced).toBe(false);
+  expect(hosted.recoveryKeySaved).toBe(false);
+});
+
+it('Copy records the recovery key it put on the clipboard', async () => {
+  const hosted = await createdVault();
   await hosted.copyRecoveryKey();
-  expect(writeClipboardText).toHaveBeenCalledWith('ABCD-EFGH');
-  expect(puppetCopied()?.text).toBe('ABCD-EFGH');
+  expect(writeClipboardText).toHaveBeenCalledWith(KEY);
+  expect(puppetCopied()?.text).toBe(KEY);
+});
+
+it('Continue confirms the save only once the box is ticked, then reads the step', async () => {
+  const hosted = await createdVault();
+  vault.confirm.mockClear();
+  await hosted.continueAfterRecoveryKey();
+  expect(vault.confirm).not.toHaveBeenCalled();
+  expect(hosted.screen).toBe('recoveryKey');
+
+  hosted.recoveryKeySaved = true;
+  vault.confirm.mockImplementationOnce(async () => {
+    vault.step = { kind: 'ready' };
+    vault.toSave = null;
+  });
+  await hosted.continueAfterRecoveryKey();
+  expect(vault.confirm).toHaveBeenCalledTimes(1);
+  expect(hosted.screen).toBe('account');
+  expect(hosted.recoveryKey).toBeNull();
+});
+
+it('A save screen found at a step read, as after a restart, shows the same key', async () => {
+  vault.step = { kind: 'saveRecoveryKey' };
+  vault.toSave = { recoveryKey: KEY, replacesOld: false };
+  const hosted = createHostedSyncSettings();
+  await hosted.sessionRefused();
+  expect(hosted.screen).toBe('recoveryKey');
+  expect(hosted.recoveryKey).toBe(KEY);
+});
+
+it('New recovery key asks first, then shows the replacement on the save screen', async () => {
+  vault.step = { kind: 'ready' };
+  vault.replace.mockImplementationOnce(async () => {
+    vault.step = { kind: 'saveRecoveryKey' };
+    vault.toSave = { recoveryKey: 'WXYZ-0123', replacesOld: true };
+  });
+  const hosted = createHostedSyncSettings();
+  await hosted.newRecoveryKey();
+  expect(vault.replace).toHaveBeenCalledTimes(1);
+  expect(hosted.screen).toBe('recoveryKey');
+  expect(hosted.recoveryKey).toBe('WXYZ-0123');
+  expect(hosted.recoveryKeyReplaced).toBe(true);
+});
+
+it('A vault with no recovery key offers only the scan door', async () => {
+  vault.step = { kind: 'unlock', hasRecoveryKey: false };
+  const hosted = createHostedSyncSettings();
+  hosted.unlockDoor = 'recoveryKey';
+  await hosted.sessionRefused();
+  expect(hosted.screen).toBe('unlock');
+  expect(hosted.hasRecoveryKey).toBe(false);
+  expect(hosted.unlockDoor).toBe('scan');
+});
+
+it('The unlock screen opens on the scan door', () => {
+  expect(createHostedSyncSettings().unlockDoor).toBe('scan');
 });
 
 it('DebugSignIn with no sign-in waiting begins one without a browser, then finishes it', async () => {

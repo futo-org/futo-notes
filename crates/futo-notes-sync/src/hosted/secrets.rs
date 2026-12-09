@@ -2,12 +2,13 @@
 //!
 //! Three secrets survive the wizard: the 32-byte vault key, the session token,
 //! and the rotating storage refresh token the regional hosted service hands
-//! out at sign-in, with the region endpoint beside it. A fourth lives only
-//! while the browser is open: the sign-in in progress. One flag outlives a
-//! sign-out on purpose: that the next sign-in must ask for credentials.
-//! The vault password is not one of them — it is typed
-//! once, unwraps the key, and is forgotten, which is what lets a device set up
-//! by recovery key or by a paired device be indistinguishable afterwards.
+//! out at sign-in, with the region endpoint beside it. Two live only for a
+//! while: the sign-in in progress, while the browser is open, and a recovery
+//! key this device issued, until the person confirms saving it. One flag
+//! outlives a sign-out on purpose: that the next sign-in must ask for
+//! credentials. There is no vault password, and a recovery key is never kept
+//! after it is confirmed, so a device set up by recovery key, by a paired
+//! device or by creating the vault is indistinguishable afterwards.
 //!
 //! The engine names the secrets; the shell says where they live. Secret
 //! Service / Keychain / Credential Manager on desktop, the iOS Keychain, and
@@ -116,6 +117,26 @@ pub trait VaultSecrets: Send + Sync + 'static {
         Err("this build cannot keep a sign-in in progress".into())
     }
     fn delete_pending_sign_in(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// A recovery key this device issued — creating the vault, or "New
+    /// recovery key" — that the person has not yet confirmed saving, as one
+    /// opaque string the engine wrote. Lives beside the vault key, in the same
+    /// store: while it is here, the save screen comes back on every launch.
+    /// It adds nothing for someone who can read this store, which already
+    /// holds the vault key itself.
+    ///
+    /// The default `set_` refuses, so a shell that does not store it yet
+    /// fails `create_vault` before anything is written instead of losing the
+    /// only copy of the key.
+    fn pending_recovery_key(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn set_pending_recovery_key(&self, _pending: &str) -> Result<(), String> {
+        Err("this build cannot keep a recovery key to save".into())
+    }
+    fn delete_pending_recovery_key(&self) -> Result<(), String> {
         Ok(())
     }
 

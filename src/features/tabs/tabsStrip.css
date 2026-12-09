@@ -130,16 +130,16 @@
 }
 
 /* Close affordance: a small rounded square that echoes the pill's own radius
-     at the scale it sits in. */
+     at the scale it sits in. The × is an icon centered by grid, not a text glyph:
+     a glyph's place in its line box depends on the font, and on Linux it sat low. */
 .tab-close-btn {
+  display: grid;
+  place-items: center;
   flex: 0 0 auto;
   width: 18px;
   height: 18px;
-  line-height: 17px;
-  text-align: center;
   border-radius: 5px;
   color: var(--color-muted, #888);
-  font-size: 15px;
   opacity: 0;
   cursor: pointer;
 }

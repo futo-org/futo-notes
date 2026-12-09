@@ -54,7 +54,10 @@ describe('registerNotesShellShortcuts', () => {
     stop = registerNotesShellShortcuts(deps);
   });
 
-  afterEach(() => stop());
+  afterEach(() => {
+    stop();
+    vi.restoreAllMocks();
+  });
 
   it.each([
     [',', 'openSettings'],
@@ -134,6 +137,23 @@ describe('registerNotesShellShortcuts', () => {
     expect(tabsStore.activeTab.noteId).toBe('c');
     expect(run('StepTab', { direction: 2 })).toMatchObject({ status: 400 });
     expect(run('ActivateTabByNumber', { number: 0 })).toMatchObject({ status: 400 });
+  });
+
+  it.each([
+    ['Linux', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15', true],
+    ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', false],
+  ])('Alt+1..9 jumps to a tab on %s only, as browsers there do', (_os, agent, switches) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent);
+    tabsStore.openNote('a', 'current');
+    tabsStore.openNote('b', 'foreground');
+    tabsStore.openNote('c', 'foreground');
+
+    expect(press('1', { altKey: true }).defaultPrevented).toBe(switches);
+    expect(tabsStore.activeTab.noteId).toBe(switches ? 'a' : 'c');
+    press('2', { ctrlKey: true });
+    expect(tabsStore.activeTab.noteId).toBe('b');
+    press('9', { altKey: true });
+    expect(tabsStore.activeTab.noteId).toBe(switches ? 'c' : 'b');
   });
 
   it('unsubscribes from the menu on dispose', () => {

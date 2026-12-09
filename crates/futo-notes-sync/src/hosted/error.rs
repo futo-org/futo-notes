@@ -109,13 +109,6 @@ pub enum HostedError {
     /// There is nothing to unlock: this account has no vault yet.
     #[error("this account has no vault yet")]
     NoVault,
-    /// A vault password shorter than [`MIN_VAULT_PASSWORD_CHARS`].
-    #[error("a vault password must be at least {minimum} characters")]
-    VaultPasswordTooShort { minimum: u32 },
-    /// The vault password did not open the vault. Distinct from every other
-    /// failure because it is the one a person fixes by typing again.
-    #[error("that is not this vault's password")]
-    WrongVaultPassword,
     /// What was typed is not a recovery key at all — wrong length, or a
     /// character outside the alphabet. Never reaches the network.
     #[error("that does not look like a recovery key")]
@@ -125,12 +118,12 @@ pub enum HostedError {
     /// before anything is sent (parent spec user story 18).
     #[error("that recovery key has a typo")]
     RecoveryKeyTypo,
-    /// A well-formed recovery key that this vault's recovery envelope does not
-    /// open — a real key, for some other vault.
+    /// A well-formed recovery key that does not open this vault — a real key,
+    /// for some other vault, or one replaced since.
     #[error("that is not this vault's recovery key")]
     WrongRecoveryKey,
-    /// This vault was created without a recovery envelope, so the recovery
-    /// door does not exist for it.
+    /// This vault was created by an earlier client without a recovery key, so
+    /// the recovery door does not exist for it; only a paired device opens it.
     #[error("this vault has no recovery key")]
     NoRecoveryKey,
     /// Another device re-wrapped this vault's key material between the read

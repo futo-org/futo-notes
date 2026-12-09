@@ -94,6 +94,12 @@ function outcome(job, env) {
 const MAIN = { CI_COMMIT_BRANCH: 'main', CI_DEFAULT_BRANCH: 'main' };
 const PUSH = { ...MAIN, CI_PIPELINE_SOURCE: 'push', CHANGED: ['src/app.ts'] };
 const RELEASE_PUSH = { ...PUSH, CHANGED: ['release-notes/v2.0.6.md', 'src/app.ts'] };
+// GitLab sets no CI_COMMIT_BRANCH in a merge request pipeline.
+const MERGE_REQUEST = {
+  CI_DEFAULT_BRANCH: 'main',
+  CI_PIPELINE_SOURCE: 'merge_request_event',
+  CHANGED: ['src/app.ts'],
+};
 const RELEASE_BUILD = { ...MAIN, CI_PIPELINE_SOURCE: 'api', RELEASE_BUILD: '1' };
 const PUBLISH_JOBS = [
   'publish:ios',
@@ -135,6 +141,31 @@ describe('a main push', () => {
       CI_PIPELINE_SOURCE: 'push',
     };
     expect(outcome(config['publish:ios:main'], tag)).toBe('never');
+  });
+});
+
+describe('a prerelease tag', () => {
+  const TAG = { CI_COMMIT_TAG: 'v2.0.6-1', CI_DEFAULT_BRANCH: 'main', CI_PIPELINE_SOURCE: 'push' };
+
+  it('uploads its IPA to TestFlight after the full gate', () => {
+    for (const name of ['build:ios-native', 'release:gate', 'publish:ios:prerelease']) {
+      expect(outcome(config[name], TAG), name).toBe('on_success');
+    }
+    const job = config['publish:ios:prerelease'];
+    expect(job.needs).toContainEqual({ job: 'release:gate', artifacts: false });
+    expect(job.needs).toContainEqual({ job: 'build:ios-native', artifacts: true });
+    // resource_group (one altool upload at a time) comes from publish:ios:main.
+    expect(job.extends).toBe('publish:ios:main');
+    expect(config['publish:ios:main'].resource_group).toBe('ios-testflight');
+  });
+
+  it('never uploads from main or a release pipeline', () => {
+    for (const env of [PUSH, RELEASE_PUSH, RELEASE_BUILD, { ...MAIN, CI_PIPELINE_SOURCE: 'web' }]) {
+      expect(outcome(config['publish:ios:prerelease'], env)).toBe('never');
+    }
+    for (const name of ['publish:ios:main', ...PUBLISH_JOBS]) {
+      expect(outcome(config[name], TAG), name).toBe('never');
+    }
   });
 });
 
@@ -221,5 +252,40 @@ describe('a release pipeline', () => {
     expect(decide({ CI_COMMIT_TAG: 'v2.0.6' })).toBe('never');
     expect(decide({ CI_COMMIT_TAG: 'v2.0.6-1' })).toBe('always');
     expect(decide(PUSH)).toBe('always');
+    expect(decide(MERGE_REQUEST)).toBe('always');
+  });
+});
+
+describe('a merge request pipeline', () => {
+  // Every job, including one that only inherits its script or is a trigger.
+  const GLOBAL = ['default', 'variables', 'workflow', 'stages', 'include'];
+  const jobs = Object.keys(config).filter(
+    (name) => !name.startsWith('.') && !GLOBAL.includes(name),
+  );
+  const running = (env) => jobs.filter((name) => outcome(config[name], env) !== 'never').sort();
+
+  it('runs the unit job alone for a change no other suite covers', () => {
+    expect(running(MERGE_REQUEST)).toEqual(['test']);
+  });
+
+  it('adds the Rust and catalog suites when the merge request touches their paths', () => {
+    expect(running({ ...MERGE_REQUEST, CHANGED: ['Cargo.lock'] })).toEqual([
+      'test',
+      'test:rust:workspace',
+    ]);
+    expect(running({ ...MERGE_REQUEST, CHANGED: ['languages/de.json'] })).toEqual([
+      'test',
+      'test:localization-audit',
+    ]);
+  });
+
+  it('never starts a build, publish or manual job, whatever the merge request touches', () => {
+    // Ignores `changes:`, so no path a merge request could touch is left out.
+    const reachable = jobs.filter((name) =>
+      expand(rulesOf(config[name]) ?? [{}]).some(
+        (r) => r.when !== 'never' && (r.if === undefined || matches(r.if, MERGE_REQUEST)),
+      ),
+    );
+    expect(reachable.sort()).toEqual(['test', 'test:localization-audit', 'test:rust:workspace']);
   });
 });

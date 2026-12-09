@@ -16,3 +16,9 @@ internal fun TextFirstEditText.hideKeyboard() {
 internal fun TextFirstEditText.restartKeyboard() {
     context.getSystemService(InputMethodManager::class.java).restartInput(this)
 }
+
+/** The keyboard goes away but the note keeps focus and its caret: the table size picker stands in its place. */
+internal fun TextFirstEditText.hideKeyboardKeepingFocus() {
+    keyboardHides++
+    context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
+}

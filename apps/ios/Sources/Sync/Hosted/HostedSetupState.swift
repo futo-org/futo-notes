@@ -2,15 +2,11 @@ import Foundation
 
 /// Which hosted screen to render.
 ///
-/// Seven of these are Rust's `SetupStep` verbatim. `recoveryKey` is not a step
-/// and deliberately has no Rust variant: it exists only for as long as this
-/// object holds the string `createVault` — or, from the account card,
-/// `newRecoveryKey` — handed back, and Rust keeps no copy to hand over twice
-/// (ADR 0003, decision 3). `changeVaultPassword` is the account card's other
-/// detour and is likewise not a step: the wizard is finished and Rust answers
-/// `ready` throughout. `loading` and `unavailable` are this shell's own — the
-/// moment before Rust has answered, and a server that does not offer hosted
-/// sync at all.
+/// Each of Rust's eight `SetupStep`s has one case here: `account` is `ready`,
+/// and `recoveryKey` is `saveRecoveryKey`, whose key Rust reads back from this
+/// device's Keychain until the person confirms saving it. `loading` and
+/// `unavailable` are this shell's own — the moment before Rust has answered,
+/// and a server that does not offer hosted sync at all.
 enum HostedScreen {
     case loading
     case unavailable
@@ -22,8 +18,6 @@ enum HostedScreen {
     case recoveryKey
     case unlock
     case account
-    case changeVaultPassword
-    case devices
 }
 
 /// What the sync screen says when the server would refuse a write. There is
@@ -33,9 +27,8 @@ enum HostedBanner {
     case syncPaused
 }
 
-/// The three doors on the unlock screen.
+/// The two doors on the unlock screen.
 enum UnlockDoor: String, CaseIterable, Identifiable {
-    case vaultPassword
     case scan
     case recoveryKey
 

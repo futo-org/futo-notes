@@ -231,9 +231,17 @@ function sameMessageValue(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+// Escaped braces ({{ and }}) are consumed first, so `{{stop}}` leaves the literal
+// word `stop` behind instead of being mistaken for the placeholder `{stop}`.
+function hasTranslatableWords(value) {
+  return messageTemplates(value).some((template) =>
+    /\p{L}/u.test(template.replace(/\{\{|\}\}|\{[a-z][A-Za-z0-9]*\}/g, '')),
+  );
+}
+
 /**
  * Message namespaces that stay English-only for now, so a catalog missing them
- * is not a finding: the dogfood CLI's strings (Justin, 2026-10-26).
+ * is not a finding: the command-line client's strings (Justin, 2026-10-26).
  */
 const ENGLISH_ONLY_PREFIXES = ['cli.'];
 
@@ -283,6 +291,7 @@ export function auditLanguageCatalogs(validation) {
       }
       if (
         sameMessageValue(message.value, sourceMessage.value) &&
+        hasTranslatableWords(sourceMessage.value) &&
         !messagePath.startsWith('app.') &&
         !messagePath.startsWith('units.')
       ) {

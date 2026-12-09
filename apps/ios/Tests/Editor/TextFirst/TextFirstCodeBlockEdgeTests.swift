@@ -6,7 +6,7 @@
     @testable import FutoNotesNative
 
     /// A tap that reports `.ended` at `point`, as UIKit hands one to its target.
-    private final class TappedAt: UITapGestureRecognizer {
+    final class TappedAt: UITapGestureRecognizer {
         private let point: CGPoint
         init(_ point: CGPoint, in view: UIView) {
             self.point = point

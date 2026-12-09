@@ -11,6 +11,7 @@ import {
   type SyncSummary,
 } from './syncServiceE2ee';
 import { syncStopReason } from './syncErrorClassification';
+import { refreshNetworkLink } from './networkLink';
 
 export type { SyncSummary } from './syncServiceE2ee';
 
@@ -116,6 +117,10 @@ async function performSync(
   syncing = true;
   callbacks.onSyncStateChange?.(true);
   try {
+    // No real network link: say offline now, rather than spin through a cycle
+    // that will time out; a link that came back clears it. The cycle runs
+    // either way; only its label changes.
+    callbacks.onOfflineChange?.(!(await refreshNetworkLink()));
     if (trigger === 'manual') {
       await callbacks.flushPendingSave();
     }
@@ -129,6 +134,9 @@ async function performSync(
     return summary;
   } catch (e) {
     const error = e instanceof Error ? e : new Error(errorText(e));
+    // The link may have gone (or come back) during the cycle; the manager labels
+    // this failure offline or reconnecting from the fresh answer.
+    await refreshNetworkLink();
     if (syncStopReason(error)) {
       stoppedUntilAsked = true;
       cancelInitialRetry();

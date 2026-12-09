@@ -65,11 +65,6 @@ pub(crate) enum HostedErrorOutput {
     /// This account already has a vault. Unlock it rather than replacing it.
     VaultAlreadyExists,
     NoVault,
-    VaultPasswordTooShort {
-        minimum: u32,
-    },
-    /// The one failure a person fixes by typing again.
-    WrongVaultPassword,
     /// Not a recovery key at all; caught on the device.
     RecoveryKeyFormat,
     /// A mistyped or transposed character, caught by the check character
@@ -118,10 +113,6 @@ impl From<futo_notes_sync::HostedError> for HostedErrorOutput {
             HostedError::NotEntitled => Self::NotEntitled,
             HostedError::VaultAlreadyExists => Self::VaultAlreadyExists,
             HostedError::NoVault => Self::NoVault,
-            HostedError::VaultPasswordTooShort { minimum } => {
-                Self::VaultPasswordTooShort { minimum }
-            }
-            HostedError::WrongVaultPassword => Self::WrongVaultPassword,
             HostedError::RecoveryKeyFormat => Self::RecoveryKeyFormat,
             HostedError::RecoveryKeyTypo => Self::RecoveryKeyTypo,
             HostedError::WrongRecoveryKey => Self::WrongRecoveryKey,

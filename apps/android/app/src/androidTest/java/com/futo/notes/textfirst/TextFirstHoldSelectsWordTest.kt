@@ -41,6 +41,40 @@ class TextFirstHoldSelectsWordTest {
         delay(400)
     }
 
+    /**
+     * Near the right end of what is drawn over [from, to), on its last row (to the right of a wrapped label's text): the
+     * platform's nearest offset there is its end.
+     */
+    private suspend fun objectEnd(c: TextFirstController, from: Int, to: Int): Pair<Float, Float> = withContext(Dispatchers.Main) {
+        val view = c.view
+        val l = view.layout
+        val line = l.getLineForOffset(from)
+        val left = l.getPrimaryHorizontal(from)
+        val right = if (l.getLineForOffset(to) == line) l.getPrimaryHorizontal(to) else l.getLineRight(line)
+        (view.totalPaddingLeft + left + (right - left) * 0.9f) to (view.totalPaddingTop - view.scrollY + l.getLineTop(line) + (l.getLineBottom(line) - l.getLineTop(line)) * 0.75f)
+    }
+
+    private suspend fun holdObjectEnd(c: TextFirstController, from: Int, to: Int) {
+        val (x, y) = objectEnd(c, from, to)
+        val down = SystemClock.uptimeMillis()
+        withContext(Dispatchers.Main) { touch(c.view, down, down, MotionEvent.ACTION_DOWN, x, y) }
+        delay(ViewConfiguration.getLongPressTimeout() + 300L)
+        withContext(Dispatchers.Main) { touch(c.view, down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y) }
+        delay(400)
+    }
+
+    private suspend fun doubleTapObjectEnd(c: TextFirstController, from: Int, to: Int) {
+        val (x, y) = objectEnd(c, from, to)
+        repeat(2) {
+            val down = SystemClock.uptimeMillis()
+            withContext(Dispatchers.Main) { touch(c.view, down, down, MotionEvent.ACTION_DOWN, x, y) }
+            delay(40)
+            withContext(Dispatchers.Main) { touch(c.view, down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y) }
+            delay(60)
+        }
+        delay(400)
+    }
+
     private suspend fun selected(c: TextFirstController): String = withContext(Dispatchers.Main) { c.view.editableText.substring(c.view.selectionStart, c.view.selectionEnd) }
 
     private suspend fun ready(c: TextFirstController) {
@@ -122,5 +156,29 @@ class TextFirstHoldSelectsWordTest {
         delay(300)
         assertEquals("the selection stands", "epsilon", selected(c))
         assertEquals("its menu is open", 1, withContext(Dispatchers.Main) { menus })
+    }
+
+    /**
+     * Crash #1876: a hold on an object's right half (a wikilink, a divider) found no word at the object's end, and the
+     * platform selected the line break after it, a range that draws nothing where the wikilink fills its row. A tap before
+     * the platform's text classification answered made it animate that stale range, which has no box: "Center point is
+     * not inside any of the rectangles!". The hold selects the wikilink instead.
+     */
+    @Test fun aHoldOnAWikilinksEndSelectsTheWikilinkNotTheLineBreak() = textFirstSession(
+        "[[A very long wikilink name that wraps past the line width easily]]\nnext line here\n",
+    ) { c ->
+        ready(c)
+        val end = withContext(Dispatchers.Main) { c.view.editableText.indexOf("]]") + 2 }
+        holdObjectEnd(c, 0, end)
+        assertEquals("[[A very long wikilink name that wraps past the line width easily]]", selected(c))
+    }
+
+    @Test fun aDoubleTapOnAWikilinksEndSelectsTheWikilinkNotTheLineBreak() = textFirstSession(
+        "[[A very long wikilink name that wraps past the line width easily]]\nnext line here\n",
+    ) { c ->
+        ready(c)
+        val end = withContext(Dispatchers.Main) { c.view.editableText.indexOf("]]") + 2 }
+        doubleTapObjectEnd(c, 0, end)
+        assertEquals("[[A very long wikilink name that wraps past the line width easily]]", selected(c))
     }
 }

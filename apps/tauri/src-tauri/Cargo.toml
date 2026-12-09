@@ -55,6 +55,9 @@ tauri-plugin-mcp-bridge = "0.13"
 # two fields rust-ini 0.21.3 has, E0063); 2.6.3 does.
 tauri-plugin-deep-link = "2.6.3"
 futo-notes-license = { version = "0.1.0", path = "../../../crates/futo-notes-license" }
+# Whether any real network interface has an address, to tell "offline" from
+# "server unreachable" when navigator.onLine cannot (sync/network_link.rs).
+if-addrs = "0.15"
 # rustls-no-provider: no aws-lc-rs. license.rs hands the client a ring config with
 # the bundled Mozilla roots (futo_notes_sync::bundled_roots_client_config), the
 # trust reqwest 0.12's `rustls-tls` gave it.
@@ -81,6 +84,12 @@ tauri-plugin-updater = "2"
 # unplugging a display cannot strand the window off-screen. Its state file is
 # keyed by the bundle identifier, so dev/release/worktree builds never share one.
 tauri-plugin-window-state = "2"
+# "Export to PDF" (pdf_export/readable.rs): every OS's print is parsed, and must have a page,
+# before it may replace anything. On Linux it also finds blank prints (blank_print.rs) and,
+# since WebKitGTK writes no link annotations, where each link's text is drawn, appending the
+# links as an incremental update (link_annotations.rs). MIT. No default features: no rayon
+# pool, no clock.
+lopdf = { version = "0.47", default-features = false }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 tauri-plugin-single-instance = "2"
@@ -92,18 +101,26 @@ keyring = { version = "3", features = ["apple-native"] }
 # AppKit and sent to this window only. Same objc2 generation wry already pulls in;
 # AppKit has no wheel-event constructor, so a scroll starts as a CoreGraphics event.
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSEvent", "NSGraphicsContext", "NSResponder", "NSView", "NSWindow", "objc2-core-graphics"] }
+objc2-app-kit = { version = "0.3", features = ["NSEvent", "NSGraphicsContext", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "NSWindow", "objc2-core-graphics"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGDirectDisplay", "CGEvent", "CGEventTypes"] }
 # NSProcessInfo + NSString also opt debug builds out of App Nap, and NSUserDefaults
-# switches off the quote key (platform_integration.rs).
-objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSProcessInfo", "NSString", "NSUserDefaults"] }
+# switches off the quote key (platform_integration/switch_off_quoted_keystrokes.rs).
+objc2-foundation = { version = "0.3", features = ["NSDictionary", "NSGeometry", "NSProcessInfo", "NSString", "NSURL", "NSUserDefaults", "NSValue"] }
+# "Export to PDF…" (pdf_export/macos.rs): the WKWebView's print operation, saved to a file.
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-app-kit", "WKWebView"] }
+# The print's did-run callback may arrive off the main thread; it posts its job back to the
+# main queue (pdf_export/macos.rs). The version objc2's crates already pull in.
+dispatch2 = "0.3"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 # Real input for `just puppet` (puppet_input.rs, puppet_keys.rs): DevTools input calls on this
 # window's WebView2. The webview2-com/windows generation wry already pulls in.
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation"] }
+# Win32_Globalization: the locale's default paper size for "Export to PDF" (pdf_export/windows.rs).
+# Win32_Storage_FileSystem: MoveFileExW, the rename that refuses a taken name, which puts a new
+# PDF in place (pdf_export/jobs/install.rs).
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem"] }
 windows-core = "0.62"
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -130,6 +147,7 @@ x11rb = "0.13"
 workspace = true
 
 [dev-dependencies]
+glob = "0.3"
 specta = { version = "=2.0.0-rc.23", features = ["derive"] }
 specta-typescript = "=0.0.10"
 

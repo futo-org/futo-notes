@@ -19,7 +19,6 @@ rayon = "1"
 same-file = "1"
 simdutf8 = "0.1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 sha2 = "0.11"
 # Lowercase hex for the migration manifest digests (sha2 0.11 digests no longer
 # implement LowerHex). Already in the tree through futo-notes-core.
@@ -32,6 +31,8 @@ walkdir = "2.5"
 # `refuse_writes_in`, a folder that refuses writes even to root (the Linux CI).
 futo-notes-core = { path = "../futo-notes-core", features = ["test-support"] }
 criterion = { version = "0.8", default-features = false }
+# The native input traces and `examples/portable_host.rs`.
+serde_json = "1"
 tempfile = "3"
 
 [target.'cfg(unix)'.dev-dependencies]

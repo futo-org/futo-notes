@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What a signed-in device shows: who is signed in, where the notes are
 /// stored, the subscription in words, the payment provider's portal where this
-/// build may link to it, the devices list, Delete account, and Sign out.
+/// build may link to it, Delete account, and Sign out.
 ///
 /// The app writes no billing state — cancellation, invoices, and cards live
 /// behind the portal (ADR 0003, decision 8).
@@ -22,17 +22,16 @@ struct HostedAccountCardView: View {
     let onManage: (() async -> Void)?
     /// The FUTO account's own page, in the auth sheet.
     let onManageAccount: () -> Void
-    let onChangeVaultPassword: () -> Void
     let onNewRecoveryKey: () async -> Void
     /// Opens the scanner, which the Sync screen pushes (see ScanAnotherDeviceView).
     let onScan: () -> Void
-    let onDevices: () async -> Void
     let onDeleteAccount: () async -> Void
     let onSignOut: () async -> Void
 
     @Environment(\.localization) private var localization
     @State private var confirmingSignOut = false
     @State private var confirmingDelete = false
+    @State private var confirmingNewKey = false
 
     var body: some View {
         Text(localization.localizedText("sync.hosted.account.heading"))
@@ -95,21 +94,32 @@ struct HostedAccountCardView: View {
         .disabled(busy)
         .accessibilityIdentifier("hosted-manage-account")
 
-        // Neither asks for a current secret: this device already holds the
-        // vault key, and one set up by scanning a code never knew the vault
-        // password (ADR 0003, decision 10).
-        Button(
-            localization.localizedText("sync.hosted.account.changeVaultPassword"),
-            action: onChangeVaultPassword
-        )
-        .disabled(busy)
-        .accessibilityIdentifier("hosted-change-vault-password")
-
+        // A new key, never the old one shown again: Rust forgot it once it was
+        // confirmed saved. This device holds the vault key, so nothing is asked,
+        // but the old key stops working at once, so it asks first.
         Button(localization.localizedText("sync.hosted.account.newRecoveryKey")) {
-            Task { await onNewRecoveryKey() }
+            confirmingNewKey = true
         }
         .disabled(busy)
         .accessibilityIdentifier("hosted-new-recovery-key")
+        .confirmationDialog(
+            localization.localizedText("sync.hosted.account.newRecoveryKeyConfirmation.title"),
+            isPresented: $confirmingNewKey,
+            titleVisibility: .visible
+        ) {
+            Button(
+                localization.localizedText(
+                    "sync.hosted.account.newRecoveryKeyConfirmation.confirmAction"),
+                role: .destructive
+            ) {
+                Task { await onNewRecoveryKey() }
+            }
+            Button(localization.localizedText("common.actions.cancel"), role: .cancel) {}
+        } message: {
+            Text(
+                localization.localizedText(
+                    "sync.hosted.account.newRecoveryKeyConfirmation.body"))
+        }
 
         // This device holds the vault key, so it is the one that can hand it to
         // a new device: phones scan, laptops show (ADR 0003, decision 5).
@@ -119,12 +129,6 @@ struct HostedAccountCardView: View {
                 systemImage: "qrcode.viewfinder")
         }
         .accessibilityIdentifier("hosted-scan-another-device")
-
-        Button(localization.localizedText("sync.hosted.account.devices")) {
-            Task { await onDevices() }
-        }
-        .disabled(busy)
-        .accessibilityIdentifier("hosted-devices")
 
         Button(role: .destructive) {
             confirmingSignOut = true
@@ -175,6 +179,20 @@ struct HostedAccountCardView: View {
         func unlessBusy() throws {
             if busy { throw PuppetVerbRefusal(409, "hosted sync is busy") }
         }
+        if confirmingNewKey {
+            return [
+                PuppetVerbs.Verb(
+                    "ConfirmDialog",
+                    controls: ["sync.hosted.account.newRecoveryKeyConfirmation.confirmAction"]
+                ) {
+                    confirmingNewKey = false
+                    await onNewRecoveryKey()
+                },
+                PuppetVerbs.Verb("DismissDialog", controls: ["common.actions.cancel"]) {
+                    confirmingNewKey = false
+                },
+            ]
+        }
         if confirmingDelete {
             return [
                 PuppetVerbs.Verb(
@@ -215,23 +233,13 @@ struct HostedAccountCardView: View {
                 onManageAccount()
             },
             PuppetVerbs.Verb(
-                "OpenVaultPasswordChange", controls: ["sync.hosted.account.changeVaultPassword"]
-            ) {
-                try unlessBusy()
-                onChangeVaultPassword()
-            },
-            PuppetVerbs.Verb(
                 "ReplaceRecoveryKey", controls: ["sync.hosted.account.newRecoveryKey"]
             ) {
                 try unlessBusy()
-                await onNewRecoveryKey()
+                confirmingNewKey = true
             },
             PuppetVerbs.Verb("OpenScanner", controls: ["sync.hosted.pairing.scan.action"]) {
                 onScan()
-            },
-            PuppetVerbs.Verb("OpenDevices", controls: ["sync.hosted.account.devices"]) {
-                try unlessBusy()
-                await onDevices()
             },
             PuppetVerbs.Verb(
                 "DeleteAccount", controls: ["sync.hosted.account.delete.button"]

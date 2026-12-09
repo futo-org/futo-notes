@@ -120,6 +120,7 @@ struct LicenseSettingsSection: View {
     func perform(_ action: LicenseAction) {
         switch action {
         case .buy, .renew:
+            license.buyStarted(from: .licenseCard)
             open(license.links.buy)
         case .lostKey:
             open(license.links.support)
@@ -130,7 +131,7 @@ struct LicenseSettingsSection: View {
         case .remove:
             license.remove()
         case .buyInAppStore:
-            Task { await license.buyInAppStore() }
+            Task { await license.buyInAppStore(from: .licenseCard) }
         case .restorePurchases:
             Task { await license.restorePurchases() }
         }

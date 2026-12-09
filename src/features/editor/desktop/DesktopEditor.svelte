@@ -37,8 +37,13 @@
   import type { FindBarState } from './findInNote';
   import { showNoteIdChange } from './noteIdDelivery';
   import { keepPaneScroll } from './keepPaneScroll';
+  import { keepForPrint } from './printKeeps';
+  import { anchorsForPrint } from './lineSegments';
+  import { markPrintPath } from './printPath';
   import { opensBehind, resolvePressedLink } from './linkTarget';
   import { openPressedLink } from '$lib/platform/openExternalUrl';
+  import type { PrintReady } from '$lib/platform';
+  import { printedLinks } from './printedLinks';
   import './desktopEditor.css';
   import './desktopCodeBlocks.css';
   import './desktopSlashMenu.css';
@@ -48,6 +53,7 @@
   import './desktopLinks.css';
   import './desktopTables.css';
   import './desktopTags.css';
+  import './desktopPrint.css';
 
   interface Props {
     /** The editor mounted, holding no note: the shell hands it the open one. This mount's
@@ -103,6 +109,10 @@
   /** The table grips, as the view last placed them; null hides them. */
   let tableGrips = $state<TableGripsState | null>(null);
   let note: AttachedNote | null = null;
+  /** Grows each time the view is handed a note (or none): which showing a print came from. */
+  let shown = 0;
+  /** Switches and reloads asked for and not yet settled. */
+  let unsettled = 0;
   let opening = 0;
   let switching: Promise<void> = Promise.resolve();
   /** A background save failed and none has succeeded since: its toast is up. */
@@ -165,6 +175,7 @@
   };
 
   function show(attached: AttachedNote | null): void {
+    shown += 1;
     note = attached;
     headerTags = attached?.engine.headerTags() ?? [];
     headerTagEdits =
@@ -285,6 +296,16 @@
     }
   }
 
+  /** `run` is the next switch or reload; until it ends the editor is not settled. */
+  function queueSwitch(run: Promise<void>): void {
+    unsettled += 1;
+    switching = run
+      .catch(() => {})
+      .then(() => {
+        unsettled -= 1;
+      });
+  }
+
   /** Show `noteId`, releasing the note held before it: saved, or with `discardUnsaved`
    *  dropped. The same note is read back from disk; null shows no note. A rejection leaves
    *  the editor on the note it had. Calls run in order; one a later call supersedes does
@@ -304,7 +325,7 @@
           })
         : undefined,
     );
-    switching = run.catch(() => {});
+    queueSwitch(run);
     return run;
   }
 
@@ -321,7 +342,7 @@
           )
         : undefined,
     );
-    switching = run.catch(() => {});
+    queueSwitch(run);
     return run;
   }
 
@@ -343,6 +364,14 @@
 
   export function getContent(): string | undefined {
     return note?.engine.draftText();
+  }
+
+  /** The note the view shows for Export to PDF, and which showing of it: null while a switch
+   *  or reload is asked for and not yet settled, or when no note is shown. A print whose
+   *  `generation` changed by the time it ends may have drawn another note's body. */
+  export function printAttachment(): { noteId: string; generation: number } | null {
+    if (!note || unsettled > 0) return null;
+    return { noteId: note.noteId, generation: shown };
   }
 
   /** The note the host's attachment holds, as it last reported; null mid-switch. */
@@ -418,6 +447,40 @@
 
   export function setFindBarHeight(pixels: number): void {
     view?.find.setBarHeight(pixels);
+  }
+
+  /** The note made whole for printing (Export to PDF): every picture loaded or settled, far
+   *  from the pane too, and every code block's colours drawn (they are drawn in the background
+   *  after a note opens). A picture still loading after 20 s prints as its label; colours
+   *  still unfinished after 10 s print as they stand. Then the room each heading and each
+   *  table header needs below it on paper is measured (printKeeps.ts). Answers the web links
+   *  the page prints, each link that opens outside the app given its `href` for the print
+   *  (lineSegments.ts `anchorsForPrint`, printedLinks.ts), the path to this note marked for
+   *  print.css (printPath.ts), and what takes the measured room, the pictures' print-only
+   *  labels, the `href`s and the marks off again once the export is over. */
+  export async function readyToPrint(): Promise<PrintReady> {
+    if (!view) return { links: [], restore: () => {} };
+    const unfreezePictures = await view.pictures.loadAll();
+    const deadline = performance.now() + 10_000;
+    while (view?.codeColours.pending() && performance.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (!view) {
+      unfreezePictures();
+      return { links: [], restore: () => {} };
+    }
+    const unkeep = keepForPrint(view.displayLines(), view.lineElements());
+    const unanchor = anchorsForPrint(wrap);
+    const unmark = markPrintPath(wrap);
+    return {
+      links: printedLinks(wrap),
+      restore: () => {
+        unmark();
+        unanchor();
+        unkeep();
+        unfreezePictures();
+      },
+    };
   }
 
   export function refreshDecorations(): void {

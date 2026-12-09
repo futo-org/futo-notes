@@ -3,8 +3,8 @@
 - **The account card reads the account and billing** (`GET /api/account`,
   `GET /api/billing`) and shows the email, the region, how much is stored, the
   subscription state in words ("Active", "Payment failed. In 4 days, sync
-  pauses.", "Expired"), where it was bought, the signed-in devices, "Manage
-  subscription", "Manage FUTO account", "Change vault password", "New recovery
+  pauses.", "Expired"), where it was bought, "Manage
+  subscription", "Manage FUTO account", "New recovery
   key", Sign out and Delete account. The app writes no billing state. One bought in the App Store
   or on Play is managed in that store: the build that sells through it opens the
   store's own screen from "Manage subscription" (`AppStore.showManageSubscriptions`
@@ -45,8 +45,8 @@
   HostedAppStoreStoreKitTests, PlayHostedPurchaseTest,
   HostedStorePurchaseModelTest
   > **Gap:** no purchase has reached a real App Store or Play verifier yet; the
-  > sandbox and license-tester stories are in `docs/qa/hosted-sync-ios.md` and
-  > `docs/qa/hosted-sync-android.md`.
+  > sandbox and license-tester stories are in `docs/qa/hosted-sync-ios-app-store.md`
+  > and `docs/qa/hosted-sync-android.md`.
 - **The App Store purchase stands with its disclosures** _(iOS)_ (Guideline
   3.1.2): the price and period as the App Store localizes them, how it renews
   and how to cancel, the Privacy Policy and Terms of Use, and Restore
@@ -124,33 +124,33 @@
   connected" until a relaunch. → `createHostedSyncSettings.svelte.ts`
   _(desktop)_, `HostedSetupModel` `sessionEndedEffect` _(iOS, Android)_;
   `HostedSetupModelTest.kt`
-- **The devices list names every signed-in session and can sign any of them
-  out.** Each row is the name the device signed in with, or its
-  User-Agent when it gave none, with "This device" or when it was last used.
+- **Devices & access is the account's one list of signed-in sessions, and can
+  sign any removable one out.** The account card shows "Pair a device or agent"
+  and "Devices & access" (agent-pairing.md) in place of a separate devices list.
+  Each device row is the name the device signed in with, or its User-Agent when
+  it gave none, with "This device" or when it was last used.
   Every platform's name carries its OS: "giantmac (macOS)", "iPhone (iOS)",
   "Pixel 9 (Android)". Revoking asks first _(desktop)_; revoking this device
-  signs it out exactly as Sign out does. → HostedAccountCard.svelte, `hosted/account.rs` `revoke_session`;
+  signs it out exactly as Sign out does. → `ServerAccessGroups.svelte`, `hosted/account.rs` `revoke_session`;
   `tests/cross-platform-sync.mjs` (`hosted revoking a device signs it out`)
-- **Changing the vault password and issuing a new recovery key ask for no
-  current secret.** This device already holds the vault key, and a device set up
-  by scanning a QR code never knew the vault password, so requiring it would
-  lock that device out of both actions. The new vault password is typed twice on
-  the same screen the wizard uses to choose the first one; the new recovery key
-  appears on the wizard's own save screen, and the old one stops working the
-  moment it does. → `hosted/vault.rs` `change_vault_password` /
-  `new_recovery_key`, `e2ee_hosted_change_vault_password` /
-  `e2ee_hosted_new_recovery_key`; `tests/hosted_scenarios/mod.rs`
-  (`a_new_vault_password_replaces_the_old_one`,
-  `a_new_recovery_key_invalidates_the_old_one`)
-- **Each re-wraps one envelope and sends both.** Changing the vault password
-  rebuilds the password envelope and carries the recovery envelope back
-  unchanged; a new recovery key does the reverse. A `PUT` of key material
-  replaces the whole of it, so leaving the other envelope out would delete a
-  working door rather than leave it alone (server ADR 0006, rule 2). Neither
-  changes the vault key itself, which is why notes already stored stay readable.
-  → `tests/hosted_scenarios/mod.rs`
-  (`changing_the_vault_password_keeps_the_recovery_key_working`)
-- **A re-wrap is guarded by the revision the person was looking at.** The engine
+- **Issuing a new recovery key asks for no current secret, only a yes.** This
+  device already holds the vault key, and a device set up by scanning a QR code
+  never saw a recovery key, so requiring one would lock that device out. The
+  account card asks "Replace your recovery key?" first. The new key appears on
+  the wizard's own save screen, and the old one stops working the moment it
+  does. There is no vault password to change, so the card has no such button.
+  → `hosted/vault/rewrap.rs` `new_recovery_key`, `e2ee_hosted_new_recovery_key`;
+  `tests/hosted_scenarios/new_recovery_key.rs`
+  (`a_new_recovery_key_invalidates_the_old_one`)
+- **A new recovery key rewraps the vault key and replaces the stored material.**
+  A `PUT` of key material replaces the whole of it, so the engine sends the one
+  wrapping it now keeps (server ADR 0006, rule 2). It does not change the vault
+  key itself, which is why notes already stored stay readable. A key shown but
+  not yet confirmed is written to the OS secret store before the `PUT`, so a
+  crash between the two loses nothing. A refused write removes it again; a
+  network failure keeps it, because the outcome is unknown.
+  → `hosted/vault/rewrap.rs`, `hosted/vault/pending.rs`
+- **A rewrap is guarded by the revision the person was looking at.** The engine
   remembers the `key_updated_at` of the key material it last read and sends it as
   `previous_key_updated_at`; a server that has moved on answers `409` with the
   authoritative material. That surfaces as `vaultKeyChangedElsewhere` — "your
@@ -158,21 +158,21 @@
   overwritten. The engine adopts what the refusal carried, so the person's own
   second press lands with no re-read to ask for. Re-reading at the moment of the
   write instead would quietly overwrite the other device's change.
-  → `server/mod.rs` `rewrap_key`, `hosted/vault.rs` `rewrap`;
-  `tests/hosted_scenarios/mod.rs`
-  (`a_stale_key_revision_is_refused_and_clears_on_retry`,
-  `a_stale_recovery_key_revision_is_refused`)
-- **A device that does not hold the vault key can do neither**, and is told so
-  (`vaultLocked`) rather than shown a screen that cannot work.
-  → `tests/hosted_scenarios/mod.rs`
-  (`a_locked_device_cannot_change_the_vault_password`)
-- **A vault-password change on one device reaches no other device.** The vault
-  key is unchanged, so every other device keeps the key it already holds, stays
-  on the account card rather than being sent back to a wizard, and keeps
-  syncing — it is never told anything happened. → `tests/hosted_scenarios/mod.rs`
-  (`changing_the_vault_password_leaves_another_device_untouched`,
-  `changing_the_vault_password_leaves_another_device_syncing`, which run against
-  the hosted test stack (`hosted_stack.rs`) as well as the in-test stub)
+  → `server/account.rs` `rewrap_key`, `hosted/vault/rewrap.rs` `rewrap`;
+  `tests/hosted_scenarios/new_recovery_key.rs`
+  (`a_stale_recovery_key_revision_is_refused`,
+  `a_pending_key_replaced_elsewhere_is_dropped`)
+- **A device that does not hold the vault key cannot issue a new recovery key**,
+  and is told so (`vaultLocked`) rather than shown a screen that cannot work.
+  → `tests/hosted_scenarios/new_recovery_key.rs`
+  (`a_locked_device_cannot_issue_a_new_recovery_key`)
+- **A new recovery key on one device reaches no other device.** The vault key is
+  unchanged, so every other device keeps the key it already holds, stays on the
+  account card rather than being sent back to a wizard, and keeps syncing — it
+  is never told anything happened. → `tests/hosted_scenarios/new_recovery_key.rs`
+  (`a_new_recovery_key_leaves_another_device_untouched`,
+  `a_new_recovery_key_leaves_another_device_syncing`, which run against the
+  hosted test stack (`hosted_stack.rs`) as well as the in-test stub)
 - **Sign out is one action**: it revokes the session on the server (best
   effort), deletes every hosted secret from the OS secret store — the vault key,
   the session and storage refresh tokens, the region, the vault's account and any
@@ -229,12 +229,14 @@
   `HostedError::SignInAgain`, `hostedSyncErrors.ts` _(desktop)_,
   HostedSyncErrors.swift _(iOS)_, HostedSyncErrors.kt _(Android)_
 - **The device keeps its hosted secrets in the OS secret store, keyed per
-  hosted server and notes root; the vault password is never stored.** They are the 32-byte vault key and
-  the FUTO account it belongs to, the session token, the rotating storage refresh
+  hosted server and notes root. There is no vault password to store.** They are the 32-byte vault key and
+  the FUTO account it belongs to, a recovery key issued but not yet confirmed saved (an opaque string in
+  the same class of storage as the vault key; Rust deletes it on confirmation and on
+  forgetting everything), the session token, the rotating storage refresh
   token and its region's address, and, while the browser is open, the sign-in in
   progress — and, not a secret, whether the next sign-in must ask for
-  credentials. A device set up by password and one set up by recovery key are
-  indistinguishable afterwards, and neither is asked for a password again.
+  credentials. A device set up by scanning a code and one set up by recovery key are
+  indistinguishable afterwards.
   Every platform names each one `<slot>|<server>|<root>`, so a setup pointed at
   any other server finds nothing to send there; the phones take the server from
   Rust (`hosted_server_url`). Each is written by overwriting in place and
@@ -261,8 +263,11 @@
   Keystore-backed `SecureStore`, whose AES-256/GCM key never leaves the Keystore
   and whose prefs live under the build's own application id, so a debug build
   cannot read the production vault's key either; a write that the Keystore does
-  not keep is an error rather than a device that looks set up. →
-  `password_store.rs` `KeyringVaultSecrets` _(desktop)_, Keychain.swift +
+  not keep is an error rather than a device that looks set up. On desktop it is
+  the OS keyring, or, on a Linux desktop with no Secret Service at all, the same
+  unencrypted app-data file the self-hosted password falls back to (see "all
+  three shells persist the sync password" in live-sync.md). →
+  `password_store/` `KeyringVaultSecrets` _(desktop)_, Keychain.swift +
   KeychainVaultSecretStore.swift _(iOS)_, SecureStore.kt +
   KeystoreVaultSecretStore.kt _(Android)_
 - **An address that does not offer hosted sign-in says so** rather than opening a

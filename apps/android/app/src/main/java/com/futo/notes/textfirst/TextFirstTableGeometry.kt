@@ -23,15 +23,20 @@ internal fun TextFirstEditText.tableRowAt(y: Float): TfTableRow? {
     }
 }
 
-internal fun TextFirstEditText.tableCellAt(row: TfTableRow, x: Float): GridCell? {
-    val l = layout ?: return null
-    val e = editableText ?: return null
-    val start = e.getSpanStart(row)
-    if (start < 0) return null
-    val line = l.getLineForOffset(start)
-    val cell = row.cellAt(x - totalPaddingLeft + scrollX - l.getLineLeft(line)) ?: return null
-    val shift = start - row.displayStart
-    return cell.copy(start = cell.start + shift, end = cell.end + shift)
+/**
+ * Whether [y] is in the empty space under a table that ends the note: its last line (a row, or a header-only table's
+ * delimiter row) is the note's. That line's text is hidden, so the platform would put a tap there on it; the tap opens
+ * a line after the table instead (`openLineAfterFinalTable`, which the engine checks again against the note's end).
+ */
+internal fun TextFirstEditText.tableEndsNoteAbove(y: Float): Boolean {
+    val l = layout ?: return false
+    val e = editableText ?: return false
+    if (!contentComplete || l.lineCount == 0 || y - totalPaddingTop + scrollY < l.height) return false
+    val at = l.getLineStart(l.lineCount - 1)
+    val end = e.length - TextFirstEditText.END_SENTINEL.length
+    fun Any.endsNote() = e.getSpanStart(this) <= at && e.getSpanEnd(this) >= end
+    return e.getSpans(at, at, TfTableRow::class.java).any { it.endsNote() } ||
+        e.getSpans(at, at, TfTableDelimiter::class.java).any { it.endsNote() }
 }
 
 /** Match canonical row/column identity, including adjacent empty cells with equal boundaries. */

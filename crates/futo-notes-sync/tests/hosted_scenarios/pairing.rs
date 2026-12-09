@@ -8,7 +8,7 @@ use super::*;
 // The camera is stood in for by passing the payload as a string, exactly as
 // ADR 0003's testing decision says.
 
-/// The whole flow. A second device that knows no password and no recovery key
+/// The whole flow. A second device that knows no recovery key
 /// ends up holding the same vault key as the first, and neither the vault key
 /// nor the pairing keypair's private half is ever handed to a caller.
 pub async fn pairing_hands_the_vault_key_to_a_new_device(base: &str) {
@@ -61,15 +61,16 @@ pub async fn pairing_hands_the_vault_key_to_a_new_device(base: &str) {
         laptop_secrets.held_token().is_some(),
         "a paired device kept its session too"
     );
-    // Neither the vault password nor the pairing code ever reached this
-    // device's secret store: the only things in it are the key and the token.
+    // The pairing code never reached this device's secret store, and there is
+    // no recovery key to save: a paired device is asked for nothing.
     assert!(
         !laptop_secrets
             .everything_written()
             .iter()
-            .any(|written| written.contains(VAULT_PASSWORD) || written.contains(&code.payload)),
-        "a paired device kept something it should not have"
+            .any(|written| written.contains(&code.payload)),
+        "a paired device kept its pairing code"
     );
+    assert_eq!(laptop_secrets.held_pending_recovery_key(), None);
     // Spent. The relay deleted the pairing when it served the key.
     assert_eq!(
         laptop
@@ -339,9 +340,9 @@ async fn a_vault_and_a_device_to_pair(
     Arc<DeviceSecrets>,
     Arc<HostedSetup>,
 ) {
-    let (unlocked_secrets, laptop, laptop_secrets) = a_vault_and_a_new_device(base).await;
-    let unlocked = device(base, &unlocked_secrets);
-    (unlocked_secrets, unlocked, laptop_secrets, laptop)
+    let two = a_vault_and_a_new_device(base).await;
+    let unlocked = device(base, &two.first_secrets);
+    (two.first_secrets, unlocked, two.secrets, two.laptop)
 }
 
 /// A code the engine wrote, pointed at a different pairing id. Built by
@@ -363,25 +364,4 @@ fn pairing_id_of(payload: &str) -> String {
         .and_then(serde_json::Value::as_str)
         .expect("a payload carries its pairing id")
         .to_owned()
-}
-
-/// [`as_account`] with a body.
-#[allow(
-    dead_code,
-    reason = "registered by the stub runner alone; see the section note"
-)]
-async fn as_account_with_body(
-    setup: &HostedSetup,
-    method: reqwest::Method,
-    path: &str,
-    body: serde_json::Value,
-) -> reqwest::Response {
-    let token = setup.session().expect("session").token;
-    crate::hosted_scenarios::test_http()
-        .request(method.clone(), format!("{}{path}", setup.server_url()))
-        .bearer_auth(token)
-        .json(&body)
-        .send()
-        .await
-        .unwrap_or_else(|error| panic!("{method} {path}: {error}"))
 }

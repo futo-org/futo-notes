@@ -47,10 +47,6 @@ pub(crate) struct Adoption {
 }
 
 impl Adoption {
-    pub(crate) fn revision(&self) -> Revision {
-        self.revision
-    }
-
     pub(crate) fn edit(&self) -> Option<&SourceEdit> {
         self.edit.as_ref()
     }

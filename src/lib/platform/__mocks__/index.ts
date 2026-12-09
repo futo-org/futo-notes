@@ -1,4 +1,5 @@
 export type { FileChangeEvent, PlatformFS, PlatformName, DirFileEntry } from '../types';
+export { PdfExportError } from '../pdfExport';
 
 import { createNodeFS, type TestPlatformFS } from '../__test__/nodeFS';
 import type { PlatformFS, PlatformName } from '../types';

@@ -94,6 +94,24 @@ extension SyncManager {
         }
     }
 
+    /// `healSession`, awaited, for a pairing call the server answered 401: the
+    /// app's own password session expires after a fixed 7 days. Signs in again
+    /// with the stored password and says whether a self-hosted session came
+    /// back, so the call can be tried once more. Nothing to sign in with, or a
+    /// cycle already running, is a plain no.
+    func reauthenticateSelfHosted() async -> Bool {
+        guard sessionMode == .selfHosted, !resetting, !busy, !healing,
+            let root = notesRoot, let password = Keychain.syncPassword
+        else { return false }
+        healing = true
+        defer { healing = false }
+        let expired = client
+        client?.stopLive()
+        await connectAndSync(notesRoot: root, password: password)
+        // A failed login leaves the expired client in place.
+        return client !== expired && connected && sessionMode == .selfHosted
+    }
+
     private func reportUnavailableSessionRecovery() {
         statusMessage = LocalizedMessage("sync.status.error")
         lastErrorMessage = LocalizedMessage("sync.errors.previousFailure")

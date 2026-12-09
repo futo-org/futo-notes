@@ -21,6 +21,8 @@ pub enum EditorMirrorError {
     SplitCharacter,
     #[error("range start is after its end")]
     Reversed,
+    #[error("change made against a revision the mirror is not at")]
+    StaleRevision,
 }
 
 impl From<MirrorError> for EditorMirrorError {
@@ -29,6 +31,7 @@ impl From<MirrorError> for EditorMirrorError {
             MirrorError::OutOfRange => Self::OutOfRange,
             MirrorError::SplitCharacter => Self::SplitCharacter,
             MirrorError::Reversed => Self::Reversed,
+            MirrorError::StaleRevision => Self::StaleRevision,
         }
     }
 }
@@ -142,6 +145,40 @@ impl EditorDisplayMirror {
     /// whether a long note's quick first screens stand as the start of the whole open.
     pub fn begins_with(&self, prefix: String) -> Option<u64> {
         self.with(|m| m.begins_with(&prefix)).map(|n| n as u64)
+    }
+
+    /// Record the engine revision the text is at: after a reset or a selection change, which
+    /// advance it without changing the text. `apply_change_at` is refused unless it matches.
+    pub fn set_revision(&self, revision: u64) {
+        self.with(|m| m.set_revision(revision))
+    }
+
+    /// `apply_change` for `EditorViewChange { previous_revision, revision, .. }`, refused with
+    /// `StaleRevision` (nothing changed) unless the mirror is at `previous_revision`.
+    pub fn apply_change_at(
+        &self,
+        previous_revision: u64,
+        revision: u64,
+        start: u64,
+        end: u64,
+        inserted: String,
+        selection_start: u64,
+        selection_end: u64,
+    ) -> Result<EditorMirrorEdit, EditorMirrorError> {
+        let (start, end) = (index(start)?, index(end)?);
+        let selection = (index(selection_start)?, index(selection_end)?);
+        Ok(self
+            .with(|m| {
+                m.apply_change_at(
+                    previous_revision,
+                    revision,
+                    start,
+                    end,
+                    &inserted,
+                    selection,
+                )
+            })?
+            .into())
     }
 
     /// Apply `EditorViewChange { range, inserted, selection }`.
@@ -281,11 +318,25 @@ impl NativeEditorSession {
                 return Ok(None);
             };
             let content = session.display_to_utf16(rev, cell.content)?;
+            let utf16_at = |offset: DisplayOffset| -> Result<u64, EditorSessionError> {
+                let at = DisplayRange {
+                    start: offset,
+                    end: offset,
+                };
+                Ok(session.display_to_utf16(rev, at)?.start.0 as u64)
+            };
+            let row_start = match table.row_lines.get(focus.row) {
+                Some(line) => utf16_at(line.start)?,
+                None => utf16_at(table.display.start)?,
+            };
             Ok(Some(EditorCellView {
                 row: focus.row as u32,
                 column: focus.column as u32,
                 start: content.start.0 as u64,
                 end: content.end.0 as u64,
+                row_start,
+                table_start: utf16_at(table.display.start)?,
+                controls: table.controls.map(Into::into),
             }))
         })
     }
@@ -296,8 +347,14 @@ impl NativeEditorSession {
 pub struct EditorCellView {
     pub row: u32,
     pub column: u32,
+    /// The cell's content range, in UTF-16 units of the whole display.
     pub start: u64,
     pub end: u64,
+    /// Where the cell's row line and its table begin, in UTF-16 units of the whole display.
+    pub row_start: u64,
+    pub table_start: u64,
+    /// What the row and column menus may do at this cell.
+    pub controls: Option<super::tables::EditorTableControls>,
 }
 
 /// Toolbar manifest ids to light and to dim for the current selection.

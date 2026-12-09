@@ -14,8 +14,9 @@ pub async fn the_probe_offers_hosted_sign_in(base: &str) {
     );
 }
 
-/// The wizard's first half on a new account: sign in, choose a region, find
-/// the account cannot write yet, pay, and watch the app notice on its own.
+/// The wizard's first half on a new account: sign in, get a region without
+/// being asked, find the account cannot write yet, pay, and watch the app
+/// notice on its own.
 pub async fn sign_in_then_subscribe(base: &str) {
     let secrets = DeviceSecrets::new();
     let setup = device(base, &secrets);
@@ -30,26 +31,20 @@ pub async fn sign_in_then_subscribe(base: &str) {
 
     assert_eq!(
         setup.current_step().await.expect("step"),
-        SetupStep::ChooseRegion
+        SetupStep::Subscribe,
+        "no step asks for a region"
     );
     let regions = setup.regions().await.expect("regions");
-    let account = setup
-        .choose_region(&regions[0].id)
-        .await
-        .expect("choose a region");
-    assert_eq!(
-        account.region.map(|region| region.id),
-        Some(regions[0].id.clone())
+    let region = setup.account().await.expect("account").region;
+    assert!(
+        region.is_some_and(|region| regions.iter().any(|offered| offered.id == region.id)),
+        "the account got one of the offered regions"
     );
 
     let before = setup.billing_status().await.expect("billing");
     assert!(!before.entitled);
     assert!(before.rails.web, "the test deployment sells on the web");
     assert!(!before.store_account_token.is_empty());
-    assert_eq!(
-        setup.current_step().await.expect("step"),
-        SetupStep::Subscribe
-    );
 
     subscribe(&setup).await;
     let after = setup.billing_status().await.expect("billing status");
@@ -82,7 +77,7 @@ pub async fn a_sign_in_survives_the_app_dying_while_the_browser_is_open(base: &s
     assert_eq!(secrets.held_token(), Some(session.token));
     assert_eq!(
         reopened(base, &secrets).current_step().await.expect("step"),
-        SetupStep::ChooseRegion
+        SetupStep::Subscribe
     );
 
     assert_eq!(

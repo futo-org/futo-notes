@@ -54,7 +54,8 @@ shells are single-document. → TabsStrip.svelte, tabsStore.svelte.ts
   SearchPopup.svelte
 - Ctrl+Tab / Ctrl+Shift+Tab — next/previous tab (Ctrl+PageDown / Ctrl+PageUp
   as fallback; Cmd+Alt+Right/Left on macOS).
-- Ctrl/Cmd+1…9 — jump to tab N; 9 always jumps to the last tab.
+- Ctrl/Cmd+1…9 — jump to tab N; 9 always jumps to the last tab. _(Linux)_ Alt+1…9
+  does the same, as Firefox and Chrome bind it there.
 - Editor: Ctrl/Cmd+B bold, Ctrl/Cmd+I italic, Ctrl/Cmd+E inline code,
   Ctrl/Cmd+Alt+X strikethrough, Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z undo/redo,
   Tab/Shift+Tab indent/dedent, Ctrl/Cmd+Alt+1…6 headings and Ctrl/Cmd+Alt+0 body

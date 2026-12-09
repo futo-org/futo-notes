@@ -56,6 +56,18 @@
   blocks real writes, passes the pick and locks the vault at its first write
   (docs/qa/windows-controlled-folder-access.md). →
   `src/features/storage/notesDirectory.ts`, `vault_location::ensure_can_create_files_in`
+- A picked directory that is the app's own data folder (`com.futo.notes`, or
+  `com.futo.notes.dev` for a debug build) or any folder inside it is refused,
+  toasting "That folder holds FUTO Notes' own app data. Choose a folder outside
+  it.": that folder holds the sync secrets file (live-sync.md), the vault override
+  and the instance journal. Judged by where the path resolves, symlinks followed
+  (a document-portal pick by the host folder behind it), so a sibling such as
+  `com.futo.notes-other` is accepted. Only a pick is judged: a vault chosen
+  before this rule keeps loading. A run with
+  `FUTO_NOTES_DATA_DIR` keeps its default vault inside that folder, so there only
+  the folder itself and its `.sync-secrets` are refused (a `.sync-secrets` pick
+  meets the webview's file-scope deny first and toasts "Could not use that
+  folder."). → `vault_location/app_data_refusal.rs`
 - **A vault that has gone missing** — an unmounted drive, a revoked sandbox grant
   — is a recoverable state, not a wedged app: the root is never recreated in
   place, every note command fails with the vault-unavailable error, and the
@@ -132,15 +144,23 @@
   path, so **sync asks for the vault password once more** after that recovery.
   Accepted rather than worked around: the alternative is an identifier persisted
   inside the vault plus a rule for whether a re-picked folder inherits it, and a
-  wrong answer would hand one vault's password to another. → `sync/password_store.rs`
+  wrong answer would hand one vault's password to another. → `sync/password_store/`
 - **Sync**: server URL + password inline with a Connect button and a
   "Last sync: …" line ("never" before the first sync). Once connected the
   section shows the locked URL plus **Sync now**, **Forget password**, and
   **Reset connection** (confirmed) — clicking the read-only server URL also
   opens the Reset-connection confirm. When connected without a saved password
-  (keyring unavailable or forgotten), a "Vault password — required after
+  (a Secret Service that refused, or forgotten), a "Vault password — required after
   restart" field appears for on-demand re-entry (see sync.md). →
   SyncSettingsSection.svelte, createSyncSettings.svelte.ts
+- **Sync secrets kept in a file** _(Linux)_: while this device's sync secrets
+  are in the app-data file a desktop with no Secret Service falls back to (see
+  live-sync.md), the sync section's card ends with one muted line, "Stored in a
+  file because no system keyring is running." — once, no dialog, no warning
+  styling. It is gone once the file holds no secret or a Secret Service is
+  running. Checked on open, after Connect / Sync now / Forget password / Reset
+  connection, and as each hosted step starts and settles. → SyncSettingsSection.svelte,
+  HostedSyncSettingsSection.svelte, SettingsScreen.svelte, `e2ee_secrets_in_file`
 - **Sync, with hosted sync built in**: a debug build (or one made with
   `VITE_HOSTED_SYNC=true`) replaces that section with the hosted wizard —
   "Log in with FUTO", the subscribe / vault-password / recovery-key / unlock

@@ -21,6 +21,9 @@ import com.futo.notes.ui.SearchScreen
 import com.futo.notes.ui.SettingsScreen
 import com.futo.notes.ui.StorageOnboarding
 import com.futo.notes.ui.SyncScreen
+import com.futo.notes.ui.pairing.AgentAccessScreen
+import com.futo.notes.ui.pairing.DevicesAccessScreen
+import com.futo.notes.ui.pairing.PairScreen
 import com.futo.notes.ui.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,13 +48,20 @@ internal fun MainActivity.AppShell(
                     } else imagePicker.finishCamera(capture.id)
                 }
             }
-            LicenseLandingEffect(license, navigator, modalUp = pendingCrashJson.value != null)
+            LicenseLandingEffect(license, navigator, modalUp = pendingCrashReports.value.isNotEmpty())
             // A hosted sign-in redirect lands on the Sync screen, whose wizard
             // finishes it — including one that started this process because
             // the phone killed the app while the browser was in front.
             val signInRedirect = com.futo.notes.sync.hosted.HostedSignInRedirects.pending
             LaunchedEffect(signInRedirect) {
                 if (signInRedirect != null && navigator.currentScreen != Screen.Sync) navigator.openSync()
+            }
+            // An unconfirmed recovery key reopens its save screen at launch.
+            val unsavedKey = unsavedRecoveryKey.value
+            LaunchedEffect(unsavedKey) {
+                if (!unsavedKey) return@LaunchedEffect
+                if (navigator.currentScreen != Screen.Sync) navigator.openSync()
+                unsavedRecoveryKey.value = false
             }
             // Debug builds only — compiles to nothing in release (puppet/PuppetServer.kt).
             PuppetServerStart(navigator, s, sync, prefs)
@@ -120,6 +130,28 @@ internal fun MainActivity.AppShell(
                 store = s,
                 sync = sync,
                 secure = secure,
+                onOpenPair = {
+                    // A fresh choice every time; an invite already made stays
+                    // alive and is listed under Unused invites.
+                    sync.pairing.startPairing()
+                    navigator.openSyncPair()
+                },
+                onOpenAccess = navigator::openSyncAccess,
+                onBack = navigator::goBack,
+            )
+            is Screen.SyncPair -> PairScreen(
+                pairing = sync.pairing,
+                onBack = navigator::goBack,
+            )
+            is Screen.SyncAccess -> DevicesAccessScreen(
+                pairing = sync.pairing,
+                onOpenAgent = navigator::openSyncAgent,
+                onBack = navigator::goBack,
+            )
+            is Screen.SyncAgent -> AgentAccessScreen(
+                pairing = sync.pairing,
+                sessionId = screen.sessionId,
+                onSignedOut = navigator::popToSync,
                 onBack = navigator::goBack,
             )
             is Screen.Feedback -> FeedbackScreen(
@@ -131,23 +163,24 @@ internal fun MainActivity.AppShell(
     }
 
     // Crash Report dialog [app.md:61]: shown when the startup scan found
-    // reports and always-send is off. "Don't Send" is the desktop-parity
-    // permanent opt-out.
-    pendingCrashJson.value?.let { json ->
+    // reports and always-send is off. It shows the scrubbed reports and Send
+    // posts exactly those. "Don't Send" is the desktop-parity permanent opt-out
+    // and, like iOS, discards only the reports it showed.
+    pendingCrashReports.value.takeIf { it.isNotEmpty() }?.let { reports ->
         CrashReportDialog(
-            reportJson = json,
+            reportJson = reports.joinToString("\n\n") { it.report.toString() },
             onSend = { userNote, alwaysSend ->
-                pendingCrashJson.value = null
+                pendingCrashReports.value = emptyList()
                 if (alwaysSend) prefs.edit().putBoolean(Prefs.CRASH_ALWAYS_SEND, true).apply()
                 lifecycleScope.launch(Dispatchers.IO) {
-                    CrashReporter.sendAll(notesRoot, userNote)
+                    CrashReporter.sendPendingReports(reports, userNote)
                 }
             },
             onDontSend = {
-                pendingCrashJson.value = null
+                pendingCrashReports.value = emptyList()
                 prefs.edit().putBoolean(Prefs.CRASH_ENABLED, false).apply()
                 lifecycleScope.launch(Dispatchers.IO) {
-                    CrashReporter.discardAll(notesRoot)
+                    CrashReporter.discard(reports)
                 }
             },
         )

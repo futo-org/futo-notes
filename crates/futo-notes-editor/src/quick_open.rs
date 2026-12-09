@@ -36,12 +36,6 @@ pub struct QuickOpen {
     pub tables: Vec<TableDescription>,
 }
 
-/// Where the first screens of `head`, the leading bytes of a longer note,
-/// end; `None` when no cut stands.
-pub fn quick_open_cut(head: &str) -> Option<usize> {
-    shown_len(&Engine::open(&head[..parsed_len(head)?]))
-}
-
 /// The head's whole lines: through its last `\n`, so a cut never splits a
 /// CRLF or a character.
 pub(crate) fn parsed_len(head: &str) -> Option<usize> {

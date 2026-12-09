@@ -194,7 +194,7 @@ internal fun TextFirstEditorScreen(
     suspend fun renameTo(next: String): Boolean {
         val wanted = editorTitleTarget(noteId, next, store.notes.mapTo(mutableSetOf()) { it.id })
         val commit = commitEditorTitleSnapshot(noteId, wanted) { from, to ->
-            store.rename(from, to, draft = null, ownerToken = ownerToken)
+            store.rename(from, to, ownerToken = ownerToken)
         }
         if (!commit.isCommitted) {
             showToast(context, localization.localizedText("notes.title.renameFailed"))
@@ -333,7 +333,7 @@ internal fun TextFirstEditorScreen(
         val moved = CompletableDeferred<Boolean>()
         scope.launch {
             work.withLock {
-                val outcome = store.moveNote(noteId, folder, draft = null, ownerToken = ownerToken)
+                val outcome = store.moveNote(noteId, folder, ownerToken = ownerToken)
                 if (outcome is NoteMutationOutcome.Committed) {
                     noteId = outcome.value.id
                     titleField.commit(splitId(noteId).title)

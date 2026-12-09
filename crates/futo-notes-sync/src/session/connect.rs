@@ -130,7 +130,7 @@ fn canonical_collection_id(collections: Vec<Collection>) -> Option<String> {
 /// Password mode composes [`authenticate`] and [`unlock_with_password`] inside
 /// [`connect`], so a caller never has to remember the ordering. The two verbs
 /// are separate because the hosted flow authenticates once and then unlocks by
-/// a different door (vault password, recovery key, or a paired device).
+/// a different door (a recovery key or a paired device).
 pub struct AuthenticatedSession {
     /// The server address exactly as the caller gave it.
     pub server_url: String,

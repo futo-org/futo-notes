@@ -41,6 +41,35 @@ function caretPoint(x: number, y: number): [Node, number] | null {
   return point;
 }
 
+/** The browser's caret point at `x`, `y` in a line drawn in `box`. Where something over the
+ *  editor covers the line there (WebKitGTK's overlay scrollbar at its right edge, the note
+ *  menu's button at the pane's top) it takes the hit-test, so the text is asked just left of
+ *  it, as far as the line's middle: `beside` says it was. */
+function textPointBesideOverlay(
+  x: number,
+  y: number,
+  box: DOMRect,
+  dom: HTMLElement,
+): { point: [Node, number] | null; beside: boolean } {
+  let point = caretPoint(x, y);
+  let beside = false;
+  while (
+    (!point || !dom.contains(point[0])) &&
+    x > box.left + box.width / 2 &&
+    isOverlay(document.elementFromPoint(x, y), dom)
+  ) {
+    x -= 2;
+    point = caretPoint(x, y);
+    beside = true;
+  }
+  return { point, beside };
+}
+
+/** Whether `element`, the topmost at a point over the editor `dom`, is not the editor's. */
+function isOverlay(element: Element | null, dom: HTMLElement): boolean {
+  return element !== null && !dom.contains(element);
+}
+
 /** A line element's row height, viewport px. */
 function rowHeightOf(element: HTMLElement, box: DOMRect): number {
   return parseFloat(getComputedStyle(element).lineHeight) || box.height;
@@ -205,6 +234,28 @@ export class EditorHitTest {
     return { ...hit, arrival };
   }
 
+  /** From `offset`, asked left of an overlay, on past the characters the overlay covers that
+   *  still end on row `rowIndex` at or left of `x`, the press itself (End's is Infinity), not
+   *  kept inside the line: the text under the overlay is the row's, so its end is the row's. */
+  private onUnderOverlay(
+    line: { start: number; text: string },
+    rows: LineRows,
+    rowIndex: number,
+    offset: number,
+    x: number,
+  ): number {
+    const end = line.start + line.text.length;
+    while (offset < end) {
+      const code = line.text.codePointAt(offset - line.start) ?? 0;
+      const next = offset + (code > 0xffff ? 2 : 1);
+      const caret = this.view.caretSide.clientRect(next, true);
+      if (!caret || caret.left > x) break;
+      if (lineRowAt(rows, caret.top + caret.height / 2).index !== rowIndex) break;
+      offset = next;
+    }
+    return offset;
+  }
+
   /** Where a press at viewport `x`, `y` lands. A hit whose offset's ordinary caret would
    *  draw on a row below the one aimed at (right of a wrapped row) is that row's end. Only a
    *  `pointed` one on or left of a list marker lands beside it (`atomHit`): the keys keep to
@@ -234,16 +285,18 @@ export class EditorHitTest {
     const rows = rowsOf(element, box);
     const row = lineRowAt(rows, y);
     const onRow = Math.min(Math.max(y, row.top), row.bottom - 1);
-    const point = caretPoint(Math.min(Math.max(x, box.left + 1), box.right - 1), row.middle);
+    const asked = Math.min(Math.max(x, box.left + 1), box.right - 1);
+    const { point, beside } = textPointBesideOverlay(asked, row.middle, box, view.dom);
     const line = lines[index];
     if (!point || !view.dom.contains(point[0])) {
       const offset = x < box.left + box.width / 2 ? line.start : line.start + line.text.length;
       return { offset, rowEnd: false, atom: this.atomHit(index, element, x, onRow).atom };
     }
-    const answered = Math.min(
+    let answered = Math.min(
       Math.max(view.offsetOf(point[0], point[1]), line.start),
       line.start + line.text.length,
     );
+    if (beside) answered = this.onUnderOverlay(line, rows, row.index, answered, x);
     const offset = this.besidePictures(index, element, { x, y: onRow }, answered);
     const caret = view.caretSide.clientRect(offset);
     const rowEnd = !!caret && lineRowAt(rows, caret.top + caret.height / 2).index > row.index;

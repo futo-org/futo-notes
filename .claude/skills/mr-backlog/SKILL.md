@@ -90,8 +90,9 @@ first. Stacked MRs only; against main it fires for every merely-behind MR.
 Per MR: re-check `detailed_merge_status` (it flips to `checking` briefly after main moves: poll);
 run the **whole** gate in its worktree on the current head, `just check` (a subset like
 `check:arch-gate:portable` omits `toolbar-spec-check`/`title-spec-check`; hand-picked gates are how
-a branch is called green and then reddens main). There is no MR pipeline, so this is the only check
-before merging. Merge, re-fetch main, re-verify the next. Finally `just check` on merged main and
+a branch is called green and then reddens main). An MR pipeline runs only the short checks (unit tests,
+and the Rust and catalog suites when touched), so this is the only check of everything else before
+merging. Merge, re-fetch main, re-verify the next. Finally `just check` on merged main and
 report the real result. Assume suites can have side effects; if a live message went out, say so and
 clean up.
 

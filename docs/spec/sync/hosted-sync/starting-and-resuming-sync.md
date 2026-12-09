@@ -1,7 +1,8 @@
 ### Starting and resuming hosted sync
 
-- **Reaching a set-up, unlocked vault starts syncing.** Whichever door got there
-  — vault password, recovery key, or a paired device — the engine hands the vault
+- **Reaching a set-up, unlocked vault starts syncing.** Whichever way got
+  there — creating the vault and confirming its recovery key, typing a recovery
+  key, or a paired device — the engine hands the vault
   key and the session token it already holds to `SyncSession` and one ordinary
   cycle runs: the same `requestSync` path a self-hosted connect and every later
   auto-sync go through, not a second one written for hosted. The connect carries
@@ -63,6 +64,18 @@
   released. A build without the hosted flow never asks. → `hosted/vault.rs`
   `has_saved_vault`, `e2ee_hosted_has_saved_vault`, `syncServiceE2ee.ts`
   `resumeHostedSessionOnBoot`
+- **A launch finds an unconfirmed recovery key and opens its save screen.**
+  Before the saved-vault check, the shell asks Rust whether a recovery key was
+  issued and never confirmed saved (`has_unsaved_recovery_key`, a local read).
+  If so it opens Settings at Sync, where the step read shows "Save your recovery
+  key" again with the same key. The check is asked first because a create killed
+  before its vault key was kept has a key to save and no saved vault yet. The
+  cold-start sync is not held back meanwhile. On iOS the Sync sheet opens unless
+  another sheet or modal is already up; on Android the Sync screen opens.
+  → `hosted/vault/pending.rs`, `hostedSession.ts` `resumeHostedSessionOnBoot` +
+  `hostedUnsavedRecoveryKey.svelte.ts` _(desktop)_, `presentUnsavedRecoveryKey`
+  in FutoNotesApp.swift _(iOS)_, `reopenUnsavedRecoveryKey` in
+  MainActivityVault.kt _(Android)_
 - **A launch with no network leaves the vault configured and retries the
   connect on the next sync trigger _(desktop)_**, rather than reporting it
   unconfigured and skipping it until Settings is opened. The retry is the
@@ -94,7 +107,7 @@
   then fails because the device is offline still leaves the next launch resuming
   *this* vault. → `hosted/secrets.rs` `VaultSecrets::delete_sync_password`,
   `hosted/vault.rs` `connect_sync`, KeychainVaultSecretStore.swift _(iOS)_,
-  KeystoreVaultSecretStore.kt _(Android)_, `sync/password_store.rs` +
+  KeystoreVaultSecretStore.kt _(Android)_, `sync/password_store/` +
   `syncServiceE2ee.ts` `connectHostedE2ee` _(desktop)_
 
 - **Finishing hosted setup replaces a live self-hosted session.** The switch

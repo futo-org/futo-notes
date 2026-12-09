@@ -1,9 +1,7 @@
 package com.futo.notes
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import uniffi.futo_notes_ffi.FlushDisposition
 
 /** Keep a native editor's leave commit alive after its screen leaves composition. */
 fun NotesStore.launchEditorLeave(block: suspend () -> Unit): Job {
@@ -22,24 +20,6 @@ suspend fun NotesStore.awaitEditorLeaves() {
         pending.join()
     }
 }
-
-/** Persist-or-park an explicitly supplied snapshot through the generic Rust workflow. */
-suspend fun NotesStore.flushDraft(draft: PendingDraft, ownerToken: Long? = null): FlushDisposition? =
-    if (ownerToken != null && !editorDraftOwnership.owns(ownerToken)) null else try {
-        runMutationTransaction {
-            val result = withCore { core.flushDraft(draft.id, draft.base, draft.content) }
-            result.mutation?.let {
-                applyMutation(it)
-                signalLocalChange()
-            }
-            result.disposition
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        android.util.Log.e("NotesStore", "flush failed for ${draft.id}", e)
-        null
-    }
 
 fun NotesStore.claimDraftOwnership(): Long = editorDraftOwnership.claim()
 

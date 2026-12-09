@@ -50,4 +50,18 @@ struct LicenseStorageTests {
 
         #expect(storage.read() == nil)
     }
+
+    /// The recorded Buy origin lives and dies with the license: clearing the
+    /// pair (Remove, Full reset) forgets it too, so a later link cannot land
+    /// on the picker for a Buy the user no longer has.
+    @Test("clearing forgets where the last Buy started")
+    func clearingForgetsTheBuyOrigin() {
+        let storage = LicenseStorage(defaults: InMemoryLicenseDefaults())
+        storage.buyStartedInIconPicker = true
+        #expect(storage.buyStartedInIconPicker)
+
+        storage.clear()
+
+        #expect(!storage.buyStartedInIconPicker)
+    }
 }

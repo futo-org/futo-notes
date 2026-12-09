@@ -23,6 +23,7 @@
   import { createSyncManager } from '$features/sync/syncManager.svelte';
   import SyncStatusBar from '$features/sync/SyncStatusBar.svelte';
   import { currentWriteRefusal } from '$features/sync/hostedWriteRefusal.svelte';
+  import { openOnUnsavedRecoveryKeyAtLaunch } from '$features/sync/hostedUnsavedRecoveryKey.svelte';
   import { tabsStore, type OpenMode } from '$features/tabs/tabsStore.svelte';
   import { keyboard } from '$features/editor/keyboard.svelte';
   import { showGlobalToast, currentToastMessage } from '$shared/notifications/toastBus.svelte';
@@ -60,6 +61,11 @@
   // Which section Settings should reveal on open; the ambient license label is
   // the only caller that asks for one.
   let settingsSection = $state<'license' | 'sync' | null>(null);
+  // An unconfirmed recovery key found at launch: its save screen, at Sync.
+  openOnUnsavedRecoveryKeyAtLaunch(() => {
+    settingsSection = 'sync';
+    settingsOpen = true;
+  });
   let searchOpen = $state(false);
   let lastWikilinkEditor: EditorApi | undefined;
   let lastWikilinkNoteIds = '';
@@ -154,6 +160,11 @@
 
   const noteActions = createCurrentNoteActions({
     getActiveNoteId: () => session.originalId,
+    getActiveTitle: () => session.fieldTitle,
+    prepareForPrint: () =>
+      editor?.readyToPrint() ?? Promise.resolve({ links: [], restore: () => {} }),
+    getNoteSwitches: () => session.noteSwitches,
+    getPrintAttachment: () => editor?.printAttachment() ?? null,
     runWithActiveNoteLock: session.runWithSaveLock,
     showToast: showGlobalToast,
     onDeleted: (id) => pruneLocalDeletes([id]),

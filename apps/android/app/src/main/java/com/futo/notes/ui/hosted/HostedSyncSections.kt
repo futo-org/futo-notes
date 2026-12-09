@@ -12,7 +12,6 @@ import com.futo.notes.sync.hosted.manageSubscription
 import com.futo.notes.sync.hosted.rereadAccount
 import com.futo.notes.sync.hosted.managesInStore
 import com.futo.notes.sync.hosted.deleteAccount
-import com.futo.notes.sync.hosted.openDevices
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -78,20 +77,16 @@ import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
 import kotlinx.coroutines.launch
 import com.futo.notes.testhook.DebugSignIn
-import com.futo.notes.sync.hosted.backToAccount
-import com.futo.notes.sync.hosted.beginChangeVaultPassword
 import com.futo.notes.sync.hosted.cancelPairing
-import com.futo.notes.sync.hosted.changeVaultPassword
 import com.futo.notes.sync.hosted.chooseDoor
 import com.futo.notes.sync.hosted.closeScanner
-import com.futo.notes.sync.hosted.continueAfterRecoveryKey
+import com.futo.notes.sync.hosted.confirmRecoveryKeySaved
 import com.futo.notes.sync.hosted.copyRecoveryKey
 import com.futo.notes.sync.hosted.createVault
 import com.futo.notes.sync.hosted.newRecoveryKey
 import com.futo.notes.sync.hosted.openScanner
 import com.futo.notes.sync.hosted.shareRecoveryKey
 import com.futo.notes.sync.hosted.showPairingCode
-import com.futo.notes.sync.hosted.unlockWithPassword
 import com.futo.notes.sync.hosted.unlockWithRecoveryKey
 
 /**
@@ -104,7 +99,15 @@ import com.futo.notes.sync.hosted.unlockWithRecoveryKey
  * through setup and reopening land on the right step (ADR 0003, decision 3).
  */
 @Composable
-fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure: SecureStore) {
+fun ColumnScope.HostedSyncSections(
+    store: NotesStore,
+    sync: SyncManager,
+    secure: SecureStore,
+    onOpenPair: () -> Unit,
+    onOpenAccess: () -> Unit,
+    /** False while the recovery-key save screen holds the Sync screen open. */
+    onLeavableChange: (Boolean) -> Unit,
+) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
     val scope = rememberCoroutineScope()
@@ -119,7 +122,13 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
         LiveHostedSetupShell(activity) { currentLocalization.value }
     }
     val model = remember(store.rootPath) {
-        liveHostedSetupModel(store.rootPath, secure, shell, sync, HostedStoreBilling.purchase(activity))
+        liveHostedSetupModel(store.rootPath, secure, shell, sync, HostedStoreBilling.purchase(activity)).also {
+            // A connected self-hosted session opens with its rows showing, so
+            // coming back from Pair or Devices & access lands where it left.
+            if (sync.connected && sync.sessionMode == SyncManager.SessionMode.SELF_HOSTED) {
+                it.selfHostedOpen = true
+            }
+        }
     }
 
     // A Custom Tab has no dismissal callback, so leaving and returning to the
@@ -139,6 +148,12 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
     }
 
     LaunchedEffect(model) { model.load() }
+
+    val holdsScreen = model.screen == HostedScreen.RECOVERY_KEY
+    DisposableEffect(holdsScreen) {
+        onLeavableChange(!holdsScreen)
+        onDispose { onLeavableChange(true) }
+    }
 
     // A store purchase reached the server on start, or as Play reported it:
     // read the account again.
@@ -262,21 +277,11 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
         HostedScreen.PENDING_DELETION -> PendingDeletionStep(model, scope)
         HostedScreen.CHOOSE_REGION -> RegionStep(model, scope)
         HostedScreen.SUBSCRIBE -> SubscribeStep(model, scope)
-        HostedScreen.CREATE_VAULT -> VaultPasswordStep(
-            purpose = VaultPasswordPurpose.CREATE,
-            minimumLength = model.minimumVaultPasswordLength,
+        HostedScreen.CREATE_VAULT -> CreateVaultStep(
             busy = model.busy,
+            onCreate = { model.createVault() },
             scope = scope,
-        ) { vaultPassword -> model.createVault(vaultPassword) }
-        // The same screen, asking for no current secret: this device holds the
-        // vault key, and one paired by QR never knew the old password.
-        HostedScreen.CHANGE_VAULT_PASSWORD -> VaultPasswordStep(
-            purpose = VaultPasswordPurpose.CHANGE,
-            minimumLength = model.minimumVaultPasswordLength,
-            busy = model.busy,
-            scope = scope,
-            onCancel = { model.backToAccount() },
-        ) { newPassword -> model.changeVaultPassword(newPassword) }
+        )
         HostedScreen.RECOVERY_KEY -> model.recoveryKey?.let { key ->
             RecoveryKeyStep(
                 recoveryKey = key,
@@ -286,40 +291,44 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
                 onSavedChange = { model.recoveryKeySaved = it },
                 onCopy = { model.copyRecoveryKey() },
                 onShare = { model.shareRecoveryKey() },
-                onContinue = { model.continueAfterRecoveryKey() },
+                onContinue = { model.confirmRecoveryKeySaved() },
                 scope = scope,
             )
         }
         HostedScreen.UNLOCK -> UnlockStep(
             door = model.unlockDoor,
+            hasRecoveryKey = model.hasRecoveryKey,
             busy = model.busy,
             pairing = model.pairing,
             pairingPayload = model.pairingPayload,
             pairingExpiresAt = model.pairingExpiresAt,
             onDoor = { model.chooseDoor(it) },
-            onVaultPassword = { model.unlockWithPassword(it) },
             onRecoveryKey = { model.unlockWithRecoveryKey(it) },
             onShowPairingCode = { model.showPairingCode() },
             onCancelPairing = { model.cancelPairing() },
             scope = scope,
         )
-        HostedScreen.ACCOUNT -> HostedAccountCard(
-            email = model.email,
-            regionName = model.account?.region?.name,
-            billing = model.billing,
-            manageLine = manageLine(model, localization),
-            syncStatus = sync.localizedStatus(localization),
-            busy = model.busy,
-            onManage = if (model.mayOpenPortal || model.managesInStore) suspend { model.manageSubscription() } else null,
-            onManageAccount = { model.manageFutoAccount() },
-            onChangeVaultPassword = { model.beginChangeVaultPassword() },
-            onNewRecoveryKey = { model.newRecoveryKey() },
-            onScanAnotherDevice = { model.openScanner() },
-            onDevices = { model.openDevices() },
-            onDeleteAccount = { model.deleteAccount() },
-            onSignOut = { model.signOut() },
-        )
-        HostedScreen.DEVICES -> DevicesStep(model, scope)
+        HostedScreen.ACCOUNT -> {
+            // The access list says whether this server can pair at all.
+            LaunchedEffect(Unit) { sync.pairing.loadAccess() }
+            HostedAccountCard(
+                email = model.email,
+                regionName = model.account?.region?.name,
+                billing = model.billing,
+                manageLine = manageLine(model, localization),
+                syncStatus = sync.localizedStatus(localization),
+                busy = model.busy,
+                onManage = if (model.mayOpenPortal || model.managesInStore) suspend { model.manageSubscription() } else null,
+                onManageAccount = { model.manageFutoAccount() },
+                onNewRecoveryKey = { model.newRecoveryKey() },
+                onScanAnotherDevice = { model.openScanner() },
+                pairingAvailable = sync.pairing.pairingAvailable,
+                onOpenPair = onOpenPair,
+                onOpenAccess = onOpenAccess,
+                onDeleteAccount = { model.deleteAccount() },
+                onSignOut = { model.signOut() },
+            )
+        }
     }
 
     // The scanner fills the screen rather than sitting in this scrolling form:
@@ -358,8 +367,8 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
     // literally the rows a flag-off build renders, not a copy of them (parent
     // spec user story 34). The offer goes away once hosted sync is set up.
     // "Use my own server" belongs to someone who has not set hosted sync up
-    // (`settingUp`): the account card hides it, and so do the two detours off it —
-    // changing the vault password, and the replacement recovery key.
+    // (`settingUp`): the account card hides it, and so does the recovery-key
+    // save screen.
     if (settingUp) {
         Surface(
             color = c.surface,
@@ -388,7 +397,7 @@ fun ColumnScope.HostedSyncSections(store: NotesStore, sync: SyncManager, secure:
             }
         }
         if (model.selfHostedOpen) {
-            SelfHostedSyncSections(store = store, sync = sync)
+            SelfHostedSyncSections(store, sync, onOpenPair, onOpenAccess)
         }
     }
 }

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -176,6 +179,26 @@ describe('classifyVault', () => {
       `${HOME}/Documents/futo-notes`,
     ]) {
       expect(classifyVault(notesDir, context).code, notesDir).toBe('production-vault');
+    }
+  });
+
+  // A release override spelled through a symlink names a folder this candidate reports by its
+  // real path inside a worktree: it is still the user's vault.
+  it('REFUSES the real vault however the release override spells it', () => {
+    const root = mkdtempSync(join(tmpdir(), 'futo-qa-target-'));
+    try {
+      const worktree = join(root, 'worktree');
+      const notes = join(worktree, 'notes');
+      mkdirSync(notes, { recursive: true });
+      const alias = join(root, 'picked-vault');
+      symlinkSync(notes, alias);
+      const context = { ...CONTEXT, worktreeRoots: [worktree], releaseVault: [alias] };
+      for (const notesDir of [notes, join(notes, 'Projects'), `${alias}/../notes`]) {
+        expect(classifyVault(notesDir, context).code, notesDir).toBe('production-vault');
+      }
+      expect(classifyVault(join(worktree, 'other'), context).code).toBe('vault-in-worktree');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

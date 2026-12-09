@@ -3,9 +3,21 @@ mod common;
 mod unchanged_input;
 
 use futo_notes_editor::{
-    Affinity, DisplayOffset, DisplayRange, HostError, HostErrorKind, HostOperation, PortableError,
-    PortableSession, Revision, SessionToken,
+    Affinity, DisplayOffset, DisplayRange, HostAck, HostError, HostErrorKind, HostOperation,
+    HostRequest, PortableError, PortableSession, Revision, SessionToken,
 };
+
+/// The host's acknowledgement that it accepted `request` at `accepted`.
+fn host_ack(request: &HostRequest, accepted: Revision) -> HostAck {
+    HostAck {
+        token: request.token,
+        sequence: request.sequence,
+        accepted,
+        paused: false,
+        error: None,
+        relink: None,
+    }
+}
 
 fn at(start: usize, end: usize) -> DisplayRange {
     DisplayRange {
@@ -27,7 +39,7 @@ fn an_edit_shows_at_once_and_acknowledgement_only_advances_accepted() {
     assert_eq!(session.draft_text(), "plain!");
     assert_eq!(session.status().accepted, Revision(0));
     assert_eq!(session.status().outstanding, 1);
-    let ack = applied.request.accepted(Revision(1));
+    let ack = host_ack(&applied.request, Revision(1));
     assert!(session.acknowledge(ack.clone()).unwrap().is_empty());
     assert_eq!(session.status().accepted, Revision(1));
     assert_eq!(session.status().outstanding, 0);
@@ -60,10 +72,12 @@ fn several_edits_can_be_outstanding_and_each_displays_immediately() {
         .is_ok());
     page.cancel_composition(Revision(3)).unwrap();
     // One acknowledgement covers the edits it is for; later ones stay outstanding.
-    page.acknowledge(requests[1].accepted(Revision(2))).unwrap();
+    page.acknowledge(host_ack(&requests[1], Revision(2)))
+        .unwrap();
     assert_eq!(page.status().accepted, Revision(2));
     assert_eq!(page.status().outstanding, 1);
-    page.acknowledge(requests[2].accepted(Revision(3))).unwrap();
+    page.acknowledge(host_ack(&requests[2], Revision(3)))
+        .unwrap();
     assert_eq!(page.status().outstanding, 0);
 }
 
@@ -81,12 +95,12 @@ fn an_invalid_or_foreign_ack_changes_nothing() {
     let applied = page.replace(Revision(0), at(0, 0), "!").unwrap().unwrap();
     // A success ack must report exactly the edit's resulting revision.
     assert!(page
-        .acknowledge(applied.request.accepted(Revision(0)))
+        .acknowledge(host_ack(&applied.request, Revision(0)))
         .is_err());
-    let mut foreign = applied.request.accepted(Revision(1));
+    let mut foreign = host_ack(&applied.request, Revision(1));
     foreign.token = SessionToken(7);
     assert!(page.acknowledge(foreign).unwrap().is_empty());
-    let mut unknown = applied.request.accepted(Revision(1));
+    let mut unknown = host_ack(&applied.request, Revision(1));
     unknown.sequence = 99;
     assert!(page.acknowledge(unknown).unwrap().is_empty());
     assert_eq!(page.status().accepted, Revision(0));
@@ -98,7 +112,7 @@ fn an_invalid_or_foreign_ack_changes_nothing() {
 fn an_error_ack_pauses_input_but_queries_work_and_the_draft_stays_copyable() {
     let mut page = PortableSession::open(SessionToken(9), "a", Revision(0));
     let applied = page.replace(Revision(0), at(0, 0), "!").unwrap().unwrap();
-    let mut failed = applied.request.accepted(Revision(0));
+    let mut failed = host_ack(&applied.request, Revision(0));
     failed.error = Some(HostError::new(HostErrorKind::Rejected, "append failed"));
     assert!(page.acknowledge(failed).unwrap().is_empty());
     assert!(page.status().paused);
@@ -119,7 +133,8 @@ fn resume_resends_only_what_the_worker_lacks_in_order() {
     let two = page.replace(Revision(1), at(1, 1), "b").unwrap().unwrap();
     let three = page.replace(Revision(2), at(2, 2), "c").unwrap().unwrap();
     // The worker took the first edit; its reply and the other requests were lost.
-    page.acknowledge(one.request.accepted(Revision(1))).unwrap();
+    page.acknowledge(host_ack(&one.request, Revision(1)))
+        .unwrap();
     let resume = page.resume().unwrap();
     assert!(page.status().paused);
     assert_eq!(resume.sequence, 4);
@@ -128,7 +143,7 @@ fn resume_resends_only_what_the_worker_lacks_in_order() {
         page.replace(Revision(3), at(3, 3), "d"),
         Err(PortableError::Paused)
     );
-    let resent = page.acknowledge(resume.accepted(Revision(1))).unwrap();
+    let resent = page.acknowledge(host_ack(&resume, Revision(1))).unwrap();
     assert!(!page.status().paused);
     let revisions: Vec<_> = resent
         .iter()
@@ -147,13 +162,13 @@ fn resume_resends_only_what_the_worker_lacks_in_order() {
             HostOperation::Append(edit) => edit.revision,
             HostOperation::Resume => unreachable!(),
         };
-        page.acknowledge(request.accepted(revision)).unwrap();
+        page.acknowledge(host_ack(request, revision)).unwrap();
     }
     assert_eq!(page.status().outstanding, 0);
     assert_eq!(page.status().accepted, Revision(3));
     // Old numbers are gone; a late reply for one is ignored.
     assert!(page
-        .acknowledge(two.request.accepted(Revision(2)))
+        .acknowledge(host_ack(&two.request, Revision(2)))
         .unwrap()
         .is_empty());
     assert!(page.replace(Revision(3), at(3, 3), "d").is_ok());
@@ -165,12 +180,12 @@ fn resume_with_a_caught_up_worker_resends_nothing() {
     let applied = page.replace(Revision(0), at(0, 0), "!").unwrap().unwrap();
     let resume = page.resume().unwrap();
     // The append's reply was lost but the worker had it.
-    let resent = page.acknowledge(resume.accepted(Revision(1))).unwrap();
+    let resent = page.acknowledge(host_ack(&resume, Revision(1))).unwrap();
     assert!(resent.is_empty());
     assert_eq!(page.status().outstanding, 0);
     assert!(!page.status().paused);
     assert!(page
-        .acknowledge(applied.request.accepted(Revision(1)))
+        .acknowledge(host_ack(&applied.request, Revision(1)))
         .unwrap()
         .is_empty());
 }
@@ -181,7 +196,7 @@ fn a_relink_offer_is_applied_only_at_the_revision_it_was_made_for() {
     let offer = |revision| {
         let mut page = PortableSession::open(SessionToken(17), "[[old]]", Revision(0));
         let applied = page.replace(Revision(0), at(0, 0), "x").unwrap().unwrap();
-        let mut ack = applied.request.accepted(Revision(1));
+        let mut ack = host_ack(&applied.request, Revision(1));
         ack.relink = Some(RelinkOffer {
             revision: Revision(revision),
             source: "x[[new]]".into(),
@@ -240,7 +255,7 @@ fn recovered_host_pause_is_preserved_when_a_page_attaches() {
         .is_err());
     let resume = page.resume().unwrap();
     assert!(page
-        .acknowledge(resume.accepted(Revision(3)))
+        .acknowledge(host_ack(&resume, Revision(3)))
         .unwrap()
         .is_empty());
     assert!(!page.status().paused);
@@ -363,7 +378,7 @@ fn explicit_merge_adoption_mirrors_an_append_and_keeps_local_undo() {
         .unwrap()
         .unwrap();
     view.apply(edit.change);
-    page.acknowledge(edit.request.accepted(Revision(1)))
+    page.acknowledge(host_ack(&edit.request, Revision(1)))
         .unwrap();
     let adoption = page
         .adopt_merged_source(Revision(1), "REMOTE\n\nLOCAL\n")
@@ -374,12 +389,12 @@ fn explicit_merge_adoption_mirrors_an_append_and_keeps_local_undo() {
         adoption.request.operation,
         HostOperation::Append(_)
     ));
-    page.acknowledge(adoption.request.accepted(Revision(2)))
+    page.acknowledge(host_ack(&adoption.request, Revision(2)))
         .unwrap();
     let undo = page.undo(Revision(2)).unwrap().unwrap();
     view.apply(undo.change);
     assert_eq!(view.text, "REMOTE\n\nsecond\n");
-    page.acknowledge(undo.request.accepted(Revision(3)))
+    page.acknowledge(host_ack(&undo.request, Revision(3)))
         .unwrap();
     assert!(page.undo(Revision(3)).unwrap().is_none());
 }

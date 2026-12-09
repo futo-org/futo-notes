@@ -64,7 +64,7 @@ mod tests {
     fn the_baked_address_is_one_of_the_two_sanctioned_names() {
         assert!(
             HOSTED_SERVER == "https://notes.futo.cloud"
-                || HOSTED_SERVER == "https://notes-staging.apps.futo.network",
+                || HOSTED_SERVER == "https://notes-staging.futo.cloud",
             "unexpected baked hosted address: {HOSTED_SERVER}"
         );
     }

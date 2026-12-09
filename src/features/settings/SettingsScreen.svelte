@@ -79,6 +79,14 @@
   // exactly as it shipped, so a release build before launch cannot regress a
   // self-hosted user (ADR 0003, decision 13).
   const hostedSync = hostedSyncEnabled() ? createHostedSyncSettings() : null;
+  // On open, and again whenever a hosted step settles or starts waiting on the
+  // browser: sign-in, sign-out and cancel change which secrets this device holds.
+  $effect(() => {
+    void hostedSync?.screen;
+    void hostedSync?.busy;
+    void hostedSync?.waiting;
+    sync.refreshSecretStorage();
+  });
 
   // Opening Settings *at* a section: the ambient license label and the status
   // bar's "Sync paused". Scrolled after mount, so the dialog still opens at its
@@ -115,7 +123,12 @@
       'CloseSettings',
       {},
       () => {
-        if (!canClose()) return puppetRefusal(409, 'a reset or sync connection is in progress');
+        if (!canClose()) {
+          return puppetRefusal(
+            409,
+            'a reset, a sync connection or an unconfirmed recovery key is in progress',
+          );
+        }
         close();
         return undefined;
       },
@@ -151,8 +164,10 @@
     };
   }
 
+  // The recovery-key save screen has no way out but confirming the key is
+  // saved, and Settings closing would be one.
   function canClose(): boolean {
-    return !resetting && !sync.connecting;
+    return !resetting && !sync.connecting && hostedSync?.screen !== 'recoveryKey';
   }
 
   function close(): void {
@@ -272,6 +287,7 @@
         class="settings-close"
         aria-label={localizedText('settings.closeAccessibilityLabel')}
         onclick={close}
+        disabled={!canClose()}
       >
         ×
       </button>

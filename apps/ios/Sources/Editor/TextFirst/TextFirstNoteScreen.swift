@@ -12,7 +12,7 @@ struct TextFirstNoteScreen: View {
     @Environment(\.reportVisibleNote) private var reportVisibleNote
     @Environment(\.shellHandoff) private var shellHandoff
 
-    @State private var noteId: String
+    @State var noteId: String
     @State var titleField: String
     @State var titleDuplicate = false
     @State var controller: TextFirstEditorController?
@@ -22,16 +22,17 @@ struct TextFirstNoteScreen: View {
     /// How deep in the navigation path this screen sat when it last appeared (it is the top
     /// then). With its route alone a screen covered by a push of a note opened under the
     /// same id would think it was still on top and never leave.
-    @State private var depth = 0
+    @State var depth = 0
+    @State var peerDeletedTarget: String?
     /// Bumped whenever this screen leaves, so an open that was still waiting for a claim can
     /// tell the screen it started on is gone.
     @State private var openTicket = 0
     @State private var confirmDiscard = false
-    @State private var showRename = false
+    @State var showRename = false
     @State private var screenHeight: CGFloat = 0
     @State private var renameField = ""
-    @State private var showMove = false
-    @State private var showDeleteConfirm = false
+    @State var showMove = false
+    @State var showDeleteConfirm = false
     @State var actionBusy = false
     @State var actionTask: Task<Void, Never>?
     /// Heights of the views stacked under the editor, which it keeps its last lines above.
@@ -40,7 +41,7 @@ struct TextFirstNoteScreen: View {
     @Binding var navPath: [Route]
 
     let autoFocus: Bool
-    private let originalId: String
+    let originalId: String
 
     init(noteId: String, autoFocus: Bool, navPath: Binding<[Route]>) {
         _noteId = State(initialValue: noteId)
@@ -223,6 +224,10 @@ struct TextFirstNoteScreen: View {
             #endif
             if ownerToken == 0 { ownerToken = store.claimDraftOwnership() }
             reportVisibleNote?(originalId, noteId)
+            closePeerDeletedNote(appearing: true)
+        }
+        .onChange(of: showMove || showRename || showDeleteConfirm) { _, covered in
+            if !covered { closePeerDeletedNote(appearing: true) }
         }
         #if FUTO_DEBUG_BUILD
             .onChange(of: noteId) { _, id in PuppetVerbs.shared.openNote = id }
@@ -235,12 +240,21 @@ struct TextFirstNoteScreen: View {
             _ in checkpointInBackground()
         }
         .onReceive(store.$localTreeChange) { summary in
-            guard let summary, let controller, !leaving else { return }
+            guard let summary, !leaving else { return }
             let change = OpenNoteChange(summary: summary)
+            if let pending = peerDeletedTarget, let renamed = change.renamed[pending] {
+                peerDeletedTarget = change.deletedIds.contains(renamed) ? renamed : nil
+            }
+            let target = change.renamed[noteId] ?? noteId
+            if change.deletedIds.contains(target) {
+                peerDeletedTarget = target
+                closePeerDeletedNote()
+            }
+            guard let controller, !leaving else { return }
             // The engine has already moved the attachment for a rename pair; the checkpoint
             // reports where it is (also when its save fails), so the screen follows.
             if change.affects(noteId) || change.renamed.values.contains(noteId) {
-                controller.noteChangedOutside()
+                controller.noteChangedOutside { closePeerDeletedNote() }
             }
         }
         .onReceive(store.$notes) { _ in controller?.refreshNoteIds() }
@@ -314,6 +328,8 @@ struct TextFirstNoteScreen: View {
                 made = try TextFirstEditorController(noteId: id, session: session)
                 show(made)
             }
+            closePeerDeletedNote()
+            guard !leaving else { return }
             made.refreshNoteIds()
             #if FUTO_DEBUG_BUILD
                 if let path = ProcessInfo.processInfo.environment["FUTO_TF_STEADY_LOG"] {
@@ -378,6 +394,7 @@ struct TextFirstNoteScreen: View {
     /// The attachment moved (a peer's rename, a parked conflict): the screen is now that note.
     private func adopt(_ id: String) {
         guard id != noteId else { return }
+        if peerDeletedTarget != id { peerDeletedTarget = nil }
         titleField = TextFirstTitle.fieldText(titleField, from: noteId, to: id)
         noteId = id
         reportVisibleNote?(originalId, id)
@@ -419,7 +436,7 @@ struct TextFirstNoteScreen: View {
     }
 
     /// The user confirmed losing the unsaved edits: end the attachment and go back.
-    private func discardDraft() {
+    func discardDraft() {
         guard let controller else { return }
         leaving = true
         openTicket += 1

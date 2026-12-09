@@ -22,7 +22,15 @@ test('desktop language selection applies immediately', async ({ page }) => {
   await languagePickerTrigger.click();
   const languageOptions = page.getByRole('listbox', { name: 'Language' });
   await expect(languageOptions).toBeVisible();
-  await expect(languageOptions.getByRole('option')).toHaveText(['System', 'English', '简体中文']);
+  await expect(languageOptions.getByRole('option')).toHaveText([
+    'System',
+    'English',
+    'Français',
+    'Deutsch',
+    '한국어',
+    '简体中文',
+    'Español',
+  ]);
   await expect(languageOptions.getByRole('option').first()).toHaveAttribute(
     'aria-selected',
     'true',
@@ -43,7 +51,8 @@ test('desktop language selection applies immediately', async ({ page }) => {
   await expect(languagePickerTrigger).toHaveAccessibleName('Language English');
 
   await languagePickerTrigger.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
 
   await expect(page).toHaveTitle(/FUTO 笔记/);
@@ -60,7 +69,11 @@ test('desktop language selection applies immediately', async ({ page }) => {
   await expect(localizedLanguageOptions.getByRole('option')).toHaveText([
     '跟随系统',
     'English',
+    'Français',
+    'Deutsch',
+    '한국어',
     '简体中文',
+    'Español',
   ]);
   await page.getByRole('option', { name: '跟随系统' }).click();
 

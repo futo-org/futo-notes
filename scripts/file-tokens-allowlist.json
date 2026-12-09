@@ -14,10 +14,6 @@
       "reason": "Append-only log written by the papercuts CLI and union-merged across branches (.gitattributes); one file is the format."
     },
     {
-      "path": "assets/images/logo.svg",
-      "reason": "Exported vector artwork; path data, not authored text."
-    },
-    {
       "path": "assets/images/app-icons/android/dark-reversed.svg",
       "reason": "Exported vector artwork; path data, not authored text."
     },
@@ -63,6 +59,22 @@
     },
     {
       "path": "languages/en.json",
+      "reason": "One JSON file per language tag is the catalog contract (languages/README.md, catalog.schema.json)."
+    },
+    {
+      "path": "languages/de.json",
+      "reason": "One JSON file per language tag is the catalog contract (languages/README.md, catalog.schema.json)."
+    },
+    {
+      "path": "languages/es.json",
+      "reason": "One JSON file per language tag is the catalog contract (languages/README.md, catalog.schema.json)."
+    },
+    {
+      "path": "languages/fr.json",
+      "reason": "One JSON file per language tag is the catalog contract (languages/README.md, catalog.schema.json)."
+    },
+    {
+      "path": "languages/ko.json",
       "reason": "One JSON file per language tag is the catalog contract (languages/README.md, catalog.schema.json)."
     },
     {

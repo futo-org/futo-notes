@@ -211,6 +211,16 @@ export const TOOLBAR_GROUPS: ToolbarItem[][] = [
     },
   ],
   [
+    // An empty table of a header row and two body rows of three columns at
+    // the caret: desktop's `/table` slash item.
+    {
+      id: 'table',
+      localizationPath: 'editor.toolbar.table',
+      sfSymbol: 'tablecells',
+      material: 'table',
+      when: 'always',
+      action: EXEC,
+    },
     {
       id: 'camera',
       localizationPath: 'editor.toolbar.takePhoto',

@@ -2,7 +2,7 @@
 
 # ── Desktop (Tauri) ──
 
-# Desktop dev on any OS (forces Wayland on Linux; Vite port: `just ports`); `--fake-update[=X.Y.Z]` simulates an update banner.
+# Desktop dev on any OS (XWayland on Linux unless FUTO_DEV_WAYLAND=1; Vite port: `just ports`); `--fake-update[=X.Y.Z]` simulates an update banner; `--log` keeps the log `just desktop-logs` reads.
 tauri-dev *args:
   node scripts/tauri-dev.mjs "$@"
 
@@ -15,15 +15,19 @@ desktop-chrome-preview:
   @node --input-type=module -e 'import { webPort } from "./scripts/lib/slot.mjs"; console.log(`Desktop chrome: http://localhost:${webPort()}/tests/fixtures/desktop-chrome/index.html`)'
   pnpm run dev
 
-# Build the desktop AppImage/bundle for this platform.
-tauri-build:
+# Build the desktop AppImage/bundle for this platform; extra args go to `cargo tauri build`, run in apps/tauri.
+tauri-build *args:
   pnpm run build
   # NO_STRIP: linuxdeploy's strip can't read newer binutils' AppImages locally; see justfile-notes.md.
-  cd apps/tauri && NO_STRIP=true cargo tauri build
+  cd apps/tauri && NO_STRIP=true cargo tauri build "$@"
 
 # Read the desktop instance journal (JSONL); native shells don't journal yet.
 journal *args:
   @node scripts/journal.mjs "$@"
+
+# Print this checkout's latest `just tauri-dev --log` run (Rust log lines + [webview] console); --follow streams it.
+desktop-logs *args:
+  @node scripts/desktop-logs.mjs "$@"
 
 # Desktop smoke test: launches an isolated debug app and vault, never the real one.
 test-desktop-smoke:

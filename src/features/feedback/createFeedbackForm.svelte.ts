@@ -5,19 +5,20 @@ import { ImageTooLargeError, normalizeFeedbackImage } from './normalizeImage';
 import { submitFeedback } from './submitFeedback';
 
 const DRAFT_KEY = 'futo_feedback_draft';
+const EMAIL_KEY = 'futo_feedback_email';
 
-function loadDraftMessage(): string {
+function loadSaved(key: string): string {
   try {
-    return window.localStorage.getItem(DRAFT_KEY) ?? '';
+    return window.localStorage.getItem(key) ?? '';
   } catch {
     return '';
   }
 }
 
-function saveDraftMessage(message: string): void {
+function saveOrClear(key: string, value: string): void {
   try {
-    if (message.trim()) window.localStorage.setItem(DRAFT_KEY, message);
-    else window.localStorage.removeItem(DRAFT_KEY);
+    if (value.trim()) window.localStorage.setItem(key, value);
+    else window.localStorage.removeItem(key);
   } catch {
     return;
   }
@@ -26,13 +27,22 @@ function saveDraftMessage(message: string): void {
 export const MAX_ATTACHMENTS = 3;
 const MAX_MESSAGE_LENGTH = 10_000;
 
+// The crashlog server's rule, copied in each shell (drift-registry
+// `feedback-email-pattern`) so Send never meets a 400 for the address.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LENGTH = 254;
+
+const isValidEmail = (email: string) =>
+  email.length <= MAX_EMAIL_LENGTH && EMAIL_PATTERN.test(email);
+
 interface Attachment {
   bytes: ArrayBuffer;
   previewUrl: string;
 }
 
 export function createFeedbackForm(onsent: () => void) {
-  let message = $state(loadDraftMessage());
+  let message = $state(loadSaved(DRAFT_KEY));
+  let email = $state(loadSaved(EMAIL_KEY));
   let attachments = $state<Attachment[]>([]);
   let sending = $state(false);
   let error = $state('');
@@ -41,7 +51,12 @@ export function createFeedbackForm(onsent: () => void) {
 
   function setMessage(value: string): void {
     message = value.slice(0, MAX_MESSAGE_LENGTH);
-    saveDraftMessage(message);
+    saveOrClear(DRAFT_KEY, message);
+  }
+
+  function setEmail(value: string): void {
+    email = value;
+    saveOrClear(EMAIL_KEY, email);
   }
 
   function revokeAll(): void {
@@ -83,17 +98,23 @@ export function createFeedbackForm(onsent: () => void) {
 
   async function send(): Promise<void> {
     if (!canSend) return;
+    const replyTo = email.trim();
+    if (replyTo && !isValidEmail(replyTo)) {
+      error = localizedText('feedback.emailInvalid');
+      return;
+    }
     sending = true;
     error = '';
     try {
       await submitFeedback({
         message: message.trim(),
+        email: replyTo || undefined,
         images: attachments.map((attachment) => attachment.bytes),
       });
       revokeAll();
       attachments = [];
       message = '';
-      saveDraftMessage('');
+      saveOrClear(DRAFT_KEY, '');
       onsent();
     } catch (cause) {
       error = localizedText('feedback.sendFailed', {
@@ -107,6 +128,9 @@ export function createFeedbackForm(onsent: () => void) {
   return {
     get message() {
       return message;
+    },
+    get email() {
+      return email;
     },
     get attachments() {
       return attachments;
@@ -124,6 +148,7 @@ export function createFeedbackForm(onsent: () => void) {
       return attachments.length < MAX_ATTACHMENTS;
     },
     setMessage,
+    setEmail,
     attachImages,
     removeAttachment,
     send,

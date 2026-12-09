@@ -80,6 +80,7 @@ internal class TextFirstController(
         ))
         view.onTableCell = { start, end, seq -> engine?.selectDisplayRange(start, end, seq) {} }
         view.tableTouch.hooks.missing = { rowStart, column, seq -> engine?.openMissingCell(rowStart, column, seq) {} }
+        view.tableTouch.hooks.below = { engine?.let { view.requestFocus(); view.showKeyboard(); it.openLineAfterFinalTable() } }
         view.clipboard.onCopyRefused = { onClipboardRefused() }
         // A field of the note holding the keyboard (a cell, a code block's name or language) keeps a hold its own.
         view.liftAllowed = { opened && cellView == null && view.codeTouch.headerField.openField == null && !screenFieldFocused() }

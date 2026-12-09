@@ -72,7 +72,8 @@ import com.futo.notes.sync.hosted.sendVaultKey
  *
  * A device with no camera, or one whose camera this app may not use, is not a
  * dead end: it says so and points at the door that is still open — typing the
- * vault password on the device being set up (ADR 0003, decision 5).
+ * recovery key on the device being set up, after issuing a new one here if it
+ * was lost (ADR 0003, decision 5).
  *
  * The CAMERA permission is asked for **here**, as this screen opens, and
  * nowhere earlier: the moment of use is the only moment the request explains

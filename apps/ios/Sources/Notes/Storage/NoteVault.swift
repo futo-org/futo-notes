@@ -34,6 +34,13 @@ actor NoteVault {
         core.readForEditor(id: id)
     }
 
+    /// A crash report with this vault's user data replaced by placeholders; nil means skip it,
+    /// never show or send the unscrubbed text. Walks the vault read-only, so it does not queue
+    /// on this actor ahead of bootstrap, note opens and saves; call it off the main thread.
+    nonisolated func scrubCrashReport(_ reportJson: String) -> String? {
+        core.scrubCrashReport(reportJson: reportJson)
+    }
+
     /// A long note's first screens (nil for a short one).
     nonisolated func quickOpenView(_ read: EditorNoteRead) -> EditorQuickView? {
         core.quickOpenView(read: read)
@@ -78,21 +85,6 @@ actor NoteVault {
     {
         try requireGeneration(epoch)
         return try core.flushDraft(id: id, base: base, content: content)
-    }
-
-    func saveDraftAs(_ draft: PendingDraft, wantedId: String, epoch: UInt64) throws -> NoteMutation
-    {
-        try requireGeneration(epoch)
-        return try core.saveDraftAs(
-            id: draft.id, wantedId: wantedId, base: draft.base, content: draft.content
-        )
-    }
-
-    func moveDraft(_ draft: PendingDraft, folder: String, epoch: UInt64) throws -> NoteMutation {
-        try requireGeneration(epoch)
-        return try core.moveDraft(
-            id: draft.id, folder: folder, base: draft.base, content: draft.content
-        )
     }
 
     func createNote(title: String, folder: String, epoch: UInt64) throws -> NoteMutation {

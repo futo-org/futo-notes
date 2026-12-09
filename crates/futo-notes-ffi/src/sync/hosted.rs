@@ -23,11 +23,11 @@ use secrets::ShellSecrets;
 pub use secrets::VaultSecretStore;
 pub use types::{
     hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri, hosted_return_uri,
-    hosted_server_url, hosted_subscription_product_id, min_vault_password_length,
-    probe_sign_in_flow, Account, AccountDeletion, AccountUsage, BillingRails, BillingSource,
-    BillingStatus, DeviceSession, EntitlementOutcome, HostedDistribution, HostedPortalSurface,
-    HostedPurchaseSurface, HostedSession, PairingCode, PairingOutcome, PairingRequest, Region,
-    RevokeOutcome, SetupStep, SignInFlow,
+    hosted_server_url, hosted_subscription_product_id, probe_sign_in_flow, Account,
+    AccountDeletion, AccountUsage, BillingRails, BillingSource, BillingStatus, EntitlementOutcome,
+    HostedDistribution, HostedPortalSurface, HostedPurchaseSurface, HostedSession, PairingCode,
+    PairingOutcome, PairingRequest, RecoveryKeyToSave, Region, RevokeOutcome, SetupStep,
+    SignInFlow,
 };
 
 /// One hosted setup attempt.
@@ -149,21 +149,9 @@ impl HostedSetupClient {
         off_caller(async move { Ok(self.setup.restore_account().await?.into()) }).await
     }
 
-    /// Every device signed in to this account.
-    pub async fn sessions(self: Arc<Self>) -> Result<Vec<DeviceSession>, HostedError> {
-        off_caller(async move {
-            Ok(self
-                .setup
-                .sessions()
-                .await?
-                .into_iter()
-                .map(Into::into)
-                .collect())
-        })
-        .await
-    }
-
-    /// Signs a device out; this device's own session signs this device out.
+    /// Removes a device or an agent from Devices & access on the hosted
+    /// service (list it with `SyncClient.access_list`). This device's own
+    /// session signs this device out, exactly as `sign_out` does.
     pub async fn revoke_session(
         self: Arc<Self>,
         sync: Arc<SyncClient>,
@@ -230,36 +218,22 @@ impl HostedSetupClient {
 
     /// Which screen to show right now. Safe to call on a cold start, before
     /// anything else: a device that finished setup answers `Ready` and is
-    /// never asked for a password again.
+    /// never asked for anything again.
     pub async fn current_step(self: Arc<Self>) -> Result<SetupStep, HostedError> {
         off_caller(async move { Ok(self.setup.current_step().await?.into()) }).await
     }
 
-    /// Creates the vault and answers with its recovery key, formatted for the
-    /// save screen. **This is the only time it exists** — nothing here keeps a
-    /// copy, and a second call is refused.
-    pub async fn create_vault(
-        self: Arc<Self>,
-        vault_password: String,
-    ) -> Result<String, HostedError> {
-        off_caller(async move { Ok(self.setup.create_vault(&vault_password).await?) }).await
+    /// Creates the vault. No password: the engine makes the vault key and a
+    /// recovery key, and keeps the recovery key in the secret store until the
+    /// person confirms saving it. Read the step next; it is `SaveRecoveryKey`,
+    /// and `recovery_key_to_save` has the key. A second call is refused.
+    pub async fn create_vault(self: Arc<Self>) -> Result<(), HostedError> {
+        off_caller(async move { Ok(self.setup.create_vault().await?) }).await
     }
 
-    pub async fn unlock_with_vault_password(
-        self: Arc<Self>,
-        vault_password: String,
-    ) -> Result<(), HostedError> {
-        off_caller(async move {
-            Ok(self
-                .setup
-                .unlock_with_vault_password(&vault_password)
-                .await?)
-        })
-        .await
-    }
-
-    /// A mistyped character is reported as a typo without anything leaving the
-    /// device.
+    /// Either version of recovery key: 14 groups of 4, or the 7 groups of 4
+    /// earlier builds handed out. A mistyped character is reported as a typo
+    /// without anything leaving the device.
     pub async fn unlock_with_recovery_key(
         self: Arc<Self>,
         typed: String,
@@ -267,25 +241,49 @@ impl HostedSetupClient {
         off_caller(async move { Ok(self.setup.unlock_with_recovery_key(&typed).await?) }).await
     }
 
-    /// Sets a new vault password, from the account card. Asks for no current
-    /// secret: this device already holds the vault key, and a device paired by
-    /// QR never knew the old password. The vault key itself does not change,
-    /// so every other device carries on untouched.
+    /// Issues a new recovery key, from the account card. **The old key stops
+    /// working.** Like `create_vault` it answers nothing: read the step next;
+    /// it is `SaveRecoveryKey`, and `recovery_key_to_save` has the key with
+    /// `replaces_old` set. The vault key does not change, so every other
+    /// device carries on untouched.
     ///
     /// `VaultKeyChangedElsewhere` means another device re-wrapped in between;
     /// nothing was overwritten, and calling this again lands.
-    pub async fn change_vault_password(
-        self: Arc<Self>,
-        new_password: String,
-    ) -> Result<(), HostedError> {
-        off_caller(async move { Ok(self.setup.change_vault_password(&new_password).await?) }).await
+    pub async fn new_recovery_key(self: Arc<Self>) -> Result<(), HostedError> {
+        off_caller(async move { Ok(self.setup.new_recovery_key().await?) }).await
     }
 
-    /// Issues a new recovery key and answers with it, for the same save screen
-    /// the wizard uses. **The old key stops working**, and like `create_vault`
-    /// nothing here keeps a copy of what it returns.
-    pub async fn new_recovery_key(self: Arc<Self>) -> Result<String, HostedError> {
-        off_caller(async move { Ok(self.setup.new_recovery_key().await?) }).await
+    /// The recovery key the save screen shows, or `None` when there is none.
+    /// Read from the secret store, with no request.
+    ///
+    /// **Never log the record:** the generated Kotlin `toString` and Swift
+    /// `description` print the key.
+    pub async fn recovery_key_to_save(
+        self: Arc<Self>,
+    ) -> Result<Option<RecoveryKeyToSave>, HostedError> {
+        off_caller(async move {
+            Ok(self
+                .setup
+                .recovery_key_to_save()
+                .await?
+                .map(RecoveryKeyToSave::from))
+        })
+        .await
+    }
+
+    /// The person ticked "I saved my recovery key" and continued: forget the
+    /// key. Nothing can show it again. Read the step next. Succeeds when there
+    /// is nothing to confirm.
+    pub async fn confirm_recovery_key_saved(self: Arc<Self>) -> Result<(), HostedError> {
+        off_caller(async move { Ok(self.setup.confirm_recovery_key_saved().await?) }).await
+    }
+
+    /// Whether this device holds a recovery key the person has not confirmed
+    /// saving, read from the secret store with **no request**. Ask it at a
+    /// cold start, after restoring the session; when it is `true`, open the
+    /// hosted sync screen, whose step is then `SaveRecoveryKey`.
+    pub async fn has_unsaved_recovery_key(self: Arc<Self>) -> Result<bool, HostedError> {
+        off_caller(async move { Ok(self.setup.has_unsaved_recovery_key().await?) }).await
     }
 
     /// Hands this device's hosted secrets to the sync engine, so cycles can

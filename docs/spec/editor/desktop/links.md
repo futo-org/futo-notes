@@ -12,6 +12,15 @@ and draws as the engine's label.
   as well (`[**bo**ld](u)`). A link typed by hand draws as one as soon as the engine reads it as
   one. → src/features/editor/desktop/lineLinks.ts `classedRuns`, desktopLinks.css,
   tests/desktop-editor-link-stories.mjs
+- A link or web address is drawn as an anchor holding its destination as written, with no
+  address of the page's to follow: on screen the context menu over one offers no address to
+  open, and drawing one asks the engine nothing. Only while an export prints does an anchor
+  whose destination opens outside the app (the engine's `external_link_url`) carry that
+  destination as its address, so the PDF links it; a note link, any other destination and a
+  wikilink never do. It looks, edits and selects as any other link, is never a Tab stop and
+  never starts a link drag. The page never follows an anchor: a click, Mod+click, a middle
+  click or Enter on one is the editor's own press below. → lineSegments.ts `createSegment`,
+  `anchorsForPrint`, linkPress.ts `listenForAnchors`, lineSegments.test.ts, linkPress.test.ts
 - A wikilink shows the engine's label (the shortest unique suffix of the note id it resolves
   to: `[[Projects/Roadmap]]` shows "Roadmap") in the link colour with a dashed underline, its
   brackets hidden, no background. One that resolves to no note, or to several, shows its target

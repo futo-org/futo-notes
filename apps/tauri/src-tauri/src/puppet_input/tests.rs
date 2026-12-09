@@ -260,3 +260,56 @@ fn a_hover_is_one_move_with_no_button_held_and_stays_inside_the_view() {
     assert!(steps(&pointer(r#"{"kind":"hover","x":5,"y":6,"button":"right"}"#)).is_err());
     assert!(steps(&pointer(r#"{"kind":"hover","x":5,"y":6,"hold":0.5}"#)).is_err());
 }
+
+#[test]
+fn a_point_scaled_to_the_widget_stays_in_its_css_pixel_and_in_the_view() {
+    // At 1.6, CSS 213 is widget 340.8: 340 would read back as 212.5, the pixel above.
+    assert_eq!(widget_coordinate(213.0, 1.6, 1280.0), 341.0);
+    // Unscaled points pass through untouched, fractions and all.
+    assert_eq!(widget_coordinate(699.5, 1.0, 1200.0), 699.5);
+    // The last CSS fraction of the view rounds back inside it, not onto its edge.
+    assert_eq!(widget_coordinate(799.9, 1.6, 1280.0), 1279.0);
+    // The nearest whole pixel the page reads inside the same CSS pixel: 100.9 is widget
+    // 161.44; 162 would read as 101.25, 161 reads as 100.625.
+    assert_eq!(widget_coordinate(100.9, 1.6, 1280.0), 161.0);
+    // A drag taken past an edge stays past it, either side.
+    assert_eq!(widget_coordinate(840.0, 1.6, 1280.0), 1344.0);
+    assert_eq!(widget_coordinate(-0.1, 1.6, 1280.0), -1.0);
+}
+
+#[test]
+fn a_first_click_near_the_last_press_waits_out_the_double_click_time() {
+    let at = std::time::Instant::now();
+    let last = Some(Press {
+        at,
+        x: 100.0,
+        y: 200.0,
+        right: false,
+        interval: Duration::from_millis(400),
+        reach: 3.0,
+    });
+    let first = |json: &str| steps(&pointer(json)).unwrap()[0];
+    let later = at + Duration::from_millis(250);
+    // A drag back from where the last one began, a quarter second on: its press waits.
+    let back = first(r#"{"kind":"drag","x":101,"y":200,"x2":50,"y2":300}"#);
+    assert_eq!(
+        first_click_wait(last, &back, later),
+        Duration::from_millis(155)
+    );
+    // Not once the time is out, nor beyond the distance, with the other button, or for a
+    // press that is meant to be a click's second.
+    assert_eq!(
+        first_click_wait(last, &back, at + Duration::from_millis(500)),
+        Duration::ZERO
+    );
+    let far = first(r#"{"kind":"click","x":100,"y":210}"#);
+    assert_eq!(first_click_wait(last, &far, later), Duration::ZERO);
+    let right = first(r#"{"kind":"click","x":100,"y":200,"button":"right"}"#);
+    assert_eq!(first_click_wait(last, &right, later), Duration::ZERO);
+    let double = Step {
+        count: 2,
+        ..first(r#"{"kind":"click","x":100,"y":200}"#)
+    };
+    assert_eq!(first_click_wait(last, &double, later), Duration::ZERO);
+    assert_eq!(first_click_wait(None, &back, later), Duration::ZERO);
+}

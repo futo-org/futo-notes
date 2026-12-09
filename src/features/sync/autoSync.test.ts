@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   notifyNoteChanged: vi.fn(),
   whenSyncCredentialsSettled: vi.fn(),
   syncStopReason: vi.fn(),
+  refreshNetworkLink: vi.fn(),
   settleCredentials: () => {},
   listen: vi.fn(),
   unlisten: vi.fn(),
@@ -28,6 +29,8 @@ vi.mock('./syncServiceE2ee', () => ({
   notifyNoteChanged: mocks.notifyNoteChanged,
   whenSyncCredentialsSettled: mocks.whenSyncCredentialsSettled,
 }));
+
+vi.mock('./networkLink', () => ({ refreshNetworkLink: mocks.refreshNetworkLink }));
 
 vi.mock('./syncErrorClassification', () => ({
   syncStopReason: mocks.syncStopReason,
@@ -75,6 +78,7 @@ describe('autoSync polling cadence', () => {
     mocks.stopLiveSync.mockResolvedValue(undefined);
     mocks.notifyNoteChanged.mockResolvedValue(undefined);
     mocks.syncStopReason.mockReturnValue(null);
+    mocks.refreshNetworkLink.mockResolvedValue(true);
     mocks.whenSyncCredentialsSettled.mockReturnValue(
       new Promise<void>((resolve) => {
         mocks.settleCredentials = resolve;
@@ -104,6 +108,23 @@ describe('autoSync polling cadence', () => {
     await vi.advanceTimersByTimeAsync(45_000);
 
     expect(mocks.syncE2eeAuto).toHaveBeenCalledTimes(3);
+  });
+
+  // Wi-Fi off with Tailscale up: navigator.onLine stays true, so only the
+  // OS's link answer can say offline — and it labels, it never skips a cycle.
+  it('says offline before a cycle when no real network link is up, still runs it, and clears it when the link returns', async () => {
+    mocks.refreshNetworkLink.mockResolvedValue(false);
+    const cb = { ...callbacks(), onOfflineChange: vi.fn() };
+    startAutoSync(cb);
+    mocks.settleCredentials();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(cb.onOfflineChange).toHaveBeenLastCalledWith(true);
+    expect(mocks.syncE2eeAuto).toHaveBeenCalledTimes(1);
+
+    mocks.refreshNetworkLink.mockResolvedValue(true);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(cb.onOfflineChange).toHaveBeenLastCalledWith(false);
   });
 
   it('backs off polling while live sync is connected', async () => {

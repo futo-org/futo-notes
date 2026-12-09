@@ -62,6 +62,56 @@
             #expect(h.controller.findModel.total == 0 && h.controller.find.marks.isEmpty)
         }
 
+        @Test(arguments: [30, 500], [false, true])
+        func aDistantMatchIsVisibleAfterOneStep(sections: Int, thenEditing: Bool) async throws {
+            let source = (1...sections).map {
+                "## Section \($0)\nParagraph \($0) contains **detail** and checkpoint-\($0).\n"
+            }.joined(separator: "\n")
+            let h = TextFirstHarness(source)
+            #expect(await h.until { h.controller.styledThrough >= h.controller.mirrorLength })
+            h.tv.resignFirstResponder()
+            let container = TextFirstEditorContainer(textView: h.tv)
+            container.frame = CGRect(x: 0, y: 0, width: 390, height: 700)
+            h.window.addSubview(container)
+            container.layoutIfNeeded()
+            // The query owns the keyboard; SwiftUI clips the note above the find bar.
+            container.frame.size.height = 330
+            container.layoutIfNeeded()
+            h.controller.openFind()
+            h.controller.setFindQuery("checkpoint-\(sections)")
+            h.controller.stepFind(forward: true)
+            if thenEditing {
+                // Focusing the found selection adds the formatting toolbar above the keyboard.
+                h.tv.becomeFirstResponder()
+                container.frame.size.height -= 56
+                container.layoutIfNeeded()
+                h.controller.format(.bold)
+                h.controller.undo()
+                h.controller.redo()
+            }
+            h.tv.layoutIfNeeded()
+            let match = try #require(h.controller.find.marks.first)
+            #expect(h.controller.engineSelection == match)
+            let start = try #require(
+                h.tv.position(from: h.tv.beginningOfDocument, offset: match.location))
+            let end = try #require(h.tv.position(from: start, offset: match.length))
+            let range = try #require(h.tv.textRange(from: start, to: end))
+            let rect = h.tv.convert(h.tv.firstRect(for: range), to: container)
+            #expect(!rect.isNull && !rect.isEmpty)
+            #expect(
+                rect.minY >= 0 && rect.maxY <= container.bounds.height,
+                "match \(rect) outside \(container.bounds), offset \(h.tv.contentOffset), content \(h.tv.contentSize)"
+            )
+            let point = h.tv.convert(CGPoint(x: rect.midX, y: rect.midY), from: container)
+            let hit = try #require(h.tv.closestPosition(to: point))
+            let offset = h.tv.offset(from: h.tv.beginningOfDocument, to: hit)
+            #expect(match.location <= offset && offset <= NSMaxRange(match))
+            let inset = h.tv.adjustedContentInset
+            let maximum = max(
+                -inset.top, h.tv.contentSize.height - h.tv.bounds.height + inset.bottom)
+            #expect(h.tv.contentOffset.y >= -inset.top && h.tv.contentOffset.y <= maximum)
+        }
+
         @Test func editsKeepTheBarOpenAndMarksFollowTheText() async {
             let h = TextFirstHarness(Self.note)
             h.controller.openFind()

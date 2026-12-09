@@ -31,3 +31,21 @@ internal fun TextFirstEditText.holdInsideSelectionWithItsMenu(): Boolean {
     heldInsideSelection = true
     return true
 }
+
+/**
+ * A hold or a double tap on the right half of an object (a wikilink) finds no word at the object's end, and the platform
+ * selects the line break after it: a range for which Android's smart-selection animation finds no box where the object
+ * fills its row. Android's text classification then runs on that range, and a tap before it answered made the platform
+ * animate the stale range and crash ("Center point is not inside any of the rectangles!", crash #1876). The press was on
+ * the object, so it selects the object.
+ */
+internal fun TextFirstEditText.selectObjectForItsLineBreak() {
+    val a = selectionStart
+    val b = selectionEnd
+    if (a <= 0 || b <= a) return
+    val e = editableText ?: return
+    val selected = e.subSequence(a, b).toString()
+    if (selected != "\n" && selected != "\r\n") return
+    val atom = e.getSpans(a - 1, a, TfAtom::class.java).firstOrNull { e.getSpanEnd(it) == a && it !is TfTableDelimiter } ?: return
+    setSelection(e.getSpanStart(atom), a)
+}

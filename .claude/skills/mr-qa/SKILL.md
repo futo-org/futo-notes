@@ -15,8 +15,9 @@ Provisioning, safety, evidence, ledgers and teardown: `.claude/skills/verify/ref
 **One `app-qa` leg per (non-draft MR x platform), all launched concurrently.** A pass over nine MRs
 that spawned two agents failed even if its verdicts were right: nothing fresh looked at the rest.
 Only drafts and static-only MRs (docs, CI config, no runtime code) are exempt; those get
-`just check` in their worktree plus a review against AGENTS.md M11-M16, no device legs. Merge
-requests get no pipeline, so a CI change first runs on main: confirm there that its job ran and passed.
+`just check` in their worktree plus a review against AGENTS.md M11-M16, no device legs. A merge
+request pipeline runs only the short checks, so most of a CI change first runs on main: confirm
+there that its job ran and passed.
 
 Give each leg one MR on one platform, pinned to Sonnet. Two MRs in one agent misattributed one MR's
 failure to the other, and a session-limit death then costs one leg, not the pass. Hand fixes to
@@ -97,7 +98,8 @@ SHIP requires all of:
 - No confirmed HIGH Codex finding unfixed.
 - Coverage matched the diff: an `apps/ios` MR whose iOS leg was impossible is NO SHIP.
 - GitLab can merge it: no conflicts, no unresolved threads, not a draft.
-- `just check` passes in its worktree on that head sha (there is no MR pipeline).
+- `just check` passes in its worktree on that head sha (an MR pipeline runs only the short
+  checks).
 
 **The only permitted holds** are AGENTS.md §11's stop-and-ask list (keys, trust boundary, CRITICAL
 guards, publishing, sync payload or `AppState` schema). Report those as **SHIP (needs your merge)**
@@ -110,7 +112,8 @@ otherwise leave the finding as an MR comment.
 
 ## Attributing a red CI job
 
-Red CI shows on main after a merge or in a release pipeline. "Probably infra" and "it went red
+An MR pipeline runs only the short checks, so most red CI shows on main after a merge or in a
+release pipeline. "Probably infra" and "it went red
 after this merge" are both not evidence: tally the failing scenario across recent main pipelines
 (`glab api "projects/futo-notes%2Ffuto-notes/pipelines?per_page=50"`). The same assertion failing
 across merges that did not touch it is a broken gate or flake; failing first on one merge and on

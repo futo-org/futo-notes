@@ -57,8 +57,14 @@ Match the symptom before inventing a novel diagnosis. Fixes follow AGENTS.md M11
   blocking or the reverse.
 - `test:audit` is `allow_failure` and outside `release:gate.needs` on purpose.
   Yellow is fine only if its log has no `AUDIT-DID-NOT-RUN` line.
-- Merge requests get no pipeline (`workflow:`). A suite that must run before a release gets a
-  default-branch `changes:` rule, not an MR rule.
+- A merge request pipeline runs `test` always, plus `test:rust:workspace` and
+  `test:localization-audit` when their `changes:` paths are in the MR; builds, Playwright, Mac and
+  Android jobs never do, so the author still runs `just check`. It uses the MR branch's CI config
+  and is not on the branch ref: find it with `glab api "projects/:id/merge_requests/<iid>/pipelines"`
+  and wait on its ID or head sha. A job with no `rules:`, or a rule with no `if:`, can start in an
+  MR pipeline (`scripts/ci-main-push-pipeline.test.mjs` fails if any but those three can). Add an
+  MR rule to another job only after measuring the pipeline stays under five minutes; a suite that
+  must run before a release gets a default-branch `changes:` rule.
 - A job that must run in a release lists `- !reference [.release-rules, rules]`; a job that stamps
   or publishes the version `needs` `check:release-notes` and reads `$RELEASE_TAG`, never
   `$CI_COMMIT_TAG` (a release pipeline has no tag; it now means prerelease tags only).
@@ -70,8 +76,9 @@ Match the symptom before inventing a novel diagnosis. Fixes follow AGENTS.md M11
 - A pipeline that ends `READY TO SHIP` has exercised every build and test job. Publish jobs first
   run for real after `ship`: run their `scripts/*` locally against fixtures, never with real store
   or registry credentials (that publishes).
-- A numeric prerelease tag (`v1.9.0-4`) runs every build plus `release:gate` and the internal
-  release, no store publish (tagging is ask-first). `release:internal` creates a GitLab Release:
+- A numeric prerelease tag (`v1.9.0-4`) runs every build plus `release:gate`, the internal
+  release and an internal TestFlight upload (`publish:ios:prerelease`), no other store publish
+  (tagging is ask-first). `release:internal` creates a GitLab Release:
   confirm it still passes `--released-at 2000-01-01`, or it takes over `releases/permalink/latest`,
   the production updater URL; afterwards check that permalink still resolves to the stable version.
 - Updater path: `node scripts/release-build.mjs e2e` rehearses build, sign, serve, verify with

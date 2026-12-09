@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,7 +61,7 @@ internal fun PlateLetterhead(card: LicenseCardModel, storedKey: String?, reveale
         color = c.plateAccent,
     )
     Text(
-        localization.localizedText("license.card.productName").uppercase(),
+        localization.localizedText("app.name").uppercase(),
         style = FutoType.plateName,
         color = c.textPrimary,
     )
@@ -124,11 +126,15 @@ internal fun PlateAsk(
 }
 
 /** Every control on the plate that is not the one filled button, in Rust's order. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlateLinks(actions: List<LicenseAction>, onAct: (LicenseAction) -> Unit) {
     if (actions.isEmpty()) return
     val localization = LocalLocalization.current
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+    // A flow, not a Row: when the labels together are wider than the plate (German
+    // "Schlüssel verloren?" at a large font scale) the last link drops to its own
+    // line instead of being squeezed and clipped on its left edge.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
         for (action in actions) {
             PlateLink(label = localization.localizedText(action.catalogPath()), onClick = { onAct(action) })
         }

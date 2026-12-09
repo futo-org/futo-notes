@@ -15,6 +15,10 @@ const engine = vi.hoisted(() => {
     entitled: false,
     hasVault: false,
     unlocked: false,
+    /** A recovery key issued and not yet confirmed saved. */
+    unsavedKey: null as string | null,
+    replacesOld: false,
+    hasRecoveryKey: true,
     calls: [] as string[],
     /** URLs handed out, so a test can prove the wait ended on the real poll. */
     checkoutVisited: false,
@@ -34,12 +38,13 @@ const hostedMocks = vi.hoisted(() => ({
   beginHostedCheckout: vi.fn(),
   awaitHostedEntitled: vi.fn(),
   createHostedVault: vi.fn(),
-  unlockWithVaultPassword: vi.fn(),
+  recoveryKeyToSave: vi.fn(),
+  confirmRecoveryKeySaved: vi.fn(),
+  newRecoveryKey: vi.fn(),
   unlockWithRecoveryKey: vi.fn(),
   awaitHostedSignIn: vi.fn(),
   hostedAccount: vi.fn(),
   hostedBillingStatus: vi.fn(),
-  hostedSessions: vi.fn(),
   deleteHostedAccount: vi.fn(),
   restoreHostedAccount: vi.fn(),
   revokeHostedSession: vi.fn(),
@@ -64,6 +69,8 @@ vi.mock('./syncServiceE2ee', () => ({
 vi.mock('./autoSync', () => ({ requestSync: syncMocks.requestSync }));
 
 const SERVER = 'http://127.0.0.1:4242';
+const KEY = '40GJ-48S4-4MK2-EA19-58NJ-RB9E-5WR3-2CHK-6GTK-CDSR-74X3-PF1X-7RZG-A04G';
+const NEW_KEY = '0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000';
 
 function currentStep(): SetupStepOutput {
   if (!engine.signedIn) return { kind: 'signIn' };
@@ -71,7 +78,8 @@ function currentStep(): SetupStepOutput {
   if (!engine.region) return { kind: 'chooseRegion' };
   if (!engine.hasVault && !engine.entitled) return { kind: 'subscribe' };
   if (!engine.hasVault) return { kind: 'createVault' };
-  if (!engine.unlocked) return { kind: 'unlock' };
+  if (engine.unsavedKey) return { kind: 'saveRecoveryKey' };
+  if (!engine.unlocked) return { kind: 'unlock', hasRecoveryKey: engine.hasRecoveryKey };
   return { kind: 'ready' };
 }
 
@@ -125,11 +133,20 @@ function wireEngine() {
     engine.calls.push('createVault');
     engine.hasVault = true;
     engine.unlocked = true;
-    return 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345';
+    engine.unsavedKey = KEY;
+    engine.replacesOld = false;
   });
-  hostedMocks.unlockWithVaultPassword.mockImplementation(async () => {
-    engine.calls.push('unlockWithVaultPassword');
-    engine.unlocked = true;
+  hostedMocks.recoveryKeyToSave.mockImplementation(async () =>
+    engine.unsavedKey ? { recoveryKey: engine.unsavedKey, replacesOld: engine.replacesOld } : null,
+  );
+  hostedMocks.confirmRecoveryKeySaved.mockImplementation(async () => {
+    engine.calls.push('confirmRecoveryKeySaved');
+    engine.unsavedKey = null;
+  });
+  hostedMocks.newRecoveryKey.mockImplementation(async () => {
+    engine.calls.push('newRecoveryKey');
+    engine.unsavedKey = NEW_KEY;
+    engine.replacesOld = true;
   });
   hostedMocks.unlockWithRecoveryKey.mockImplementation(async () => {
     engine.calls.push('unlockWithRecoveryKey');
@@ -230,6 +247,9 @@ function resetEngine(): void {
     entitled: false,
     hasVault: false,
     unlocked: false,
+    unsavedKey: null,
+    replacesOld: false,
+    hasRecoveryKey: true,
     calls: [],
     checkoutVisited: false,
     signInVisited: false,
@@ -247,13 +267,15 @@ describe('testHostedSync: the wizard', () => {
   it('runs the no-vault shape to a first sync, choosing a region and paying in a browser', async () => {
     const hook = await freshModule();
 
-    const account = await withBrowser(hook, () =>
-      hook.testConnectHosted({ serverUrl: SERVER, vaultPassword: 'a long enough password' }),
-    );
+    const account = await withBrowser(hook, () => hook.testConnectHosted({ serverUrl: SERVER }));
 
-    expect(engine.calls).toEqual(['chooseRegion:us-east', 'createVault']);
+    expect(engine.calls).toEqual([
+      'chooseRegion:us-east',
+      'createVault',
+      'confirmRecoveryKeySaved',
+    ]);
     expect(hook.getHostedProgress().opened).toEqual([`${SERVER}/checkout/c1`]);
-    expect(hook.getHostedProgress().recoveryKey).toBe('ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345');
+    expect(hook.getHostedProgress().recoveryKey).toBe(KEY);
     expect(account.step).toBe('ready');
     expect(account.email).toBe('person@example.test');
     expect(account.region).toBe('us-east');
@@ -261,33 +283,55 @@ describe('testHostedSync: the wizard', () => {
     expect(syncMocks.requestSync).toHaveBeenCalledTimes(1);
   });
 
-  it('runs the vault-exists shape by vault password, with no subscribe step', async () => {
+  it('stops on the save screen with the key read and unconfirmed; the next connect confirms it', async () => {
+    Object.assign(engine, { region: true, entitled: true });
+    const hook = await freshModule();
+
+    const stopped = await hook.testConnectHosted({
+      serverUrl: SERVER,
+      stopAtStep: 'saveRecoveryKey',
+    });
+    expect(stopped.step).toBe('saveRecoveryKey');
+    expect(hook.getHostedProgress().recoveryKey).toBe(KEY);
+    expect(engine.calls).toEqual(['createVault']);
+    expect(syncMocks.connectHostedE2ee).not.toHaveBeenCalled();
+
+    const ready = await hook.testConnectHosted({ serverUrl: SERVER });
+    expect(ready.step).toBe('ready');
+    expect(hook.getHostedProgress().recoveryKey).toBe(KEY);
+    expect(engine.calls).toEqual(['createVault', 'confirmRecoveryKeySaved']);
+  });
+
+  it('runs the vault-exists shape by recovery key, the default door, with no subscribe step', async () => {
     Object.assign(engine, { hasVault: true, region: true });
     const hook = await freshModule();
 
     const account = await withBrowser(hook, () =>
-      hook.testConnectHosted({ serverUrl: SERVER, vaultPassword: 'a long enough password' }),
+      hook.testConnectHosted({ serverUrl: SERVER, recoveryKey: KEY }),
     );
 
-    expect(engine.calls).toEqual(['unlockWithVaultPassword']);
-    expect(hook.getHostedProgress().opened).toEqual([]);
+    expect(engine.calls).toEqual(['unlockWithRecoveryKey']);
     expect(hostedMocks.beginHostedCheckout).not.toHaveBeenCalled();
     expect(account.step).toBe('ready');
   });
 
-  it('runs the vault-exists shape by recovery key', async () => {
-    Object.assign(engine, { hasVault: true, region: true });
+  it('refuses the recovery-key door for a vault that has no recovery key', async () => {
+    Object.assign(engine, { hasVault: true, region: true, hasRecoveryKey: false });
     const hook = await freshModule();
 
-    await withBrowser(hook, () =>
-      hook.testConnectHosted({
-        serverUrl: SERVER,
-        door: 'recoveryKey',
-        recoveryKey: 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345',
-      }),
+    await expect(hook.testConnectHosted({ serverUrl: SERVER, recoveryKey: KEY })).rejects.toThrow(
+      /no recovery key; pair it instead/,
     );
+    expect(engine.calls).toEqual([]);
+  });
 
-    expect(engine.calls).toEqual(['unlockWithRecoveryKey']);
+  it('a new recovery key is read from the save screen and confirmed', async () => {
+    Object.assign(engine, { region: true, entitled: true, hasVault: true, unlocked: true });
+    const hook = await freshModule();
+
+    expect(await hook.testNewRecoveryKey()).toBe(NEW_KEY);
+    expect(engine.calls).toEqual(['newRecoveryKey', 'confirmRecoveryKeySaved']);
+    expect(engine.unsavedKey).toBeNull();
   });
 });
 
@@ -299,11 +343,9 @@ describe('testHostedSync: sign-in, the account and the banner', () => {
     Object.assign(engine, { region: true, hasVault: true });
     const hook = await freshModule();
 
-    await withBrowser(hook, () =>
-      hook.testConnectHosted({ serverUrl: SERVER, vaultPassword: 'a long enough password' }),
-    );
+    await withBrowser(hook, () => hook.testConnectHosted({ serverUrl: SERVER, recoveryKey: KEY }));
 
-    expect(engine.calls).toEqual(['beginSignIn', 'unlockWithVaultPassword']);
+    expect(engine.calls).toEqual(['beginSignIn', 'unlockWithRecoveryKey']);
     expect(hook.getHostedProgress().opened).toEqual([`${SERVER}/api/auth/oidc/start?state=s`]);
     expect(hook.getHostedProgress().openUrl).toBeNull();
   });
@@ -336,12 +378,13 @@ describe('testHostedSync: sign-in, the account and the banner', () => {
     expect(account.step).toBe('ready');
   });
 
-  it('refuses to create a vault it was given no password for', async () => {
+  it('refuses to unlock a vault it was given no recovery key for', async () => {
+    Object.assign(engine, { region: true, hasVault: true });
     const hook = await freshModule();
 
-    await expect(
-      withBrowser(hook, () => hook.testConnectHosted({ serverUrl: SERVER })),
-    ).rejects.toThrow(/vaultPassword is required/);
+    await expect(hook.testConnectHosted({ serverUrl: SERVER })).rejects.toThrow(
+      /needs recoveryKey/,
+    );
   });
 
   it('publishes a pairing code as a string and syncs once the key arrives', async () => {

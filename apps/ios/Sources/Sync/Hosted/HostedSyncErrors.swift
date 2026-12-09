@@ -62,13 +62,6 @@ func hostedErrorMessage(_ error: Error) -> LocalizedMessage {
         return LocalizedMessage("sync.hosted.errors.vaultAlreadyExists")
     case .NoVault:
         return LocalizedMessage("sync.hosted.errors.noVault")
-    case .VaultPasswordTooShort(let minimum):
-        return LocalizedMessage(
-            "sync.hosted.errors.vaultPasswordTooShort",
-            arguments: ["minimum": minimum]
-        )
-    case .WrongVaultPassword:
-        return LocalizedMessage("sync.hosted.errors.wrongVaultPassword")
     case .RecoveryKeyFormat:
         return LocalizedMessage("sync.hosted.errors.recoveryKeyFormat")
     case .RecoveryKeyTypo:

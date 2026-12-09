@@ -190,10 +190,10 @@ export async function listPendingCrashLogs(): Promise<string[]> {
   }
 }
 
-export async function readCrashLog(filename: string): Promise<CrashReport> {
-  const data = await getFS().readAppData(`${CRASHLOGS_DIR}/${filename}`);
-  if (!data) throw new Error(`Crash log not found: ${filename}`);
-  return JSON.parse(data);
+/** The report file's text as written, unscrubbed: read it only through
+ * `loadPendingReports`. Null when the file is gone. */
+export async function readCrashLog(filename: string): Promise<string | null> {
+  return getFS().readAppData(`${CRASHLOGS_DIR}/${filename}`);
 }
 
 export async function deleteCrashLog(filename: string): Promise<void> {

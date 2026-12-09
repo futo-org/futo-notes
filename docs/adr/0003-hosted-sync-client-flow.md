@@ -4,6 +4,11 @@
 > moves hosted sync to the regional service that will launch (OIDC sign-in, regions, store
 > billing). Until the maintainer approves it, this record stands as written; the client already
 > follows ADR 0014.
+>
+> **Amended by [ADR 0015](0015-hosted-vaults-have-no-password.md)**: hosted vaults have no vault
+> password. Where this record says vault password (the flow, decisions 4, 5, 7 and 10, and the
+> unlock doors), read the recovery key and QR pairing instead. Decision 6 changed too: new
+> recovery keys are 256 bits, 56 symbols in 14 groups. "No type-back" stands.
 
 The hosted service signs people in with "Log in with FUTO" — OIDC against FUTO's account
 provider, Clerk since 2026-12-01 (this record was written when the server brokered Zitadel

@@ -166,6 +166,15 @@ impl VaultSecretStore for StubSecrets {
     fn set_fresh_sign_in(&self, _due: bool) -> Result<(), SecretStoreError> {
         Ok(())
     }
+    fn pending_recovery_key(&self) -> Result<Option<String>, SecretStoreError> {
+        Ok(None)
+    }
+    fn set_pending_recovery_key(&self, _pending: String) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn delete_pending_recovery_key(&self) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
     fn delete_sync_password(&self) -> Result<(), SecretStoreError> {
         Ok(())
     }
@@ -181,14 +190,132 @@ fn a_stored_key_of_the_wrong_length_is_refused() {
         .contains("expected 32"));
 }
 
-/// The length rule is the engine's, so a shell's Continue button and Rust
-/// cannot disagree about what a long-enough vault password is.
+/// The two steps a shell branches on to show the save screen and the unlock
+/// doors reach it with what they carry.
 #[test]
-fn the_minimum_vault_password_length_comes_from_the_engine() {
-    assert_eq!(
-        min_vault_password_length(),
-        sync::MIN_VAULT_PASSWORD_CHARS as u32
-    );
+fn the_recovery_key_steps_map_through() {
+    assert!(matches!(
+        SetupStep::from(sync::SetupStep::SaveRecoveryKey),
+        SetupStep::SaveRecoveryKey
+    ));
+    for has_recovery_key in [true, false] {
+        assert!(matches!(
+            SetupStep::from(sync::SetupStep::Unlock { has_recovery_key }),
+            SetupStep::Unlock { has_recovery_key: carried } if carried == has_recovery_key
+        ));
+    }
+}
+
+/// A shell's store keeps the record the engine wrote and hands it back
+/// verbatim; the save screen survives a restart only if that round trip
+/// through the adapter holds. None of it needs the network.
+#[tokio::test]
+async fn the_recovery_key_to_save_round_trips_through_a_shell_store() {
+    let pending = Arc::new(std::sync::Mutex::new(None));
+    let client = HostedSetupClient::at(
+        "http://127.0.0.1:9".into(),
+        Box::new(PendingOnly(Arc::clone(&pending))),
+    )
+    .expect("client");
+    assert!(!Arc::clone(&client)
+        .has_unsaved_recovery_key()
+        .await
+        .expect("read"));
+    assert!(Arc::clone(&client)
+        .recovery_key_to_save()
+        .await
+        .expect("read")
+        .is_none());
+
+    *pending.lock().unwrap() =
+        Some(r#"{"key":"0000-0000-0000-0000","replaces_old":true}"#.to_owned());
+    assert!(Arc::clone(&client)
+        .has_unsaved_recovery_key()
+        .await
+        .expect("read"));
+    let to_save = Arc::clone(&client)
+        .recovery_key_to_save()
+        .await
+        .expect("read")
+        .expect("a key to save");
+    assert_eq!(to_save.recovery_key, "0000-0000-0000-0000");
+    assert!(to_save.replaces_old);
+
+    Arc::clone(&client)
+        .confirm_recovery_key_saved()
+        .await
+        .expect("confirm");
+    assert_eq!(*pending.lock().unwrap(), None);
+}
+
+/// A store that keeps only the recovery key to save.
+struct PendingOnly(Arc<std::sync::Mutex<Option<String>>>);
+impl VaultSecretStore for PendingOnly {
+    fn vault_key(&self) -> Result<Option<Vec<u8>>, SecretStoreError> {
+        Ok(None)
+    }
+    fn set_vault_key(&self, _key: Vec<u8>) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn delete_vault_key(&self) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn session_token(&self) -> Result<Option<String>, SecretStoreError> {
+        Ok(None)
+    }
+    fn set_session_token(&self, _token: String) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn delete_session_token(&self) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn storage_refresh_token(&self) -> Result<Option<String>, SecretStoreError> {
+        Ok(None)
+    }
+    fn set_storage_refresh_token(&self, _token: String) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn delete_storage_refresh_token(&self) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn vault_account(&self) -> Result<Option<String>, SecretStoreError> {
+        Ok(None)
+    }
+    fn set_vault_account(&self, _user_id: String) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn delete_vault_account(&self) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn pending_sign_in(&self) -> Result<Option<String>, SecretStoreError> {
+        Ok(None)
+    }
+    fn set_pending_sign_in(&self, _pending: String) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn delete_pending_sign_in(&self) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn fresh_sign_in(&self) -> Result<bool, SecretStoreError> {
+        Ok(false)
+    }
+    fn set_fresh_sign_in(&self, _due: bool) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+    fn pending_recovery_key(&self) -> Result<Option<String>, SecretStoreError> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+    fn set_pending_recovery_key(&self, pending: String) -> Result<(), SecretStoreError> {
+        *self.0.lock().unwrap() = Some(pending);
+        Ok(())
+    }
+    fn delete_pending_recovery_key(&self) -> Result<(), SecretStoreError> {
+        *self.0.lock().unwrap() = None;
+        Ok(())
+    }
+    fn delete_sync_password(&self) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
 }
 
 /// Issue #279: a sheet dismissed after the shell's call but before the

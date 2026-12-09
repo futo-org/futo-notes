@@ -4,23 +4,26 @@
 use super::accounts::{redirect_uri, this_account, DEVICE_NAME};
 use super::*;
 
-/// A region is chosen once. A second choice — another device, or a retry
-/// after a lost answer — is not an error: the account comes back with the
-/// region it actually has.
+/// A region is chosen once, for the user, by the first step read after
+/// sign-in. A later choice — another device, or a retry after a lost answer —
+/// is not an error: the account comes back with the region it actually has.
 pub async fn a_region_is_chosen_once(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = signed_in_device(base, &secrets).await;
     assert_eq!(
         phone.current_step().await.expect("step"),
-        SetupStep::ChooseRegion
+        SetupStep::Subscribe,
+        "no step asks for a region"
     );
-    let regions = phone.regions().await.expect("regions");
-    let first = phone
-        .choose_region(&regions[0].id)
+    let chosen = phone
+        .account()
         .await
-        .expect("choose a region");
-    let chosen = first.region.expect("a region").id;
+        .expect("account")
+        .region
+        .expect("a region was chosen")
+        .id;
 
+    let regions = phone.regions().await.expect("regions");
     let again = phone
         .choose_region(&regions.last().expect("a region").id)
         .await
@@ -115,7 +118,12 @@ pub async fn stub_a_purge_that_started_cannot_be_restored(base: &str) {
 /// Revoking another device signs it out and leaves this one alone; revoking
 /// this device's own session signs this device out the way sign-out does.
 pub async fn revoking_a_device_signs_it_out(base: &str) {
-    let (phone_secrets, laptop, laptop_secrets) = a_vault_and_a_new_device(base).await;
+    let TwoDevices {
+        first_secrets: phone_secrets,
+        laptop,
+        secrets: laptop_secrets,
+        ..
+    } = a_vault_and_a_new_device(base).await;
     let phone = reopened(base, &phone_secrets);
     let laptop_session = laptop
         .sessions()
@@ -209,9 +217,14 @@ pub async fn a_sign_in_to_another_account_is_refused_while_the_vault_key_is_held
 /// every token, leaves the notes on disk, and lets the device sign in to a
 /// different account from scratch.
 pub async fn a_revoked_device_forgets_its_vault_and_signs_in_to_another_account(base: &str) {
-    let (phone_secrets, laptop, laptop_secrets) = a_vault_and_a_new_device(base).await;
+    let TwoDevices {
+        first_secrets: phone_secrets,
+        laptop,
+        secrets: laptop_secrets,
+        recovery_key,
+    } = a_vault_and_a_new_device(base).await;
     laptop
-        .unlock_with_vault_password(VAULT_PASSWORD)
+        .unlock_with_recovery_key(&recovery_key)
         .await
         .expect("the laptop unlocks");
     let laptop_session = laptop

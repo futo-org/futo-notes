@@ -1,0 +1,20 @@
+{
+  "concept": "feedback-email-pattern",
+  "description": "The feedback return-email rule (no whitespace, one @, a dot after it, at most 254 UTF-16 units) is checked before Send in each shell so a typo gets a message instead of an HTTP 400. The crashlog server (its own repo, `EMAIL_PATTERN` in schemas.ts) owns the rule and re-validates every submission.",
+  "lockStatus": "unlocked",
+  "note": "Change the pattern or the cap in all three copies and in the crashlog server together. A drifted shell copy costs a generic send error, never a bad row.",
+  "copies": [
+    {
+      "location": "src/features/feedback/createFeedbackForm.svelte.ts",
+      "pattern": "EMAIL_PATTERN"
+    },
+    {
+      "location": "apps/ios/Sources/Feedback/FeedbackSubmission.swift",
+      "pattern": "emailPattern"
+    },
+    {
+      "location": "apps/android/app/src/main/java/com/futo/notes/FeedbackSubmission.kt",
+      "pattern": "EMAIL_PATTERN"
+    }
+  ]
+}

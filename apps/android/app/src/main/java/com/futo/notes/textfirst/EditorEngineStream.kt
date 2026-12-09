@@ -23,26 +23,6 @@ internal object OpenSlices {
     const val REACH_BACK_CHARS = 120_000
     /** Between slices, so touches and scrolls are served in the gaps. */
     const val GAP_MS = 16L
-    /** How far past its target a slice may run to reach a blank line. */
-    private const val REACH = 10
-    private const val BLANK_LINE = "\n\n"
-
-    /**
-     * Where a slice starting at [from] ends: just after the line before the
-     * first blank line past [chars], else the end of the text. A blank line
-     * ends every block that spans lines (a table, a paragraph, an inline
-     * mark), so no block is cut in two: the engine reports a table only from
-     * the slice it starts in, and a cut table would never be styled. A text
-     * with no blank line within reach keeps whole lines.
-     */
-    fun sliceEnd(text: StringBuilder, from: Int, chars: Int): Int {
-        val target = from + chars
-        if (target >= text.length) return text.length
-        val blank = text.indexOf(BLANK_LINE, target - 1)
-        if (blank >= 0 && blank + 1 - target <= chars * REACH) return blank + 1
-        val line = text.indexOf("\n", target)
-        return if (line < 0) text.length else line + 1
-    }
 }
 
 /** True while the view shows less than the whole note. */
@@ -67,7 +47,7 @@ internal fun EditorEngine.showNextRenderSlice() {
     try {
         if (renderWork.stylesPending) {
             val from = renderWork.styleStart
-            val end = minOf(renderWork.styleEnd, OpenSlices.sliceEnd(mirror.text, from, OpenSlices.NEXT_CHARS))
+            val end = minOf(renderWork.styleEnd, mirror.sliceEnd(from, OpenSlices.NEXT_CHARS))
             val window = planStyleWindow(from, end)
             renderWork.styleStart = end
             postRenderUpdate(UiUpdate(
@@ -87,7 +67,7 @@ internal fun EditorEngine.showNextSlice(chars: Int = OpenSlices.NEXT_CHARS, forc
     if (session == null) return
     if (closed || !streaming || mirror.overlay != null || !force && renderWork.awaitingUi) return
     val from = tailStart()
-    val end = OpenSlices.sliceEnd(mirror.text, from, chars)
+    val end = mirror.sliceEnd(from, chars)
     try {
         val window = planStyleWindow(from, end)
         tailLength = mirror.text.length - end
@@ -109,7 +89,7 @@ internal fun EditorEngine.resetViewProgressively(edits: List<TextEdit> = emptyLi
     check(mirror.overlay == null)
     handler.removeCallbacks(tailRunnable)
     renderWork.reset()
-    val shown = OpenSlices.sliceEnd(mirror.text, 0, OpenSlices.FIRST_CHARS + through)
+    val shown = mirror.sliceEnd(0, OpenSlices.FIRST_CHARS + through)
     tailLength = mirror.text.length - shown
     postUpdate(edits, listOf(planStyleWindow(0, shown)), reset = mirror.text.substring(0, shown), sourceChanged = sourceChanged, preserveScroll = true, paced = true)
 }

@@ -16,6 +16,8 @@ struct HostedSyncSections: View {
     /// own: whether the last completed cycle's writes were refused.
     @ObservedObject private var sync: SyncManager
     @Environment(\.localization) private var localization
+    @EnvironmentObject private var pairing: PairingModel
+    @EnvironmentObject private var navigation: AppNavigation
     @State private var confirmingForget = false
 
     init(notesRoot: String, store: NotesStore, sync: SyncManager) {
@@ -39,6 +41,14 @@ struct HostedSyncSections: View {
             bannerSection
 
             Section { stepContent }
+
+            // The same Access group the self-hosted screen has; on hosted
+            // Devices & access is also where this account's devices are
+            // listed and signed out.
+            if model.screen == .account && sync.connected && sync.sessionMode == .hosted {
+                PairingAccessSection()
+                    .task { await pairing.refresh(serverURL: model.serverURL) }
+            }
 
             // Self-hosting is unchanged and stays available. The disclosed
             // panel is literally the sections a flag-off build renders, not a
@@ -74,6 +84,11 @@ struct HostedSyncSections: View {
         }
         .puppetVerbs { puppetVerbs }
         .task { await model.load() }
+        // The save screen holds the sheet open until the key is confirmed saved.
+        .onChange(of: model.screen, initial: true) {
+            navigation.syncSheetLocked = model.screen == .recoveryKey
+        }
+        .onDisappear { navigation.syncSheetLocked = false }
         // The refused cycle may have ended long before this screen opened, and
         // may end again while it is open; both must reach the banner.
         .onAppear { model.writeRefusal = sync.lastWriteRefusal }
@@ -82,6 +97,9 @@ struct HostedSyncSections: View {
         // the launch listener: read the account again.
         .onReceive(NotificationCenter.default.publisher(for: .hostedBillingChanged)) { _ in
             Task { await model.checkSubscription() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .hostedSessionChanged)) { _ in
+            Task { await model.refreshStep() }
         }
     }
 
@@ -238,22 +256,7 @@ struct HostedSyncSections: View {
             }
             .disabled(model.busy)
         case .createVault:
-            VaultPasswordStepView(
-                purpose: .create,
-                minimumLength: model.minimumVaultPasswordLength,
-                busy: model.busy,
-                onSubmit: { await model.createVault(vaultPassword: $0) }
-            )
-        case .changeVaultPassword:
-            // The same screen, asking for no current secret: this device holds
-            // the vault key, and one paired by QR never knew the old password.
-            VaultPasswordStepView(
-                purpose: .change,
-                minimumLength: model.minimumVaultPasswordLength,
-                busy: model.busy,
-                onSubmit: { await model.changeVaultPassword($0) },
-                onCancel: { await model.backToAccount() }
-            )
+            CreateVaultStepView(busy: model.busy, onCreate: { await model.createVault() })
         case .recoveryKey:
             if let recoveryKey = model.recoveryKey {
                 RecoveryKeyStepView(
@@ -263,18 +266,18 @@ struct HostedSyncSections: View {
                     busy: model.busy,
                     onCopy: { model.copyRecoveryKey() },
                     onShare: { model.shareRecoveryKey() },
-                    onContinue: { await model.continueAfterRecoveryKey() }
+                    onContinue: { await model.confirmRecoveryKeySaved() }
                 )
             }
         case .unlock:
             UnlockStepView(
                 door: model.unlockDoor,
+                hasRecoveryKey: model.unlockHasRecoveryKey,
                 busy: model.busy,
                 pairing: model.pairing,
                 pairingPayload: model.pairingPayload,
                 pairingExpiresAt: model.pairingExpiresAt,
                 onChooseDoor: { model.chooseDoor($0) },
-                onVaultPassword: { await model.unlockWithPassword($0) },
                 onRecoveryKey: { await model.unlockWithRecoveryKey($0) },
                 onShowPairingCode: { await model.showPairingCode() },
                 onCancelPairing: { model.cancelPairing() }
@@ -289,15 +292,11 @@ struct HostedSyncSections: View {
                 busy: model.busy,
                 onManage: model.managesInStore ? { await model.manageSubscription() } : nil,
                 onManageAccount: { model.manageFutoAccount() },
-                onChangeVaultPassword: { model.beginChangeVaultPassword() },
                 onNewRecoveryKey: { await model.newRecoveryKey() },
                 onScan: { model.openScanner() },
-                onDevices: { await model.openDevices() },
                 onDeleteAccount: { await model.deleteAccount() },
                 onSignOut: { await model.signOut() }
             )
-        case .devices:
-            DevicesView(model: model)
         }
     }
 

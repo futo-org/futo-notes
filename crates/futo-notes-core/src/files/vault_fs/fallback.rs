@@ -129,6 +129,7 @@ pub(super) fn read_optional(root: &Path, relative: &str) -> Result<Option<Vec<u8
         Err(e) => Err(e.to_string()),
     }
 }
+#[cfg(test)]
 pub(super) fn open_optional(root: &Path, relative: &str) -> Result<Option<std::fs::File>, String> {
     super::validate_path(root, relative)?;
     match std::fs::File::open(root.join(relative)) {

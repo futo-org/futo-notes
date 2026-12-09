@@ -10,4 +10,6 @@ pub(crate) struct AppState {
     pub(crate) hosted: crate::sync::hosted_commands::HostedSetupState,
     /// A `futonotes://` outcome waiting for the shell to paint (M1).
     pub(crate) license: crate::license::LicenseLinkInbox,
+    /// "Export to PDF" jobs: which window is printing, and printed files awaiting publish.
+    pub(crate) pdf_exports: crate::pdf_export::PdfJobs,
 }

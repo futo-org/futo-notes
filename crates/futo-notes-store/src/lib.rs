@@ -2,6 +2,7 @@
 
 mod bootstrap;
 mod commit;
+mod crash_report;
 mod editor_draft;
 mod editor_session;
 mod flush;
@@ -24,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
-use futo_notes_model::{make_id, sanitize_folder_path, split_id};
+use futo_notes_model::split_id;
 use futo_notes_search::StatusObserver;
 use serde::{Deserialize, Serialize};
 
@@ -432,11 +433,17 @@ impl LocalNoteStore {
     }
 
     /// Stages a verified whole-vault copy while keeping the source intact.
+    /// Pending crash reports are scrubbed in place first (see
+    /// `scrub_pending_crash_reports`), so the copy carries no old root or title.
     pub fn stage_vault_migration(
         &self,
         destination: &Path,
     ) -> Result<VaultMigrationOutcome, String> {
         let _gate = self.lock_gate()?;
+        // A pending crash report names this vault's root and notes; the copy
+        // cannot be scrubbed against them once it lives elsewhere.
+        self.scrub_pending_crash_reports()
+            .map_err(|error| format!("{error}; the original notes folder remains unchanged"))?;
         vault_migration::stage(&self.root, destination)
     }
 

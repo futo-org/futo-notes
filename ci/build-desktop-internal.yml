@@ -49,11 +49,9 @@ build:desktop-internal:linux:
     - !reference [.setup-rust, script]
     - !reference [.set-version, script]
     - export VITE_HOSTED_SYNC=true
-    - export FUTO_HOSTED_SERVER_BAKED=https://notes-staging.apps.futo.network
+    - export FUTO_HOSTED_SERVER_BAKED=https://notes-staging.futo.cloud
     - |
       echo "Prerelease tag $CI_COMMIT_TAG — internal desktop build, hosted sync ON, baked hosted server: $FUTO_HOSTED_SERVER_BAKED"
-    # Same Mesa/Wayland-backend AppImage patch as build:linux-appimage — no
-    # updater signing follows it in this job (see the block comment above).
     - node "$CI_PROJECT_DIR/scripts/patch-appimage.mjs" --clean-dir "$CI_PROJECT_DIR/target/release/bundle/appimage"
     # target/ comes back from the Cargo cache WITH every deb/rpm earlier
     # prerelease builds left (v1.9.0-3's artifact held -1, -2 and -3 of each),
@@ -65,6 +63,8 @@ build:desktop-internal:linux:
         echo "stale deb/rpm bundle dirs survived cleanup" >&2; exit 1
       fi
     - (cd "$CI_PROJECT_DIR/apps/tauri" && cargo tauri build --bundles deb,rpm,appimage)
+    # Same AppImage patch as build:linux-appimage — no updater signing follows it in this job
+    # (see the block comment above).
     - node "$CI_PROJECT_DIR/scripts/patch-appimage.mjs" --dir "$CI_PROJECT_DIR/target/release/bundle/appimage"
     - |
       for spec in "deb:*_${VERSION}_amd64.deb" "rpm:*-${VERSION}-1.x86_64.rpm"; do

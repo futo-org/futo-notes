@@ -439,7 +439,7 @@ impl StoreEditorSession<'_> {
             Ok((state.id.clone(), state.base.clone(), draft))
         })?;
         let folder = futo_notes_model::split_id(&id).0;
-        let wanted_id = crate::join_id(&folder, &futo_notes_core::files::sanitize_title(title));
+        let wanted_id = futo_notes_model::make_id(&folder, title);
         let saved = self
             .store
             .save_draft_as_locked(&id, &wanted_id, &base, &draft);

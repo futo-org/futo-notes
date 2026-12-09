@@ -156,7 +156,7 @@ fn edits_keep_selection_history_and_recovery() {
     // Recovery replays the accepted records onto the opening source.
     let mut recovered = EditorSession::open(original);
     for edit in &accepted {
-        recovered.replay(edit).unwrap();
+        recovered.replay_with_accept(edit, &mut |_| Ok(())).unwrap();
     }
     assert_eq!(recovered.source_text(), session.source_text());
     // Undo/redo walk the two edits byte-exactly and restore the caret.

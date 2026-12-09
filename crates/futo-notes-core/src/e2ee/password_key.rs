@@ -9,10 +9,9 @@ use super::E2eeError;
 pub const PBKDF2_ITERATIONS: u32 = 100_000;
 pub const SALT_BYTES: usize = 16;
 
-/// Argon2id parameters for the hosted vault-password envelope: 64 MiB of
-/// memory, 3 passes, 1 lane (ADR 0003). The vault password is the only thing
-/// between an operator holding the envelope and the notes, so it is wrapped
-/// under a memory-hard KDF rather than PBKDF2.
+/// Argon2id parameters of the vault-password envelope earlier hosted clients
+/// wrote: 64 MiB of memory, 3 passes, 1 lane (ADR 0003). Nothing writes one
+/// now; they are read only to open that legacy material.
 pub const ARGON2ID_MEMORY_KIB: u32 = 64 * 1024;
 pub const ARGON2ID_PASSES: u32 = 3;
 pub const ARGON2ID_LANES: u32 = 1;
