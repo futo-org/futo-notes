@@ -219,7 +219,7 @@
   cache:
     # One rolling key, not a Cargo.lock hash: a hash key misses on every
     # lockfile change and strands an archive per lockfile. Only main and tag
-    # pipelines run (merge requests get none), so only they write it; cargo
+    # pipelines run the jobs that use it, so only they write it; cargo
     # recompiles only what differs. Bump CARGO_CACHE_EPOCH to drop a bloated
     # target/.
     key: native-$CARGO_CACHE_EPOCH-$CI_DEFAULT_BRANCH

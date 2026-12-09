@@ -91,9 +91,14 @@ Apply the rule for the class; do not just patch the symptom:
    means find the real cause.
 7. Keep blocking vs `allow_failure`/manual intent explicit in `rules:` — don't accidentally
    promote a manual job to blocking or vice versa.
-8. **Merge requests get no pipeline.** `workflow:` in `.gitlab-ci.yml` admits only prerelease
-   tags and the default branch; the MR author runs `just check` locally instead. Don't add an MR
-   rule to a job: a suite that must run before a release gets a default-branch `changes:` rule.
+8. **A merge request pipeline runs three short jobs and nothing else:** `test` always, and
+   `test:rust:workspace` and `test:localization-audit` when their `changes:` paths are in the MR.
+   One MR finishes in 3-4 minutes (the numbers are in `ci/test-checks.yml`); the author still runs
+   `just check` locally, because builds, Playwright, Mac and Android jobs never run for an MR. Don't
+   add an MR rule to another job without measuring that the pipeline stays under five minutes:
+   a suite that must run before a release gets a default-branch `changes:` rule. A job with no
+   `rules:`, or a rule with no `if:`, can start in an MR pipeline;
+   `scripts/ci-main-push-pipeline.test.mjs` fails if any job but those three can.
 9. **Releases ship from main** (`docs/release/shipping.md`). A job that must run in a release
    lists `- !reference [.release-rules, rules]` (next to its `if: $CI_COMMIT_TAG` rule, which
    now means prerelease tags only), and a job that stamps or publishes the version `needs`

@@ -21,8 +21,9 @@
 // Run it with the Bash tool's run_in_background rather than hand-writing a
 // polling loop; that is what this script is for.
 //   just mr-status                # open MRs, oldest first
-// Merge requests get no pipeline (.gitlab-ci.yml workflow:), so there is no
-// MR target: `mr:291` / `!291` is a usage error, not a branch name.
+// There is no MR target: `mr:291` / `!291` is a usage error, not a branch
+// name. A merge request's pipeline runs on refs/merge-requests/<n>/head, not
+// on its branch, so wait on it by pipeline ID or by the MR's head sha.
 //
 // Uses the REST API with $GITLAB_TOKEN, falling back to the configured glab
 // credential for gitlab.futo.org when the environment does not supply one.
@@ -349,7 +350,7 @@ async function main() {
   const target = parseTarget(flags._[0]);
   if (!target) {
     process.stderr.write(
-      'usage: just ci-wait <pipeline-id|sha|branch> (merge requests get no pipeline)\n',
+      'usage: just ci-wait <pipeline-id|sha|branch> (for a merge request: its pipeline ID or head sha)\n',
     );
     process.exit(3);
   }

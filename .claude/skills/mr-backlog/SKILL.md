@@ -247,9 +247,9 @@ Only with explicit authorization. For each MR, in order:
 
 1. Re-check `detailed_merge_status`. After main moves it flips to `checking`
    for a few seconds — poll, don't treat it as blocked.
-2. **Run `just check` in the MR's worktree on its current head.** Merge requests
-   get no pipeline (the `workflow:` rules in `.gitlab-ci.yml`), so this local run
-   is the only check before the merge. Main's pipeline re-runs the affected
+2. **Run `just check` in the MR's worktree on its current head.** A merge request
+   pipeline runs only the short checks (unit tests, and the Rust and catalog suites
+   when touched), so this local run is the only check of everything else before the merge. Main's pipeline re-runs the affected
    suites after it.
 3. Merge, then re-fetch main and re-verify the next MR against it.
 

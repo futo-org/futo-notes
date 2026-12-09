@@ -21,7 +21,10 @@ test:rust:workspace:
     CARGO_HOME: $CI_PROJECT_DIR/.ci-persist/rust-workspace/cargo-home
     CARGO_TARGET_DIR: $CI_PROJECT_DIR/.ci-persist/rust-workspace/target
     # target/ only grows: cargo never deletes the builds of a dependency version
-    # the lockfile has left. Past this size the job starts cold once.
+    # the lockfile has left. Past this size the job starts cold once — but not
+    # in a merge request pipeline, where a person is waiting on the result: a
+    # cold start ran 1070s against 109-252s warm (pipeline 42163, 2026-12-09).
+    # An over-limit folder waits for the next main or release run on that slot.
     RUST_PERSIST_LIMIT_MB: "30000"
   cache:
     - !reference [.cache-pnpm, cache]
@@ -31,8 +34,16 @@ test:rust:workspace:
       mkdir -p "$PERSIST"
       USED_MB=$(du -sm "$PERSIST" | cut -f1)
       echo "Rust build folder on this runner slot: ${USED_MB} MB (limit ${RUST_PERSIST_LIMIT_MB} MB, epoch $(cat "$PERSIST/.epoch" 2>/dev/null || echo none))"
+      OVER_LIMIT=0
+      if [ "$USED_MB" -gt "$RUST_PERSIST_LIMIT_MB" ]; then
+        if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
+          echo "Over the limit, but staying warm: a merge request pipeline leaves the reset to main"
+        else
+          OVER_LIMIT=1
+        fi
+      fi
       # Bumping CARGO_CACHE_EPOCH is the manual reset, as it is for the caches.
-      if [ "$USED_MB" -gt "$RUST_PERSIST_LIMIT_MB" ] || [ "$(cat "$PERSIST/.epoch" 2>/dev/null)" != "$CARGO_CACHE_EPOCH" ]; then
+      if [ "$OVER_LIMIT" = 1 ] || [ "$(cat "$PERSIST/.epoch" 2>/dev/null)" != "$CARGO_CACHE_EPOCH" ]; then
         echo "Starting cold: over the limit, or the epoch changed"
         rm -rf "$PERSIST/target" "$PERSIST/cargo-home"
         test ! -e "$PERSIST/target"
@@ -80,7 +91,7 @@ test:rust:workspace:
     - if: $CI_COMMIT_TAG
     - !reference [.release-rules, rules]
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      changes:
+      changes: &rust-workspace-changes
         - Cargo.toml
         - Cargo.lock
         - rust-toolchain.toml
@@ -116,6 +127,8 @@ test:rust:workspace:
         # workspace tests so an environment break is caught on that change.
         - ci/*.yml
         - .gitlab-ci.yml
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: *rust-workspace-changes
 
 test:rust:macos:
   stage: test
