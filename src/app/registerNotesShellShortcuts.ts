@@ -29,10 +29,12 @@ function isLinuxAgent(): boolean {
 // The tab number 1..9 a key names: its character, or, on a layout whose digit
 // row needs Shift (French AZERTY types & é " ' ( there), the key's place, as
 // browsers and the editor's Mod+Alt+digit read it. None under AltGr, which
-// types a character (# { [ on AZERTY).
+// types a character (# { [ on AZERTY). None by place under Shift either: a
+// US layout's Ctrl+Shift+1 names "!", and stays the no-op it was.
 function tabNumberKey(event: KeyboardEvent): number | null {
   if (event.isComposing || event.getModifierState('AltGraph')) return null;
-  const digit = /^[1-9]$/.test(event.key) ? event.key : /^Digit([1-9])$/.exec(event.code)?.[1];
+  const byPlace = event.shiftKey ? undefined : /^Digit([1-9])$/.exec(event.code)?.[1];
+  const digit = /^[1-9]$/.test(event.key) ? event.key : byPlace;
   return digit === undefined ? null : Number(digit);
 }
 

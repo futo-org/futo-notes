@@ -179,6 +179,12 @@ describe('registerNotesShellShortcuts', () => {
     expect(press('#', { ...altGr, ctrlKey: true, altKey: true }).defaultPrevented).toBe(false);
     expect(press('#', { ...altGr, ctrlKey: true }).defaultPrevented).toBe(false);
     expect(tabsStore.activeTab.noteId).toBe('c');
+
+    // A US layout's Ctrl+Shift+1 names "!" on the same key: still not a tab chord.
+    expect(press('!', { code: 'Digit1', ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(
+      false,
+    );
+    expect(tabsStore.activeTab.noteId).toBe('c');
   });
 
   it('unsubscribes from the menu on dispose', () => {
