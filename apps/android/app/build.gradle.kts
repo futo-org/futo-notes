@@ -269,7 +269,7 @@ dependencies {
     // Keep the BOM on the Compose train that activity-compose pulls in
     // transitively, so material3/foundation/ui stay consistent (a stale BOM
     // once left material3 on 1.3.x against foundation 1.9.2 — skew).
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     // enableEdgeToEdge() only stops calling the deprecated
     // Window.setStatusBarColor/setNavigationBarColor internally on API 35 as of
