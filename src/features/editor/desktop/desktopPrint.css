@@ -155,9 +155,25 @@
     --code-hairline: color-mix(in srgb, var(--color-text, #0f0f0f) 10%, #fff);
   }
 
+  /* Each quote bar is its own one-colour layer, not one repeating gradient: Chromium (WebView2)
+   * writes a repeating gradient to the PDF as a small program the viewer samples, and a
+   * Windows viewer sampled it coarsely, so the bar faded into its gap and seemed to touch the
+   * text. A one-colour layer is the same colour wherever it is sampled. A level deeper than
+   * the line's quote is 0px tall and paints nothing. */
   .desktop-editor-wrap .desktop-editor .line.quote {
-    --bars: repeating-linear-gradient(to right, var(--rule-color) 0 3px, #fff 3px var(--quote-step))
-      0 0 / calc(var(--quote) * var(--quote-step)) 100% no-repeat;
+    --bar: linear-gradient(var(--rule-color), var(--rule-color));
+    --bars:
+      var(--bar) 0 0 / 3px calc(100% * min(var(--quote), 1)) no-repeat,
+      var(--bar) calc(1 * var(--quote-step)) 0 / 3px calc(100% * clamp(0, var(--quote) - 1, 1))
+        no-repeat,
+      var(--bar) calc(2 * var(--quote-step)) 0 / 3px calc(100% * clamp(0, var(--quote) - 2, 1))
+        no-repeat,
+      var(--bar) calc(3 * var(--quote-step)) 0 / 3px calc(100% * clamp(0, var(--quote) - 3, 1))
+        no-repeat,
+      var(--bar) calc(4 * var(--quote-step)) 0 / 3px calc(100% * clamp(0, var(--quote) - 4, 1))
+        no-repeat,
+      var(--bar) calc(5 * var(--quote-step)) 0 / 3px calc(100% * clamp(0, var(--quote) - 5, 1))
+        no-repeat;
   }
 
   .desktop-editor-wrap .desktop-editor .marker.bullet {
