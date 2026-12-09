@@ -14,6 +14,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.futo.notes.NotesStore
@@ -41,10 +45,15 @@ fun SyncScreen(
     store: NotesStore,
     sync: SyncManager,
     secure: SecureStore,
+    onOpenPair: () -> Unit,
+    onOpenAccess: () -> Unit,
     onBack: () -> Unit,
 ) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
+    // The recovery-key save screen cannot be left until it is confirmed, so it
+    // takes the back arrow away while it is up (and swallows system Back itself).
+    var leavable by remember { mutableStateOf(true) }
 
     Scaffold(
         containerColor = c.surface,
@@ -58,12 +67,14 @@ fun SyncScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = localization.localizedText("common.actions.back"),
-                            tint = c.textSecondary,
-                        )
+                    if (leavable) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = localization.localizedText("common.actions.back"),
+                                tint = c.textSecondary,
+                            )
+                        }
                     }
                 },
             )
@@ -78,9 +89,9 @@ fun SyncScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (HostedSyncBuild.isEnabled) {
-                HostedSyncSections(store = store, sync = sync, secure = secure)
+                HostedSyncSections(store, sync, secure, onOpenPair, onOpenAccess) { leavable = it }
             } else {
-                SelfHostedSyncSections(store = store, sync = sync)
+                SelfHostedSyncSections(store, sync, onOpenPair, onOpenAccess)
             }
             // No "Done" button — the top app bar's back arrow dismisses the
             // screen (iOS keeps a nav-bar "Done"; Android uses the back affordance).

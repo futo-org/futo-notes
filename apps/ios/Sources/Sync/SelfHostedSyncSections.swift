@@ -25,7 +25,10 @@ struct SelfHostedSyncSections: View {
 
     var body: some View {
         Group {
-            Section(localization.localizedText("sync.serverSection")) {
+            Section(
+                localization.localizedText(
+                    pairingShown ? "sync.serverInfo.heading" : "sync.serverSection")
+            ) {
                 // Once connected the server URL is LOCKED (sync.md) — an
                 // edit here writes straight through @Published→UserDefaults
                 // (disconnect() never resets it) and would silently feed
@@ -46,6 +49,7 @@ struct SelfHostedSyncSections: View {
                 if !sync.connected {
                     SecureField(localization.localizedText("sync.password"), text: $password)
                 }
+                if pairingShown { ServerInfoRows() }
             }
 
             // Before connecting, point the user at how to get a server
@@ -119,8 +123,14 @@ struct SelfHostedSyncSections: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
+            if pairingShown { PairingAccessSection() }
         }
     }
+
+    /// Pairing is a self-hosted server's, and only once connected to one: the
+    /// version, the pair button and Devices & access come from that session.
+    private var pairingShown: Bool { sync.connected && sync.sessionMode == .selfHosted }
     /// The buttons, as verbs, while this section is on screen — behind "Use my own server"
     /// in a hosted build, so they are offered only once it is open. The fields are
     /// ConnectSync's arguments, typed into them as a person would.

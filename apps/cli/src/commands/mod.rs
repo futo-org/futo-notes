@@ -13,9 +13,12 @@ use std::path::PathBuf;
 use futo_notes_store::{LocalNoteStore, MutationResult};
 use serde_json::{json, Value};
 
+use futo_notes_sync::PairingAccess;
+
 use crate::config;
-use crate::error::{CliError, CliResult};
-use crate::i18n::tf;
+use crate::credentials;
+use crate::error::{CliError, CliResult, Code};
+use crate::i18n::{t, tf};
 use crate::lock::{self, VaultLock};
 use crate::output::Output;
 use crate::vault;
@@ -50,6 +53,29 @@ impl Context {
             root,
             _lock: lock,
         })
+    }
+}
+
+/// A read-only pairing changes no note: the commands that would fail here,
+/// before the vault is opened. Only the configured vault is paired; another
+/// directory named with `--vault` never syncs, so it stays writable.
+pub fn refuse_read_only(ctx: &Context) -> CliResult<()> {
+    let config = config::load()?;
+    if !config.is_paired() {
+        return Ok(());
+    }
+    let Ok(root) = vault::select(&config, ctx.vault.as_deref()) else {
+        // The command itself reports the missing or unset vault.
+        return Ok(());
+    };
+    if config.vault.as_deref() != Some(root.as_path()) {
+        return Ok(());
+    }
+    match credentials::load()? {
+        Some(stored) if stored.access == PairingAccess::Read => {
+            Err(CliError::new(Code::ReadOnly, t("cli.errors.readOnly")))
+        }
+        _ => Ok(()),
     }
 }
 

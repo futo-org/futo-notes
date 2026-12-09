@@ -17,7 +17,8 @@
         private var screenName: String {
             PuppetServerContract.screen(
                 path: navigation.path, sheet: navigation.sheet,
-                searchQuery: navigation.searchQuery, openNote: PuppetVerbs.shared.openNote)
+                searchQuery: navigation.searchQuery, openNote: PuppetVerbs.shared.openNote,
+                syncPath: navigation.syncPath)
         }
 
         /// The note whose editor is on top of the navigation stack, if one is.

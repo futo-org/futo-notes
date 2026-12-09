@@ -175,6 +175,7 @@ internal fun SyncManager.forgetSession() {
     live = false
     healing = false  // clear any stalled heal so a future session can heal
     lastErrorDiagnostic = null
+    pairing.reset()
     statusMessage = LocalizedMessage("sync.status.notConnected")
     errorMessage = null
 }

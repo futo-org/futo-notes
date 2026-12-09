@@ -127,10 +127,10 @@ class HostedPairingTest {
 
         val showing = launch { wizard.showPairingCode() }
         yield()
-        wizard.chooseDoor(UnlockDoor.VAULT_PASSWORD)
+        wizard.chooseDoor(UnlockDoor.RECOVERY_KEY)
 
         assertEquals(1, setup.cancelWaitCount)
-        assertEquals(UnlockDoor.VAULT_PASSWORD, wizard.unlockDoor)
+        assertEquals(UnlockDoor.RECOVERY_KEY, wizard.unlockDoor)
         gate.complete(Unit)
         showing.join()
         assertEquals(PairingState.IDLE, wizard.pairing)

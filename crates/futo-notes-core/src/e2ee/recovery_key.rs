@@ -6,48 +6,108 @@ use sha2::Sha256;
 use super::cipher::{os_random_bytes, KEY_BYTES};
 use super::E2eeError;
 
-/// 128 bits of entropy (ADR 0003). No slow KDF is needed at that size, so the
-/// wrap key comes straight out of HKDF.
-pub const RECOVERY_KEY_BYTES: usize = 16;
+/// What [`RecoveryKey::generate`] makes: 256 bits, the size of the vault key
+/// it wraps. With no vault password, the recovery-key wrapping is the only
+/// copy of the vault key the server holds, so it must not be the weaker of
+/// the two.
+pub const RECOVERY_KEY_BYTES: usize = 32;
+/// The 128-bit keys earlier builds handed out (ADR 0003). Never generated
+/// again, but they still parse and still open the envelopes made with them.
+pub const V1_RECOVERY_KEY_BYTES: usize = 16;
 
 /// Crockford base32: the digits and the uppercase letters, minus I, L, O and U.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-/// Crockford's check symbols extend the alphabet to 37 — a prime, which is what
-/// makes the check character catch every single-character error and every
-/// transposition of two adjacent characters.
-const CHECK_ALPHABET: &[u8; 37] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ*~$=U";
-const CHECK_MODULUS: u128 = 37;
+const GROUP_SIZE: usize = 4;
 
-/// 7 groups of 4 (ADR 0003) is 28 characters: 27 of Crockford base32 plus the
+/// **v1**: 7 groups of 4 is 28 characters, 27 of Crockford base32 plus one
 /// check character. 27 characters hold 135 bits, so the 128-bit key is written
 /// most-significant-bit first and padded with 7 zero bits — the same trailing
 /// zero padding any base32 encoder uses, just seven bits instead of two.
-const DATA_CHARS: usize = 27;
-const PAD_BITS: u32 = 7;
-const GROUP_SIZE: usize = 4;
+///
+/// The check character is the key, as a big-endian `u128`, mod 37, written in
+/// Crockford's check alphabet. 37 is prime, which is what makes it catch every
+/// single-character error and every transposition of two adjacent characters.
+const V1_DATA_CHARS: usize = 27;
+const V1_PAD_BITS: u32 = 7;
+const V1_CHECK_ALPHABET: &[u8; 37] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ*~$=U";
+const V1_CHECK_MODULUS: u128 = 37;
 
-/// A recovery key: the third door into a vault, alongside the vault password
-/// and an already-unlocked device.
+/// **v2**: 14 groups of 4 is 56 characters, all of them from the 32-symbol
+/// alphabet: 52 data characters, then 4 check characters.
+///
+/// - Data: the 32 key bytes as one big-endian number followed by 4 zero
+///   padding bits (256 + 4 = 260 = 52 × 5), most significant digit first.
+/// - Check: that 52-digit base-32 number, padding included, mod
+///   [`V2_CHECK_PRIME`], written as 4 base-32 digits, most significant first.
+///
+/// Why a prime just under 2^20 rather than v1's mod 37: four characters from
+/// Crockford's 37-symbol check alphabet would put one of `* ~ $ = U` in
+/// almost half of all keys, which is miserable to type on a phone. The prime
+/// fits in the 20 bits four ordinary characters carry and keeps both of v1's
+/// guarantees, by the same argument:
+///
+/// - One changed data character changes the number by `d × 32^k` with
+///   `0 < |d| < 32`. A prime larger than 31 divides neither factor.
+/// - Swapping two adjacent, different data characters `a, b` changes it by
+///   `(a − b) × 31 × 32^k`. Same argument.
+/// - A changed or swapped check character changes the check digits' value,
+///   and only one value is right.
+/// - Swapping the last data character `d` with the first check character `e`
+///   moves the data by `e − d` and the check by `(d − e) × 32^3`, so the two
+///   then disagree by `(d − e)(32^3 + 1)` mod p. `32^3 + 1 = 3^2 × 11 × 331`,
+///   none of which is p.
+///
+/// The tests try every one of those cases on real keys.
+const V2_DATA_CHARS: usize = 52;
+const V2_CHECK_CHARS: usize = 4;
+const V2_PAD_BITS: u32 = 4;
+/// The largest prime below 2^20.
+const V2_CHECK_PRIME: u64 = 1_048_573;
+
+const V1_ENVELOPE_INFO: &[u8] = b"futo-notes recovery envelope v1";
+const V2_ENVELOPE_INFO: &[u8] = b"futo-notes recovery envelope v2";
+
+/// A recovery key: one of the two doors into a hosted vault, the other being
+/// an already-unlocked device.
+///
+/// Which version it is follows from its length, typed or generated, and
+/// decides the HKDF label its wrap key is derived under. Nothing about the
+/// version is stored with the envelope.
 #[derive(Clone, PartialEq, Eq)]
-pub struct RecoveryKey([u8; RECOVERY_KEY_BYTES]);
+pub struct RecoveryKey(Bytes);
+
+#[derive(Clone, PartialEq, Eq)]
+enum Bytes {
+    V1([u8; V1_RECOVERY_KEY_BYTES]),
+    V2([u8; RECOVERY_KEY_BYTES]),
+}
 
 impl RecoveryKey {
+    /// A new v2 key. Only v2 keys are ever generated.
     pub fn generate() -> Self {
-        Self(os_random_bytes())
+        Self(Bytes::V2(os_random_bytes()))
     }
 
     pub fn from_bytes(bytes: [u8; RECOVERY_KEY_BYTES]) -> Self {
-        Self(bytes)
+        Self(Bytes::V2(bytes))
     }
 
-    pub fn as_bytes(&self) -> &[u8; RECOVERY_KEY_BYTES] {
-        &self.0
+    /// A key an earlier build handed out.
+    pub fn from_v1_bytes(bytes: [u8; V1_RECOVERY_KEY_BYTES]) -> Self {
+        Self(Bytes::V1(bytes))
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        match &self.0 {
+            Bytes::V1(bytes) => bytes,
+            Bytes::V2(bytes) => bytes,
+        }
     }
 
     /// Parse what a person typed: case-insensitive, with or without the dashes,
     /// tolerant of whitespace, and applying Crockford's O→0 and I/L→1 aliases.
-    /// A mistyped character is caught here, before any network call or decrypt
-    /// attempt.
+    /// Either format, told apart by how many characters are left. A mistyped
+    /// character is caught here, before any network call or decrypt attempt.
     pub fn parse(input: &str) -> Result<Self, E2eeError> {
         let normalized: Vec<u8> = input
             .bytes()
@@ -58,89 +118,158 @@ impl RecoveryKey {
                 other => other,
             })
             .collect();
-        if normalized.len() != DATA_CHARS + 1 {
-            return Err(E2eeError::RecoveryKeyFormat);
+        match normalized.len() {
+            length if length == V1_DATA_CHARS + 1 => parse_v1(&normalized),
+            length if length == V2_DATA_CHARS + V2_CHECK_CHARS => parse_v2(&normalized),
+            _ => Err(E2eeError::RecoveryKeyFormat),
         }
-
-        let mut bytes = [0u8; RECOVERY_KEY_BYTES];
-        let mut written = 0;
-        let mut accumulator: u32 = 0;
-        let mut bits: u32 = 0;
-        for symbol in &normalized[..DATA_CHARS] {
-            let value = ALPHABET
-                .iter()
-                .position(|candidate| candidate == symbol)
-                .ok_or(E2eeError::RecoveryKeyFormat)?;
-            accumulator = (accumulator << 5) | value as u32;
-            bits += 5;
-            // 27 symbols carry 135 bits, so this yields exactly 16 bytes and
-            // leaves the 7 padding bits behind.
-            if bits >= 8 {
-                bits -= 8;
-                bytes[written] = (accumulator >> bits) as u8;
-                written += 1;
-                accumulator &= (1 << bits) - 1;
-            }
-        }
-        debug_assert_eq!(written, RECOVERY_KEY_BYTES);
-        debug_assert_eq!(bits, PAD_BITS);
-        if accumulator != 0 {
-            return Err(E2eeError::RecoveryKeyFormat);
-        }
-
-        let key = Self(bytes);
-        let typed_check = CHECK_ALPHABET
-            .iter()
-            .position(|candidate| candidate == &normalized[DATA_CHARS])
-            .ok_or(E2eeError::RecoveryKeyFormat)?;
-        if typed_check as u128 != key.check_value() {
-            return Err(E2eeError::RecoveryKeyCheck);
-        }
-        Ok(key)
     }
 
     /// The AES key this recovery key wraps the vault key under. HKDF-SHA256 is
-    /// enough because the input is already 128 uniformly random bits.
+    /// enough because the input is already uniformly random — 128 bits for v1,
+    /// 256 for v2 — and each version derives under its own `info` label.
     pub fn derive_wrap_key(&self, salt: &[u8]) -> [u8; KEY_BYTES] {
+        let info = match self.0 {
+            Bytes::V1(_) => V1_ENVELOPE_INFO,
+            Bytes::V2(_) => V2_ENVELOPE_INFO,
+        };
         let mut out = [0u8; KEY_BYTES];
-        Hkdf::<Sha256>::new(Some(salt), &self.0)
-            .expand(b"futo-notes recovery envelope v1", &mut out)
+        Hkdf::<Sha256>::new(Some(salt), self.as_bytes())
+            .expand(info, &mut out)
             .expect("HKDF-SHA256 never errors for a 32-byte output");
         out
     }
+}
 
-    fn check_value(&self) -> u128 {
-        u128::from_be_bytes(self.0) % CHECK_MODULUS
+fn parse_v1(normalized: &[u8]) -> Result<RecoveryKey, E2eeError> {
+    let digits = symbol_values(&normalized[..V1_DATA_CHARS])?;
+    let bytes: [u8; V1_RECOVERY_KEY_BYTES] = from_base32(&digits, V1_PAD_BITS)?
+        .try_into()
+        .expect("27 symbols less 7 padding bits are 16 bytes");
+    let typed_check = V1_CHECK_ALPHABET
+        .iter()
+        .position(|candidate| *candidate == normalized[V1_DATA_CHARS])
+        .ok_or(E2eeError::RecoveryKeyFormat)?;
+    if typed_check as u128 != v1_check(&bytes) {
+        return Err(E2eeError::RecoveryKeyCheck);
     }
+    Ok(RecoveryKey(Bytes::V1(bytes)))
+}
+
+fn parse_v2(normalized: &[u8]) -> Result<RecoveryKey, E2eeError> {
+    let digits = symbol_values(normalized)?;
+    let (data, check) = digits.split_at(V2_DATA_CHARS);
+    let bytes: [u8; RECOVERY_KEY_BYTES] = from_base32(data, V2_PAD_BITS)?
+        .try_into()
+        .expect("52 symbols less 4 padding bits are 32 bytes");
+    let typed_check = check
+        .iter()
+        .fold(0u64, |value, digit| value * 32 + u64::from(*digit));
+    if typed_check != v2_check(data) {
+        return Err(E2eeError::RecoveryKeyCheck);
+    }
+    Ok(RecoveryKey(Bytes::V2(bytes)))
+}
+
+/// Each character's value in the 32-symbol alphabet.
+fn symbol_values(symbols: &[u8]) -> Result<Vec<u8>, E2eeError> {
+    symbols
+        .iter()
+        .map(|symbol| {
+            ALPHABET
+                .iter()
+                .position(|candidate| candidate == symbol)
+                .map(|value| value as u8)
+                .ok_or(E2eeError::RecoveryKeyFormat)
+        })
+        .collect()
+}
+
+/// Base-32 digits back to bytes, refusing padding bits that are not zero:
+/// the formatter never writes them, so a key that has them was mistyped.
+fn from_base32(digits: &[u8], pad_bits: u32) -> Result<Vec<u8>, E2eeError> {
+    let mut bytes = Vec::with_capacity(digits.len() * 5 / 8);
+    let mut accumulator: u32 = 0;
+    let mut bits: u32 = 0;
+    for digit in digits {
+        accumulator = (accumulator << 5) | u32::from(*digit);
+        bits += 5;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((accumulator >> bits) as u8);
+            accumulator &= (1 << bits) - 1;
+        }
+    }
+    debug_assert_eq!(bits, pad_bits);
+    if accumulator != 0 {
+        return Err(E2eeError::RecoveryKeyFormat);
+    }
+    Ok(bytes)
+}
+
+/// Bytes to base-32 digits, most significant bit first, with `pad_bits` zero
+/// bits appended so the last digit is whole.
+fn to_base32(bytes: &[u8], pad_bits: u32) -> Vec<u8> {
+    let mut digits = Vec::with_capacity((bytes.len() * 8 + pad_bits as usize) / 5);
+    let mut accumulator: u32 = 0;
+    let mut bits: u32 = 0;
+    for byte in bytes {
+        accumulator = (accumulator << 8) | u32::from(*byte);
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            digits.push(((accumulator >> bits) & 31) as u8);
+        }
+        accumulator &= (1 << bits) - 1;
+    }
+    accumulator <<= pad_bits;
+    bits += pad_bits;
+    while bits >= 5 {
+        bits -= 5;
+        digits.push(((accumulator >> bits) & 31) as u8);
+    }
+    debug_assert_eq!(bits, 0);
+    digits
+}
+
+fn v1_check(bytes: &[u8; V1_RECOVERY_KEY_BYTES]) -> u128 {
+    u128::from_be_bytes(*bytes) % V1_CHECK_MODULUS
+}
+
+/// The data digits as one base-32 number, mod the prime, by Horner's rule.
+fn v2_check(data: &[u8]) -> u64 {
+    data.iter().fold(0u64, |value, digit| {
+        (value * 32 + u64::from(*digit)) % V2_CHECK_PRIME
+    })
 }
 
 impl fmt::Display for RecoveryKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut symbols = String::with_capacity(DATA_CHARS + 1);
-        let mut accumulator: u32 = 0;
-        let mut bits: u32 = 0;
-        for byte in self.0 {
-            accumulator = (accumulator << 8) | byte as u32;
-            bits += 8;
-            while bits >= 5 {
-                bits -= 5;
-                symbols.push(ALPHABET[((accumulator >> bits) & 31) as usize] as char);
+        let symbols: Vec<u8> = match &self.0 {
+            Bytes::V1(bytes) => {
+                let mut symbols: Vec<u8> = to_base32(bytes, V1_PAD_BITS)
+                    .into_iter()
+                    .map(|digit| ALPHABET[digit as usize])
+                    .collect();
+                debug_assert_eq!(symbols.len(), V1_DATA_CHARS);
+                symbols.push(V1_CHECK_ALPHABET[v1_check(bytes) as usize]);
+                symbols
             }
-            accumulator &= (1 << bits) - 1;
-        }
-        // The last 7 bits of the 135 are padding; they are what turns 26
-        // characters of base32 into the 27 that leave room for the check
-        // character in seven groups of four.
-        accumulator <<= PAD_BITS;
-        bits += PAD_BITS;
-        while bits >= 5 {
-            bits -= 5;
-            symbols.push(ALPHABET[((accumulator >> bits) & 31) as usize] as char);
-        }
-        debug_assert_eq!(symbols.len(), DATA_CHARS);
-        symbols.push(CHECK_ALPHABET[self.check_value() as usize] as char);
-
-        for (group, chunk) in symbols.as_bytes().chunks(GROUP_SIZE).enumerate() {
+            Bytes::V2(bytes) => {
+                let data = to_base32(bytes, V2_PAD_BITS);
+                debug_assert_eq!(data.len(), V2_DATA_CHARS);
+                let check = v2_check(&data);
+                let check_digits = (0..V2_CHECK_CHARS)
+                    .rev()
+                    .map(|place| ((check >> (5 * place)) & 31) as u8);
+                data.iter()
+                    .copied()
+                    .chain(check_digits)
+                    .map(|digit| ALPHABET[digit as usize])
+                    .collect()
+            }
+        };
+        for (group, chunk) in symbols.chunks(GROUP_SIZE).enumerate() {
             if group > 0 {
                 formatter.write_str("-")?;
             }
@@ -159,182 +288,4 @@ impl fmt::Debug for RecoveryKey {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::e2ee::E2eeError;
-
-    #[test]
-    fn generated_key_formats_as_seven_groups_of_four() {
-        let key = RecoveryKey::generate();
-        let formatted = key.to_string();
-        let groups: Vec<&str> = formatted.split('-').collect();
-        assert_eq!(groups.len(), 7);
-        assert!(groups.iter().all(|group| group.len() == 4));
-        assert_eq!(formatted.len(), 34);
-    }
-
-    #[test]
-    fn generated_keys_carry_128_bits_and_differ() {
-        let first = RecoveryKey::generate();
-        let second = RecoveryKey::generate();
-        assert_eq!(first.as_bytes().len(), RECOVERY_KEY_BYTES);
-        assert_eq!(RECOVERY_KEY_BYTES * 8, 128);
-        assert_ne!(first.as_bytes(), second.as_bytes());
-    }
-
-    #[test]
-    fn format_parse_round_trip() {
-        for _ in 0..64 {
-            let key = RecoveryKey::generate();
-            let parsed = RecoveryKey::parse(&key.to_string()).unwrap();
-            assert_eq!(parsed.as_bytes(), key.as_bytes());
-        }
-    }
-
-    #[test]
-    fn parse_accepts_lowercase_without_dashes_and_with_spaces() {
-        let key = RecoveryKey::generate();
-        let formatted = key.to_string();
-        let lowercase = formatted.to_lowercase();
-        let undashed = formatted.replace('-', "");
-        let spaced = formatted.replace('-', " ");
-        for variant in [lowercase, undashed, spaced, format!("  {formatted}  ")] {
-            assert_eq!(
-                RecoveryKey::parse(&variant).unwrap().as_bytes(),
-                key.as_bytes(),
-                "variant {variant} did not parse back to the same key",
-            );
-        }
-    }
-
-    #[test]
-    fn parse_applies_crockford_letter_aliases() {
-        let key = RecoveryKey::from_bytes([0u8; RECOVERY_KEY_BYTES]);
-        let formatted = key.to_string();
-        // Crockford decodes O as 0 and I/L as 1. An all-zero key is all '0's
-        // plus its check character, so swapping every '0' for 'O' must parse
-        // back to the same key.
-        let with_letter_o = formatted.replace('0', "O");
-        assert_ne!(with_letter_o, formatted);
-        assert_eq!(
-            RecoveryKey::parse(&with_letter_o).unwrap().as_bytes(),
-            key.as_bytes(),
-        );
-    }
-
-    #[test]
-    fn parse_rejects_a_wrong_check_character_distinctly() {
-        let key = RecoveryKey::generate();
-        let mut chars: Vec<char> = key.to_string().chars().collect();
-        let last = chars.len() - 1;
-        // Move the check character one step along its own alphabet.
-        chars[last] = if chars[last] == 'Z' { 'Y' } else { 'Z' };
-        let typo: String = chars.into_iter().collect();
-        assert!(matches!(
-            RecoveryKey::parse(&typo),
-            Err(E2eeError::RecoveryKeyCheck),
-        ));
-    }
-
-    #[test]
-    fn parse_catches_a_single_character_typo_in_the_body() {
-        let key = RecoveryKey::generate();
-        let formatted = key.to_string();
-        let mut caught = 0;
-        for (index, ch) in formatted.char_indices() {
-            if ch == '-' {
-                continue;
-            }
-            let replacement = if ch == 'X' { 'Y' } else { 'X' };
-            let mut typo = formatted.clone();
-            typo.replace_range(index..index + 1, &replacement.to_string());
-            match RecoveryKey::parse(&typo) {
-                Err(E2eeError::RecoveryKeyCheck) | Err(E2eeError::RecoveryKeyFormat) => caught += 1,
-                other => panic!("typo at {index} was not caught: {other:?}"),
-            }
-        }
-        assert_eq!(caught, 28);
-    }
-
-    #[test]
-    fn parse_catches_a_transposition() {
-        // Transposing two adjacent, different characters must not survive the
-        // check character — that is why it is mod 37 rather than mod 32.
-        let key = RecoveryKey::generate();
-        let mut chars: Vec<char> = key.to_string().replace('-', "").chars().collect();
-        let pair = (0..chars.len() - 1)
-            .find(|&index| chars[index] != chars[index + 1])
-            .expect("a random key has two adjacent characters that differ");
-        chars.swap(pair, pair + 1);
-        let transposed: String = chars.into_iter().collect();
-        assert!(matches!(
-            RecoveryKey::parse(&transposed),
-            Err(E2eeError::RecoveryKeyCheck) | Err(E2eeError::RecoveryKeyFormat),
-        ));
-    }
-
-    #[test]
-    fn parse_rejects_wrong_length() {
-        let key = RecoveryKey::generate();
-        let formatted = key.to_string();
-        let short = &formatted[..formatted.len() - 1];
-        let long = format!("{formatted}0");
-        for variant in [short.to_owned(), long, String::new()] {
-            assert!(matches!(
-                RecoveryKey::parse(&variant),
-                Err(E2eeError::RecoveryKeyFormat),
-            ));
-        }
-    }
-
-    #[test]
-    fn parse_rejects_characters_outside_the_alphabet() {
-        let key = RecoveryKey::generate();
-        let mut chars: Vec<char> = key.to_string().chars().collect();
-        chars[0] = 'U'; // excluded from the data alphabet by Crockford
-        let with_u: String = chars.iter().collect();
-        assert!(matches!(
-            RecoveryKey::parse(&with_u),
-            Err(E2eeError::RecoveryKeyFormat),
-        ));
-        chars[0] = '?';
-        let with_punctuation: String = chars.into_iter().collect();
-        assert!(matches!(
-            RecoveryKey::parse(&with_punctuation),
-            Err(E2eeError::RecoveryKeyFormat),
-        ));
-    }
-
-    #[test]
-    fn debug_does_not_leak_the_key() {
-        let key = RecoveryKey::generate();
-        let debug = format!("{key:?}");
-        assert!(!debug.contains(&key.to_string()));
-        assert!(!debug.contains(&hex::encode(key.as_bytes())));
-    }
-
-    #[test]
-    fn wrap_key_is_salt_dependent_and_deterministic() {
-        let key = RecoveryKey::generate();
-        let salt = [9u8; 16];
-        assert_eq!(key.derive_wrap_key(&salt), key.derive_wrap_key(&salt));
-        assert_ne!(key.derive_wrap_key(&salt), key.derive_wrap_key(&[8u8; 16]));
-        assert_ne!(
-            key.derive_wrap_key(&salt),
-            RecoveryKey::generate().derive_wrap_key(&salt),
-        );
-    }
-
-    /// Known answer from an independent HKDF-SHA256 (Python `cryptography`
-    /// 46). Recovery envelopes already on the server open only while this
-    /// derivation is byte-identical.
-    #[test]
-    fn wrap_key_matches_an_independent_implementation() {
-        let key = RecoveryKey::from_bytes(std::array::from_fn(|index| 0x10 + index as u8));
-        let salt: Vec<u8> = (0u8..16).collect();
-        assert_eq!(
-            hex::encode(key.derive_wrap_key(&salt)),
-            "920d7859588ddf414d64201c2f48a3ab387506b450a8aad2556cab292c80654e",
-        );
-    }
-}
+mod tests;

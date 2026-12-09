@@ -123,7 +123,12 @@
       'CloseSettings',
       {},
       () => {
-        if (!canClose()) return puppetRefusal(409, 'a reset or sync connection is in progress');
+        if (!canClose()) {
+          return puppetRefusal(
+            409,
+            'a reset, a sync connection or an unconfirmed recovery key is in progress',
+          );
+        }
         close();
         return undefined;
       },
@@ -159,8 +164,10 @@
     };
   }
 
+  // The recovery-key save screen has no way out but confirming the key is
+  // saved, and Settings closing would be one.
   function canClose(): boolean {
-    return !resetting && !sync.connecting;
+    return !resetting && !sync.connecting && hostedSync?.screen !== 'recoveryKey';
   }
 
   function close(): void {
@@ -280,6 +287,7 @@
         class="settings-close"
         aria-label={localizedText('settings.closeAccessibilityLabel')}
         onclick={close}
+        disabled={!canClose()}
       >
         ×
       </button>

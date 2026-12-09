@@ -5,6 +5,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.StorageMode
+import com.futo.notes.sync.announceDeviceIdentity
 import com.futo.notes.sync.hosted.HostedStoreBilling
 import com.futo.notes.sync.hosted.HostedSyncBuild
 import com.futo.notes.sync.hosted.hostedSetupForVault
@@ -68,8 +69,15 @@ internal fun MainActivity.initVault(root: File) {
     sync.bindActivity(this, lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     // Silent sync-session restore [sync.md:91] — off-main, fire-and-forget,
     // never gates render. No-op when no password is stored, or when a
-    // previous activity's session is still held.
-    sync.restoreSession(s.rootPath)
+    // previous activity's session is still held. The device
+    // identity goes first, off-main (its FFI call can load the library): the
+    // server keys this phone's session row on it, and Devices & access names
+    // the phone with it.
+    lifecycleScope.launch {
+        withContext(Dispatchers.IO) { runCatching { announceDeviceIdentity(contentResolver) } }
+        sync.restoreSession(s.rootPath)
+        reopenUnsavedRecoveryKey(s.rootPath)
+    }
 
     // Crash-log scan [settings.md:43] — backgrounded, never gates render. Each
     // report is scrubbed through the store `s` already owns (no bootstrap
@@ -92,6 +100,20 @@ internal fun MainActivity.initVault(root: File) {
 
     store.value = s
     restoreStorePurchases()
+}
+
+/**
+ * A recovery key shown but not yet confirmed saved — the app was killed on the
+ * save screen — brings that screen back at launch, every launch, until it is
+ * confirmed. A local read, no network: Rust answers from the secret store.
+ * Sync itself is not held back; the vault key is already kept.
+ */
+private suspend fun MainActivity.reopenUnsavedRecoveryKey(root: String) {
+    if (!HostedSyncBuild.isEnabled) return
+    val unsaved = withContext(Dispatchers.IO) {
+        runCatching { hostedSetupForVault(secure, root).hasUnsavedRecoveryKey() }.getOrDefault(false)
+    }
+    if (unsaved) unsavedRecoveryKey.value = true
 }
 
 /**

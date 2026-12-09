@@ -6,33 +6,20 @@
     subscriptionSourceMessage,
     subscriptionStateMessage,
   } from '$features/sync/subscriptionState';
-  import type {
-    AccountOutput,
-    BillingStatusOutput,
-    DeviceSessionOutput,
-  } from '$features/sync/syncContract.generated';
-  import {
-    localizedFileSize,
-    localizedRelativeTime,
-    localizedText,
-    resolveLocalizedMessage,
-  } from '$shared/localization';
+  import type { AccountOutput, BillingStatusOutput } from '$features/sync/syncContract.generated';
+  import { localizedFileSize, localizedText, resolveLocalizedMessage } from '$shared/localization';
 
   interface Props {
     account: AccountOutput | null;
     billing: BillingStatusOutput | null;
-    /** `null` until read. */
-    devices: DeviceSessionOutput[] | null;
     busy: boolean;
     /** The hosted server, named in words where the portal may not be linked. */
     serverUrl: string;
     onmanage: () => Promise<void>;
     /** The FUTO account's own page, in the browser. */
     onmanageaccount: () => Promise<void>;
-    onchangevaultpassword: () => void;
-    onnewrecoverykey: () => Promise<void>;
     /** Each asks first; settles once done or declined. */
-    onrevokedevice: (sessionId: string) => Promise<void>;
+    onnewrecoverykey: () => Promise<void>;
     ondeleteaccount: () => Promise<void>;
     onsignout: () => Promise<void>;
   }
@@ -40,14 +27,11 @@
   let {
     account,
     billing,
-    devices,
     busy,
     serverUrl,
     onmanage,
     onmanageaccount,
-    onchangevaultpassword,
     onnewrecoverykey,
-    onrevokedevice,
     ondeleteaccount,
     onsignout,
   }: Props = $props();
@@ -80,27 +64,12 @@
       puppetVerb('ManageFutoAccount', {}, unlessBusy(onmanageaccount), {
         controls: ['sync.hosted.account.manageAccount'],
       }),
-      puppetVerb('OpenVaultPasswordChange', {}, unlessBusy(onchangevaultpassword), {
-        controls: ['sync.hosted.account.changeVaultPassword'],
-      }),
-      puppetVerb('ReplaceRecoveryKey', {}, unlessBusy(onnewrecoverykey), {
-        controls: ['sync.hosted.account.newRecoveryKey'],
-      }),
       puppetVerb(
-        'RevokeDevice',
-        { sessionId: 'string', ...ANSWER_PARAM },
-        (args) => {
-          const sessionId = args.sessionId as string;
-          if (!devices?.some((device) => device.id === sessionId)) {
-            return puppetRefusal(
-              404,
-              `no device ${sessionId}; signed in: ${(devices ?? []).map((device) => device.id).join(', ')}`,
-            );
-          }
-          if (busy) return puppetRefusal(409, 'hosted sync is busy');
-          return throughConfirmation(() => onrevokedevice(sessionId));
-        },
-        { controls: ['sync.hosted.devices.revoke.action'] },
+        'ReplaceRecoveryKey',
+        ANSWER_PARAM,
+        () =>
+          busy ? puppetRefusal(409, 'hosted sync is busy') : throughConfirmation(onnewrecoverykey),
+        { controls: ['sync.hosted.account.newRecoveryKey'] },
       ),
       puppetVerb(
         'DeleteAccount',
@@ -117,11 +86,6 @@
 
   const state = $derived(billing ? resolveLocalizedMessage(subscriptionStateMessage(billing)) : '');
   const source = $derived(billing ? subscriptionSourceMessage(billing.source) : null);
-
-  function lastUsed(device: DeviceSessionOutput): string {
-    const when = Date.parse(device.lastUsedAt);
-    return Number.isNaN(when) ? '' : localizedRelativeTime(when);
-  }
 </script>
 
 <p class="hosted-title">{localizedText('sync.hosted.account.heading')}</p>
@@ -177,13 +141,9 @@
   </button>
 </div>
 
-<!-- Neither asks for a current secret: this device already holds the vault
-     key, and a device set up by scanning a code never knew the vault password
-     (ADR 0014, decision 11). -->
+<!-- Asks for no current secret: this device already holds the vault key. There
+     is no "Show recovery key": the key is not kept once its save is confirmed. -->
 <div class="settings-actions">
-  <button class="settings-btn settings-btn-inline" onclick={onchangevaultpassword} disabled={busy}>
-    {localizedText('sync.hosted.account.changeVaultPassword')}
-  </button>
   <button
     class="settings-btn settings-btn-inline"
     onclick={() => void onnewrecoverykey()}
@@ -192,33 +152,6 @@
     {localizedText('sync.hosted.account.newRecoveryKey')}
   </button>
 </div>
-
-<p class="hosted-subheading">{localizedText('sync.hosted.devices.title')}</p>
-{#if devices}
-  <ul class="hosted-devices">
-    {#each devices as device (device.id)}
-      <li class="hosted-device">
-        <span class="hosted-device-name">
-          <!-- What the device signed in as: its own name, or its browser's
-               User-Agent when it gave none. Rendered as given. -->
-          {device.deviceName ?? device.userAgent}
-          <span class="hosted-device-detail">
-            {device.current
-              ? localizedText('sync.hosted.devices.thisDevice')
-              : localizedText('sync.hosted.devices.lastUsed', { when: lastUsed(device) })}
-          </span>
-        </span>
-        <button
-          class="settings-link-btn"
-          onclick={() => void onrevokedevice(device.id)}
-          disabled={busy}
-        >
-          {localizedText('sync.hosted.devices.revoke.action')}
-        </button>
-      </li>
-    {/each}
-  </ul>
-{/if}
 
 <button class="settings-link-btn" onclick={() => void onsignout()}>
   {localizedText('sync.hosted.account.signOut')}

@@ -100,7 +100,7 @@ fn the_session_the_webview_sees_carries_no_token() {
 
 #[test]
 fn this_computer_is_named_with_its_os() {
-    let name = desktop_device_name();
+    let name = crate::device_identity::computer_name();
     assert!(
         name.ends_with(" (macOS)") || name.ends_with(" (Windows)") || name.ends_with(" (Linux)")
     );

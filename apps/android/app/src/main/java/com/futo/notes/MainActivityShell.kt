@@ -21,6 +21,9 @@ import com.futo.notes.ui.SearchScreen
 import com.futo.notes.ui.SettingsScreen
 import com.futo.notes.ui.StorageOnboarding
 import com.futo.notes.ui.SyncScreen
+import com.futo.notes.ui.pairing.AgentAccessScreen
+import com.futo.notes.ui.pairing.DevicesAccessScreen
+import com.futo.notes.ui.pairing.PairScreen
 import com.futo.notes.ui.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,6 +55,13 @@ internal fun MainActivity.AppShell(
             val signInRedirect = com.futo.notes.sync.hosted.HostedSignInRedirects.pending
             LaunchedEffect(signInRedirect) {
                 if (signInRedirect != null && navigator.currentScreen != Screen.Sync) navigator.openSync()
+            }
+            // An unconfirmed recovery key reopens its save screen at launch.
+            val unsavedKey = unsavedRecoveryKey.value
+            LaunchedEffect(unsavedKey) {
+                if (!unsavedKey) return@LaunchedEffect
+                if (navigator.currentScreen != Screen.Sync) navigator.openSync()
+                unsavedRecoveryKey.value = false
             }
             // Debug builds only — compiles to nothing in release (puppet/PuppetServer.kt).
             PuppetServerStart(navigator, s, sync, prefs)
@@ -120,6 +130,28 @@ internal fun MainActivity.AppShell(
                 store = s,
                 sync = sync,
                 secure = secure,
+                onOpenPair = {
+                    // A fresh choice every time; an invite already made stays
+                    // alive and is listed under Unused invites.
+                    sync.pairing.startPairing()
+                    navigator.openSyncPair()
+                },
+                onOpenAccess = navigator::openSyncAccess,
+                onBack = navigator::goBack,
+            )
+            is Screen.SyncPair -> PairScreen(
+                pairing = sync.pairing,
+                onBack = navigator::goBack,
+            )
+            is Screen.SyncAccess -> DevicesAccessScreen(
+                pairing = sync.pairing,
+                onOpenAgent = navigator::openSyncAgent,
+                onBack = navigator::goBack,
+            )
+            is Screen.SyncAgent -> AgentAccessScreen(
+                pairing = sync.pairing,
+                sessionId = screen.sessionId,
+                onSignedOut = navigator::popToSync,
                 onBack = navigator::goBack,
             )
             is Screen.Feedback -> FeedbackScreen(

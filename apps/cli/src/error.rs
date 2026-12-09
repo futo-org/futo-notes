@@ -20,6 +20,10 @@ pub enum Code {
     NetworkError,
     SyncIncomplete,
     IoError,
+    AccessRemoved,
+    InviteInvalid,
+    ServerTooOld,
+    ReadOnly,
 }
 
 impl Code {
@@ -35,6 +39,10 @@ impl Code {
             Self::NetworkError => "network_error",
             Self::SyncIncomplete => "sync_incomplete",
             Self::IoError => "io_error",
+            Self::AccessRemoved => "access_removed",
+            Self::InviteInvalid => "invite_invalid",
+            Self::ServerTooOld => "server_too_old",
+            Self::ReadOnly => "read_only",
         }
     }
 

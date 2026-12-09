@@ -1,18 +1,23 @@
 # AGENTS.md — `futo-notes` CLI
 
 Root `AGENTS.md` and `docs/spec/cli.md` apply; the spec is the contract (commands, JSON shape,
-error codes, exit status). This crate builds the `futo-notes` binary for headless Linux. It is a
-**shell**: note rules live in `futo-notes-store`, sync in `futo-notes-sync`, paths and crypto in
-`futo-notes-core`. Nothing here decides a note rule or a sync rule.
+error codes, exit status). This crate builds the `futo-notes` binary for headless Linux and
+macOS; `README.md` is its install page, which the invite prompt links, and
+`docs/spec/cli/releases.md` says how releases ship it. It is a **shell**: note rules live in
+`futo-notes-store`, sync in `futo-notes-sync`, paths and crypto in `futo-notes-core`. Nothing
+here decides a note rule or a sync rule.
 
 ## Layout
 
 - **`main.rs`**: parse, build the `Context`, dispatch, turn a `CliError` into its exit status.
 - **`cli.rs`**: the clap grammar, built at runtime so every help line is a catalog message.
 - **`commands/`**: `notes.rs` (list/read/search/create/append/rename/move), `edit.rs`, `init.rs`,
-  `status.rs`, `auth.rs` (login/logout), `sync.rs` (one cycle).
-- **`config.rs`** (one vault, server, password command — never a secret), **`vault.rs`**
-  (selection), **`lock.rs`** (the CLI-wide vault lock), **`password.rs`** (command or tty prompt).
+  `status.rs`, `auth.rs` (login/pair/logout), `sync.rs` (one cycle).
+- **`config.rs`** (one vault, server, password command — never a secret), **`credentials/`**
+  (`mod.rs`: the paired session token and vault key, in its own 0600 file; `storage.rs`: the
+  hosted storage refresh token and region beside it, rewritten durably on every rotation),
+  **`vault.rs`** (selection), **`lock.rs`** (the CLI-wide vault lock), **`password.rs`** (command
+  or tty prompt).
 - **`error.rs`**, **`output.rs`**, **`i18n.rs`**: error codes, stdout/stderr/JSON rules, the
   `languages/en.json` accessor.
 
@@ -32,14 +37,18 @@ error codes, exit status). This crate builds the `futo-notes` binary for headles
 
 ## Testing
 
-| What changed | Run |
-|---|---|
-| Anything in this crate | `just test-cli` (unit + `tests/local.rs` + `tests/server.rs` against the pinned server) |
-| A store/sync/core workflow the CLI calls | that crate's own chain + `just test-cli` |
-| Release binary | `just build-cli` (this machine), or `just build-cli-static` (any distro; needs musl-tools) |
-| `build:cli:linux` (manual CI download) | rehearse its script in its pinned image before pushing |
+| What changed                                                 | Run                                                                                           |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Anything in this crate                                       | `just test-cli` (unit + `tests/local.rs` + `tests/server.rs` against the pinned server)       |
+| A store/sync/core workflow the CLI calls                     | that crate's own chain + `just test-cli`                                                      |
+| Release binary                                               | `just build-cli` (this machine), or `just build-cli-static` (any distro; needs musl-tools)    |
+| `ci/cli.yml`, `scripts/ci-build-cli.sh` (the release builds) | run the script in each job's pinned image, and on a Mac for `build:cli:macos`, before pushing |
+| `README.md` (install page)                                   | follow its steps against the binaries it names                                                |
 
 Tests give every process its own `HOME`, `XDG_*` directories, and `TMPDIR`, start it with no
 controlling terminal (`setsid`), and clear `VISUAL`/`EDITOR`, so no test can touch real settings,
 prompt, or open an editor. `tests/server.rs` is `#[ignore]`d in a plain `cargo test`; CI runs it in
 `test:rust:workspace`.
+`tests/pairing.rs` (agent pairing end to end) needs a server that speaks pairing v1: it uses
+`FUTO_NOTES_PAIRING_SERVER_BIN` when set, else the pinned server, and says SKIPPED on stderr
+while the pin predates pairing.

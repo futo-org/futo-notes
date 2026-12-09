@@ -118,7 +118,12 @@ pub async fn stub_a_purge_that_started_cannot_be_restored(base: &str) {
 /// Revoking another device signs it out and leaves this one alone; revoking
 /// this device's own session signs this device out the way sign-out does.
 pub async fn revoking_a_device_signs_it_out(base: &str) {
-    let (phone_secrets, laptop, laptop_secrets) = a_vault_and_a_new_device(base).await;
+    let TwoDevices {
+        first_secrets: phone_secrets,
+        laptop,
+        secrets: laptop_secrets,
+        ..
+    } = a_vault_and_a_new_device(base).await;
     let phone = reopened(base, &phone_secrets);
     let laptop_session = laptop
         .sessions()
@@ -212,9 +217,14 @@ pub async fn a_sign_in_to_another_account_is_refused_while_the_vault_key_is_held
 /// every token, leaves the notes on disk, and lets the device sign in to a
 /// different account from scratch.
 pub async fn a_revoked_device_forgets_its_vault_and_signs_in_to_another_account(base: &str) {
-    let (phone_secrets, laptop, laptop_secrets) = a_vault_and_a_new_device(base).await;
+    let TwoDevices {
+        first_secrets: phone_secrets,
+        laptop,
+        secrets: laptop_secrets,
+        recovery_key,
+    } = a_vault_and_a_new_device(base).await;
     laptop
-        .unlock_with_vault_password(VAULT_PASSWORD)
+        .unlock_with_recovery_key(&recovery_key)
         .await
         .expect("the laptop unlocks");
     let laptop_session = laptop

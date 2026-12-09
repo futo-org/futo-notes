@@ -1,6 +1,5 @@
 package com.futo.notes
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
@@ -26,8 +24,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.RunningStorageSwitch
@@ -83,6 +79,10 @@ class MainActivity : ComponentActivity() {
     // crash dialog, and Send posts exactly these. Compose state so setContent
     // reacts when the off-main scan lands.
     internal val pendingCrashReports = mutableStateOf<List<CrashReporter.PendingCrashReport>>(emptyList())
+
+    // True once the launch check finds a hosted recovery key not yet confirmed
+    // saved: the shell opens the Sync screen, whose step read shows it again.
+    internal val unsavedRecoveryKey = mutableStateOf(false)
 
     // Vault wiring is DEFERRED until the storage location is known [app.md].
     // `store` is null while the first-run picker / lost-permission screen is up;
@@ -387,16 +387,5 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val HANDLED_REDIRECT = "hosted_sign_in_redirect_handled"
-    }
-}
-
-@Composable
-private fun SystemBarAppearance(dark: Boolean) {
-    val view = LocalView.current
-    LaunchedEffect(dark) {
-        val window = (view.context as Activity).window
-        val controller = WindowCompat.getInsetsController(window, view)
-        controller.isAppearanceLightStatusBars = !dark
-        controller.isAppearanceLightNavigationBars = !dark
     }
 }

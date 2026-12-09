@@ -110,8 +110,9 @@ Apply the rule for the class; do not just patch the symptom:
   1. Run the job's script locally against fixtures or in a dry-run mode (most publish
      scripts are `scripts/*.py|mjs|sh` and run outside CI). Never with real store or
      registry credentials: that publishes.
-  2. A numeric prerelease tag (`v1.9.0-4`) runs every build plus `release:gate` and the
-     internal release, but no store publish. Tagging is still an ask-first action.
+  2. A numeric prerelease tag (`v1.9.0-4`) runs every build plus `release:gate`, the
+     internal release and an internal TestFlight upload (`publish:ios:prerelease`), but no
+     other store publish. Tagging is still an ask-first action.
      `release:internal` creates a GitLab Release, so first confirm it still passes
      `--released-at 2000-01-01` (otherwise it takes over `releases/permalink/latest`, the
      production updater URL), and afterwards check that permalink still resolves to the

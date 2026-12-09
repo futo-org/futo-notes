@@ -11,11 +11,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import HostedSyncSettingsSection from './HostedSyncSettingsSection.svelte';
 import type { HostedSyncSettings } from './hostedSyncScreens';
 import type { SyncSettings } from './createSyncSettings.svelte';
-import type {
-  AccountOutput,
-  BillingStatusOutput,
-  DeviceSessionOutput,
-} from '$features/sync/syncContract.generated';
+import type { AccountOutput, BillingStatusOutput } from '$features/sync/syncContract.generated';
 import { registeredVerbs } from '$app/puppet/puppetRegistry';
 
 function billing(overrides: Partial<BillingStatusOutput> = {}): BillingStatusOutput {
@@ -44,27 +40,6 @@ const ACCOUNT: AccountOutput = {
   usage: { collections: 1, blobs: 3, storedBytes: 4096 },
 };
 
-const DEVICES: DeviceSessionOutput[] = [
-  {
-    id: 'this-one',
-    createdAt: '2026-11-17T00:00:00Z',
-    lastUsedAt: '2026-11-17T00:00:00Z',
-    expiresAt: '2027-02-15T00:00:00Z',
-    userAgent: 'reqwest',
-    deviceName: 'giantmac (macOS)',
-    current: true,
-  },
-  {
-    id: 'the-phone',
-    createdAt: '2026-11-16T00:00:00Z',
-    lastUsedAt: '2026-11-16T00:00:00Z',
-    expiresAt: '2027-02-14T00:00:00Z',
-    userAgent: 'okhttp',
-    deviceName: null,
-    current: false,
-  },
-];
-
 function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSettings {
   return {
     screen: 'signIn',
@@ -75,16 +50,15 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     email: 'person@example.test',
     billing: null,
     account: null,
-    devices: null,
     regions: [],
     purgeAt: null,
     holdsVault: false,
     banner: 'none',
     recoveryKey: null,
     recoveryKeyReplaced: false,
-    minVaultPasswordLength: 12,
     recoveryKeySaved: false,
-    unlockDoor: 'vaultPassword',
+    hasRecoveryKey: true,
+    unlockDoor: 'scan',
     selfHostedOpen: false,
     pairing: 'idle',
     pairingPayload: null,
@@ -99,19 +73,16 @@ function hostedStub(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSett
     copyRecoveryKey: vi.fn(async () => {}),
     saveRecoveryKeyToFile: vi.fn(async () => {}),
     continueAfterRecoveryKey: vi.fn(async () => {}),
-    unlockWithPassword: vi.fn(async () => {}),
     unlockWithRecoveryKey: vi.fn(async () => {}),
     showPairingCode: vi.fn(async () => {}),
     cancelPairing: vi.fn(async () => {}),
     manageSubscription: vi.fn(async () => {}),
     manageFutoAccount: vi.fn(async () => {}),
-    beginChangeVaultPassword: vi.fn(),
-    changeVaultPassword: vi.fn(async () => {}),
     newRecoveryKey: vi.fn(async () => {}),
-    backToAccount: vi.fn(async () => {}),
     deleteAccount: vi.fn(async () => {}),
     restoreAccount: vi.fn(async () => {}),
-    revokeDevice: vi.fn(async () => {}),
+    revokeSession: vi.fn(async () => {}),
+    sessionRefused: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
     forgetVault: vi.fn(async () => {}),
     ...overrides,
@@ -169,13 +140,13 @@ function render(overrides: Partial<HostedSyncSettings> = {}): HostedSyncSettings
   return hosted;
 }
 
-describe("the agent's verbs: each step's controls, while that step is up", () => {
-  const offered = (): string[] => (flushSync(), registeredVerbs().map((verb) => verb.name));
-  const run = (name: string, args: Record<string, unknown> = {}) =>
-    registeredVerbs()
-      .find((verb) => verb.name === name)!
-      .run(args);
+const offered = (): string[] => (flushSync(), registeredVerbs().map((verb) => verb.name));
+const run = (name: string, args: Record<string, unknown> = {}) =>
+  registeredVerbs()
+    .find((verb) => verb.name === name)!
+    .run(args);
 
+describe("the agent's verbs: each step's controls, while that step is up", () => {
   it('sign-in: Log in with FUTO, the test sign-in and Use my own server, and nothing from later steps', async () => {
     const hosted = render({ screen: 'signIn' });
     expect(offered()).toEqual(['StartSignIn', 'DebugSignIn', 'ToggleOwnServer']);
@@ -228,16 +199,16 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
     expect((await run('Subscribe')).status).toBe(409);
     expect(hosted.subscribe).not.toHaveBeenCalled();
   });
+});
 
-  it('CreateVault types both fields, and a short password is left on screen, refused', async () => {
+describe("the agent's verbs: the vault's steps and the account card", () => {
+  it('CreateVault: one button, no field, and it takes no argument', async () => {
     const hosted = render({ screen: 'createVault' });
-    offered();
-    expect((await run('CreateVault', { vaultPassword: 'short' })).status).toBe(409);
-    expect(target.querySelector<HTMLInputElement>('#hosted-vault-password')!.value).toBe('short');
-    expect(hosted.createVault).not.toHaveBeenCalled();
-
-    expect((await run('CreateVault', { vaultPassword: 'long enough to count' })).status).toBe(200);
-    expect(hosted.createVault).toHaveBeenCalledWith('long enough to count');
+    expect(offered()).toEqual(['CreateVault', 'ToggleOwnServer']);
+    expect(target.querySelector('input')).toBeNull();
+    expect(target.textContent).toContain('Create your vault');
+    expect((await run('CreateVault')).status).toBe(200);
+    expect(hosted.createVault).toHaveBeenCalledWith();
   });
 
   it('the recovery key: Continue waits for the checkbox, and Save takes a path', async () => {
@@ -246,20 +217,54 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
       expect.arrayContaining(['CopyRecoveryKey', 'SaveRecoveryKey', 'SetRecoveryKeySaved']),
     );
     expect((await run('ContinueRecoveryKey')).status).toBe(409);
+    expect(hosted.continueAfterRecoveryKey).not.toHaveBeenCalled();
     await run('SaveRecoveryKey', { path: '/tmp/key.txt' });
     expect(hosted.saveRecoveryKeyToFile).toHaveBeenCalledWith('/tmp/key.txt');
     await run('SetRecoveryKeySaved', { saved: true });
     expect(hosted.recoveryKeySaved).toBe(true);
   });
 
-  it('unlock: Unlock takes the open field, and a method is named for what it is', async () => {
-    const hosted = render({ screen: 'unlock', unlockDoor: 'vaultPassword' });
+  it('the recovery key: a ticked box lets Continue confirm the save', async () => {
+    const hosted = render({
+      screen: 'recoveryKey',
+      recoveryKey: 'ABCD-EFGH',
+      recoveryKeySaved: true,
+    });
     offered();
-    expect(await run('UnlockVault', { vaultPassword: '' })).toMatchObject({ status: 409 });
-    expect(hosted.unlockWithPassword).not.toHaveBeenCalled();
-    await run('UnlockVault', { vaultPassword: 'rhubarb crumble' });
-    expect(hosted.unlockWithPassword).toHaveBeenCalledWith('rhubarb crumble');
+    await run('ContinueRecoveryKey');
+    expect(hosted.continueAfterRecoveryKey).toHaveBeenCalled();
+  });
+
+  it('the recovery key screen has no way out: no own-server choice, first key or replacement', () => {
+    render({ screen: 'recoveryKey', recoveryKey: 'ABCD-EFGH' });
+    expect(offered()).not.toContain('ToggleOwnServer');
+    expect(target.textContent).not.toContain('stopped working');
+    unmount(app!);
+    app = null;
+    render({ screen: 'recoveryKey', recoveryKey: 'ABCD-EFGH', recoveryKeyReplaced: true });
+    expect(offered()).not.toContain('ToggleOwnServer');
+    expect(target.textContent).toContain('stopped working');
+  });
+
+  it('unlock: two doors, scan first; Unlock takes the typed recovery key', async () => {
+    const hosted = render({ screen: 'unlock', unlockDoor: 'recoveryKey' });
+    offered();
+    expect(target.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    expect(target.textContent).not.toContain('password');
+    expect(await run('UnlockVault', { recoveryKey: '' })).toMatchObject({ status: 409 });
+    expect(hosted.unlockWithRecoveryKey).not.toHaveBeenCalled();
+    await run('UnlockVault', { recoveryKey: 'ABCD-EFGH' });
+    expect(hosted.unlockWithRecoveryKey).toHaveBeenCalledWith('ABCD-EFGH');
     await run('SelectUnlockMethod', { method: 'anotherDevice' });
+    expect(hosted.unlockDoor).toBe('scan');
+  });
+
+  it('unlock a vault with no recovery key: only the scan door, and the line that says why', async () => {
+    const hosted = render({ screen: 'unlock', unlockDoor: 'scan', hasRecoveryKey: false });
+    expect(offered()).not.toContain('UnlockVault');
+    expect(target.querySelectorAll('[role="radio"]')).toHaveLength(1);
+    expect(target.textContent).toContain('has no recovery key');
+    expect((await run('SelectUnlockMethod', { method: 'recoveryKey' }))?.status).toBe(409);
     expect(hosted.unlockDoor).toBe('scan');
   });
 
@@ -268,35 +273,29 @@ describe("the agent's verbs: each step's controls, while that step is up", () =>
       screen: 'account',
       billing: billing(),
       account: ACCOUNT,
-      devices: DEVICES,
     });
     expect(offered()).toEqual(
       expect.arrayContaining([
         'ManageSubscription',
         'ManageFutoAccount',
         'ReplaceRecoveryKey',
-        'RevokeDevice',
         'DeleteAccount',
         'SignOutOfFuto',
       ]),
     );
+    expect(offered()).not.toContain('OpenVaultPasswordChange');
+    expect(target.textContent).not.toContain('password');
     await run('SignOutOfFuto', {});
     expect(hosted.signOut).toHaveBeenCalled();
+    await run('ReplaceRecoveryKey', {});
+    expect(hosted.newRecoveryKey).toHaveBeenCalled();
     await run('ManageFutoAccount', {});
     expect(hosted.manageFutoAccount).toHaveBeenCalled();
   });
 
-  it('the account card: a device is revoked by its id, and the account deleted by asking', async () => {
-    const hosted = render({
-      screen: 'account',
-      billing: billing(),
-      account: ACCOUNT,
-      devices: DEVICES,
-    });
+  it('the account card: the account is deleted by asking', async () => {
+    const hosted = render({ screen: 'account', billing: billing(), account: ACCOUNT });
     offered();
-    expect((await run('RevokeDevice', { sessionId: 'nobody' })).status).toBe(404);
-    await run('RevokeDevice', { sessionId: 'the-phone' });
-    expect(hosted.revokeDevice).toHaveBeenCalledWith('the-phone');
     await run('DeleteAccount', {});
     expect(hosted.deleteAccount).toHaveBeenCalled();
   });

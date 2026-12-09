@@ -295,14 +295,3 @@ private final class FakeAppStore: HostedAppStore {
 
     func showManageSubscriptions() async { manageOpened += 1 }
 }
-
-@MainActor
-private final class SilentHostedSetupShell: HostedSetupShell {
-    var deviceName: String { "Test iPhone (iOS)" }
-    func openSignInSheet(_ url: URL, callbackScheme: String, onFinish: @escaping (URL?) -> Void) {}
-    func openAuthSheet(_ url: URL, onDismiss: @escaping () -> Void) {}
-    func closeAuthSheet() {}
-    func copyToPasteboard(_ text: String) {}
-    func share(_ text: String) {}
-    func announce(_ message: LocalizedMessage) {}
-}

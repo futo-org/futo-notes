@@ -79,14 +79,6 @@ class HostedSyncErrorsTest {
     }
 
     @Test
-    fun `the variant that carries a number passes it to the message`() {
-        assertEquals(
-            12L,
-            hostedErrorMessage(HostedException.VaultPasswordTooShort(12u)).arguments["minimum"],
-        )
-    }
-
-    @Test
     fun `anything that is not a hosted failure still gets a sentence`() {
         assertEquals(
             "sync.hosted.errors.unexpected",
@@ -108,8 +100,6 @@ class HostedSyncErrorsTest {
         HostedException.NotEntitled(),
         HostedException.VaultAlreadyExists(),
         HostedException.NoVault(),
-        HostedException.VaultPasswordTooShort(12u),
-        HostedException.WrongVaultPassword(),
         HostedException.RecoveryKeyFormat(),
         HostedException.RecoveryKeyTypo(),
         HostedException.WrongRecoveryKey(),

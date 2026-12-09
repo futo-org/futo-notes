@@ -745,7 +745,7 @@
             "body": "Cet appareil possède encore la clé d’un coffre issu d’une connexion précédente. Pour vous connecter avec un autre compte FUTO, oubliez d’abord ce coffre.",
             "button": "Oublier ce coffre…",
             "confirmationTitle": "Oublier ce coffre ?",
-            "confirmationBody": "Cet appareil oublie la clé du coffre et sa connexion. Les notes présentes sur cet appareil restent, mais cessent de se synchroniser avec ce compte. Pour les synchroniser de nouveau avec lui, connectez-vous et déverrouillez le coffre avec le mot de passe du coffre, la clé de récupération ou un autre appareil.",
+            "confirmationBody": "Cet appareil oublie la clé du coffre et sa connexion. Les notes présentes sur cet appareil restent, mais cessent de se synchroniser avec ce compte. Pour les synchroniser de nouveau avec lui, connectez-vous et déverrouillez le coffre avec la clé de récupération ou un autre appareil.",
             "confirmAction": "Oublier le coffre"
           }
         },
@@ -769,6 +769,11 @@
             "pending": "Votre achat est en attente d’approbation. La synchronisation démarre dès que la boutique le confirme.",
             "restoreNothing": "Aucun abonnement à restaurer n’a été trouvé."
           }
+        },
+        "createVault": {
+          "title": "Créez votre coffre",
+          "body": "Vos notes sont chiffrées sur cet appareil avant de le quitter. Vous recevrez ensuite une clé de récupération : avec elle, et seulement avec elle, vous pourrez ouvrir vos notes sur un nouvel appareil quand aucun autre appareil n’est à portée de main.",
+          "button": "Créer le coffre"
         },
         "vaultPassword": {
           "label": "Mot de passe du coffre",
@@ -797,9 +802,9 @@
         },
         "recoveryKey": {
           "title": "Conservez votre clé de récupération",
-          "body": "Cette clé vous permettra de retrouver vos notes si vous perdez tous vos appareils et oubliez le mot de passe du coffre.",
+          "body": "Cette clé est le seul moyen de retrouver vos notes si vous perdez tous vos appareils.",
           "warning": "FUTO ne peut pas récupérer votre coffre sans cette clé. Personne chez FUTO n’en possède de copie.",
-          "shownOnce": "Cette clé ne vous sera plus montrée.",
+          "shownOnce": "Une fois que vous continuez, cette clé ne vous sera plus montrée.",
           "accessibilityLabel": "Votre clé de récupération",
           "copy": "Copier",
           "saveFile": "Enregistrer le fichier",
@@ -823,8 +828,9 @@
           "vaultPasswordLabel": "Mot de passe du coffre",
           "vaultPasswordPlaceholder": "Votre mot de passe du coffre",
           "recoveryKeyLabel": "Clé de récupération",
-          "recoveryKeyPlaceholder": "Ex. : ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345",
+          "recoveryKeyPlaceholder": "Ex. : ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01",
           "recoveryKeyHint": "Les tirets et les majuscules n’ont pas d’importance.",
+          "noRecoveryKey": "Ce coffre a été configuré par une ancienne version de test et n’a pas de clé de récupération. Ouvrez-le ici en scannant depuis un appareil qui contient déjà vos notes.",
           "button": "Déverrouiller"
         },
         "pairing": {
@@ -886,7 +892,7 @@
               "title": "Cet appareil n’a pas d’appareil photo",
               "body": "Aucun appareil photo n’est disponible pour lire un code d’association."
             },
-            "fallback": "Vous pouvez configurer l’autre appareil sans appareil photo : choisissez « Mot de passe du coffre » sur cet appareil et saisissez-le.",
+            "fallback": "Vous pouvez configurer l’autre appareil sans appareil photo : choisissez « Clé de récupération » sur cet appareil et saisissez-la. Si vous ne l’avez pas, choisissez d’abord « Nouvelle clé de récupération » sur cet appareil.",
             "openSettings": "Ouvrir les réglages",
             "android": {
               "rationale": {
@@ -903,6 +909,11 @@
           "manageAccount": "Gérer le compte FUTO",
           "changeVaultPassword": "Changer le mot de passe du coffre",
           "newRecoveryKey": "Nouvelle clé de récupération",
+          "newRecoveryKeyConfirmation": {
+            "title": "Remplacer votre clé de récupération ?",
+            "body": "Votre clé de récupération actuelle cessera de fonctionner dès que la nouvelle apparaîtra. Vos notes ne changent pas.",
+            "confirmAction": "Remplacer la clé"
+          },
           "signOut": "Se déconnecter",
           "state": {
             "active": "Actif",
@@ -1025,6 +1036,87 @@
           "title": "Appareils connectés",
           "body": "Déconnecter un appareil l’empêche de se synchroniser jusqu’à ce qu’il se reconnecte. Ses notes restent sur l’appareil."
         }
+      },
+      "serverInfo": {
+        "heading": "Votre serveur",
+        "version": "Version du serveur",
+        "versionUnknown": "Inconnue",
+        "updateLink": "Comment mettre à jour votre serveur",
+        "tooOldForPairing": "Votre serveur doit être mis à jour avant que vous puissiez associer des agents. Les notes continuent de se synchroniser normalement."
+      },
+      "pairing": {
+        "sectionHeading": "Accès",
+        "open": "Associer un appareil ou un agent",
+        "title": "Associer un appareil ou un agent",
+        "intro": "Vous obtiendrez un prompt à coller dans votre agent. Il laisse entrer un seul agent, une seule fois.",
+        "accessHeading": "Que peut-il faire ?",
+        "accessRead": "Lire toutes les notes",
+        "accessReadDetail": "Il ne peut rien modifier",
+        "accessWrite": "Lire et écrire toutes les notes",
+        "accessWriteDetail": "Il peut ajouter, modifier, renommer et déplacer des notes",
+        "createInvite": "Créer une invitation",
+        "creating": "Création de l’invitation…",
+        "finePrint": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Fonctionne une seule fois. Expire au bout de {minutes} minute si elle n’est pas utilisée.",
+            "other": "Fonctionne une seule fois. Expire au bout de {minutes} minutes si elle n’est pas utilisée."
+          }
+        },
+        "readyTitle": "Invitation prête",
+        "pasteHint": "Collez ceci dans votre agent.",
+        "copyPrompt": "Copier le prompt",
+        "copied": "Copié",
+        "waiting": "En attente de connexion · {remaining}",
+        "cancelInvite": "Annuler l’invitation",
+        "connectedTitle": "{deviceName} connecté",
+        "accessLabel": "Accès",
+        "connectedLabel": "Connecté",
+        "connectedValue": "{time} · {ipAddress}",
+        "serverSaw": "votre serveur a vu",
+        "notExpected": "Ce n’est pas ce que vous attendiez ? Retirez-le maintenant.",
+        "expiredTitle": "Cette invitation a expiré",
+        "expiredBody": "Personne ne l’a utilisée. Créez-en une nouvelle quand votre agent est prêt.",
+        "newInvite": "Créer une nouvelle invitation",
+        "promptRead": "Connecte-toi à mon FUTO Notes. Si le client en ligne de commande futo-notes n’est pas installé, installe-le d’abord (marche à suivre : {cliUrl}). Exécute ensuite :\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nChoisis un nom que je reconnaîtrai : il apparaît dans ma liste d’appareils. Le lien ne fonctionne qu’une fois et expire dans {minutes} minutes. Il donne un accès en lecture seule à toutes mes notes.",
+        "promptWrite": "Connecte-toi à mon FUTO Notes. Si le client en ligne de commande futo-notes n’est pas installé, installe-le d’abord (marche à suivre : {cliUrl}). Exécute ensuite :\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\nChoisis un nom que je reconnaîtrai : il apparaît dans ma liste d’appareils. Le lien ne fonctionne qu’une fois et expire dans {minutes} minutes. Il donne un accès en lecture et écriture à toutes mes notes.",
+        "errorNetwork": "Impossible de joindre votre serveur. Vérifiez votre connexion et réessayez.",
+        "errorGeneric": "Impossible de créer l’invitation. Réessayez.",
+        "usedTitle": "Invitation utilisée",
+        "expiredScreenTitle": "Invitation expirée"
+      },
+      "access": {
+        "title": "Appareils et accès",
+        "devicesHeading": "Vos appareils",
+        "agentsHeading": "Agents IA",
+        "invitesHeading": "Invitations inutilisées",
+        "thisDevice": "Cet appareil",
+        "unnamedDevice": "Appareil sans nom",
+        "lastUsed": "Dernière utilisation : {time}",
+        "agentRead": "Lecture · toutes les notes · Dernière utilisation : {time}",
+        "agentWrite": "Lecture et écriture · toutes les notes · Dernière utilisation : {time}",
+        "accessRead": "Lecture · toutes les notes",
+        "accessWrite": "Lecture et écriture · toutes les notes",
+        "inviteRead": "Invitation · Lire toutes les notes",
+        "inviteWrite": "Invitation · Lire et écrire toutes les notes",
+        "inviteExpires": {
+          "plural": "minutes",
+          "variants": {
+            "one": "Expire dans {minutes} minute",
+            "other": "Expire dans {minutes} minutes"
+          }
+        },
+        "noAgents": "Aucun agent pour le moment.",
+        "connectedLabel": "Connecté",
+        "fromLabel": "Depuis",
+        "lastUsedLabel": "Dernière utilisation",
+        "remove": "Retirer l’accès",
+        "removeTitle": "Retirer {deviceName} ?",
+        "removeBody": "Il ne pourra plus se synchroniser. Les notes qu’il a déjà téléchargées restent sur cette machine.",
+        "removeConfirm": "Retirer",
+        "loadFailed": "Impossible de charger les appareils et les accès. Réessayez.",
+        "removeFailed": "Impossible de retirer l’accès. Réessayez.",
+        "retry": "Réessayer"
       }
     },
     "storage": {

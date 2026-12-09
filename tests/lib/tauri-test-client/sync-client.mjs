@@ -132,6 +132,11 @@ export class TauriSyncClient extends TauriNotesClient {
     );
   }
 
+  /** The account card's New recovery key, confirmed saved; answers the new key. */
+  async newRecoveryKey() {
+    return this._executeMutation(`window.__testSync.newRecoveryKey()`, 'newRecoveryKey');
+  }
+
   async hostedSignOut() {
     return this._executeMutation(`window.__testSync.hostedSignOut()`, 'hostedSignOut');
   }

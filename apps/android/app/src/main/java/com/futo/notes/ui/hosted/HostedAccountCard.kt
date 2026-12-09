@@ -30,7 +30,7 @@ import uniffi.futo_notes_ffi.BillingStatus
 /**
  * What a signed-in device shows: who is signed in, where the notes are stored,
  * the subscription in words, the payment provider's portal where this build may
- * link to it, the devices list, Delete account, and Sign out.
+ * link to it, pairing and Devices & access, Delete account, and Sign out.
  *
  * The app writes no billing state — cancellation, invoices, and cards live
  * behind the portal (ADR 0003, decision 8).
@@ -54,10 +54,12 @@ fun ColumnScope.HostedAccountCard(
     onManage: (suspend () -> Unit)?,
     /** The FUTO account's own page, in the sign-in browser. */
     onManageAccount: suspend () -> Unit,
-    onChangeVaultPassword: () -> Unit,
     onNewRecoveryKey: suspend () -> Unit,
     onScanAnotherDevice: () -> Unit,
-    onDevices: suspend () -> Unit,
+    /** False on a hosted server from before pairing: no pair row, no invites. */
+    pairingAvailable: Boolean,
+    onOpenPair: () -> Unit,
+    onOpenAccess: () -> Unit,
     onDeleteAccount: suspend () -> Unit,
     onSignOut: suspend () -> Unit,
 ) {
@@ -66,10 +68,24 @@ fun ColumnScope.HostedAccountCard(
     val scope = rememberCoroutineScope()
     var confirmingSignOut by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
+    var confirmingNewKey by remember { mutableStateOf(false) }
 
     // Sign out asks first: the confirmation's own ConfirmDialog or DismissDialog answers it.
     PuppetVerbScope {
-        if (confirmingDelete) {
+        if (confirmingNewKey) {
+            listOf(
+                PuppetVerb(
+                    "ConfirmDialog",
+                    controls = listOf("sync.hosted.account.newRecoveryKeyConfirmation.confirmAction"),
+                ) {
+                    confirmingNewKey = false
+                    onNewRecoveryKey()
+                },
+                PuppetVerb("DismissDialog", controls = listOf("common.actions.cancel")) {
+                    confirmingNewKey = false
+                },
+            )
+        } else if (confirmingDelete) {
             listOf(
                 PuppetVerb("ConfirmDialog", controls = listOf("sync.hosted.account.delete.confirmAction")) {
                     confirmingDelete = false
@@ -101,21 +117,25 @@ fun ColumnScope.HostedAccountCard(
                     refuseWhileBusy(busy)
                     onManageAccount()
                 },
-                PuppetVerb("OpenVaultPasswordChange", controls = listOf("sync.hosted.account.changeVaultPassword")) {
-                    refuseWhileBusy(busy)
-                    onChangeVaultPassword()
-                },
                 PuppetVerb("ReplaceRecoveryKey", controls = listOf("sync.hosted.account.newRecoveryKey")) {
                     refuseWhileBusy(busy)
-                    onNewRecoveryKey()
+                    confirmingNewKey = true
                 },
                 PuppetVerb("OpenScanner", controls = listOf("sync.hosted.pairing.scan.action")) {
                     refuseWhileBusy(busy)
                     onScanAnotherDevice()
                 },
-                PuppetVerb("OpenDevices", controls = listOf("sync.hosted.account.devices")) {
+                if (pairingAvailable) {
+                    PuppetVerb("OpenPairing", controls = listOf("sync.pairing.open")) {
+                        refuseWhileBusy(busy)
+                        onOpenPair()
+                    }
+                } else {
+                    null
+                },
+                PuppetVerb("OpenDevicesAccess", controls = listOf("sync.access.title")) {
                     refuseWhileBusy(busy)
-                    onDevices()
+                    onOpenAccess()
                 },
                 PuppetVerb("DeleteAccount", controls = listOf("sync.hosted.account.delete.button")) {
                     refuseWhileBusy(busy)
@@ -177,30 +197,17 @@ fun ColumnScope.HostedAccountCard(
         )
     }
 
-    // Neither asks for a current secret: this device already holds the vault
-    // key, and one set up by scanning a code never knew the vault password
-    // (ADR 0003, decision 10).
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(
-            enabled = !busy,
-            shape = RoundedCornerShape(FutoRadius.md),
-            onClick = onChangeVaultPassword,
-        ) {
-            Text(
-                localization.localizedText("sync.hosted.account.changeVaultPassword"),
-                color = c.textSecondary,
-            )
-        }
-        OutlinedButton(
-            enabled = !busy,
-            shape = RoundedCornerShape(FutoRadius.md),
-            onClick = { scope.launch { onNewRecoveryKey() } },
-        ) {
-            Text(
-                localization.localizedText("sync.hosted.account.newRecoveryKey"),
-                color = c.textSecondary,
-            )
-        }
+    // Asks for no current secret: this device already holds the vault key. The
+    // key is never shown again once saved, so replacing it is the only offer.
+    OutlinedButton(
+        enabled = !busy,
+        shape = RoundedCornerShape(FutoRadius.md),
+        onClick = { confirmingNewKey = true },
+    ) {
+        Text(
+            localization.localizedText("sync.hosted.account.newRecoveryKey"),
+            color = c.textSecondary,
+        )
     }
 
     // This device holds the vault key, so it is the one that can hand it to a
@@ -231,12 +238,21 @@ fun ColumnScope.HostedAccountCard(
         Text(manageLine, style = FutoType.small, color = c.textSecondary)
     }
 
+    if (pairingAvailable) {
+        OutlinedButton(
+            enabled = !busy,
+            shape = RoundedCornerShape(FutoRadius.md),
+            onClick = onOpenPair,
+        ) {
+            Text(localization.localizedText("sync.pairing.open"), color = c.textSecondary)
+        }
+    }
     OutlinedButton(
         enabled = !busy,
         shape = RoundedCornerShape(FutoRadius.md),
-        onClick = { scope.launch { onDevices() } },
+        onClick = onOpenAccess,
     ) {
-        Text(localization.localizedText("sync.hosted.account.devices"), color = c.textSecondary)
+        Text(localization.localizedText("sync.access.title"), color = c.textSecondary)
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -254,6 +270,35 @@ fun ColumnScope.HostedAccountCard(
         ) {
             Text(localization.localizedText("sync.hosted.account.delete.button"), color = c.danger)
         }
+    }
+
+    if (confirmingNewKey) {
+        AlertDialog(
+            onDismissRequest = { confirmingNewKey = false },
+            title = {
+                Text(localization.localizedText("sync.hosted.account.newRecoveryKeyConfirmation.title"))
+            },
+            text = {
+                Text(localization.localizedText("sync.hosted.account.newRecoveryKeyConfirmation.body"))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingNewKey = false
+                    scope.launch { onNewRecoveryKey() }
+                }) {
+                    Text(
+                        localization.localizedText(
+                            "sync.hosted.account.newRecoveryKeyConfirmation.confirmAction",
+                        ),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingNewKey = false }) {
+                    Text(localization.localizedText("common.actions.cancel"))
+                }
+            },
+        )
     }
 
     if (confirmingDelete) {

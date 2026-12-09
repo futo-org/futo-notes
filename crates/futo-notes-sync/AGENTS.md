@@ -2,8 +2,9 @@
 
 Root `AGENTS.md` and `docs/spec/sync.md` apply. This crate owns connection/session state,
 push/pull planning, conflicts, checkpoints, the SSE live loop, and the hosted setup sequence
-(`hosted/`: OIDC sign-in, the account and its region, billing, the three vault doors, sign
-out, and the URLs of the server's FUTO account pages). Shells
+(`hosted/`: OIDC sign-in, the account and its region, billing, the two vault doors, sign
+out, and the URLs of the server's FUTO account pages). It also owns agent pairing
+(`pairing/`: invites, redemption, Devices & access, and the device identity sent on login). Shells
 project all of it; they never hold an ordering rule of their own.
 
 ## CRITICAL invariant
@@ -43,11 +44,12 @@ scan takes no guard, so any claim decision that depends on absence re-checks dis
   it with the bundle's `hosted-stack.sh up`, export the `HOSTED_STACK_*` lines it prints, then:
 
   ```bash
-  cargo test -p futo-notes-sync --test hosted_stack -- --ignored
+  cargo test -p futo-notes-sync --test hosted_stack --test hosted_agent_pairing -- --ignored
   ```
 
   A scenario lives once, in `tests/hosted_scenarios/`, and both runners call it; the `stub_`
-  ones steer the stub into faults and run there alone. The stack's ports (3125, 3115-3117, 8192,
+  ones steer the stub into faults and run there alone. `tests/hosted_agent_pairing.rs` (agent
+  invites on hosted) has no stub twin: it runs against the stack only. The stack's ports (3125, 3115-3117, 8192,
   15532, 19000) are fixed per machine, so check them with `lsof` before `up`. The stub goes away
   when `scripts/sync-server-pin.json` pins a release with the hosted bundle (plan M3).
 

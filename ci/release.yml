@@ -21,6 +21,12 @@ release:
       artifacts: true
     - job: windows:sign
       artifacts: true
+    - job: build:cli:linux-x86_64
+      artifacts: true
+    - job: build:cli:linux-arm64
+      artifacts: true
+    - job: build:cli:macos
+      artifacts: true
   script:
     - VERSION="${RELEASE_TAG#v}"
     - REGISTRY_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/futo-notes/${RELEASE_TAG}"
@@ -90,6 +96,35 @@ release:
       upload_one buildFutoNotesMacOS/updater "*.app.tar.gz" "FUTO-Notes-${VERSION}-universal.app.tar.gz" || exit 1
       # Windows NSIS installer
       upload_one windows-artifacts "*.exe" "FUTO-Notes-${VERSION}-x64-setup.exe" || exit 1
+      # futo-notes CLI (install page: apps/cli/README.md). The pattern carries
+      # this version, so a binary a non-release pipeline named 0.0.0-dev can
+      # never match.
+      upload_one cli-dist "futo-notes-cli-${VERSION}-linux-x86_64" "futo-notes-cli-${VERSION}-linux-x86_64" || exit 1
+      upload_one cli-dist "futo-notes-cli-${VERSION}-linux-arm64" "futo-notes-cli-${VERSION}-linux-arm64" || exit 1
+      upload_one buildCliMacOS "futo-notes-cli-${VERSION}-macos-arm64" "futo-notes-cli-${VERSION}-macos-arm64" || exit 1
+      upload_one buildCliMacOS "futo-notes-cli-${VERSION}-macos-x86_64" "futo-notes-cli-${VERSION}-macos-x86_64" || exit 1
+    # The CLI checksums. Each binary is listed twice, under its versioned name
+    # and under the stable name its release permalink downloads as
+    # (futo-notes-cli-<os>-<arch>, the asset links' filepath below), so
+    # `sha256sum -c` checks whichever name the file was saved under.
+    - |
+      SUMS="futo-notes-cli-${VERSION}-SHA256SUMS"
+      SUMS_FILE="$CI_PROJECT_DIR/$SUMS"
+      : > "$SUMS_FILE" || exit 1
+      for P in linux-x86_64 linux-arm64 macos-arm64 macos-x86_64; do
+        F=$(find "$CI_PROJECT_DIR/cli-dist" "$CI_PROJECT_DIR/buildCliMacOS" -type f -name "futo-notes-cli-${VERSION}-$P" 2>/dev/null)
+        if [ -z "$F" ] || [ "$(printf '%s\n' "$F" | wc -l)" -ne 1 ]; then
+          echo "expected exactly one futo-notes-cli-${VERSION}-$P, found: $F" >&2
+          exit 1
+        fi
+        HASH=$(sha256sum "$F" | cut -d' ' -f1)
+        test -n "$HASH" || { echo "could not hash $F" >&2; exit 1; }
+        printf '%s  %s\n%s  %s\n' "$HASH" "futo-notes-cli-${VERSION}-$P" "$HASH" "futo-notes-cli-$P" >> "$SUMS_FILE"
+      done
+      test "$(wc -l < "$SUMS_FILE")" -eq 8 || { echo "$SUMS is incomplete" >&2; exit 1; }
+      cat "$SUMS_FILE"
+      echo "Uploading $SUMS"
+      curl --fail -H "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$SUMS_FILE" "${REGISTRY_URL}/${SUMS}" || exit 1
     # ── Desktop self-update manifest (latest.json) ──
     # Assemble the multi-platform Tauri updater manifest from each desktop OS's
     # signed artifact + its .sig, with URLs pointing at the package-registry
@@ -162,6 +197,11 @@ release:
         --assets-link "{\"name\":\"FUTO-Notes-${VERSION}-universal.dmg\",\"url\":\"${REGISTRY_URL}/FUTO-Notes-${VERSION}-universal.dmg\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"FUTO-Notes-${VERSION}-x64-setup.exe\",\"url\":\"${REGISTRY_URL}/FUTO-Notes-${VERSION}-x64-setup.exe\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"FUTO-Notes-${VERSION}-universal.app.tar.gz\",\"url\":\"${REGISTRY_URL}/FUTO-Notes-${VERSION}-universal.app.tar.gz\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"futo-notes-cli-${VERSION}-linux-x86_64\",\"url\":\"${REGISTRY_URL}/futo-notes-cli-${VERSION}-linux-x86_64\",\"filepath\":\"/futo-notes-cli-linux-x86_64\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"futo-notes-cli-${VERSION}-linux-arm64\",\"url\":\"${REGISTRY_URL}/futo-notes-cli-${VERSION}-linux-arm64\",\"filepath\":\"/futo-notes-cli-linux-arm64\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"futo-notes-cli-${VERSION}-macos-arm64\",\"url\":\"${REGISTRY_URL}/futo-notes-cli-${VERSION}-macos-arm64\",\"filepath\":\"/futo-notes-cli-macos-arm64\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"futo-notes-cli-${VERSION}-macos-x86_64\",\"url\":\"${REGISTRY_URL}/futo-notes-cli-${VERSION}-macos-x86_64\",\"filepath\":\"/futo-notes-cli-macos-x86_64\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"futo-notes-cli-${VERSION}-SHA256SUMS\",\"url\":\"${REGISTRY_URL}/futo-notes-cli-${VERSION}-SHA256SUMS\",\"filepath\":\"/futo-notes-cli-SHA256SUMS\",\"link_type\":\"other\"}" \
         --assets-link "{\"name\":\"latest.json\",\"url\":\"${REGISTRY_URL}/latest.json\",\"filepath\":\"/latest.json\",\"link_type\":\"other\"}"
   rules:
     # Release pipelines only, after `ship`: they build stable vX.Y.Z versions.

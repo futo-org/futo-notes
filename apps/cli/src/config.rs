@@ -1,7 +1,8 @@
-//! CLI configuration: the vault, the server, and the password command.
+//! CLI configuration: the vault, the server, how the CLI signs in, and the
+//! password command.
 //!
 //! Nonsecret by construction — no field can hold a password, session token,
-//! or vault key. It lives in the per-user configuration directory and is
+//! or vault key (a paired credential lives in `credentials.rs`'s own file). It lives in the per-user configuration directory and is
 //! written atomically. A file from a newer CLI is refused rather than
 //! rewritten without the fields this build does not know.
 
@@ -25,6 +26,29 @@ pub struct Config {
     pub server: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password_command: Option<String>,
+    /// How this vault signs in to `server`; absent is the password.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth: Option<Auth>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Auth {
+    /// Redeemed an invite; the credential file holds the session.
+    Paired,
+}
+
+impl Config {
+    pub fn is_paired(&self) -> bool {
+        self.auth == Some(Auth::Paired)
+    }
+
+    /// Forgets the server and how to sign in to it.
+    pub fn clear_server(&mut self) {
+        self.server = None;
+        self.password_command = None;
+        self.auth = None;
+    }
 }
 
 impl Default for Config {
@@ -34,6 +58,7 @@ impl Default for Config {
             vault: None,
             server: None,
             password_command: None,
+            auth: None,
         }
     }
 }
@@ -61,8 +86,11 @@ pub fn cache_dir() -> CliResult<PathBuf> {
     per_user(dirs::cache_dir(), "cache")
 }
 
+/// The lock directory. macOS has no XDG state directory (`dirs::state_dir` is
+/// `None` there), so it falls back to the local data directory,
+/// `~/Library/Application Support`; Linux always has a state directory.
 pub fn state_dir() -> CliResult<PathBuf> {
-    per_user(dirs::state_dir(), "state")
+    per_user(dirs::state_dir().or_else(dirs::data_local_dir), "state")
 }
 
 pub fn load() -> CliResult<Config> {
@@ -155,6 +183,7 @@ mod tests {
             vault: Some("/home/me/notes".into()),
             server: Some("https://notes.example.net".into()),
             password_command: Some("pass show notes".into()),
+            auth: Some(Auth::Paired),
             ..Config::default()
         };
         save_to(&dir, &config).unwrap();

@@ -1,9 +1,10 @@
 # Appended to .cirrus.yml by .cirrus.star: native iOS build.
 
-# Native iOS app (SwiftUI over the futo-notes-ffi UniFFI core). Tag builds
-# sign and archive the release IPA; default-branch builds sign and archive the
-# dogfood IPA that publish:ios:main ships to TestFlight. Any other build is an
-# unsigned simulator compile check.
+# Native iOS app (SwiftUI over the futo-notes-ffi UniFFI core). Release
+# pipelines sign and archive the store IPA; default-branch and prerelease-tag
+# builds sign and archive the dogfood IPA that publish:ios:main and
+# publish:ios:prerelease ship to TestFlight. Any other build is an unsigned
+# simulator compile check.
 build_ios_native_task:
   name: buildFutoNotesIOSNative
   macos_instance:
@@ -42,14 +43,19 @@ build_ios_native_task:
     - export PATH="$HOME/.cargo/bin:$PATH"
     - rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
     - pnpm install --frozen-lockfile
-    # Hosted sync is on for the internal dogfood build (default branch →
-    # TestFlight) and off for tag builds, per ADR 0003 decision 13 (the
-    # archive step below re-derives the same condition for
-    # HOSTED_SYNC_CONDITION). Determined here, before the Rust FFI build, so
-    # the dogfood build's xcframework also bakes the staging hosted address
-    # rather than the production one (C3, ADR 0003 decision 2).
+    # Hosted sync is on for the internal dogfood build (default branch or a
+    # prerelease tag → TestFlight) and off for the store release (a stable
+    # RELEASE_TAG, which only a release pipeline has), per ADR 0003 decision
+    # 13 (the archive step below re-derives the same condition for
+    # HOSTED_SYNC_CONDITION). The prerelease test is build:android-native's.
+    # Determined here, before the Rust FFI build, so the dogfood build's
+    # xcframework also bakes the staging hosted address rather than the
+    # production one (C3, ADR 0003 decision 2).
     - |
-      if [ -z "${RELEASE_TAG:-}" ] && [ -n "${CI_DEFAULT_BRANCH:-}" ] && [ "${CI_COMMIT_BRANCH:-}" = "${CI_DEFAULT_BRANCH}" ]; then
+      if [ -n "${RELEASE_TAG:-}" ] && ! echo "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+        export FUTO_HOSTED_SERVER_BAKED=https://notes-staging.futo.cloud
+        echo "Prerelease tag $RELEASE_TAG — internal dogfood, baked hosted server: $FUTO_HOSTED_SERVER_BAKED"
+      elif [ -z "${RELEASE_TAG:-}" ] && [ -n "${CI_DEFAULT_BRANCH:-}" ] && [ "${CI_COMMIT_BRANCH:-}" = "${CI_DEFAULT_BRANCH}" ]; then
         export FUTO_HOSTED_SERVER_BAKED=https://notes-staging.futo.cloud
         echo "Default-branch build — internal dogfood, baked hosted server: $FUTO_HOSTED_SERVER_BAKED"
       fi
@@ -68,9 +74,10 @@ build_ios_native_task:
     # Generate the Xcode project.
     - (cd apps/ios && xcodegen generate)
     - |
-      # Sign + archive on tag builds (release IPA) AND default-branch builds
-      # (the dogfood IPA that publish:ios:main ships to TestFlight). MRs fall
-      # through to the unsigned simulator compile check below.
+      # Sign + archive whenever RELEASE_TAG is set (the store IPA, or a
+      # prerelease tag's dogfood IPA) AND on default-branch builds (the
+      # dogfood IPA). MRs fall through to the unsigned simulator compile
+      # check below.
       if [ -n "${RELEASE_TAG:-}" ] || { [ -n "${CI_DEFAULT_BRANCH:-}" ] && [ "${CI_COMMIT_BRANCH:-}" = "${CI_DEFAULT_BRANCH}" ]; }; then
         echo "Building signed native iOS release for ${RELEASE_TAG:-$CI_COMMIT_BRANCH}"
         curl --silent "https://gitlab.com/gitlab-org/incubation-engineering/mobile-devops/download-secure-files/-/raw/main/installer" | bash
@@ -99,19 +106,21 @@ build_ios_native_task:
           exit 1
         fi
 
-        # Tag builds use the tag version; default-branch builds use the latest
-        # release patch-bumped (see scripts/ios-marketing-version.mjs). The build
+        # Tag builds use the tag's X.Y.Z (a prerelease suffix dropped);
+        # default-branch builds use the latest release patch-bumped (see
+        # scripts/ios-marketing-version.mjs). The build
         # number is the pipeline IID — monotonic across the whole project, so a
         # main build never collides with or regresses below a tag build's number.
         VERSION="$(node scripts/ios-marketing-version.mjs)"
         BUILD_NUMBER="${CI_PIPELINE_IID:-1}"
         echo "Marketing version $VERSION (build $BUILD_NUMBER)"
-        # Hosted sync is on for the internal dogfood build (default branch →
-        # TestFlight) and off for the store release (tag), per ADR 0003
-        # decision 13. project.yml's Release config expands this setting into
-        # SWIFT_ACTIVE_COMPILATION_CONDITIONS; empty compiles none of it in.
+        # Hosted sync is on for the internal dogfood build (default branch or
+        # prerelease tag → TestFlight) and off for the store release (stable
+        # RELEASE_TAG), per ADR 0003 decision 13. project.yml's Release config
+        # expands this setting into SWIFT_ACTIVE_COMPILATION_CONDITIONS; empty
+        # compiles none of it in.
         HOSTED_SYNC_CONDITION=""
-        if [ -z "${RELEASE_TAG:-}" ]; then
+        if ! echo "${RELEASE_TAG:-}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
           HOSTED_SYNC_CONDITION="FUTO_HOSTED_SYNC"
         fi
         echo "Hosted sync condition: '${HOSTED_SYNC_CONDITION:-<off>}'"

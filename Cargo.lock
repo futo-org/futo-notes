@@ -2085,6 +2085,7 @@ dependencies = [
 name = "futo-notes-cli"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "clap",
  "dirs",
  "futo-notes-core",
@@ -2107,6 +2108,7 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "argon2",
+ "base64 0.23.1",
  "caseless",
  "futo-notes-image",
  "futo-notes-merge",

@@ -12,16 +12,18 @@ use std::time::Duration;
 
 use futo_notes_sync::{
     probe_sign_in_flow, BillingStatus, EntitlementOutcome, HostedError, HostedSetup,
-    PairingOutcome, PollSchedule, SetupStep, SignInFlow, SyncSession, VaultSecrets,
+    PairingOutcome, PollSchedule, RecoveryKeyToSave, SetupStep, SignInFlow, SyncSession,
+    VaultSecrets,
 };
 
 mod account_lifecycle;
 mod accounts;
+mod legacy_vaults;
+mod new_recovery_key;
 mod pairing;
 mod regional;
 mod sign_in;
 mod vault_doors;
-mod vault_password;
 mod wizard_lifecycle;
 
 // `tests/hosted_stack.rs` signs each scenario in as its own account.
@@ -29,11 +31,12 @@ pub use account_lifecycle::*;
 #[allow(unused_imports)]
 pub use accounts::ACCOUNT;
 use accounts::{browse_to_redirect, device_signed_in, sign_in_as, signed_in_device};
+pub use legacy_vaults::*;
+pub use new_recovery_key::*;
 pub use pairing::*;
 pub use regional::*;
 pub use sign_in::*;
 pub use vault_doors::*;
-pub use vault_password::*;
 pub use wizard_lifecycle::*;
 
 /// The entitlement wait, shrunk so a test spends milliseconds where a person
@@ -47,9 +50,8 @@ const SCHEDULE: PollSchedule = PollSchedule {
 
 /// One device's OS secret store, in memory.
 ///
-/// It also keeps every value ever written, which is how a test can assert the
-/// negative that matters most here: the vault password is not among them
-/// (ADR 0003, decision 4).
+/// It also keeps every value ever written, which is how a test can assert
+/// what a device never kept (a pairing code).
 ///
 /// `sync_password` is the OTHER credential a real device's store can hold —
 /// the self-hosted sync password — which no hosted step writes and one clears.
@@ -63,6 +65,11 @@ pub struct DeviceSecrets {
     vault_account: Mutex<Option<String>>,
     sync_password: Mutex<Option<String>>,
     fresh_sign_in: Mutex<bool>,
+    pending_recovery_key: Mutex<Option<String>>,
+    /// Set to make the next recovery-key write the last thing this device
+    /// does: the record is stored, then the call fails as a killed process
+    /// would, before anything reaches the server.
+    die_after_pending_write: Mutex<bool>,
     written: Mutex<Vec<String>>,
 }
 
@@ -112,6 +119,22 @@ impl DeviceSecrets {
 
     fn held_sync_password(&self) -> Option<String> {
         self.sync_password.lock().unwrap().clone()
+    }
+
+    /// The recovery key record the engine kept to show, if any.
+    fn held_pending_recovery_key(&self) -> Option<String> {
+        self.pending_recovery_key.lock().unwrap().clone()
+    }
+
+    fn die_after_pending_write(&self) {
+        *self.die_after_pending_write.lock().unwrap() = true;
+    }
+
+    /// What an earlier build left on a device it set up: the vault key and
+    /// the account it belongs to.
+    fn hold_vault_key(&self, key: [u8; 32], user_id: &str) {
+        *self.vault_key.lock().unwrap() = Some(key);
+        *self.vault_account.lock().unwrap() = Some(user_id.to_owned());
     }
 }
 
@@ -216,6 +239,24 @@ impl VaultSecrets for DeviceSecrets {
         *self.fresh_sign_in.lock().unwrap() = due;
         Ok(())
     }
+
+    fn pending_recovery_key(&self) -> Result<Option<String>, String> {
+        Ok(self.held_pending_recovery_key())
+    }
+
+    fn set_pending_recovery_key(&self, pending: &str) -> Result<(), String> {
+        self.written.lock().unwrap().push(pending.to_owned());
+        *self.pending_recovery_key.lock().unwrap() = Some(pending.to_owned());
+        if std::mem::take(&mut *self.die_after_pending_write.lock().unwrap()) {
+            return Err("the app was killed".into());
+        }
+        Ok(())
+    }
+
+    fn delete_pending_recovery_key(&self) -> Result<(), String> {
+        *self.pending_recovery_key.lock().unwrap() = None;
+        Ok(())
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -240,12 +281,6 @@ fn device(base: &str, secrets: &Arc<DeviceSecrets>) -> Arc<HostedSetup> {
 fn reopened(base: &str, secrets: &Arc<DeviceSecrets>) -> Arc<HostedSetup> {
     device(base, secrets)
 }
-
-const VAULT_PASSWORD: &str = "a long enough vault password";
-/// What a change of vault password sets, and what a second change sets after
-/// that. Distinct so a scenario can say which of the three the vault takes.
-const NEW_VAULT_PASSWORD: &str = "the second vault password";
-const THIRD_VAULT_PASSWORD: &str = "the third vault password";
 
 /// The OTHER credential — what a device that once connected to someone's own
 /// server is still holding. Nothing hosted ever writes it; one hosted step
@@ -281,6 +316,77 @@ async fn lapse(setup: &HostedSetup) -> BillingStatus {
         response.status()
     );
     setup.billing_status().await.expect("billing status")
+}
+
+/// The key the save screen shows. Panics when there is none.
+async fn to_save(setup: &HostedSetup) -> RecoveryKeyToSave {
+    setup
+        .recovery_key_to_save()
+        .await
+        .expect("read the recovery key to save")
+        .expect("a recovery key to save")
+}
+
+/// What a person does on the save screen: read the key, tick the box,
+/// continue. Answers the key they saved.
+async fn confirm_saved(setup: &HostedSetup) -> String {
+    let saved = to_save(setup).await.recovery_key;
+    setup
+        .confirm_recovery_key_saved()
+        .await
+        .expect("confirm the recovery key is saved");
+    saved
+}
+
+/// Creates the vault and saves its recovery key: the whole of the no-vault
+/// wizard after subscribing. Answers the recovery key.
+async fn create_and_save(setup: &HostedSetup) -> String {
+    setup.create_vault().await.expect("create the vault");
+    confirm_saved(setup).await
+}
+
+/// The vault's key material exactly as the server stores it.
+async fn stored_material(setup: &HostedSetup) -> serde_json::Value {
+    let collection = setup.collection_id().expect("a resolved collection");
+    let response = as_account(
+        setup,
+        reqwest::Method::GET,
+        &format!("/api/collections/{collection}/key"),
+    )
+    .await;
+    assert!(response.status().is_success(), "{}", response.status());
+    response
+        .json::<serde_json::Value>()
+        .await
+        .expect("key material JSON")["key"]
+        .clone()
+}
+
+/// The key material is the recovery-key wrapping and nothing else: the KDF is
+/// `{"kdf":"hkdf-sha256"}`, and no recovery envelope is stored.
+fn assert_recovery_key_shape(material: &serde_json::Value) {
+    assert_eq!(
+        material["key_kdf"],
+        serde_json::json!({ "kdf": "hkdf-sha256" }),
+        "{material}"
+    );
+    for field in [
+        "recovery_key_salt",
+        "recovery_key_kdf",
+        "recovery_encrypted_vault_key",
+    ] {
+        assert!(
+            material.get(field).is_none_or(serde_json::Value::is_null),
+            "{field} is still stored: {material}"
+        );
+    }
+}
+
+/// A v2 recovery key as the save screen shows it: 14 groups of 4.
+fn assert_v2_shape(recovery_key: &str) {
+    let groups: Vec<&str> = recovery_key.split('-').collect();
+    assert_eq!(groups.len(), 14, "recovery key: {recovery_key}");
+    assert!(groups.iter().all(|group| group.len() == 4));
 }
 
 /// One authenticated request outside the engine's own surface, for the
@@ -385,31 +491,59 @@ fn live_vault() -> std::path::PathBuf {
     root
 }
 
-/// A vault created by one device, and a second device signed in to the same
-/// account holding nothing.
-async fn a_vault_and_a_new_device(
-    base: &str,
-) -> (Arc<DeviceSecrets>, Arc<HostedSetup>, Arc<DeviceSecrets>) {
+/// A vault created by one device, its recovery key saved, and a second
+/// device signed in to the same account holding nothing.
+async fn a_vault_and_a_new_device(base: &str) -> TwoDevices {
     let first_secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &first_secrets).await;
     entitled(&phone).await;
-    phone
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
+    let recovery_key = create_and_save(&phone).await;
 
     let secrets = DeviceSecrets::new();
     let laptop = device_signed_in(base, &secrets).await;
-    (first_secrets, laptop, secrets)
+    TwoDevices {
+        first_secrets,
+        laptop,
+        secrets,
+        recovery_key,
+    }
 }
 
-/// A different, well-formed recovery key: the same one with its first data
-/// character rotated, re-checksummed by asking the engine to format it.
+struct TwoDevices {
+    /// The device that created the vault, holding its key.
+    first_secrets: Arc<DeviceSecrets>,
+    /// The second device, signed in and holding nothing.
+    laptop: Arc<HostedSetup>,
+    secrets: Arc<DeviceSecrets>,
+    recovery_key: String,
+}
+
+/// A different, well-formed recovery key: the same one with its first byte
+/// flipped, re-checksummed by asking the engine to format it.
 fn another_recovery_key(formatted: &str) -> String {
     use futo_notes_core::e2ee::RecoveryKey;
-    let mut bytes = *RecoveryKey::parse(formatted)
+    let mut bytes: [u8; 32] = RecoveryKey::parse(formatted)
         .expect("the engine's own recovery key parses")
-        .as_bytes();
+        .as_bytes()
+        .try_into()
+        .expect("the engine issues 32-byte recovery keys");
     bytes[0] ^= 0xFF;
     RecoveryKey::from_bytes(bytes).to_string()
+}
+
+/// [`as_account`] with a body.
+async fn as_account_with_body(
+    setup: &HostedSetup,
+    method: reqwest::Method,
+    path: &str,
+    body: serde_json::Value,
+) -> reqwest::Response {
+    let token = setup.session().expect("session").token;
+    crate::hosted_scenarios::test_http()
+        .request(method.clone(), format!("{}{path}", setup.server_url()))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap_or_else(|error| panic!("{method} {path}: {error}"))
 }

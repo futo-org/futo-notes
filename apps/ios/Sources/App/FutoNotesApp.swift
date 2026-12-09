@@ -24,6 +24,12 @@ struct FutoNotesApp: App {
         // Install the crash hooks before ANY other work — a crash during app
         // init must still be captured for the next launch.
         CrashReporter.install()
+        // Every later sync login names this device, so Devices & access can
+        // tell "this iPhone" from the others and a re-login replaces its own
+        // session instead of piling up a new one.
+        setDeviceIdentity(
+            name: UIDevice.current.name,
+            id: UIDevice.current.identifierForVendor?.uuidString ?? "")
     }
 
     var body: some Scene {
@@ -124,6 +130,7 @@ struct FutoNotesApp: App {
                     await crash.processPendingReports(vault: store.vault)
                     if launchConfiguration.restoresSyncSession {
                         await sync.restoreSession(notesRoot: store.notesRoot.path)
+                        await presentUnsavedRecoveryKey()
                     }
                 }
         }
@@ -145,5 +152,20 @@ struct FutoNotesApp: App {
                 break
             }
         }
+    }
+
+    /// A recovery key not yet confirmed saved comes back at every launch: the
+    /// Sync sheet opens and Rust's step there is the save screen. Asked after
+    /// the restore, locally and without a request. Skipped when something is
+    /// already over the list (the license landing, the crash report), since
+    /// SwiftUI drops a sheet presented over another; the next launch, or
+    /// opening Sync, shows it then.
+    @MainActor
+    private func presentUnsavedRecoveryKey() async {
+        guard let setup = sync.makeHostedSetup(store.notesRoot.path),
+            (try? await setup.hasUnsavedRecoveryKey()) == true,
+            navigation.sheet == nil, !AppSheets.modalIsPresented
+        else { return }
+        navigation.sheet = .sync
     }
 }

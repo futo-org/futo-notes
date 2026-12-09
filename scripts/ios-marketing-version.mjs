@@ -3,6 +3,9 @@
 // iOS build and print it to stdout.
 //
 //   * On a SemVer release tag (e.g. v1.6.0)      -> that version (1.6.0).
+//   * On a prerelease tag (e.g. v1.6.0-1)        -> its X.Y.Z (1.6.0). App
+//     Store Connect takes only three integers, and the build number already
+//     tells prerelease uploads apart.
 //   * Otherwise (main / dogfood builds)          -> the newer of the latest
 //     GitLab release and the newest release-notes/ file, with its patch bumped
 //     (latest 1.6.0 -> 1.6.1), so main builds read as one patch ahead of the
@@ -22,7 +25,7 @@ import { readdirSync } from 'node:fs';
 
 import { newestNotesTag } from './release-version.mjs';
 
-const TAG_PATTERN = /^v(\d+\.\d+\.\d+.*)$/;
+const TAG_PATTERN = /^v(\d+\.\d+\.\d+)/;
 const FALLBACK_VERSION = '0.0.1';
 
 // Bump the patch component, dropping any leading `v` and prerelease suffix:

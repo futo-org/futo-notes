@@ -38,6 +38,18 @@ pub fn lock(root: &Path) -> CliResult<VaultLock> {
     lock_file(&lock_path(root)?, LOCK_WAIT)
 }
 
+/// The configuration lock: held by every command that reads the vault's
+/// binding (server, credential) and may change it — `init`, `auth login`,
+/// `auth pair`, `auth logout`, `sync` — from before it reads the
+/// configuration until it is done. Without it two `auth pair` runs could both
+/// see an unconnected vault and the second would bind it to another account
+/// with a credential the first's sync then uses. Taken before any vault
+/// lock, never after, so the two never deadlock. It lives beside `locks/`,
+/// which holds one file per vault and nothing else.
+pub fn config_lock() -> CliResult<VaultLock> {
+    lock_file(&config::state_dir()?.join("config.lock"), LOCK_WAIT)
+}
+
 pub fn lock_path(root: &Path) -> CliResult<PathBuf> {
     Ok(config::state_dir()?
         .join("locks")

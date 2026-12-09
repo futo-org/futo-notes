@@ -14,6 +14,7 @@ export { isAppDataFolderRefusal, onVaultCommandFailed } from './tauri/vaultComma
 export type { SaveTextFileRequest } from './tauri/saveTextFile';
 export { saveTextFile } from './tauri/saveTextFile';
 export * from './tauri/hostedSync';
+export * from './tauri/agentPairing';
 
 const adapter = createTauriAdapter();
 

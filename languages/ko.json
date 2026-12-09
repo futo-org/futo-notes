@@ -738,7 +738,7 @@
             "body": "이 기기에는 이전 로그인의 보관함 키가 아직 남아 있습니다. 다른 FUTO 계정으로 로그인하려면 먼저 이 보관함을 잊으세요.",
             "button": "이 보관함 잊기…",
             "confirmationTitle": "이 보관함을 잊을까요?",
-            "confirmationBody": "이 기기에서 보관함 키와 로그인 정보가 삭제됩니다. 이 기기의 노트는 그대로 남지만 해당 계정과 더 이상 동기화되지 않습니다. 다시 동기화하려면 로그인한 후 보관함 비밀번호, 복구 키 또는 다른 기기로 잠금을 해제하세요.",
+            "confirmationBody": "이 기기에서 보관함 키와 로그인 정보가 삭제됩니다. 이 기기의 노트는 그대로 남지만 해당 계정과 더 이상 동기화되지 않습니다. 다시 동기화하려면 로그인한 후 복구 키 또는 다른 기기로 잠금을 해제하세요.",
             "confirmAction": "보관함 잊기"
           }
         },
@@ -762,6 +762,11 @@
             "pending": "구매가 승인을 기다리고 있습니다. 스토어에서 확인되면 동기화가 시작됩니다.",
             "restoreNothing": "복원할 구독을 찾지 못했습니다."
           }
+        },
+        "createVault": {
+          "title": "보관함 만들기",
+          "body": "노트는 이 기기를 떠나기 전에 이 기기에서 암호화됩니다. 다음으로 복구 키를 받게 됩니다. 다른 기기가 없을 때 새 기기에서 노트를 열 수 있는 방법은 이 키뿐입니다.",
+          "button": "보관함 만들기"
         },
         "vaultPassword": {
           "label": "보관함 비밀번호",
@@ -790,9 +795,9 @@
         },
         "recoveryKey": {
           "title": "복구 키 저장",
-          "body": "모든 기기를 잃어버리고 보관함 비밀번호도 잊었을 때 이 키로 노트에 다시 접근할 수 있습니다.",
+          "body": "모든 기기를 잃어버렸을 때 노트에 다시 접근할 수 있는 유일한 방법이 이 키입니다.",
           "warning": "이 키가 없으면 FUTO도 보관함을 복구할 수 없습니다. FUTO에는 누구도 이 키의 사본을 가지고 있지 않습니다.",
-          "shownOnce": "이 키는 다시 표시되지 않습니다.",
+          "shownOnce": "계속하면 이 키는 다시 표시되지 않습니다.",
           "accessibilityLabel": "복구 키",
           "copy": "복사",
           "saveFile": "파일 저장",
@@ -816,8 +821,9 @@
           "vaultPasswordLabel": "보관함 비밀번호",
           "vaultPasswordPlaceholder": "보관함 비밀번호 입력",
           "recoveryKeyLabel": "복구 키",
-          "recoveryKeyPlaceholder": "예: ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345",
+          "recoveryKeyPlaceholder": "예: ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01",
           "recoveryKeyHint": "하이픈과 대소문자는 구분하지 않습니다.",
+          "noRecoveryKey": "이 보관함은 이전 테스트 버전에서 설정되었으며 복구 키가 없습니다. 노트가 이미 있는 기기에서 스캔하여 여기서 여세요.",
           "button": "잠금 해제"
         },
         "pairing": {
@@ -879,7 +885,7 @@
               "title": "이 기기에는 카메라가 없습니다",
               "body": "페어링 코드를 읽을 수 있는 카메라가 없습니다."
             },
-            "fallback": "카메라 없이도 다른 기기를 설정할 수 있습니다. 해당 기기에서 “보관함 비밀번호”를 선택하고 비밀번호를 입력하세요.",
+            "fallback": "카메라 없이도 다른 기기를 설정할 수 있습니다. 해당 기기에서 “복구 키”를 선택하고 입력하세요. 복구 키가 없다면 먼저 이 기기에서 “새 복구 키”를 선택하세요.",
             "openSettings": "설정 열기",
             "android": {
               "rationale": {
@@ -896,6 +902,11 @@
           "manageAccount": "FUTO 계정 관리",
           "changeVaultPassword": "보관함 비밀번호 변경",
           "newRecoveryKey": "새 복구 키",
+          "newRecoveryKeyConfirmation": {
+            "title": "복구 키를 교체할까요?",
+            "body": "새 키가 표시되는 순간 현재 복구 키는 사용할 수 없게 됩니다. 노트는 그대로 유지됩니다.",
+            "confirmAction": "키 교체"
+          },
           "signOut": "로그아웃",
           "state": {
             "active": "이용 중",
@@ -1018,6 +1029,85 @@
           "title": "로그인된 기기",
           "body": "기기를 로그아웃하면 다시 로그인할 때까지 동기화가 중지됩니다. 기기의 노트는 그대로 남습니다."
         }
+      },
+      "serverInfo": {
+        "heading": "내 서버",
+        "version": "버전",
+        "versionUnknown": "알 수 없음",
+        "updateLink": "서버 업데이트 방법",
+        "tooOldForPairing": "에이전트를 연결하려면 먼저 서버를 업데이트해야 합니다. 노트는 지금처럼 계속 동기화됩니다."
+      },
+      "pairing": {
+        "sectionHeading": "접근",
+        "open": "기기 또는 에이전트 연결",
+        "title": "기기 또는 에이전트 연결",
+        "intro": "에이전트에 붙여넣을 프롬프트가 만들어집니다. 에이전트 하나를 한 번만 들여보냅니다.",
+        "accessHeading": "무엇을 할 수 있나요?",
+        "accessRead": "모든 노트 읽기",
+        "accessReadDetail": "아무것도 변경할 수 없습니다",
+        "accessWrite": "모든 노트 읽기 및 쓰기",
+        "accessWriteDetail": "노트를 추가, 편집, 이름 변경, 이동할 수 있습니다",
+        "createInvite": "초대 만들기",
+        "creating": "초대를 만드는 중…",
+        "finePrint": {
+          "plural": "minutes",
+          "variants": {
+            "other": "한 번만 사용할 수 있습니다. 사용하지 않으면 {minutes}분 후 만료됩니다."
+          }
+        },
+        "readyTitle": "초대 준비 완료",
+        "pasteHint": "이것을 에이전트에 붙여넣으세요.",
+        "copyPrompt": "프롬프트 복사",
+        "copied": "복사됨",
+        "waiting": "연결을 기다리는 중 · {remaining}",
+        "cancelInvite": "초대 취소",
+        "connectedTitle": "{deviceName} 연결됨",
+        "accessLabel": "접근",
+        "connectedLabel": "연결됨",
+        "connectedValue": "{time} · {ipAddress}",
+        "serverSaw": "서버에서 확인한 정보",
+        "notExpected": "예상한 연결이 아닌가요? 지금 제거하세요.",
+        "expiredTitle": "이 초대가 만료되었습니다",
+        "expiredBody": "아무도 사용하지 않았습니다. 에이전트가 준비되면 새로 만드세요.",
+        "newInvite": "새 초대 만들기",
+        "promptRead": "내 FUTO Notes에 연결해 줘. futo-notes 명령줄 클라이언트가 설치되어 있지 않으면 먼저 설치해 (방법: {cliUrl}). 그런 다음 실행해:\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\n내가 알아볼 수 있는 이름을 골라 줘. 내 기기 목록에 표시돼. 이 링크는 한 번만 사용할 수 있고 {minutes}분 후 만료돼. 내 모든 노트에 대한 읽기 전용 권한을 줘.",
+        "promptWrite": "내 FUTO Notes에 연결해 줘. futo-notes 명령줄 클라이언트가 설치되어 있지 않으면 먼저 설치해 (방법: {cliUrl}). 그런 다음 실행해:\n\nfuto-notes init ~/futo-notes\nfuto-notes auth pair --name \"<a name for yourself>\" '{link}'\n\n내가 알아볼 수 있는 이름을 골라 줘. 내 기기 목록에 표시돼. 이 링크는 한 번만 사용할 수 있고 {minutes}분 후 만료돼. 내 모든 노트에 대한 읽기 및 쓰기 권한을 줘.",
+        "errorNetwork": "서버에 연결할 수 없습니다. 연결 상태를 확인하고 다시 시도하세요.",
+        "errorGeneric": "초대를 만들지 못했습니다. 다시 시도하세요.",
+        "usedTitle": "초대 사용됨",
+        "expiredScreenTitle": "초대 만료됨"
+      },
+      "access": {
+        "title": "기기 및 접근",
+        "devicesHeading": "내 기기",
+        "agentsHeading": "에이전트",
+        "invitesHeading": "사용하지 않은 초대",
+        "thisDevice": "이 기기",
+        "unnamedDevice": "이름 없는 기기",
+        "lastUsed": "마지막 사용: {time}",
+        "agentRead": "읽기 · 모든 노트 · 마지막 사용: {time}",
+        "agentWrite": "읽기 및 쓰기 · 모든 노트 · 마지막 사용: {time}",
+        "accessRead": "읽기 · 모든 노트",
+        "accessWrite": "읽기 및 쓰기 · 모든 노트",
+        "inviteRead": "초대 · 모든 노트 읽기",
+        "inviteWrite": "초대 · 모든 노트 읽기 및 쓰기",
+        "inviteExpires": {
+          "plural": "minutes",
+          "variants": {
+            "other": "{minutes}분 후 만료"
+          }
+        },
+        "noAgents": "아직 에이전트가 없습니다.",
+        "connectedLabel": "연결됨",
+        "fromLabel": "출처",
+        "lastUsedLabel": "마지막 사용",
+        "remove": "접근 해제",
+        "removeTitle": "{deviceName}을(를) 제거할까요?",
+        "removeBody": "이제부터 동기화할 수 없습니다. 이미 내려받은 노트는 해당 컴퓨터에 그대로 남습니다.",
+        "removeConfirm": "제거",
+        "loadFailed": "기기 및 접근 정보를 불러오지 못했습니다. 다시 시도하세요.",
+        "removeFailed": "접근을 해제하지 못했습니다. 다시 시도하세요.",
+        "retry": "다시 시도"
       }
     },
     "storage": {

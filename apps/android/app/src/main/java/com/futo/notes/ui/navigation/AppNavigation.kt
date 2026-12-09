@@ -39,6 +39,12 @@ internal sealed interface Screen {
     data object Settings : Screen
     data object StorageLocation : Screen
     data object Sync : Screen
+    /** Sync → Pair a device or agent: the access choice, then the invite. */
+    data object SyncPair : Screen
+    /** Sync → Devices & access. */
+    data object SyncAccess : Screen
+    /** Devices & access → one agent, by session id. */
+    data class SyncAgent(val sessionId: String) : Screen
     data object Feedback : Screen
 }
 
@@ -168,6 +174,18 @@ internal class AppNavigator internal constructor(
         navigate { stack.add(Screen.Sync) }
     }
 
+    fun openSyncPair() {
+        navigate { stack.add(Screen.SyncPair) }
+    }
+
+    fun openSyncAccess() {
+        navigate { stack.add(Screen.SyncAccess) }
+    }
+
+    fun openSyncAgent(sessionId: String) {
+        navigate { stack.add(Screen.SyncAgent(sessionId)) }
+    }
+
     fun openFeedback() {
         navigate { stack.add(Screen.Feedback) }
     }
@@ -204,6 +222,15 @@ internal class AppNavigator internal constructor(
     fun goBack() {
         if (!canGoBack) return
         navigate { pop() }
+    }
+
+    /** Leave Pair / Devices & access / a row's detail for the Sync screen, as
+     *  when this device's own hosted session was removed there and Sync now
+     *  shows the signed-out hosted state. */
+    fun popToSync() {
+        while (canGoBack && currentScreen.let { it === Screen.SyncPair || it === Screen.SyncAccess || it is Screen.SyncAgent }) {
+            navigate { pop() }
+        }
     }
 
     private fun pop() {

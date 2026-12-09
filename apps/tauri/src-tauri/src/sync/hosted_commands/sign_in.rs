@@ -7,7 +7,7 @@ use tauri::{AppHandle, State};
 
 #[cfg(debug_assertions)]
 use super::debug_sign_in;
-use super::{build, desktop_device_name, loopback, HostedErrorOutput};
+use super::{build, loopback, HostedErrorOutput};
 use crate::application_state::AppState;
 use crate::sync::frontend_contract::{ReturnPageInput, SignInOutcomeOutput};
 
@@ -48,7 +48,7 @@ pub async fn e2ee_hosted_begin_sign_in(
         .replace_sign_in(Some(loopback::listen(
             listener,
             setup,
-            desktop_device_name(),
+            crate::device_identity::computer_name(),
             return_page,
             Some(url.clone()),
         )))
@@ -93,7 +93,7 @@ pub async fn e2ee_hosted_resume_sign_in(
         .replace_sign_in(Some(loopback::listen(
             listener,
             setup,
-            desktop_device_name(),
+            crate::device_identity::computer_name(),
             return_page,
             None,
         )))

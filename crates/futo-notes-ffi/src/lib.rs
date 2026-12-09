@@ -45,13 +45,18 @@ pub use notes::{
 };
 pub use sync::{
     classify_open_note, hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri,
-    hosted_return_uri, hosted_server_url, hosted_subscription_product_id,
-    min_vault_password_length, probe_sign_in_flow, Account, AccountDeletion, AccountUsage,
-    BillingRails, BillingSource, BillingStatus, ConnectInfo, DeviceSession, EntitlementOutcome,
-    HostedDistribution, HostedError, HostedPortalSurface, HostedPurchaseSurface, HostedSession,
-    HostedSetupClient, KeepDraftReason, OpenNoteDisposition, OpenNoteFacts, Region, RenamePair,
-    RevokeOutcome, SecretStoreError, SetupStep, SignInFlow, SyncClient, SyncError,
-    SyncEventListener, SyncFailure, SyncStatus, SyncSummary, VaultSecretStore, WriteRefusal,
+    hosted_return_uri, hosted_server_url, hosted_subscription_product_id, probe_sign_in_flow,
+    Account, AccountDeletion, AccountUsage, BillingRails, BillingSource, BillingStatus,
+    ConnectInfo, EntitlementOutcome, HostedDistribution, HostedError, HostedPortalSurface,
+    HostedPurchaseSurface, HostedSession, HostedSetupClient, KeepDraftReason, OpenNoteDisposition,
+    OpenNoteFacts, RecoveryKeyToSave, Region, RenamePair, RevokeOutcome, SecretStoreError,
+    SetupStep, SignInFlow, SyncClient, SyncError, SyncEventListener, SyncFailure, SyncStatus,
+    SyncSummary, VaultSecretStore, WriteRefusal,
+};
+pub use sync::{
+    pairing_cli_info_url, pairing_invite_minutes, pairing_server_update_url, server_info,
+    set_device_identity, AccessList, AccessSession, Invite, InviteStatus, PairingAccess,
+    PairingError, PendingInvite, ServerInfo, SessionAccess, SessionKind,
 };
 
 uniffi::setup_scaffolding!();

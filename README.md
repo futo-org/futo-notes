@@ -8,13 +8,14 @@ The sync server lives in a separate repo:
 
 <https://gitlab.futo.org/futo-notes/futo-notes-server>
 
-## Command-line client (early preview)
+## Command-line client
 
-`futo-notes`, a terminal client for one vault on a headless Linux machine, lives in
-[apps/cli](./apps/cli/AGENTS.md); its behavior is specified in [docs/spec/cli.md](./docs/spec/cli.md).
-It is an early preview for dogfooding, not a release: build it with `just build-cli-static`, or
-download the binary from the manual `build:cli:linux` CI job. Do not point it at a vault the
-desktop app has open: the two do not coordinate writes, so running both on one vault can lose edits.
+`futo-notes`, a terminal client for one vault on a headless Linux or macOS machine, lives in
+[apps/cli](./apps/cli/README.md); its behavior is specified in [docs/spec/cli.md](./docs/spec/cli.md).
+Every release carries it for Linux (x86_64, arm64) and macOS (arm64, x86_64): the
+[install page](./apps/cli/README.md) has the download, checksum and setup steps. Do not point it at
+a vault the desktop app has open: the two do not coordinate writes, so running both on one vault
+can lose edits.
 
 ## Development
 

@@ -16,8 +16,15 @@ pub enum SetupStep {
     /// Choose the storage region. The choice is permanent.
     ChooseRegion,
     Subscribe,
+    /// No vault yet: one button, no fields.
     CreateVault,
-    Unlock,
+    /// A recovery key to save: read it with `recovery_key_to_save`.
+    SaveRecoveryKey,
+    /// The vault exists and this device does not hold its key. Without a
+    /// recovery key (`has_recovery_key` false) only pairing opens it.
+    Unlock {
+        has_recovery_key: bool,
+    },
     Ready,
 }
 
@@ -29,17 +36,31 @@ impl From<sync::SetupStep> for SetupStep {
             sync::SetupStep::ChooseRegion => Self::ChooseRegion,
             sync::SetupStep::Subscribe => Self::Subscribe,
             sync::SetupStep::CreateVault => Self::CreateVault,
-            sync::SetupStep::Unlock => Self::Unlock,
+            sync::SetupStep::SaveRecoveryKey => Self::SaveRecoveryKey,
+            sync::SetupStep::Unlock { has_recovery_key } => Self::Unlock { has_recovery_key },
             sync::SetupStep::Ready => Self::Ready,
         }
     }
 }
 
-/// The shortest vault password the engine will create a vault with, so a
-/// shell's strength meter and its Continue button agree with what Rust does.
-#[uniffi::export]
-pub fn min_vault_password_length() -> u32 {
-    sync::MIN_VAULT_PASSWORD_CHARS as u32
+/// What the save screen shows. The generated Kotlin `toString` and Swift
+/// `description` print `recovery_key`: a shell must never log this record.
+#[derive(uniffi::Record)]
+pub struct RecoveryKeyToSave {
+    /// Formatted for display: 14 groups of 4, joined by dashes.
+    pub recovery_key: String,
+    /// It replaces a key that stopped working ("New recovery key"): show the
+    /// "replaced" line.
+    pub replaces_old: bool,
+}
+
+impl From<sync::RecoveryKeyToSave> for RecoveryKeyToSave {
+    fn from(to_save: sync::RecoveryKeyToSave) -> Self {
+        Self {
+            recovery_key: to_save.recovery_key,
+            replaces_old: to_save.replaces_old,
+        }
+    }
 }
 
 /// The redirect address a phone signs in through: the app's own scheme,
@@ -175,34 +196,6 @@ impl From<sync::Account> for Account {
                 blobs: account.usage.blobs,
                 stored_bytes: account.usage.stored_bytes,
             },
-        }
-    }
-}
-
-/// One signed-in device. Show `device_name`, or `user_agent` when it is
-/// absent.
-#[derive(uniffi::Record)]
-pub struct DeviceSession {
-    pub id: String,
-    pub created_at: String,
-    pub last_used_at: String,
-    pub expires_at: String,
-    pub user_agent: String,
-    pub device_name: Option<String>,
-    /// This device's own session.
-    pub current: bool,
-}
-
-impl From<sync::DeviceSession> for DeviceSession {
-    fn from(session: sync::DeviceSession) -> Self {
-        Self {
-            id: session.id,
-            created_at: session.created_at,
-            last_used_at: session.last_used_at,
-            expires_at: session.expires_at,
-            user_agent: session.user_agent,
-            device_name: session.device_name,
-            current: session.current,
         }
     }
 }

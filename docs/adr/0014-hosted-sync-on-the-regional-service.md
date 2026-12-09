@@ -3,6 +3,10 @@
 > **Status: Proposed — needs maintainer approval.** It changes specified intent and the hosted
 > sync payload (root `AGENTS.md` §11, items 5 and 6). Once approved it replaces
 > [ADR 0003](0003-hosted-sync-client-flow.md).
+>
+> **Amended by [ADR 0015](0015-hosted-vaults-have-no-password.md)**: decisions 5, 7 and 11 no
+> longer mention a vault password, because hosted vaults have none. The recovery envelope is now
+> the primary key material.
 
 ADR 0003 was written against the server's earlier `origin/hosted-server` design, which never
 launched: a Login Hand-off with polling, Polar billing, and one origin for blobs and metadata. The
@@ -35,7 +39,7 @@ and `docs/Hosted launch plan.md` ("the launch plan").
    - Supersedes ADR 0003 decisions 1 and 11's hand-off and polling.
 
 2. **The hosted address.** Production `https://notes.futo.cloud`, staging
-   `https://notes-staging.apps.futo.network` (launch plan, Decisions). The baked default and the
+   `https://notes-staging.futo.cloud` (launch plan, Decisions). The baked default and the
    internal builds' `FUTO_HOSTED_SERVER_BAKED` name them. Supersedes ADR 0003 decision 2's names.
 
 3. **The step is derived from the account, billing and the vault, never remembered.** In order:

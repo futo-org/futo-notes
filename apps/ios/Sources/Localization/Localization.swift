@@ -223,6 +223,17 @@ final class Localization {
         return formatter.string(from: Date(timeIntervalSince1970: timestampMillis / 1_000))
     }
 
+    /// A moment, date and time — "Today 2:14 PM", "Nov 19, 2026 at 2:14 PM":
+    /// when something happened, where "how long ago" would hide the hour.
+    func localizedDateTime(_ timestampMillis: Double) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: formatLanguageTag)
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
+        return formatter.string(from: Date(timeIntervalSince1970: timestampMillis / 1_000))
+    }
+
     /// The year alone.
     ///
     /// **A year is a date field, not a number**: a number formatter would group

@@ -1,11 +1,13 @@
-//! The no-vault and vault-exists shapes: create a vault, or unlock one.
+//! The no-vault and vault-exists shapes: create a vault and save its recovery
+//! key, or unlock one.
 
 use super::*;
 
 // ── The no-vault shape: subscribe, create a vault, save the recovery key ──
 
 /// The whole of the first wizard shape. Every step the person lands on is
-/// computed from what the server says, and the recovery key comes back once.
+/// computed from what the server says. Creating asks for nothing; the
+/// recovery key it makes is shown until the person confirms saving it.
 pub async fn a_fresh_account_creates_a_vault(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
@@ -21,74 +23,103 @@ pub async fn a_fresh_account_creates_a_vault(base: &str) {
         SetupStep::CreateVault
     );
 
-    let recovery_key = phone
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
-
-    // Seven groups of four, which is what the save screen shows (ADR 0003,
-    // decision 6).
-    let groups: Vec<&str> = recovery_key.split('-').collect();
-    assert_eq!(groups.len(), 7, "recovery key: {recovery_key}");
-    assert!(groups.iter().all(|group| group.len() == 4));
-
-    assert_eq!(phone.current_step().await.expect("step"), SetupStep::Ready);
+    phone.create_vault().await.expect("create the vault");
+    assert_eq!(
+        phone.current_step().await.expect("step"),
+        SetupStep::SaveRecoveryKey
+    );
+    let shown = to_save(&phone).await;
+    assert_v2_shape(&shown.recovery_key);
+    assert!(!shown.replaces_old, "a new vault has no old recovery key");
     assert!(
         secrets.held_vault_key().is_some(),
-        "the device kept the key"
+        "the device kept the key before the save screen"
     );
     assert!(secrets.held_token().is_some(), "the device kept the token");
 
-    // The vault password is typed once and forgotten. Nothing this device
-    // wrote to its secret store is it.
-    assert!(
-        !secrets
-            .everything_written()
-            .iter()
-            .any(|written| written.contains(VAULT_PASSWORD)),
-        "the vault password reached the secret store"
+    phone
+        .confirm_recovery_key_saved()
+        .await
+        .expect("confirm saved");
+    assert_eq!(phone.current_step().await.expect("step"), SetupStep::Ready);
+    assert_eq!(
+        secrets.held_pending_recovery_key(),
+        None,
+        "a confirmed recovery key is still on the device"
     );
+
+    // The server holds one wrapping, under the recovery key, and nothing else.
+    assert_recovery_key_shape(&stored_material(&phone).await);
 }
 
-/// The recovery key is handed over once and there is no second way to ask for
-/// it: creating again is refused, because a second vault key would orphan
-/// every note already encrypted under the first.
-pub async fn the_recovery_key_cannot_be_asked_for_twice(base: &str) {
+/// The recovery key is shown until it is confirmed — the same key, from a
+/// reopened app too — and never after. A second create is refused, because a
+/// second vault key would orphan every note already encrypted under the first.
+pub async fn the_recovery_key_is_shown_until_confirmed_and_never_after(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
     entitled(&phone).await;
-    phone
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
+    phone.create_vault().await.expect("create the vault");
 
+    let shown = to_save(&phone).await;
+    let reopened_shows = to_save(&reopened(base, &secrets)).await;
+    assert_eq!(reopened_shows, shown, "a reopened app shows another key");
+
+    phone
+        .confirm_recovery_key_saved()
+        .await
+        .expect("confirm saved");
     assert_eq!(
-        phone.create_vault(VAULT_PASSWORD).await.unwrap_err(),
-        HostedError::VaultAlreadyExists
+        phone.recovery_key_to_save().await.expect("read"),
+        None,
+        "the key was shown again after it was confirmed"
     );
-    // Not even from a fresh setup that has forgotten this attempt entirely.
     assert_eq!(
         reopened(base, &secrets)
-            .create_vault(VAULT_PASSWORD)
+            .recovery_key_to_save()
             .await
-            .unwrap_err(),
+            .expect("read"),
+        None
+    );
+    // Confirming again is not an error: there is just nothing left.
+    phone
+        .confirm_recovery_key_saved()
+        .await
+        .expect("confirm again");
+
+    assert_eq!(
+        phone.create_vault().await.unwrap_err(),
         HostedError::VaultAlreadyExists
+    );
+    assert_eq!(
+        reopened(base, &secrets).create_vault().await.unwrap_err(),
+        HostedError::VaultAlreadyExists
+    );
+    assert_eq!(
+        secrets.held_pending_recovery_key(),
+        None,
+        "a refused create left a recovery key to save"
     );
 }
 
 /// Writing the vault key is entitlement-gated, so an account that has not paid
-/// is told that in as many words rather than meeting a bare `402` later.
+/// is told that in as many words rather than meeting a bare `402` later — and
+/// the recovery key written for the refused create is gone again.
 pub async fn creating_a_vault_without_a_subscription_is_refused(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
 
     assert_eq!(
-        phone.create_vault(VAULT_PASSWORD).await.unwrap_err(),
+        phone.create_vault().await.unwrap_err(),
         HostedError::NotEntitled
     );
     assert!(
         secrets.held_vault_key().is_none(),
         "a refused create kept a key for a vault that does not exist"
+    );
+    assert!(
+        !phone.has_unsaved_recovery_key().await.expect("read"),
+        "a refused create left a recovery key to save"
     );
     assert_eq!(
         phone.current_step().await.expect("step"),
@@ -96,83 +127,95 @@ pub async fn creating_a_vault_without_a_subscription_is_refused(base: &str) {
     );
 }
 
-/// The length rule lives in the engine, so three shells cannot each pick their
-/// own — and nothing is sent for a password that would be refused.
-pub async fn a_short_vault_password_is_refused_before_anything_is_written(base: &str) {
+/// The app dies after the server took the vault's key material and before the
+/// vault key reached the keychain. The recovery key was kept first, so the
+/// next launch opens the vault with it, keeps the vault key, and shows the
+/// save screen — rather than a vault nobody can open.
+pub async fn a_killed_create_resumes_on_the_save_screen(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
     entitled(&phone).await;
+    phone.create_vault().await.expect("create the vault");
+    let vault_key = secrets.held_vault_key().expect("a key after create");
+    let shown = to_save(&phone).await;
+    secrets.forget_vault_key();
 
+    let relaunched = reopened(base, &secrets);
     assert_eq!(
-        phone.create_vault("short").await.unwrap_err(),
-        HostedError::VaultPasswordTooShort { minimum: 12 }
+        relaunched.current_step().await.expect("step"),
+        SetupStep::SaveRecoveryKey
     );
     assert_eq!(
-        phone.current_step().await.expect("step"),
+        secrets.held_vault_key(),
+        Some(vault_key),
+        "the resumed create did not keep the vault's key"
+    );
+    assert_eq!(to_save(&relaunched).await, shown);
+    confirm_saved(&relaunched).await;
+    assert_eq!(
+        relaunched.current_step().await.expect("step"),
+        SetupStep::Ready
+    );
+}
+
+/// The app dies right after keeping the recovery key, before the server heard
+/// anything. The record survives the restart; there is still no vault, so the
+/// person is asked to create one, and creating writes over the leftover.
+pub async fn a_create_killed_before_its_write_starts_over(base: &str) {
+    let secrets = DeviceSecrets::new();
+    let phone = device_signed_in(base, &secrets).await;
+    entitled(&phone).await;
+    secrets.die_after_pending_write();
+    assert!(phone.create_vault().await.is_err(), "the create was killed");
+    let leftover = secrets
+        .held_pending_recovery_key()
+        .expect("the recovery key was kept before the write");
+    assert_eq!(secrets.held_vault_key(), None);
+
+    let relaunched = reopened(base, &secrets);
+    assert!(relaunched.has_unsaved_recovery_key().await.expect("read"));
+    assert_eq!(
+        relaunched.current_step().await.expect("step"),
         SetupStep::CreateVault,
-        "a refused password left the wizard where it was"
+        "nothing reached the server, so there is still no vault"
     );
+    relaunched.create_vault().await.expect("create the vault");
+    assert_ne!(
+        secrets.held_pending_recovery_key(),
+        Some(leftover),
+        "the leftover recovery key was not replaced"
+    );
+    let recovery_key = confirm_saved(&relaunched).await;
+    assert_eq!(
+        relaunched.current_step().await.expect("step"),
+        SetupStep::Ready
+    );
+
+    // And the key the person saved is the one that opens the vault.
+    let laptop = signed_in(base).await;
+    laptop
+        .unlock_with_recovery_key(&recovery_key)
+        .await
+        .expect("the saved recovery key opens the vault");
 }
 
 // ── The vault-exists shape: a second device unlocks ──
 
-/// A second device on the same account is offered the unlock step, and the
-/// vault password opens it. A wrong one is its own answer, and leaves the
-/// device exactly where it was.
-pub async fn a_second_device_unlocks_with_the_vault_password(base: &str) {
-    let (first_secrets, laptop, secrets) = a_vault_and_a_new_device(base).await;
-
-    assert_eq!(
-        laptop.current_step().await.expect("step"),
-        SetupStep::Unlock
-    );
-    assert_eq!(
-        laptop
-            .unlock_with_vault_password("not the vault password")
-            .await
-            .unwrap_err(),
-        HostedError::WrongVaultPassword
-    );
-    assert_eq!(
-        laptop.current_step().await.expect("step"),
-        SetupStep::Unlock,
-        "a wrong password is not a half-unlocked device"
-    );
-
-    laptop
-        .unlock_with_vault_password(VAULT_PASSWORD)
-        .await
-        .expect("unlock");
-
-    assert_eq!(laptop.current_step().await.expect("step"), SetupStep::Ready);
-    assert_eq!(
-        secrets.held_vault_key(),
-        first_secrets.held_vault_key(),
-        "both devices hold the same vault key, or they cannot read each other's notes"
-    );
-}
-
-/// The third door. A device that has lost the vault password gets in with the
-/// recovery key, and ends up indistinguishable from one that typed the
-/// password.
+/// A device that does not hold the vault key gets in with the recovery key,
+/// and ends up indistinguishable from the device that created the vault —
+/// with no recovery key of its own to save.
 pub async fn a_second_device_unlocks_with_the_recovery_key(base: &str) {
-    let first_secrets = DeviceSecrets::new();
-    let phone = device_signed_in(base, &first_secrets).await;
-    entitled(&phone).await;
-    let recovery_key = phone
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
-
-    let secrets = DeviceSecrets::new();
-    let laptop = device_signed_in(base, &secrets).await;
+    let two = a_vault_and_a_new_device(base).await;
+    let laptop = &two.laptop;
     assert_eq!(
         laptop.current_step().await.expect("step"),
-        SetupStep::Unlock
+        SetupStep::Unlock {
+            has_recovery_key: true
+        }
     );
 
-    // A real recovery key — check character and all — for some other vault.
-    let someone_elses = another_recovery_key(&recovery_key);
+    // A real recovery key — check characters and all — for some other vault.
+    let someone_elses = another_recovery_key(&two.recovery_key);
     assert_eq!(
         laptop
             .unlock_with_recovery_key(&someone_elses)
@@ -180,12 +223,23 @@ pub async fn a_second_device_unlocks_with_the_recovery_key(base: &str) {
             .unwrap_err(),
         HostedError::WrongRecoveryKey
     );
+    assert_eq!(
+        laptop.current_step().await.expect("step"),
+        SetupStep::Unlock {
+            has_recovery_key: true
+        },
+        "a wrong key is not a half-unlocked device"
+    );
 
     laptop
-        .unlock_with_recovery_key(&recovery_key)
+        .unlock_with_recovery_key(&two.recovery_key)
         .await
         .expect("unlock with the recovery key");
 
     assert_eq!(laptop.current_step().await.expect("step"), SetupStep::Ready);
-    assert_eq!(secrets.held_vault_key(), first_secrets.held_vault_key());
+    assert_eq!(
+        two.secrets.held_vault_key(),
+        two.first_secrets.held_vault_key()
+    );
+    assert!(!laptop.has_unsaved_recovery_key().await.expect("read"));
 }

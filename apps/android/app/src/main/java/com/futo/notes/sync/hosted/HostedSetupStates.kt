@@ -5,15 +5,11 @@ import uniffi.futo_notes_ffi.SetupStep
 /**
  * Which hosted screen to render.
  *
- * Seven of these are Rust's `SetupStep` verbatim. `RECOVERY_KEY` is not a step
- * and deliberately has no Rust variant: it exists only for as long as this
- * object holds the string `createVault` — or, from the account card,
- * `newRecoveryKey` — handed back, and Rust keeps no copy to hand over twice
- * (ADR 0003, decision 3). `CHANGE_VAULT_PASSWORD` and `DEVICES` are the
- * account card's other detours and are likewise not steps: the wizard is
- * finished and Rust answers `READY` throughout. `LOADING` and `UNAVAILABLE` are this shell's own — the
- * moment before Rust has answered, and a server that does not offer hosted sync
- * at all.
+ * Every one but two is Rust's `SetupStep` verbatim; `RECOVERY_KEY` is
+ * `SaveRecoveryKey`, the save screen that stays up — across restarts — until
+ * the person ticks that they saved the key. `LOADING` and `UNAVAILABLE` are
+ * this shell's own: the moment before Rust has answered, and a server that
+ * does not offer hosted sync at all.
  */
 enum class HostedScreen {
     LOADING,
@@ -26,8 +22,6 @@ enum class HostedScreen {
     RECOVERY_KEY,
     UNLOCK,
     ACCOUNT,
-    CHANGE_VAULT_PASSWORD,
-    DEVICES,
 }
 
 /**
@@ -39,9 +33,11 @@ enum class HostedBanner {
     SYNC_PAUSED,
 }
 
-/** The three doors on the unlock screen. */
+/**
+ * The two doors on the unlock screen. [SCAN] is the default: choosing it mints
+ * no code until its button is pressed.
+ */
 enum class UnlockDoor(val catalogSuffix: String) {
-    VAULT_PASSWORD("vaultPassword"),
     SCAN("scan"),
     RECOVERY_KEY("recoveryKey"),
 }

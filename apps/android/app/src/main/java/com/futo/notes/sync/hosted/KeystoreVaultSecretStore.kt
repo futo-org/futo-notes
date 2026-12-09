@@ -10,15 +10,16 @@ import uniffi.futo_notes_ffi.hostedServerUrl
 
 /**
  * Where this device keeps its hosted secrets — the vault key, the session
- * token, the rotating storage refresh token, the sign-in in progress and the
- * vault's account: the Keystore-backed [SecureStore], scoped to one notes root
- * and the hosted server that issued them ([SecureStore.hostedKey]).
+ * token, the rotating storage refresh token, the sign-in in progress, the
+ * vault's account and a recovery key not yet confirmed saved: the
+ * Keystore-backed [SecureStore], scoped to one notes root and the hosted
+ * server that issued them ([SecureStore.hostedKey]).
  *
  * The engine names the secrets and decides when to read or write them (ADR
- * 0003, decision 4); this only says where they live. The vault password is
- * never among them — a device set up by password and one set up by a recovery
- * key are indistinguishable afterwards, and neither is asked for anything
- * again.
+ * 0003, decision 4); this only says where they live. The pending recovery key
+ * is the engine's own JSON, kept as an opaque string under the same Keystore
+ * key as the vault key, and never logged; the engine's `forget_everything`
+ * deletes it with the rest.
  *
  * A missing entry is `null`, never an error, because a device that has not been
  * set up is the ordinary case. A refusal to *keep* a secret is an error,
@@ -84,6 +85,21 @@ class KeystoreVaultSecretStore(
     override fun setFreshSignIn(due: Boolean) =
         if (due) writeString(FRESH, "1") else write { secure.clearHosted(FRESH, server, notesRoot) }
 
+    override fun pendingRecoveryKey(): String? = readString(PENDING_RECOVERY_KEY)
+
+    override fun setPendingRecoveryKey(pending: String) = write {
+        secure.storeHosted(PENDING_RECOVERY_KEY, server, notesRoot, pending.toByteArray(Charsets.UTF_8))
+        // The key is shown from this record and nowhere else: a write that did
+        // not stick would lose it, so prove it reads back before the engine
+        // sends anything to the server.
+        if (secure.loadHosted(PENDING_RECOVERY_KEY, server, notesRoot) == null) {
+            throw SecretWriteException("the Keystore did not keep the recovery key")
+        }
+    }
+
+    override fun deletePendingRecoveryKey() =
+        write { secure.clearHosted(PENDING_RECOVERY_KEY, server, notesRoot) }
+
     override fun deleteSyncPassword() = refusal { secure.clearPassword() }
 
     private fun readString(slot: SecureStore.HostedSecret): String? =
@@ -145,6 +161,7 @@ class KeystoreVaultSecretStore(
         val ACCOUNT = SecureStore.HostedSecret.VAULT_ACCOUNT
         val PENDING = SecureStore.HostedSecret.PENDING_SIGN_IN
         val FRESH = SecureStore.HostedSecret.FRESH_SIGN_IN
+        val PENDING_RECOVERY_KEY = SecureStore.HostedSecret.PENDING_RECOVERY_KEY
     }
 }
 

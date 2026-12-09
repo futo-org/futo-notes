@@ -13,6 +13,7 @@ use crate::SyncSession;
 struct Store {
     key: Mutex<Option<[u8; 32]>>,
     account: Mutex<Option<String>>,
+    pending_recovery_key: Mutex<Option<String>>,
     refuse_key_read: bool,
     refuse_key_delete: bool,
 }
@@ -55,6 +56,17 @@ impl VaultSecrets for Store {
         *self.account.lock().unwrap() = None;
         Ok(())
     }
+    fn pending_recovery_key(&self) -> Result<Option<String>, String> {
+        Ok(self.pending_recovery_key.lock().unwrap().clone())
+    }
+    fn set_pending_recovery_key(&self, pending: &str) -> Result<(), String> {
+        *self.pending_recovery_key.lock().unwrap() = Some(pending.to_owned());
+        Ok(())
+    }
+    fn delete_pending_recovery_key(&self) -> Result<(), String> {
+        *self.pending_recovery_key.lock().unwrap() = None;
+        Ok(())
+    }
     fn delete_sync_password(&self) -> Result<(), String> {
         Ok(())
     }
@@ -92,19 +104,25 @@ async fn a_refused_key_delete_keeps_the_account_that_pins_it() {
     assert_eq!(store.account.lock().unwrap().as_deref(), Some("user-1"));
 }
 
+/// A recovery key still to save goes with the vault key it opens: one left
+/// behind would bring the save screen back on a device that no longer has a
+/// vault.
 #[tokio::test]
 async fn forgetting_clears_the_key_and_its_account_and_leaves_the_notes() {
     let store = holding(Store::default());
+    *store.pending_recovery_key.lock().unwrap() = Some("{}".into());
     let root = temp_root();
     std::fs::write(root.as_path().join("grocery list.md"), "milk").unwrap();
 
     let setup = setup(&store);
     assert!(setup.holds_vault().await.unwrap());
+    assert!(setup.has_unsaved_recovery_key().await.unwrap());
     setup
         .forget_vault(&SyncSession::new(), root.as_path())
         .await
         .unwrap();
     assert!(!setup.holds_vault().await.unwrap());
+    assert!(!setup.has_unsaved_recovery_key().await.unwrap());
     assert_eq!(store.account.lock().unwrap().as_deref(), None);
     assert_eq!(
         std::fs::read_to_string(root.as_path().join("grocery list.md")).unwrap(),

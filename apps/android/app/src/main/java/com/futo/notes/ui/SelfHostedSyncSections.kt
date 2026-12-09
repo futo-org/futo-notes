@@ -47,6 +47,8 @@ import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.ui.theme.FutoRadius
 import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
+import com.futo.notes.ui.pairing.AccessGroup
+import com.futo.notes.ui.pairing.ServerInfoGroup
 import kotlinx.coroutines.launch
 import com.futo.notes.connectAndSync
 import com.futo.notes.disconnect
@@ -64,7 +66,12 @@ private const val SERVER_REPO_URL = "https://gitlab.futo.org/futo-notes/futo-not
  * copy that could drift from them (parent spec user story 34).
  */
 @Composable
-fun ColumnScope.SelfHostedSyncSections(store: NotesStore, sync: SyncManager) {
+fun ColumnScope.SelfHostedSyncSections(
+    store: NotesStore,
+    sync: SyncManager,
+    onOpenPair: () -> Unit,
+    onOpenAccess: () -> Unit,
+) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
     val scope = rememberCoroutineScope()
@@ -110,12 +117,15 @@ fun ColumnScope.SelfHostedSyncSections(store: NotesStore, sync: SyncManager) {
         }
     }
 
-    OutlinedTextField(
+    if (sync.connected) {
+        ServerInfoGroup(sync.pairing, sync.serverUrl)
+    }
+
+    if (!sync.connected) OutlinedTextField(
         value = sync.serverUrl,
         onValueChange = { sync.serverUrl = it },
         label = { Text(localization.localizedText("sync.serverUrl")) },
         singleLine = true,
-        enabled = !sync.connected,
         // A URL is not prose: tell the IME so it stops autocapitalizing
         // the scheme/host and offering autocorrect/predictive suggestions
         // that silently mangle what the user types [sync.md].
@@ -216,4 +226,8 @@ fun ColumnScope.SelfHostedSyncSections(store: NotesStore, sync: SyncManager) {
         }
     }
     if (sync.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.accent)
+
+    if (sync.connected) {
+        AccessGroup(sync.pairing, onOpenPair, onOpenAccess)
+    }
 }

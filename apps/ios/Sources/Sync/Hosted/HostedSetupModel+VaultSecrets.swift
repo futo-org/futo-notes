@@ -1,43 +1,14 @@
 import Foundation
 
 extension HostedSetupModel {
-    /// Opens the new-password screen. No round trip and no current secret
-    /// asked: this device holds the vault key already, and a device paired by
-    /// QR never knew the old password (ADR 0003, decision 10).
-    func beginChangeVaultPassword() {
-        errorMessage = nil
-        screen = .changeVaultPassword
-    }
-
-    /// Re-wraps the password envelope and goes back to the account card.
-    ///
-    /// Rust re-wraps the same vault key, so every other device carries on with
-    /// what it already holds and is never told anything happened (parent spec
-    /// user story 33). A `VaultKeyChangedElsewhere` rejection leaves this
-    /// screen up with that sentence on it, because pressing the button again
-    /// is the whole remedy.
-    func changeVaultPassword(_ newPassword: String) async {
-        await step { setup in
-            try await setup.changeVaultPassword(newPassword: newPassword)
-            self.shell.announce(LocalizedMessage("sync.hosted.vaultPassword.change.changed"))
-            try await self.readStep(setup)
-        }
-    }
-
-    /// Issues a new recovery key and shows it on the same save screen the
-    /// wizard uses — the old one has stopped working by the time it appears.
+    /// Issues a new recovery key, which replaces the old one at once, and
+    /// lands on the same save screen the wizard uses. Rust keeps the new key in
+    /// the Keychain until it is confirmed saved, so the step read shows it.
     func newRecoveryKey() async {
         await step { setup in
-            self.recoveryKey = try await setup.newRecoveryKey()
-            self.recoveryKeyReplaced = true
-            self.recoveryKeySaved = false
-            self.screen = .recoveryKey
+            try await setup.newRecoveryKey()
+            try await self.readStep(setup)
         }
-    }
-
-    /// Leaves an account-card detour without doing anything.
-    func backToAccount() async {
-        await step { setup in try await self.readStep(setup) }
     }
 
     func copyRecoveryKey() {
@@ -51,16 +22,13 @@ extension HostedSetupModel {
         shell.share(recoveryKey)
     }
 
-    func continueAfterRecoveryKey() async {
-        recoveryKey = nil
-        recoveryKeyReplaced = false
-        recoveryKeySaved = false
-        await step { setup in try await self.readStep(setup) }
-    }
-
-    func unlockWithPassword(_ vaultPassword: String) async {
+    /// "I saved my recovery key", then Continue: Rust forgets the key, so
+    /// nothing can show it again, and the step read moves on — to `ready` after
+    /// a new vault, which is what starts its first sync.
+    func confirmRecoveryKeySaved() async {
         await step { setup in
-            try await setup.unlockWithVaultPassword(vaultPassword: vaultPassword)
+            try await setup.confirmRecoveryKeySaved()
+            self.recoveryKeySaved = false
             try await self.readStep(setup)
         }
     }
@@ -76,6 +44,7 @@ extension HostedSetupModel {
     /// the way out. A code that is already on the relay cannot be withdrawn, so
     /// leaving abandons it rather than resuming it.
     func chooseDoor(_ door: UnlockDoor) {
+        if door == .recoveryKey, !unlockHasRecoveryKey { return }
         if unlockDoor == .scan, door != .scan { cancelPairing() }
         unlockDoor = door
     }

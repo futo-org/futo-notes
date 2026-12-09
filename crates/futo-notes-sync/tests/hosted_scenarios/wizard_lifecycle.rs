@@ -29,14 +29,24 @@ pub async fn quitting_mid_wizard_resumes_at_the_right_step(base: &str) {
         "entitled, still no vault"
     );
 
-    // Quit right after creating the vault: it is the device holding the key
-    // that decides, and this one does.
+    // Quit on the save screen: the recovery key is still to save, and the
+    // same key comes back.
     let creating = reopened(base, &secrets);
-    creating
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
+    creating.create_vault().await.expect("create the vault");
+    let shown = to_save(&creating).await;
     drop(creating);
+    let saving = reopened(base, &secrets);
+    assert_eq!(
+        saving.current_step().await.expect("step"),
+        SetupStep::SaveRecoveryKey,
+        "an unsaved recovery key brings the save screen back"
+    );
+    assert_eq!(to_save(&saving).await, shown);
+
+    // Quit right after confirming: it is the device holding the key that
+    // decides, and this one does.
+    confirm_saved(&saving).await;
+    drop(saving);
     assert_eq!(
         reopened(base, &secrets).current_step().await.expect("step"),
         SetupStep::Ready,
@@ -47,22 +57,23 @@ pub async fn quitting_mid_wizard_resumes_at_the_right_step(base: &str) {
     secrets.forget_vault_key();
     assert_eq!(
         reopened(base, &secrets).current_step().await.expect("step"),
-        SetupStep::Unlock,
+        SetupStep::Unlock {
+            has_recovery_key: true
+        },
         "the vault exists but this device does not hold its key"
     );
 }
 
-/// Sign out is one action: the session is revoked, both secrets are gone, and
-/// this vault's live sync state is demoted exactly as disconnect does — no
-/// locked-but-signed-in state left behind (ADR 0003, decision 9).
+/// Sign out is one action: the session is revoked, every secret is gone —
+/// a recovery key still to save included — and this vault's live sync state is
+/// demoted exactly as disconnect does — no locked-but-signed-in state left
+/// behind (ADR 0003, decision 9).
 pub async fn signing_out_forgets_the_key_the_token_and_the_live_state(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
     entitled(&phone).await;
-    phone
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
+    phone.create_vault().await.expect("create the vault");
+    assert!(secrets.held_pending_recovery_key().is_some());
 
     let root = live_vault();
     let sync = SyncSession::new();
@@ -71,6 +82,11 @@ pub async fn signing_out_forgets_the_key_the_token_and_the_live_state(base: &str
 
     assert_eq!(secrets.held_vault_key(), None, "the vault key was kept");
     assert_eq!(secrets.held_token(), None, "the session token was kept");
+    assert_eq!(
+        secrets.held_pending_recovery_key(),
+        None,
+        "the recovery key to save outlived the sign out"
+    );
     assert!(
         !root.join(".e2ee-state.json").exists(),
         "live sync state survived a sign out"
@@ -146,10 +162,7 @@ pub async fn a_set_up_vault_starts_syncing(base: &str) {
     let secrets = DeviceSecrets::new();
     let phone = device_signed_in(base, &secrets).await;
     entitled(&phone).await;
-    phone
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
+    create_and_save(&phone).await;
     assert_eq!(phone.current_step().await.expect("step"), SetupStep::Ready);
 
     let root = fresh_vault();
@@ -191,8 +204,10 @@ pub async fn a_set_up_vault_starts_syncing(base: &str) {
     std::fs::remove_dir_all(&root).ok();
 }
 
-/// The cold-start question, end to end: a device that finished the wizard says
-/// so from its secret store alone, and a device that signed out says no.
+/// The cold-start questions, end to end: a device that finished the wizard
+/// says so from its secret store alone, a recovery key still to save is
+/// noticed the same way and survives the restart, and a device that signed
+/// out says no to both.
 ///
 /// The read is proved local by asking it through a setup pointed at a port
 /// nothing listens on — a `current_step` or a `connect_sync` there would answer
@@ -212,15 +227,29 @@ pub async fn a_finished_wizard_is_recognised_without_the_network(base: &str) {
 
     let phone = device_signed_in(base, &secrets).await;
     entitled(&phone).await;
-    phone
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
+    phone.create_vault().await.expect("create the vault");
 
     assert!(
         offline().has_saved_vault().await.expect("read"),
         "a finished wizard left nothing a cold start could recognize"
     );
+    assert!(
+        offline().has_unsaved_recovery_key().await.expect("read"),
+        "a restart would not bring the save screen back"
+    );
+    assert!(
+        offline()
+            .recovery_key_to_save()
+            .await
+            .expect("read")
+            .is_some(),
+        "the key to save is not readable without the network"
+    );
+    offline()
+        .confirm_recovery_key_saved()
+        .await
+        .expect("confirm offline");
+    assert!(!offline().has_unsaved_recovery_key().await.expect("read"));
 
     let root = fresh_vault();
     phone
@@ -241,10 +270,7 @@ pub async fn a_locked_device_cannot_start_syncing(base: &str) {
     secrets.hold_sync_password(A_SELF_HOSTED_PASSWORD);
     let phone = device_signed_in(base, &secrets).await;
     entitled(&phone).await;
-    phone
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
+    create_and_save(&phone).await;
     secrets.forget_vault_key();
 
     let root = fresh_vault();
@@ -284,10 +310,7 @@ pub async fn finishing_hosted_setup_clears_the_self_hosted_password(base: &str) 
     secrets.hold_sync_password(A_SELF_HOSTED_PASSWORD);
     let phone = device_signed_in(base, &secrets).await;
     entitled(&phone).await;
-    phone
-        .create_vault(VAULT_PASSWORD)
-        .await
-        .expect("create the vault");
+    create_and_save(&phone).await;
 
     // Reaching the end of the wizard is not yet the moment: someone who opens
     // the hosted screen, signs in and stops there still has their own server

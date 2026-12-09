@@ -15,6 +15,10 @@ use super::*;
 /// belongs to, so a sign-in to another one is refused. `fresh_sign_in` is not
 /// a secret: whether the next sign-in asks for credentials because the person
 /// signed out here; sign-out sets it, a completed sign-in clears it.
+/// `pending_recovery_key` is a recovery key this device issued and the person
+/// has not confirmed saving, as one opaque string the engine wrote: store it
+/// beside the vault key and return it verbatim. While it is there the save
+/// screen comes back on every launch.
 ///
 /// A missing entry is `null`, never an error — a device that has not been set
 /// up is the ordinary case — and deleting something absent succeeds. These
@@ -44,6 +48,9 @@ pub trait VaultSecretStore: Send + Sync {
     fn delete_pending_sign_in(&self) -> Result<(), SecretStoreError>;
     fn fresh_sign_in(&self) -> Result<bool, SecretStoreError>;
     fn set_fresh_sign_in(&self, due: bool) -> Result<(), SecretStoreError>;
+    fn pending_recovery_key(&self) -> Result<Option<String>, SecretStoreError>;
+    fn set_pending_recovery_key(&self, pending: String) -> Result<(), SecretStoreError>;
+    fn delete_pending_recovery_key(&self) -> Result<(), SecretStoreError>;
     fn delete_sync_password(&self) -> Result<(), SecretStoreError>;
 }
 
@@ -146,6 +153,24 @@ impl VaultSecrets for ShellSecrets {
     fn set_fresh_sign_in(&self, due: bool) -> Result<(), String> {
         self.0
             .set_fresh_sign_in(due)
+            .map_err(|error| error.to_string())
+    }
+
+    fn pending_recovery_key(&self) -> Result<Option<String>, String> {
+        self.0
+            .pending_recovery_key()
+            .map_err(|error| error.to_string())
+    }
+
+    fn set_pending_recovery_key(&self, pending: &str) -> Result<(), String> {
+        self.0
+            .set_pending_recovery_key(pending.to_owned())
+            .map_err(|error| error.to_string())
+    }
+
+    fn delete_pending_recovery_key(&self) -> Result<(), String> {
+        self.0
+            .delete_pending_recovery_key()
             .map_err(|error| error.to_string())
     }
 

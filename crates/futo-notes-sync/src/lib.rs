@@ -9,6 +9,7 @@ mod fault_injection;
 mod hosted;
 mod journal;
 mod open_note;
+mod pairing;
 mod server;
 mod session;
 mod sync;
@@ -22,14 +23,19 @@ pub use checkpoint::{has_live_checkpoint, ConnectedState, ObjectState as E2eeObj
 pub use hosted::{
     app_redirect_uri, app_return_uri, hosted_portal_surface, hosted_purchase_surface,
     hosted_server, loopback_redirect_uri, probe_sign_in_flow, Account, AccountDeletion,
-    AccountUsage, BillingRails, BillingSource, BillingStatus, DeviceSession, EntitlementOutcome,
+    AccountUsage, BillingRails, BillingSource, BillingStatus, EntitlementOutcome,
     HostedDistribution, HostedError, HostedPortalSurface, HostedPurchaseSurface, HostedSession,
-    HostedSetup, PairingCode, PairingOutcome, PairingRequest, PollSchedule, Region, RevokeOutcome,
-    SetupStep, SignInFlow, VaultSecrets, WaitRequest, DEV_REDIRECT_SCHEME, HOSTED_SERVER,
-    HOSTED_SUBSCRIPTION_PRODUCT_ID, MIN_VAULT_PASSWORD_CHARS, RELEASE_REDIRECT_SCHEME,
+    HostedSetup, PairingCode, PairingOutcome, PairingRequest, PollSchedule, RecoveryKeyToSave,
+    Region, RevokeOutcome, SetupStep, SignInFlow, VaultSecrets, WaitRequest, DEV_REDIRECT_SCHEME,
+    HOSTED_SERVER, HOSTED_SUBSCRIPTION_PRODUCT_ID, RELEASE_REDIRECT_SCHEME,
 };
 pub use journal::SyncTrigger;
 pub use open_note::{classify_open_note, KeepDraftReason, OpenNoteDisposition, OpenNoteFacts};
+pub use pairing::{
+    redeem_invite, server_info, set_device_identity, AccessList, AccessSession, Invite,
+    InviteStatus, PairedCredentials, PairingAccess, PairingError, PendingInvite, ServerInfo,
+    SessionAccess, SessionKind, CLI_INFO_URL, INVITE_MINUTES, SERVER_UPDATE_URL,
+};
 #[doc(hidden)]
 pub use session::connect::AuthenticatedSession;
 pub use session::{HostedCredentials, ResumeCredentials, SyncSession, SyncSessionListener};

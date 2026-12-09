@@ -84,18 +84,23 @@ browser. A device that still holds a vault offers `ForgetVault {answer?}` on
 the sign-in screen. Then `ChooseRegion {regionId}`, and
 `Subscribe` (the web checkout, where the build may link to it) or `SubscribeInStore` (the
 App Store or Play sheet, OS UI: it starts the purchase and answers), with
-`RestorePurchases` (iOS) and `CheckSubscription` beside them. A new vault: `CreateVault
-{vaultPassword, repeat?}`, then the recovery key — `CopyRecoveryKey`, `SaveRecoveryKey
-{path}` (desktop: the save dialog's file, never over an existing one), `ShareRecoveryKey`
-(phones), `SetRecoveryKeySaved {saved}`, `ContinueRecoveryKey`. An existing vault:
-`SelectUnlockMethod {method: vaultPassword｜recoveryKey｜anotherDevice}`, then `UnlockVault
-{vaultPassword}` or `UnlockVault {recoveryKey}` (whichever field is open), or
-`ShowPairingCode` and `CancelPairing` for another device to scan. Signed in:
+`RestorePurchases` (iOS) and `CheckSubscription` beside them. A new vault: `CreateVault {}`
+(no password, no field), then the "Save your recovery key" screen — `CopyRecoveryKey`,
+`SaveRecoveryKey {path}` (desktop: the save dialog's file, never over an existing one),
+`ShareRecoveryKey` (phones), `SetRecoveryKeySaved {saved}`, `ContinueRecoveryKey` (refused
+until the box is ticked). That screen has no way out: no close, no Done, and `GoBack` is
+refused on iOS; Android's `GoBack` can still leave it. After a relaunch it is back, with
+the same key, until `ContinueRecoveryKey` has run. An existing vault:
+`SelectUnlockMethod {method: recoveryKey｜anotherDevice}` (`anotherDevice` is the default;
+a vault with no recovery key accepts only `anotherDevice`), then `UnlockVault {recoveryKey}`
+when the recovery-key door is open, or `ShowPairingCode` and `CancelPairing` for another
+device to scan. There is no vault-password verb on any platform. Signed in:
 `ManageSubscription` (the web portal, or the store's own screen for a store
 subscription), `ManageFutoAccount` (the account provider's page, in the sign-in browser),
-`OpenVaultPasswordChange` (then `ChangeVaultPassword {vaultPassword,
-repeat?}` or `CancelVaultPasswordChange`), `ReplaceRecoveryKey` (the old key stops working,
-with no question asked), `SignOutOfFuto {answer?}`, and on the phones `OpenScanner`: the
+`ReplaceRecoveryKey` (the old key stops working, so it asks first: on desktop it takes
+`{answer?}` like `SignOutOfFuto`; on the phones it opens the "Replace your recovery key?"
+dialog, which `ConfirmDialog` or `DismissDialog` answers; it then lands on the save
+screen), `SignOutOfFuto {answer?}`, and on the phones `OpenScanner`: the
 scanner's `ScanPairingCode {code, answer?}` stands in for the camera with the string it
 would read, then confirms sending this vault's key to the device it names; `CloseScanner`,
 `AllowCamera` (Android), `OpenSystemSettings`. `ToggleOwnServer` opens "Use my own server",

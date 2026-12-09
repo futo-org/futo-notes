@@ -10,12 +10,10 @@ vi.mock('$lib/platform/tauri', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   hostedServerUrl: async () => 'http://127.0.0.1:3925',
   probeSignInFlow: async () => ({ kind: 'hosted' }),
-  minVaultPasswordLength: async () => 12,
   resumeHostedSignIn: async () => false,
   hostedCurrentStep: async () => ({ kind: step.kind }),
   hostedAccount: async () => ({ email: 'a@example.test', region: 'eu-central' }),
   hostedBillingStatus: async () => null,
-  hostedSessions: async () => [],
   hostedHoldsVault: async () => true,
 }));
 vi.mock('$features/sync/syncServiceE2ee', () => ({

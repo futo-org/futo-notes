@@ -18,7 +18,7 @@ reaches a store, TestFlight, a GitLab release or the website before `ship` is pr
    pipeline: its ID, version and commit.
 4. **Ship.** `just ship <pipeline>` presses `ship` on that pipeline. It refuses if `release:gate`
    did not pass or a newer main pipeline has a `ship` job, which holds newer code. `release`
-   runs first: it uploads the desktop and package artifacts, creates the GitLab release and
+   runs first: it uploads the desktop, package and CLI artifacts, creates the GitLab release and
    the `vX.Y.Z` tag on the shipped commit. Then Play production, TestFlight and App Store
    review, F-Droid, the package repos and the website. About 15-20 minutes, plus Apple's
    processing inside `publish:ios:appstore`.
@@ -72,7 +72,12 @@ than guarded:
   commit from before this flow runs that commit's old configuration, which published on
   tags. Only `ship` makes stable tags.
 - **Prerelease tags** (`v2.0.6-1`) still build from the tag and publish only the internal
-  GitLab release (`ci/release-internal.yml`).
+  GitLab release (`ci/release-internal.yml`) and an internal TestFlight build
+  (`publish:ios:prerelease`, after `release:gate`). The iOS build is the dogfood build, as on
+  main: hosted sync on, staging baked, marketing version `2.0.6`, build number the pipeline IID.
+  The upload refuses once main has `release-notes/v2.0.6.md`, because a release of 2.0.6
+  waiting at `ship` has a lower build number and Apple would then reject it. Tag the next
+  version instead.
 - **A release pipeline is not auto-canceled** by later pushes to main once
   `check:release-notes` has started (it is `interruptible: false`).
 - **iOS dogfood builds** take the next patch after the newest `release-notes/` version

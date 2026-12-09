@@ -72,32 +72,6 @@ impl From<AccountBody> for Account {
     }
 }
 
-#[derive(Deserialize)]
-struct SessionBody {
-    id: String,
-    created_at: String,
-    last_used_at: String,
-    expires_at: String,
-    #[serde(default)]
-    user_agent: String,
-    device_name: Option<String>,
-    current: bool,
-}
-
-impl From<SessionBody> for DeviceSession {
-    fn from(body: SessionBody) -> Self {
-        Self {
-            id: body.id,
-            created_at: body.created_at,
-            last_used_at: body.last_used_at,
-            expires_at: body.expires_at,
-            user_agent: body.user_agent,
-            device_name: body.device_name,
-            current: body.current,
-        }
-    }
-}
-
 impl Http {
     /// `GET /api/regions` — unauthenticated, in the server's own order.
     pub(crate) async fn regions(&self) -> Result<Vec<Region>, HostedError> {
@@ -201,34 +175,5 @@ impl Http {
                 .await?
                 .into(),
         )
-    }
-
-    /// `GET /api/sessions` — every live session of this account.
-    pub(crate) async fn sessions(&self) -> Result<Vec<DeviceSession>, HostedError> {
-        #[derive(Deserialize)]
-        struct Body {
-            sessions: Vec<SessionBody>,
-        }
-        Ok(json::<Body>(self.request(Method::GET, "/api/sessions"))
-            .await?
-            .sessions
-            .into_iter()
-            .map(Into::into)
-            .collect())
-    }
-
-    /// `DELETE /api/sessions/{id}` — signs that device out, its storage
-    /// refresh token with it.
-    pub(crate) async fn revoke_session(&self, id: &str) -> Result<(), HostedError> {
-        let path = format!("/api/sessions/{}", urlencoding(id));
-        let response = send(self.request(Method::DELETE, &path)).await?;
-        if response.status().is_success() {
-            return Ok(());
-        }
-        let refusal = Refusal::read(response).await;
-        if refusal.status == 404 {
-            return Err(HostedError::SessionNotFound);
-        }
-        Err(refusal.into_error())
     }
 }

@@ -8,7 +8,6 @@ import uniffi.futo_notes_ffi.Account
 import uniffi.futo_notes_ffi.BillingRails
 import uniffi.futo_notes_ffi.BillingSource
 import uniffi.futo_notes_ffi.BillingStatus
-import uniffi.futo_notes_ffi.DeviceSession
 import uniffi.futo_notes_ffi.EntitlementOutcome
 import uniffi.futo_notes_ffi.AccountDeletion
 import uniffi.futo_notes_ffi.AccountUsage
@@ -20,6 +19,7 @@ import uniffi.futo_notes_ffi.HostedSetupClientInterface
 import uniffi.futo_notes_ffi.PairingCode
 import uniffi.futo_notes_ffi.PairingOutcome
 import uniffi.futo_notes_ffi.PairingRequest
+import uniffi.futo_notes_ffi.RecoveryKeyToSave
 import uniffi.futo_notes_ffi.Region
 import uniffi.futo_notes_ffi.RevokeOutcome
 import uniffi.futo_notes_ffi.SetupStep
@@ -46,7 +46,16 @@ internal class StandInSetup : HostedSetupClientInterface {
     /** Where the subscription was bought; the web unless a test says otherwise. */
     var source: BillingSource = BillingSource.WEB
     var portalUrl = "https://pay.example/portal"
-    var recoveryKey = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"
+    var recoveryKey = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01"
+
+    /**
+     * The key shown but not yet confirmed saved — Rust's pending record in the
+     * secret store. While it is set the step is `SaveRecoveryKey`.
+     */
+    var pendingRecoveryKey: RecoveryKeyToSave? = null
+
+    /** False for a vault an earlier test version set up with a password only. */
+    var vaultOpensWithRecoveryKey = true
 
     var nextFailure: HostedException? = null
     var cancelWaitCount = 0
@@ -80,11 +89,6 @@ internal class StandInSetup : HostedSetupClientInterface {
     /** The server wants a recent sign-in before it deletes. */
     var deleteNeedsReauth = false
     val reauthenticated = mutableListOf<Boolean>()
-    var devices = mutableListOf(
-        DeviceSession("this", "", "", "", "ua", "Pixel 8", true),
-        DeviceSession("other", "", "", "", "ua", "iPhone", false),
-    )
-
     /** The identity provider's subject `GET /api/account` names. */
     var sub = "user_2abc"
 
@@ -122,23 +126,8 @@ internal class StandInSetup : HostedSetupClientInterface {
         return accountNow()
     }
 
-    override suspend fun sessions(): List<DeviceSession> {
-        record("sessions")
-        return devices.toList()
-    }
-
     override suspend fun revokeSession(sync: SyncClient, sessionId: String): RevokeOutcome =
-        error("the wizard revokes through its revokeEffect")
-
-    /** What `revoke_session` does, through the app's manager in the real shell. */
-    fun revokeHere(sessionId: String): RevokeOutcome {
-        record("revokeSession:$sessionId")
-        val current = devices.first { it.id == sessionId }.current
-        devices.removeAll { it.id == sessionId }
-        if (!current) return RevokeOutcome.REVOKED
-        signOutHere()
-        return RevokeOutcome.SIGNED_OUT
-    }
+        error("the wizard no longer revokes; Devices & access does, through SyncPairing")
 
     override suspend fun submitAppStoreTransaction(signedTransaction: String): BillingStatus =
         error("the App Store is iOS's")
@@ -165,7 +154,8 @@ internal class StandInSetup : HostedSetupClientInterface {
         deletion?.let { return SetupStep.PendingDeletion(it.purgeAt) }
         if (region == null) return SetupStep.ChooseRegion
         if (vaultHasKeyMaterial) {
-            return if (deviceHoldsKey) SetupStep.Ready else SetupStep.Unlock
+            if (!deviceHoldsKey) return SetupStep.Unlock(vaultOpensWithRecoveryKey)
+            return if (pendingRecoveryKey != null) SetupStep.SaveRecoveryKey else SetupStep.Ready
         }
         return if (entitled) SetupStep.CreateVault else SetupStep.Subscribe
     }
@@ -193,42 +183,47 @@ internal class StandInSetup : HostedSetupClientInterface {
         return EntitlementOutcome.Entitled(billingStatus())
     }
 
-    override suspend fun createVault(vaultPassword: String): String {
+    override suspend fun createVault() {
         record("createVault")
         if (vaultHasKeyMaterial) throw HostedException.VaultAlreadyExists()
         vaultHasKeyMaterial = true
         deviceHoldsKey = true
-        return recoveryKey
-    }
-
-    override suspend fun unlockWithVaultPassword(vaultPassword: String) {
-        record("unlockWithVaultPassword")
-        deviceHoldsKey = true
+        pendingRecoveryKey = RecoveryKeyToSave(recoveryKey, replacesOld = false)
     }
 
     override suspend fun unlockWithRecoveryKey(typed: String) {
         record("unlockWithRecoveryKey")
+        if (!vaultOpensWithRecoveryKey) throw HostedException.NoRecoveryKey()
         deviceHoldsKey = true
     }
 
     /**
-     * The two account-card re-wraps. Both hold the rule the engine holds: a
-     * device that does not have the vault key has nothing to re-wrap, and
-     * neither asks for a current secret.
+     * The account card's re-wrap. It holds the rule the engine holds: a
+     * device that does not have the vault key has nothing to re-wrap, and it
+     * asks for no current secret.
      */
-    var vaultPassword = "a long enough vault password"
-    var replacementRecoveryKey = "ZYXW-VTSR-QPNM-KJHG-FEDC-BA98-7654"
+    var replacementRecoveryKey = "ZYXW-VTSR-QPNM-KJHG-FEDC-BA98-7654-3210-ZYXW-VTSR-QPNM-KJHG-FEDC-BA98"
 
-    override suspend fun changeVaultPassword(newPassword: String) {
-        record("changeVaultPassword")
-        if (!deviceHoldsKey) throw HostedException.VaultLocked()
-        vaultPassword = newPassword
-    }
-
-    override suspend fun newRecoveryKey(): String {
+    override suspend fun newRecoveryKey() {
         record("newRecoveryKey")
         if (!deviceHoldsKey) throw HostedException.VaultLocked()
-        return replacementRecoveryKey
+        recoveryKey = replacementRecoveryKey
+        pendingRecoveryKey = RecoveryKeyToSave(replacementRecoveryKey, replacesOld = true)
+    }
+
+    override suspend fun recoveryKeyToSave(): RecoveryKeyToSave? {
+        record("recoveryKeyToSave")
+        return pendingRecoveryKey
+    }
+
+    override suspend fun confirmRecoveryKeySaved() {
+        record("confirmRecoveryKeySaved")
+        pendingRecoveryKey = null
+    }
+
+    override suspend fun hasUnsavedRecoveryKey(): Boolean {
+        record("hasUnsavedRecoveryKey")
+        return pendingRecoveryKey != null
     }
 
     /** The pairing this device would show, and how the wait ends. */
@@ -299,12 +294,14 @@ internal class StandInSetup : HostedSetupClientInterface {
         record("signOut")
         signedIn = false
         deviceHoldsKey = false
+        pendingRecoveryKey = null
     }
 
     fun forgetHere() {
         record("forgetVault")
         signedIn = false
         deviceHoldsKey = false
+        pendingRecoveryKey = null
     }
 
     private fun record(call: String) {
@@ -450,13 +447,11 @@ internal fun model(
     },
     portalSurface = portal,
     connectEffect = { session.connects += 1 },
-    revokeEffect = { _, id -> setup.revokeHere(id) },
     suspendEffect = { session.suspends += 1 },
     sessionEndedEffect = { session.sessionEnds += 1 },
     purchaseSurfaceOf = surface,
     effectScope = effectScope(),
     probe = { flow },
-    readMinimumVaultPasswordLength = { 12 },
     redirectUri = { "tech.futo.notes.dev:/sign-in" },
     returnUri = { RETURN },
     log = {},
@@ -484,7 +479,6 @@ internal fun model(
     effectScope = effectScope(),
     probe = { SignInFlow.Hosted(sellsSubscriptions = true) },
     parseScanned = { _, code -> parse(code) },
-    readMinimumVaultPasswordLength = { 12 },
     redirectUri = { "tech.futo.notes.dev:/sign-in" },
     returnUri = { RETURN },
     log = {},

@@ -18,6 +18,7 @@ mod dev_console_log;
 #[cfg(debug_assertions)]
 mod dev_log_file;
 mod dev_open_url;
+mod device_identity;
 mod editor_host;
 mod external_file_open;
 mod filesystem_watcher;

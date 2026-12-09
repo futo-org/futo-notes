@@ -58,6 +58,11 @@ internal object AndroidLocalizationRules {
         DateFormat.getDateInstance(DateFormat.MEDIUM, ULocale.forLanguageTag(languageTag))
             .format(Date(timestampMillis))
 
+    /** A moment: medium date and short time — when an agent connected. */
+    fun formatDateTime(languageTag: String, timestampMillis: Long): String =
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, ULocale.forLanguageTag(languageTag))
+            .format(Date(timestampMillis))
+
     /** The year alone.
      *
      *  A year is a date FIELD, not a number: through `formatNumber` above it

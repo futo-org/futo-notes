@@ -188,6 +188,24 @@ import Testing
             #expect(Set(settings + sync).isSubset(of: Contract.nativeVerbs))
         }
 
+        @Test("a screen pushed inside the Sync sheet is the screen; closing the sheet drops it")
+        func syncPushesAreScreens() {
+            typealias Contract = PuppetServerContract
+            #expect(Contract.screen(path: [], sheet: .sync, syncPath: [.pair]) == "sync:pair")
+            #expect(
+                Contract.screen(path: [], sheet: .settingsSync, syncPath: [.access, .agent("s1")])
+                    == "sync:agent")
+            #expect(Contract.screen(path: [], sheet: .sync, syncPath: [.access]) == "sync:access")
+            // Only the Sync sheet has these pushes.
+            #expect(Contract.screen(path: [], sheet: .settings, syncPath: [.pair]) == "settings")
+
+            let navigation = AppNavigation()
+            navigation.sheet = .settingsSync
+            navigation.syncPath = [.access, .agent("s1")]
+            navigation.sheet = .settings
+            #expect(navigation.syncPath.isEmpty)
+        }
+
         @Test("a screen verb's shortcuts are the steps each argument stands for, `$` its value")
         @MainActor
         func actionEntryShortcuts() {
