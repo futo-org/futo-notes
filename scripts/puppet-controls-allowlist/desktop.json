@@ -127,12 +127,14 @@
     "desktop:SpinCoin": "a click on the supporter coin, a 3D canvas with no label",
     "desktop:ToggleNoteActionsMenu": "the note's ⋯ button, labelled through DropdownMenu's label prop, which the source scan does not follow",
     "desktop:SetSortOrder": "a row of the sort menu, labelled from its entries (DropdownMenu.svelte)",
+    "desktop:CopyAppVersion": "the version line at Settings' foot, labelled with the version (settings.about.versionLine takes it), so no one key names it",
     "desktop:OpenAgent": "an agent's row in Devices & access, labelled by the agent's own name; its row carries data-agent-session-id"
   },
   "unclaimed": {
     "desktop:editor.tags.removeAccessibilityLabel": "RemoveTag, whose label takes the tag's name",
     "desktop:editor.tags.createTag": "the create-tag suggestion under the tag field: AddTag, whose label takes the typed name",
     "desktop:sync.errors.dismissWithMessageAccessibilityLabel": "ClearSyncStatus, whose label takes the error",
-    "desktop:feedback.removeScreenshot": "RemoveFeedbackAttachment, whose label takes the screenshot's number"
+    "desktop:feedback.removeScreenshot": "RemoveFeedbackAttachment, whose label takes the screenshot's number",
+    "desktop:settings.about.versionLine": "the version line at Settings' foot, labelled with the version (an argument): CopyAppVersion copies it"
   }
 }

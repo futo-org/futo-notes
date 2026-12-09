@@ -14,8 +14,8 @@ Tauri Android shell and no MCP bridge on Android.
 > is for what verbs do not cover: the toolchain, building and launching, what nothing
 > reaches (§3), the app's own state hook, and disk verification.
 
-Debug builds install as `com.futo.notes.dev` ("FUTO Notes Dev"); the vault is
-app-private at `files/futo-notes` inside the app's data dir. Isolation from a
+Debug builds install as `com.futo.notes.dev` ("FUTO Notes Dev"); where the
+vault lives depends on the onboarding storage choice (§6). Isolation from a
 production install comes from the `.dev` application-id suffix.
 
 ## 1. Device or emulator
@@ -26,6 +26,11 @@ just qa-claim android       # THE way in a shared/parallel session: claims this
                             # `export ANDROID_SERIAL=<serial>` — set it in every Bash block
 adb devices                 # solo alternative: anything already attached?
 ```
+
+A claim that boots its AVD blocks for the boot, always a cold one: 15–45 s on the Linux
+workstation, up to 3 min on a loaded host or a first boot; the claim prints which and its
+progress. The emulator runs detached, so a claim your tool timeout kills leaves it booting:
+re-run the claim and it waits for that same boot.
 
 For an old-API fixture (API 28–30; the app's minSdk is 28), claim its exact name instead:
 
@@ -40,7 +45,9 @@ holds. `just qa-gc` releases stale legacy claims without deleting those fixtures
 
 Pooled AVDs pin `show_ime_with_hard_keyboard=1` on each claim. If host-keyboard
 input turned it off, the claim sets it and gracefully reboots Android on that
-owned emulator once, then verifies the setting survived. `just qa-claim android --reboot` explicitly
+owned emulator once, then checks the setting survived. An image that resets it on every boot
+(seen on a fresh arm64 AVD and a headless swiftshader one) gets it set again for the current
+boot, with a note to re-claim after anything reboots it. `just qa-claim android --reboot` explicitly
 reboots Android on the selected owned emulator. Named legacy fixtures keep their
 existing keyboard setup. If host-keyboard input changes this setting after a claim,
 re-run `just qa-claim android` (or add `--reboot`) before instrumentation QA.
@@ -127,6 +134,10 @@ skill** (`state.screen` names every screen; `actions` lists what each offers). C
 long-press menu and swipe actions before declaring an affordance missing
 (`docs/spec/AGENTS.md`).
 
+The platform popups the app opens — the editor's floating text menu (Cut, Copy, Paste) and a
+PopupMenu (a table grip's Add above, Delete row) — are a `menu` section in `elements`, so
+`tap {"text":"Paste"}` reaches them; they stand for no verb. The text menu's selection handles
+have no row, so `drag` from where a screenshot shows them.
 Outside the app — the share chooser `ShareRecoveryKey` opens, the system's permission and
 settings screens — `elements` sees nothing: `just puppet screenshot` shows it, and
 `press {"key":"Back"}`, the system's Back, closes it as it does for a person.
@@ -222,8 +233,12 @@ one is live, ask: `just android-drive state` reports `vaultPath` and `notes`.
 - **Device storage** (the recommended option): shared storage at
   `/storage/emulated/0/Documents/FUTO Notes Dev` — plain `adb shell
   cat`/`find` works; `run-as` does NOT (that path 404s under it).
-- **App storage**: app-private `files/futo-notes` — debug builds are
-  debuggable, so `run-as com.futo.notes.dev` works there.
+- **App storage**: the app-specific external dir
+  `/storage/emulated/0/Android/data/com.futo.notes.dev/files/futo-notes` —
+  plain `adb shell`, `adb push` and `adb pull` work; `run-as` is denied there.
+- **Internal** (legacy installs only, never offered at onboarding): app-private
+  `files/futo-notes` inside the app's data dir, reached with
+  `run-as com.futo.notes.dev`.
 
 Note `run-as … ls files` hides the storage-migration journal, which is a dotfile
 (`files/.storage-migration`); use `ls -a` when a storage switch misbehaves — the
@@ -231,7 +246,7 @@ journal outranks the stored preference at startup.
 
 ```bash
 adb shell find '/storage/emulated/0/Documents/FUTO Notes Dev' -name '*.md'   # device storage
-adb shell run-as com.futo.notes.dev ls files/futo-notes                      # app storage
+adb shell ls /storage/emulated/0/Android/data/com.futo.notes.dev/files/futo-notes   # app storage
 adb shell 'stat -c "%y %n" /data/local/tmp'                                 # Toybox mtime syntax
 
 # Seed a fixture (device-storage vault), then relaunch so the scan picks it up:
@@ -249,7 +264,7 @@ is empty (the edits are written), then read the file.
 
 Android's Toybox `stat`/`ls` do not support GNU `--time-style=full-iso`.
 Use `stat -c '%y %n' <path>` for timestamps; add `run-as com.futo.notes.dev`
-before `stat` for app-private files.
+before `stat` for app-private files (`files/…`, such as the migration journal).
 
 ### Recordings and tap markers
 
@@ -294,3 +309,7 @@ file changes. A different poster path requires running the helper again.
   later removed once FUTO Keyboard fixed the crash upstream (see
   `docs/spec/editor.md`, "Backspace on an empty note"). IME/status-bar issues generally need
   device/emulator QA — Playwright can't see them.
+- **No IME composition on the pool emulators.** Their Gboard (15.1 preload, API 36) commits
+  every key: real taps on its keys, and `type`, arrive as committed text and
+  `state.editor.composition` stays `-1..-1` (measured 2026-12-08). A change to composing input
+  cannot be shown on an emulator; it needs a physical phone, which agents do not drive.

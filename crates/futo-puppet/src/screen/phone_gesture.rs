@@ -1,7 +1,7 @@
 //! `tap`/`drag` on a phone, or `type`/`press` into whatever has focus, sent by `axe` or `adb`;
 //! its receipt closes on the screen before and after.
 
-use super::gesture_receipt::{keys_receipt, touch_cursor, touch_receipt, unreceived};
+use super::gesture_receipt::{keys_receipt, touch_cursor, touch_point, touch_receipt, unreceived};
 use super::*;
 
 /// `tap`/`drag` on a phone, aimed at screen units (or any row's ref, or text on screen), or
@@ -46,10 +46,23 @@ pub(crate) fn gesture(target: &Target, name: &str, args: &Value) -> Result<Reply
     };
     let keys = matches!(name, "type" | "press");
     let app_before = app::read(target)?;
-    let touches = if keys { None } else { touch_cursor(target)? };
+    let touches = if keys {
+        None
+    } else {
+        touch_cursor(target, &touch_point(&before, &args))?
+    };
     let pace = std::cell::Cell::new(None);
+    let shift_first = match platform {
+        NativePlatform::Ios if name == "type" => ios_shift_first(&args, device),
+        _ => None,
+    };
     let deliver = || -> Result<(), String> {
-        let run = || send(tool, &sends, delay);
+        let run = || {
+            if let Some(shift) = &shift_first {
+                send(tool, std::slice::from_ref(shift), None)?;
+            }
+            send(tool, &sends, delay)
+        };
         pace.set(if *platform == NativePlatform::Ios {
             ios_accessibility::preserve(device, run)?
         } else {
@@ -65,7 +78,10 @@ pub(crate) fn gesture(target: &Target, name: &str, args: &Value) -> Result<Reply
         deliver()?;
         None
     };
-    let after = settle(target, &before, false)?;
+    let mut after = settle(target, &before, false)?;
+    if keys {
+        after = late_keys(target, &before, &app_before, after)?;
+    }
     let (kind, reached) = if keys {
         ("keys", keys_receipt(&before, name, &args, pace.get()))
     } else {
@@ -74,14 +90,7 @@ pub(crate) fn gesture(target: &Target, name: &str, args: &Value) -> Result<Reply
     if let Some(why) = unreceived(*platform, name, tool, &reached) {
         return Ok(Reply::refusal(409, why));
     }
-    let mut receipt = match (traced_by_editor, before.editor_offset()) {
-        (Some(mut record), Some(offset)) => {
-            shift(&mut record.body, offset);
-            merge_change(&mut record.body, &before, &after);
-            record.body
-        }
-        _ => json!({ "kind": name, "screen": before.screen, "diff": change(&before, &after) }),
-    };
+    let mut receipt = receipt_body(traced_by_editor, &before, &after, name);
     app::record(&mut receipt, &app_before, &app::read(target)?);
     let untouched = event_count(&receipt) == 0 && after.same_as(&before);
     let native_edit = before.native_editor && app::editor_changed(&receipt);
@@ -99,6 +108,19 @@ pub(crate) fn gesture(target: &Target, name: &str, args: &Value) -> Result<Reply
         status: 200,
         body: receipt,
     })
+}
+
+/// A gesture's receipt before the app's own diff: the editor's trace record with the screen's
+/// change merged in when the editor bracketed the input, else the screen's change alone.
+fn receipt_body(traced_by_editor: Option<Reply>, before: &View, after: &View, name: &str) -> Value {
+    match (traced_by_editor, before.editor_offset()) {
+        (Some(mut record), Some(offset)) => {
+            shift(&mut record.body, offset);
+            merge_change(&mut record.body, before, after);
+            record.body
+        }
+        _ => json!({ "kind": name, "screen": before.screen, "diff": change(before, after) }),
+    }
 }
 
 /// Aim `{"ref"}` at that row, and `{"text"}` at the one place on screen that shows it: a native
@@ -188,6 +210,31 @@ pub(crate) fn aim(
         aim_of(row).ok_or_else(|| format!("{reference} has no size"))
     })?;
     Ok(None)
+}
+
+/// Keys sent while Android is still moving input focus to a field that just took it (the
+/// body of a note `CreateNote` opened) pass through the keyboard app and wait in the input
+/// queue: they land half a second to a second after `adb input` returns, past the settle's
+/// 400 ms of quiet (pc_e2ac99b9771d, pc_fbc93fcb703c). While neither the screen nor the app's
+/// state shows them, keep reading, up to the settle ceiling, before the receipt calls it
+/// nothing: only a key that changes nothing waits the whole ceiling.
+pub(crate) fn late_keys(
+    target: &Target,
+    before: &View,
+    app_before: &app::App,
+    after: View,
+) -> Result<View, String> {
+    let started = Instant::now();
+    let mut after = after;
+    while after.same_as(before) && started.elapsed() < SETTLE_CEILING {
+        let now = app::read(target)?;
+        if now.state != app_before.state || now.vault != app_before.vault {
+            return settle(target, before, false);
+        }
+        std::thread::sleep(SETTLE_POLL_PHONE);
+        after = settle(target, before, true)?;
+    }
+    Ok(after)
 }
 
 /// Run each of `tool`'s command lines, a paced `type`'s at start + i × delay: a send slower than

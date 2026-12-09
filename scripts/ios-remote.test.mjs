@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { parseIosRemoteArgs } from './ios-remote.mjs';
-import { bootstrapScript, runScript, shellPath } from './ios-remote/scripts.mjs';
+import { bootstrapScript, macEnvironment, runScript, shellPath } from './ios-remote/scripts.mjs';
 
 const dirs = [];
 afterEach(() => {
@@ -37,6 +37,24 @@ it('does not execute configured path punctuation in a shell', () => {
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout).toBe(value);
 });
+it.each([
+  '.local/share/fnm/node-versions/v22.23.5/installation/bin',
+  'Library/Application Support/fnm/node-versions/v22.23.5/installation/bin',
+  '.nvm/versions/node/v22.23.5/bin',
+])('finds the pinned Mac Node under %s without a shell profile', (layout) => {
+  const home = mkdtempSync(path.join(tmpdir(), 'ios-remote-node-'));
+  dirs.push(home);
+  const bin = path.join(home, layout);
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, 'node'), '#!/bin/sh\necho v22.23.5\n', { mode: 0o755 });
+  const result = spawnSync('/bin/bash', ['-c', `${macEnvironment('22.23.5')}command -v node`], {
+    encoding: 'utf8',
+    env: { HOME: home, PATH: '/nonexistent' },
+  });
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.trim()).toBe(path.join(bin, 'node'));
+});
+
 it('generates parseable bootstrap code with all request values quoted', () => {
   const script = bootstrapScript({
     pin: '22.23.1',
@@ -49,7 +67,9 @@ it('generates parseable bootstrap code with all request values quoted', () => {
     bundle: true,
     minFreeGiB: '2',
   });
-  expect(script).toContain('--no-install --no-target');
+  // --share-slot: this checkout's name is derived from the local worktree, so
+  // `just wt new` must not refuse it over a slot clash it cannot rename away.
+  expect(script).toContain('--no-install --no-target --share-slot');
   const result = spawnSync('bash', ['-n'], { input: script, encoding: 'utf8' });
   expect(result.status, result.stderr).toBe(0);
 });

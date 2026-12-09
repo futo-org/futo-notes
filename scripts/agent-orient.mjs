@@ -87,8 +87,11 @@ function git(args, cwd) {
   }
 }
 
-function executable(name) {
-  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
+// Where scripts/dev-env.sh looks for tools a sparse (agent or SSH) shell PATH omits.
+const OFF_PATH_DIRS = [path.join(HOME, '.cargo', 'bin'), path.join(HOME, '.local', 'bin')];
+
+function executable(name, dirs = (process.env.PATH ?? '').split(path.delimiter)) {
+  for (const dir of dirs) {
     const extensions = process.platform === 'win32' ? ['', '.exe', '.cmd', '.bat'] : [''];
     for (const ext of extensions) {
       const candidate = path.resolve(dir, name + ext);
@@ -204,6 +207,13 @@ function gather(cwd = process.cwd(), base = 'origin/main') {
       : 'missing; run just install',
     cargoTarget: fs.existsSync(targetDir) ? 'present; freshness unchecked' : 'missing',
     tools: Object.fromEntries(tools.map((name) => [name, executable(name)])),
+    // Installed in a dev-env.sh directory but missing from this shell's PATH.
+    toolsOffPath: Object.fromEntries(
+      tools
+        .filter((name) => !executable(name))
+        .map((name) => [name, executable(name, OFF_PATH_DIRS)])
+        .filter(([, location]) => location),
+    ),
     primary,
     linked,
     branch,
@@ -260,6 +270,13 @@ function formatOrientation(d) {
         .map(([name, location]) => `${name}=${location ?? 'missing'}`)
         .join(' ')}`,
     );
+    const offPath = Object.entries(d.toolsOffPath ?? {});
+    if (offPath.length) {
+      L.push(
+        `  NOT ON PATH but installed: ${offPath.map(([name, location]) => `${name}=${location}`).join(' ')}`,
+        `    run commands through \`bash scripts/dev-env.sh <command>\`, or export PATH="${[...new Set(offPath.map(([, location]) => path.dirname(location)))].join(path.delimiter)}:$PATH"`,
+      );
+    }
     for (const peer of d.slotPeers) L.push(`  Slot collision: ${peer}`);
   }
   const p = d.ports;

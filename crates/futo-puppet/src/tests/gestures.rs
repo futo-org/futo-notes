@@ -265,3 +265,108 @@ fn text_two_places_on_a_phone_screen_show_is_refused_with_both() {
         .is_none());
     assert_eq!(tap, json!({"x": 100.0, "y": 64.0}));
 }
+
+/// Android's typed keys can reach a field the keyboard has only just bound to half a second
+/// after `adb input` returns (right after `CreateNote`), past the settle's quiet: the gesture
+/// waits for the app to show them, so a type that landed is not refused as one that reached
+/// nothing.
+#[test]
+fn an_android_type_waits_for_keys_the_app_shows_late() {
+    static STATE_READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut request = [0u8; 4096];
+            let read = std::io::Read::read(&mut stream, &mut request).unwrap_or(0);
+            let request = String::from_utf8_lossy(&request[..read]).to_string();
+            let body = if request.starts_with("GET /tree") || request.contains(" /tree ") {
+                json!({"screen": {"w": 360, "h": 800}, "scale": 1, "nodes": []})
+            } else {
+                let reads = STATE_READS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                json!({"screen": "list", "editor": {"seq": if reads < 4 { 1 } else { 12 }}})
+            };
+            let body = body.to_string();
+            let reply = format!(
+                "HTTP/1.1 200 X\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = std::io::Write::write_all(&mut stream, reply.as_bytes());
+        }
+    });
+    let target = Target::Native(NativePlatform::Android, port, "emulator-5554".into());
+    let before = phone_view(vec![], true);
+    let seen = json!({"screen": "list", "editor": {"seq": 1}});
+    let app_before = app::App {
+        state: seen.clone(),
+        vault: seen,
+    };
+    let started = Instant::now();
+    screen::late_keys(&target, &before, &app_before, before.clone()).unwrap();
+    assert!(STATE_READS.load(std::sync::atomic::Ordering::SeqCst) >= 5);
+    assert!(started.elapsed() < Duration::from_secs(2));
+}
+
+/// A swipe inside a dialog's report box scrolls one long text, whose clipped rect stays as it
+/// was: the receipt says the box moved, not `no change`.
+#[test]
+fn a_scroll_that_moves_no_row_still_shows_in_the_receipt() {
+    let row = json!({"ref": "n68", "role": "text", "text": "{\"app_version\"", "section": "dialog · list",
+                     "rect": {"x": 52, "y": 287, "w": 256, "h": 180}});
+    let mut before = phone_view(vec![row.clone()], false);
+    before.scale = 2.0;
+    before.scroll = vec![
+        json!({"section": "dialog · list", "up": false, "down": true,
+                                "left": false, "right": false, "offset": 16}),
+    ];
+    let mut after = before.clone();
+    after.scroll = vec![json!({"section": "dialog · list", "up": true, "down": true,
+                               "left": false, "right": false, "offset": 256})];
+    let diff = screen::change(&before, &after);
+    assert_eq!(
+        render_diff(&diff),
+        "scrolled dialog · list: 8 dp · more below → 128 dp · more above and below\n"
+    );
+    assert_eq!(
+        render_diff(&screen::change(&before, &before)),
+        "no change\n"
+    );
+}
+
+/// Keys sent while Android moves input focus to a field that just took it land about a second
+/// after the screen settled (pc_e2ac99b9771d): the receipt waits for them instead of calling
+/// the `type` nothing.
+#[test]
+fn keys_that_land_after_the_screen_settled_are_waited_for() {
+    static FIRST: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut request = [0u8; 4096];
+            let read = std::io::Read::read(&mut stream, &mut request).unwrap_or(0);
+            let request = String::from_utf8_lossy(&request[..read]).to_string();
+            let route = request.split_whitespace().nth(1).unwrap_or("").to_string();
+            let landed = FIRST.get_or_init(Instant::now).elapsed() > Duration::from_millis(900);
+            let text = if landed { "late" } else { "" };
+            let body = match route.as_str() {
+                "/state" => json!({"screen": "editor:note", "editor": {"source": text}}),
+                "/tree" => json!({"screen": {"w": 360, "h": 800}, "scale": 1, "nodes": [
+                    {"role": "field", "text": format!("{text}\u{200b}"), "x": 0, "y": 125,
+                     "w": 360, "h": 332, "actions": ["tap"], "flags": ["focused"]}]}),
+                _ => json!({"notes": [], "folders": []}),
+            }
+            .to_string();
+            let reply = format!(
+                "HTTP/1.1 200 X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = std::io::Write::write_all(&mut stream, reply.as_bytes());
+        }
+    });
+    let target = Target::Native(NativePlatform::Android, port, "test-phone".into());
+    let before = screen::view(&target).unwrap();
+    let app_before = app::read(&target).unwrap();
+    let after = screen::late_keys(&target, &before, &app_before, before.clone()).unwrap();
+    assert_eq!(after.rows[0]["text"], "late\u{200b}");
+}

@@ -5,7 +5,9 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { resolveAndroidNdk, resolveAndroidSdk } from './lib/android-toolchain.mjs';
 
-const USAGE = 'Usage: just setup [portable|desktop|ios|android] [--check]';
+// --no-display: check only what compiling the desktop app needs (build-desktop-test), not the
+// display that running it needs.
+const USAGE = 'Usage: just setup [portable|desktop|ios|android] [--check] [--no-display]';
 if (process.argv.slice(2).some((arg) => arg === '--help' || arg === '-h')) {
   console.log(USAGE);
   process.exit(0);
@@ -13,7 +15,7 @@ if (process.argv.slice(2).some((arg) => arg === '--help' || arg === '-h')) {
 let values, positionals;
 try {
   ({ values, positionals } = parseArgs({
-    options: { check: { type: 'boolean' } },
+    options: { check: { type: 'boolean' }, 'no-display': { type: 'boolean' } },
     allowPositionals: true,
   }));
 } catch (error) {
@@ -94,10 +96,11 @@ if (target === 'desktop' && process.platform === 'linux') {
   check('WebKitGTK development packages', () =>
     output('pkg-config', ['--modversion', 'webkit2gtk-4.1', 'gtk+-3.0']),
   );
-  check('desktop display', () => {
-    if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY)
-      throw new Error('no DISPLAY or WAYLAND_DISPLAY');
-  });
+  if (!values['no-display'])
+    check('desktop display', () => {
+      if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY)
+        throw new Error('no DISPLAY or WAYLAND_DISPLAY');
+    });
 }
 if (target === 'android') {
   check('JDK 17 or 21', () => {

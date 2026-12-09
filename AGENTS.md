@@ -271,8 +271,8 @@ wall-clock in one month of transcripts.
 6. Sync payload or `AppState` schema changes.
 
 After two failed approaches, stop, write competing hypotheses, and run the cheapest discriminator;
-two strikes on the same fix means re-diagnosing with `/codex:rescue`. If evidence contradicts the
-task premise, report it before acting.
+two strikes on the same fix means re-diagnosing with another model (`/codex:rescue`). If evidence
+contradicts the task premise, report it before acting.
 
 ## 12. Drift watchlist (same logic in ≥2 places — move in lockstep)
 

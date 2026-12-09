@@ -41,8 +41,8 @@ to writing a script in this directory.
 - **A gate that can be green while a violation exists is worse than no gate.** The gates themselves
   have been the culprit five separate times — the history is in `gate-redproofs.mjs`'s header.
   Adding or changing one means adding a red-proof there and running `node scripts/gate-redproofs.mjs --include-cargo`. It
-  proves both directions: green on a pristine checkout, and red on one seeded violation *with the
-  violation named in the output*, because an exit code alone also fires when the gate crashes on a
+  proves both directions: green on a pristine checkout, and red on one seeded violation _with the
+  violation named in the output_, because an exit code alone also fires when the gate crashes on a
   missing module.
 - **A new allowlist entry is a decision, not a fix.** `command-reachability-allowlist.json`,
   `platform-discipline-allowlist.json`, `qa-input-safety-allowlist.json` and `drift-registry.json`
@@ -57,7 +57,8 @@ to writing a script in this directory.
 
 ## Testing
 
-Most scripts have a co-located `*.test.mjs`. `vitest.config.ts` includes `scripts/**/*.test.mjs`,
+Most scripts have a co-located `*.test.mjs`. They are Vitest files, which `node --test` cannot
+run; name them to `just test-unit`. `vitest.config.ts` includes `scripts/**/*.test.mjs`,
 so `just check-full` (via `pnpm run test:full`) and a bare `just test-unit` run all of them; `just check`
 runs the ones a change reaches through imports, plus every test that reads files directly.
 

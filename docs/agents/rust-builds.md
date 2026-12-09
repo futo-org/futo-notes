@@ -18,6 +18,16 @@ already have separate target directories unless an exported `CARGO_TARGET_DIR` o
 Do not stop another task's process to obtain its lock. This override is for Rust test/build
 recipes; app QA launchers can require the repository's ordinary `target/debug` path.
 
+## Doc-tests fail E0463 after the tests passed
+
+Cargo releases the build-directory lock when compilation ends, so the `Doc-tests` step of a
+`cargo test` runs unlocked. Another Cargo invocation on the same target directory that recompiles
+a crate in place deletes its `.rlib` first, and rustdoc then fails with `error[E0463]: can't find
+crate for ...` or `extern location for ... does not exist`. A crate recompiles in place after a
+source edit, or when the two shells differ in an environment variable a build script tracks
+(`CC`, `CFLAGS`, `CPATH`, `LIBC_BUILD_VERBOSE`; a `libc` rebuild recompiles the crypto crates above
+it). Rerun the failed command without cleanup; give concurrent Rust checks separate targets as above.
+
 ## Pin the ICU provider before its constrained locale core
 
 If `icu_provider` is locked to 2.3.0, it requires `icu_locale_core = "^2.3.0"`; trying

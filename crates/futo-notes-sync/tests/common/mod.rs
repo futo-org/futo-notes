@@ -34,6 +34,7 @@ pub fn server_url() -> Option<String> {
 
 /// `true` + an eprintln when there's no server configured (so the test returns
 /// early instead of failing). Pattern: `if skip_if_no_server("name") { return; }`
+#[allow(clippy::print_stderr)] // A test helper, not a #[test]: allow-print-in-tests misses it.
 pub fn skip_if_no_server(test: &str) -> bool {
     if server_url().is_none() {
         eprintln!("[skip] {test}: set FUTO_TEST_SERVER=http://127.0.0.1:3005 to run");

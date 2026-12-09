@@ -2,7 +2,7 @@
 // vault files a run creates and removes, the PDFs it exports through the note menu, and
 // poppler's reads of them.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,17 @@ import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { act, devVault, onRow, read, untilIdle } from './desktop-editor-story.mjs';
 import { linkBoxes } from './pdf-link-boxes.mjs';
+
+// Every read below is a poppler tool: refuse before the run touches the app or the vault.
+const POPPLER_MISSING = ['pdfinfo', 'pdftotext', 'pdfimages'].filter(
+  (tool) => spawnSync(tool, ['-v'], { stdio: 'ignore' }).error?.code === 'ENOENT',
+);
+if (POPPLER_MISSING.length > 0) {
+  throw new Error(
+    `${POPPLER_MISSING.join(', ')} not on PATH: install poppler ` +
+      '(macOS: brew install poppler; Fedora: dnf install poppler-utils; Debian: apt install poppler-utils)',
+  );
+}
 
 export const OUT = mkdtempSync(join(tmpdir(), 'futo-pdf-export-'));
 const VAULT = devVault();

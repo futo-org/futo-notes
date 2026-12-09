@@ -17,8 +17,8 @@
       "why": "the search results, labelled by their note's name (OpenNote, by note=)"
     },
     "apps/ios/Sources/Notes/List/FolderContentsView+List.swift": {
-      "count": 2,
-      "why": "folder and note rows, labelled by their names (OpenFolder and OpenNote, by folder= and note=)"
+      "count": 4,
+      "why": "folder and note rows, the phone's links and the pages shell's buttons, labelled by their names (OpenFolder and OpenNote, by folder= and note=)"
     },
     "apps/ios/Sources/Notes/List/MoveFolderSheet.swift": {
       "count": 1,
@@ -53,20 +53,30 @@
       "why": "the license ask's filled, outlined, secondary and link buttons, each labelled by its caller's catalog path (BuyLicense, BuyLicenseInAppStore, StartLicenseEntry, DismissDialog)"
     },
     "apps/ios/Sources/Settings/SettingsView.swift": {
-      "count": 1,
-      "why": "the app icon row, labelled with the chosen icon's name: OpenAppIcons"
+      "count": 2,
+      "why": "the app icon row, labelled with the chosen icon's name: OpenAppIcons; and the Sync row, labelled by SettingsSyncRow with the sync status: OpenSync"
     },
     "apps/ios/Sources/Sync/Hosted/HostedAccountScreens.swift": {
       "count": 1,
       "why": "the region rows, labelled by the server's region names (ChooseRegion, by region id)"
+    },
+    "apps/ios/Sources/Editor/TextFirst/TextFirstCompletionList.swift": {
+      "count": 1,
+      "why": "the link suggestions, labelled by their notes' names: the native editor's AcceptSuggestion, by index or text"
+    },
+    "apps/ios/Sources/Notes/List/DuoPagesParts.swift": {
+      "count": 1,
+      "why": "the pages shell's folder column rows, labelled by their names: OpenFolder"
+    },
+    "apps/ios/Sources/Notes/List/DuoPagesView.swift": {
+      "count": 2,
+      "why": "the pages shell's search hits, labelled by their notes' names (OpenNote, by note=), and the title menu's folder rows, a system Menu reached by real touch"
     }
   },
   "noControl": {
     "ios:DismissDialog": "the license ask's Not now, a button labelled through its helper (counted under computed)",
     "ios:OpenNote": "a note row, labelled by the note's title; futo-puppet pairs it by the row's note=",
     "ios:OpenFolder": "a folder row, labelled by its name; futo-puppet pairs it by the row's folder=",
-    "ios:SetSearchQuery": "the list's .searchable field, which SwiftUI draws itself",
-    "ios:ClearSearchQuery": "the .searchable field's own clear button, which SwiftUI draws itself",
     "ios:SetFeedbackMessage": "the message field is a UIKit text view (FeedbackMessageField) with its placeholder drawn over it",
     "ios:RemoveFeedbackAttachment": "each screenshot's remove button, labelled with its number (feedback.removeScreenshot takes it)",
     "ios:ShowLicenseKey": "a tap on the masked key, a gesture on its text with license.card.revealKey as its accessibility label, not a Button",
@@ -96,7 +106,6 @@
   "unclaimed": {
     "ios:notes.actions.share": "hands the note to the OS share sheet; the app does nothing more",
     "ios:notes.actions.moreAccessibilityLabel": "opens the ⋯ menu, a system Menu: a tap on ⋯, then on an item",
-    "ios:editor.find.open": "an item of the editor's ⋯ menu, a system Menu reached by real touch; the find bar it opens has SetFindQuery, StepFind and CloseFind",
     "ios:notes.actions.moveToFolderEllipsis": "an item of the ⋯ menu and of a note row's long-press menu, system menus reached by real touch; the sheet it opens has PickFolder and DismissDialog",
     "ios:notes.actions.copyFilePath": "an item of the editor's ⋯ menu, a system Menu reached by real touch",
     "ios:notes.actions.deleteNote": "an item of the editor's ⋯ menu, a system Menu reached by real touch; the confirmation it opens has ConfirmDialog and DismissDialog",
@@ -106,6 +115,8 @@
     "ios:notes.sort.heading": "the Sort by button, a system Menu opened with a real tap",
     "ios:settings.appIcon.license.a11yIncluded": "a coined icon tile's label, with the icon's name in it: SelectAppIcon",
     "ios:feedback.removeScreenshot": "RemoveFeedbackAttachment, whose label takes the screenshot's number",
+    "ios:common.actions.close": "the link suggestions' Close (TextFirstCompletionList), a real tap: DismissWikilinkCompletion answers 501 naming it",
+    "ios:notes.heading": "the pages shell's title menu row for the root list, a system Menu reached by real touch",
     "ios:sync.access.agentRead": "an agent row in Devices & access (its second line, agentRead or agentWrite), labelled by the agent's own name; OpenAgent {name} is its tap"
   }
 }

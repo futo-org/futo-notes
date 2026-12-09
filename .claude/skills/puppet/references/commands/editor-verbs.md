@@ -25,14 +25,14 @@ with one of `at`, `after`, `before` (no `expect`).
 | Verb | Arguments | Desktop | iOS | Android |
 | ---- | --------- | ------- | --- | ------- |
 | `Type` | `{"text"}` at the caret, a key per character; `\n` is Enter, `\t` Tab | ✓ keys through the editor's keymaps and input rules | — 501, use `type` | commits text through the input connection, not real typing |
-| `Press` | `{"key"[,"count"]}`, chords as the keymap names them (`Mod-b`, `Shift-Enter`) | ✓ | — 501, use `press` | — 404 |
+| `Press` | `{"key"[,"count"]}`, chords as the keymap names them (`Mod-b`, `Shift-Enter`) | ✓ | — 501, use `press` | — 404, use `press` (chords too) |
 | `Insert` | `{"text"}` + one of `at`, `after`, `before`; `docVersion?` | ✓ | ✓ | `{"text"}` only, through the input connection |
 | `Replace` | `{"text"}` + `find` or `from`+`to`; `expect?`, `docVersion?` | ✓ | ✓ | `{"find","text"}` only: `find` is matched once in `state.editor.display` (409 when absent or ambiguous) and replaced literally by `text`, as a keyboard correction replaces a range (no paired typing or input rule) |
 | `ReplaceLine` | `{"line","text"}` | ✓ | ✓ | — 404 |
 | `AppendLine` · `InsertLine` | `{"text"}` · `{"afterLine","text"}` | ✓ | — 501, use `Insert` | — 404 |
 | `Select` | `{"find"}` or `from`,`to`; `expect?`, `docVersion?` | ✓ drag, backward allowed | ✓ `from` ≤ `to`, no backward | `{from, to?}` |
 | `PlaceCaret` | `{"at"}`; `docVersion?` | ✓ anywhere, as the keys put it | ✓ | — 404 (`Select` with `from` only) |
-| `SelectAll` | the edit menu's Select All | — | ✓ | — 404 |
+| `SelectAll` | the edit menu's Select All | ✓ the menu's command, no key event; on macOS `press Mod-a` never reaches the menu | ✓ | — 404 |
 | `Copy` · `Cut` · `Paste` | selection to puppet's private clipboard (`clipboard` fills it); 409 when empty | ✓ | ✓ note body and a focused table cell | — 404 |
 | `PasteAndMatchStyle` | Edit > Paste and Match Style (⇧⌘V): the clipboard's plain text, read as markdown | ✓ | — | — |
 | `DropFiles` | `{"x","y","names":"a.png,notes.md","base64"}`: files dropped from the OS at viewport `x`,`y` | ✓ | — | — |
@@ -59,9 +59,12 @@ focused). A verb another platform has that the iOS app lacks answers **501**
 `{"ok":false,"unsupported":true,"platform":"ios","verb":…,"error":"<Verb> is not supported on this platform (iOS): <what to use instead>"}`,
 distinct from 404 for a name nobody knows. The same covers the menus iOS owns itself
 (`ToggleNoteActionsMenu`, `Open*ContextMenu`, `CloseContextMenu`, `ToggleSortMenu`,
-`SetSortOrder`): `tap` them. Android answers 404 for a missing verb; its `doc`, `at`,
-`show {"text"}`, `events` and `diff` answer 404 ("unknown native editor query"). That is a gap
-until Android adopts the iOS contract.
+`SetSortOrder`): `tap` them. Android answers 404 for a missing verb; its `doc` lists the lines
+on screen only and takes no arguments, and `at`, `show {"text"}`, `events` and `diff` are
+refused 409, so `tap {"text"}` aims only at native rows. A body whose row text (what `elements` prints, not the source with its line breaks) is up to 40 characters is
+shown whole and a longer one is cut to its first 39 characters plus `…`: a word the row shows
+aims at the body field's middle, one past the cut is 404. That is a gap until Android adopts
+the iOS contract.
 
 **Convenience verbs equal their tap.** On iOS `ToggleTask`, `OpenLink`, `AcceptSuggestion`
 and the toolbar verbs land in the same state as their real tap: source, selection, undo
@@ -77,8 +80,9 @@ refused 400. `find`, `Select`, `PlaceCaret` and the ranges of `Insert`/`Replace`
 screen (409 otherwise).
 
 **`press` takes only the keys the editor handles:** Enter, Backspace, Delete, Tab, the four
-arrows, plus the explicit `Shift` modifier press. Escape, Home, End, PageUp and PageDown are
-refused; there are no modifier chords (the app defines no keyboard shortcuts). Typing is the
+arrows, `Shift-Tab` (outdent), plus the explicit `Shift` modifier press. Escape, Home, End,
+PageUp and PageDown are refused; Shift-Tab is the one chord (the app defines no keyboard
+shortcuts). Typing is the
 OS keyboard's: it autocapitalizes a sentence's first letter, as for a person.
 
 **`doc`** returns `docVersion`; `text` (the whole display text, no cap); `source` (the whole

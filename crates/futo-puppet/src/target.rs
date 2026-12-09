@@ -99,7 +99,7 @@ pub(crate) fn resolve_target() -> Result<Target, String> {
     // The device the claim recorded, while its port takes a connection (the app's listener on
     // iOS, which http() holds to the simulator): no node. Anything else (no claim, nothing
     // recorded, an app not running) asks qa.mjs, which claims, boots or re-reads the device.
-    let device = match (platform, recorded_device(platform)) {
+    let device = match (platform, recorded_device(platform)?) {
         (NativePlatform::Android, recorded) => forwarded_device(recorded, port)?,
         (NativePlatform::Ios, Some(device)) if listening(port) => device,
         (NativePlatform::Ios, _) => claimed_device(platform)?,
@@ -143,31 +143,100 @@ fn forwarded_device(recorded: Option<String>, port: u16) -> Result<String, Strin
     Ok(device)
 }
 
-/// The device id `scripts/qa.mjs` recorded in this worktree's claim for `platform` (the `id` of
-/// the first `~/.futo-notes-qa/devices/<platform>-*.json` whose `worktree` is this checkout),
-/// read without starting node.
-fn recorded_device(platform: NativePlatform) -> Option<String> {
-    let dir = PathBuf::from(std::env::var_os("HOME")?).join(".futo-notes-qa/devices");
-    let prefix = format!("{}-", platform.name());
-    let mut owners: Vec<PathBuf> = std::fs::read_dir(dir)
-        .ok()?
+/// Every `~/.futo-notes-qa/devices/<platform>-*.json` claim `scripts/qa.mjs` wrote, in file-name
+/// order as qa.mjs reads them, without starting node.
+fn claims(platform: NativePlatform) -> Vec<Value> {
+    let Some(home) = std::env::var_os("HOME") else {
+        return Vec::new();
+    };
+    let dir = PathBuf::from(home).join(".futo-notes-qa/devices");
+    claims_in(&dir, &format!("{}-", platform.name()))
+}
+
+/// The claims in `dir` whose file names start with `prefix`, each with its `name` (the file's).
+/// No directory is no claim, and a record that cannot be read or parsed is skipped, as no claim:
+/// one broken record of another device never stops this worktree's own being read.
+pub(crate) fn claims_in(dir: &std::path::Path, prefix: &str) -> Vec<Value> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<PathBuf> = entries
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(".json"))
+                .is_some_and(|name| name.starts_with(prefix) && name.ends_with(".json"))
         })
         .collect();
-    owners.sort();
-    let root = repo_root();
-    let owner = owners.iter().find_map(|path| {
-        let owner: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-        // An `--extra` claim is a shard target for instrumentation, never the device to drive.
-        (std::path::Path::new(owner["worktree"].as_str()?) == root && owner["extra"] != true)
-            .then_some(owner)
-    })?;
-    owner["id"].as_str().map(str::to_owned)
+    paths.sort();
+    paths
+        .iter()
+        .filter_map(|path| {
+            let mut owner: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+            // The device's name is the file's (`android-futo-qa-3.json`), not a field.
+            let name = path.file_stem()?.to_str()?.strip_prefix(prefix)?;
+            owner.as_object_mut()?.insert("name".into(), json!(name));
+            Some(owner)
+        })
+        .collect()
+}
+
+/// The device id `scripts/qa.mjs` recorded in this worktree's claim for `platform`.
+fn recorded_device(platform: NativePlatform) -> Result<Option<String>, String> {
+    let chosen = match platform {
+        NativePlatform::Android => [
+            std::env::var("ANDROID_SERIAL").ok(),
+            std::env::var("ANDROID_AVD_NAME").ok(),
+        ],
+        NativePlatform::Ios => [None, None],
+    };
+    own_device(&claims(platform), &repo_root(), &chosen)
+}
+
+/// The `id` of this worktree's claim that `chosen` names (`$ANDROID_SERIAL` by id,
+/// `$ANDROID_AVD_NAME` by name), else of its first: a worktree holding a pool emulator and a
+/// legacy fixture drives the one its shell exported, as `scripts/qa.mjs device` picks it.
+/// Another worktree's device is never chosen, whatever the shell says. The two naming
+/// different claims of this worktree is refused, as `ownAndroidDevice` refuses it: a serial
+/// changed in a shell that still exports the other AVD's name would otherwise drive whichever
+/// claim file sorts first.
+pub(crate) fn own_device(
+    claims: &[Value],
+    root: &std::path::Path,
+    chosen: &[Option<String>; 2],
+) -> Result<Option<String>, String> {
+    let mine: Vec<&Value> = claims
+        .iter()
+        .filter(|owner| {
+            // An `--extra` claim is a shard target for instrumentation, never the device to drive.
+            owner["worktree"]
+                .as_str()
+                .is_some_and(|worktree| std::path::Path::new(worktree) == root)
+                && owner["extra"] != true
+        })
+        .collect();
+    let [serial, name] = chosen;
+    let by = |key: &str, value: &Option<String>| {
+        let value = value.as_deref()?;
+        mine.iter().find(|owner| owner[key] == value).copied()
+    };
+    let (by_serial, by_name) = (by("id", serial), by("name", name));
+    if let (Some(one), Some(other)) = (by_serial, by_name) {
+        if !std::ptr::eq(one, other) {
+            return Err(format!(
+                "ANDROID_SERIAL={} is {} and ANDROID_AVD_NAME={} is {}: this worktree claims \
+                 both, and the two exports name different devices. Export one claim's pair, as \
+                 `just qa-claim android` prints it",
+                serial.as_deref().unwrap_or_default(),
+                one["name"].as_str().unwrap_or("?"),
+                name.as_deref().unwrap_or_default(),
+                other["id"].as_str().unwrap_or("?"),
+            ));
+        }
+    }
+    let owner = by_serial.or(by_name).or(mine.first().copied());
+    Ok(owner.and_then(|owner| owner["id"].as_str().map(str::to_owned)))
 }
 
 /// This worktree's device for `platform`, from `scripts/qa.mjs device`: adb's serial on

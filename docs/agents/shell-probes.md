@@ -26,6 +26,11 @@ second argument, which may overwrite an accumulator.
 - Verification scripts use `set -e` and, in Bash, `set -o pipefail`; a later `git diff` must not
   hide an earlier failure. Check install exit codes and resolved versions after dependency changes:
   workspace-root `pnpm add` needs `-w`, and hidden diagnostics can conceal `ERR_PNPM_ADDING_TO_ROOT`.
+- `ssh host cmd args...` joins its arguments with spaces and the remote shell re-splits them, so
+  an argument holding spaces (a `docker --format` template) breaks: pass one command string built
+  with Python's `shlex.join` or quoted by hand.
+- A heredoc program is the interpreter's stdin, so data piped into the same `python3` never
+  reaches it. Pipe data into `python3 -c '...'` or a scratch script file instead.
 - macOS Bash 3.2 has no associative arrays: use `case` or a Node `Map`. Stock macOS has no GNU
   `timeout`; check for `gtimeout` or use Node's `spawnSync` timeout in milliseconds.
   Use `/usr/bin/log` to avoid a login-shell function shadowing device logging.

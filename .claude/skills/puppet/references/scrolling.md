@@ -12,3 +12,6 @@ that needs a real scroll), use the real gesture: `scroll` on desktop (about 0.25
 on a phone.
 
 On a phone, `ScrollToLine {"line"}` brings an editor line on screen in one call (also convenience); 409 when it still does not show.
+A phone's receipt names each scrolling part that moved, `scrolled dialog · list: 0 dp · more
+below → 151 dp · more above and below` (the distance on Android only), so a swipe that moves
+one long text inside a box, whose rows keep their rects, does not read as `no change`.

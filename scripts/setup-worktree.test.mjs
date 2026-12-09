@@ -74,6 +74,27 @@ it('Android preflight accepts the installed pinned NDK without ANDROID_NDK_HOME'
   expect(result.stdout).toContain(`OK Android NDK pin: ${pin}`);
 });
 
+it.runIf(process.platform === 'linux')(
+  'desktop build preflight (--no-display) needs no display; the plain check still does',
+  () => {
+    const state = fixture();
+    fs.chmodSync(state.write('bin/pkg-config', '#!/bin/sh\necho 2.0\n'), 0o755);
+    for (const key of ['DISPLAY', 'WAYLAND_DISPLAY']) delete state.env[key];
+    const run = (...flags) =>
+      spawnSync(
+        process.execPath,
+        [path.join(root, 'scripts/setup-worktree.mjs'), 'desktop', '--check', ...flags],
+        { cwd: state.directory, env: state.env, encoding: 'utf8' },
+      );
+    const build = run('--no-display');
+    expect(build.stderr).toBe('');
+    expect(build.status).toBe(0);
+    const launch = run();
+    expect(launch.status).toBe(1);
+    expect(launch.stderr).toContain('MISSING desktop display: no DISPLAY or WAYLAND_DISPLAY');
+  },
+);
+
 it('Android preflight does not require workspace node_modules (mobile builds use no npm package)', () => {
   const state = fixture();
   fs.rmSync(path.join(state.directory, 'node_modules'), { recursive: true, force: true });

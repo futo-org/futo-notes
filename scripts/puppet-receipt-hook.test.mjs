@@ -45,6 +45,8 @@ describe('the receipt hook', () => {
       `just puppet elements | grep -i retro; just puppet do OpenNote '{"noteId":"r"}'`,
       `just puppet do A && just puppet do B`,
       `git log | head`,
+      `papercuts add "the relaunch: just puppet relaunch | tail" --tag puppet >/dev/null`,
+      `echo 'just puppet look' | head`,
     ]) {
       expect(filteredAction(line), line).toBeNull();
     }

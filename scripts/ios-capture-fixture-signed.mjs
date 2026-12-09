@@ -366,7 +366,7 @@ export function buildSignedFixture(
   return { output, receipt };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   if (process.argv.length !== 4 || process.argv[2] !== '--selection')
     throw new Error('Expected only --selection <approved-private-file>');
   const selection = JSON.parse(regularBytes(resolve(process.argv[3])).toString('utf8'));

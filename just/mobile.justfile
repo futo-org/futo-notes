@@ -27,9 +27,13 @@ android-native: _preflight-android
 ios-native: _preflight-ios
   apps/ios/run.sh
 
-# Build + run the native iOS app on a connected PHYSICAL iPhone (Debug, signed).
-ios-native-device: _preflight-ios
-  apps/ios/run-device.sh
+# Build + run the native iOS app on a connected PHYSICAL iPhone (Debug, signed); --device <name-or-udid> picks one.
+ios-native-device *args: _preflight-ios
+  apps/ios/run-device.sh "$@"
+
+# The same signed Debug device build with no device lookup, install or launch (ready before the device is).
+build-ios-native-device: _preflight-ios
+  apps/ios/run-device.sh --build-only
 
 # Compile-only sanity for the native iOS app (no install); `just ios-native` runs it.
 build-ios-native configuration="Debug": _preflight-ios build-rust-ios
@@ -229,13 +233,14 @@ test-android-text-first-bench *args: qa-android-target
 bench-text-first *args:
   just test-android-text-first-bench --quick {{args}}
 
-# Native Android input and command benchmarks on a claimed QA emulator.
+# Native Android input and command benchmarks on a claimed QA emulator: records timings, asserts no budget.
+# Both classes skip unless opted in, and a skipped class still passes, so the opt-ins are not optional.
 test-android-perf *args:
-  just test-android-ui com.futo.notes.textfirst.TextFirstTypingBenchmarkTest com.futo.notes.textfirst.TextFirstCommandBenchmarkTest "$@"
+  just test-android-ui --arg textFirstBench=true --arg textFirstBenchSynthetic=true --arg textFirstCommandBench=true com.futo.notes.textfirst.TextFirstTypingBenchmarkTest com.futo.notes.textfirst.TextFirstCommandBenchmarkTest "$@"
 
 # Focused native typing benchmark (no browser or web editor).
 test-android-perf-quick *args:
-  just test-android-ui com.futo.notes.textfirst.TextFirstTypingBenchmarkTest "$@"
+  just test-android-ui --arg textFirstBench=true --arg textFirstBenchSynthetic=true com.futo.notes.textfirst.TextFirstTypingBenchmarkTest "$@"
 
 # Storage-migration stories on the REAL app; CLEARS debug data — claim a device first.
 test-android-storage:

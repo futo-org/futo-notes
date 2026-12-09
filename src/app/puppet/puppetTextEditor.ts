@@ -166,6 +166,13 @@ export function textEditorVerbs(): PuppetVerb[] {
       }),
     ),
     dropFilesVerb(),
+    // Edit > Select All: the editing command the menu item runs. On macOS a `press` of Mod-a
+    // never reaches the menu (puppet hands keys to the web view, not to AppKit's key
+    // equivalents), so this is the only way there to select the note as Cmd+A does.
+    textVerb('SelectAll', {}, () => {
+      document.execCommand('selectAll');
+      return undefined;
+    }),
     // The browser's copy and cut events, so the editor's own copy decides what is taken.
     ...(['Copy', 'Cut'] as const).map((name) =>
       textVerb(name, {}, (view) => {

@@ -40,6 +40,7 @@ it.skipIf(process.platform === 'win32').each([
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'desktop-argv-')));
     roots.push(root);
     vi.stubEnv('FUTO_VERIFICATION_DIR', '');
+    vi.stubEnv('DISPLAY', ':fixture');
     const bin = join(root, 'target/debug/futo-notes-tauri');
     mkdirSync(join(root, 'target/debug'), { recursive: true });
     writeFileSync(
@@ -54,4 +55,22 @@ it.skipIf(process.platform === 'win32').each([
     expect(state.argv).toEqual(expected);
   },
   10000,
+);
+
+it.runIf(process.platform === 'linux')(
+  'refuses to launch without a display, naming it',
+  async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'desktop-nodisplay-')));
+    roots.push(root);
+    vi.stubEnv('FUTO_VERIFICATION_DIR', '');
+    vi.stubEnv('DISPLAY', '');
+    vi.stubEnv('WAYLAND_DISPLAY', '');
+    mkdirSync(join(root, 'target/debug'), { recursive: true });
+    writeFileSync(join(root, 'target/debug/futo-notes-tauri'), '#!/bin/sh\nexit 1\n', {
+      mode: 0o755,
+    });
+    await expect(startDesktopTauriInstance('no display', root)).rejects.toThrow(
+      'no DISPLAY or WAYLAND_DISPLAY',
+    );
+  },
 );

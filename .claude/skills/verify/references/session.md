@@ -63,13 +63,14 @@ whose worktrees were deleted. Personal (non-pool) simulators/AVDs are never
 touched. Driving a device you didn't claim is how two sessions end up
 install-thrashing one emulator — don't.
 
-> `just wt new <name>` does worktree + `pnpm install` + a reflinked warm
-> `target/` in one step, and `just wt gc` reaps stale worktrees afterwards.
+> `just wt new <name>` does worktree + `pnpm install` in one step (its
+> `target/` starts cold), and `just wt gc` reaps stale worktrees afterwards.
 > When setting up several by hand, run `pnpm install` in all of them
 > concurrently — separate `node_modules`, no conflicts, ~12s saved each.
-> Then seed each with a warm cargo build via `just qa-clone-target
-> <worktree>` (APFS copy-on-write clone of `target/` — seconds, near-zero
-> real disk) so the first build isn't a cold workspace compile. A Claude
+> Then seed each with a warm cargo build: run `just qa-clone-target <worktree>`
+> from the warm checkout, not from the new worktree, since it clones the
+> `target/` of the checkout it runs in (APFS copy-on-write clone — seconds,
+> near-zero real disk) so the first build isn't a cold workspace compile. A Claude
 > session that starts inside a worktree with no `target/` starts this clone
 > itself (SessionStart hook).
 
@@ -133,8 +134,9 @@ Both were learned by damaging the user's real data. Brief every leg on both.
 ## Provision a leg
 
 1. Work in an isolated worktree for the commit under test; install dependencies with
-   `just install`. Seed a warm Cargo target with `just qa-clone-target <worktree>`
-   when supported by the host. Check for slot collisions before launching.
+   `just install`. Seed a warm Cargo target by running `just qa-clone-target <worktree>`
+   from the warm checkout (it clones that checkout's `target/`) when supported by the
+   host. Check for slot collisions before launching.
 2. Claim the required platforms with `just qa-claim`, and preserve the printed device
    exports in the leg brief. Re-export them in every shell block that drives a device.
 3. Build and launch through the platform playbook: `just ios-native`,

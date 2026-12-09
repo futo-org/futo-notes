@@ -15,7 +15,6 @@
 // being built (a fresh worktree has none, and a missing hook lets the command through).
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
 
 // In a subshell `(…)` too, and through `cargo run -p futo-puppet -- do …`.
 const ACTION =
@@ -23,19 +22,23 @@ const ACTION =
 
 /**
  * The commands of a shell line, each with its pipes and stdout redirects found outside quotes:
- * `a | b; c > f` is [{text: 'a | b', piped: true}, {text: 'c > f', redirected: true}].
+ * `a | b; c > f` is [{text: 'a | b', piped: true}, {text: 'c > f', redirected: true}]. `bare`
+ * is the text with every quoted span blanked, so `papercuts add "… puppet relaunch …"` names
+ * no action.
  * `ponytail:` quoting is '…' and "…" with backslash escapes, enough for the JSON arguments
  * agents write; `$(…)` and here-docs are not looked inside.
  */
 function commands(line) {
   const found = [];
   let text = '';
+  let bare = '';
   let piped = false;
   let redirected = false;
   let quote = null;
   const end = () => {
-    if (text.trim()) found.push({ text: text.trim(), piped, redirected });
+    if (text.trim()) found.push({ text: text.trim(), bare, piped, redirected });
     text = '';
+    bare = '';
     piped = false;
     redirected = false;
   };
@@ -44,10 +47,12 @@ function commands(line) {
     const next = line[index + 1];
     if (quote) {
       text += char;
+      bare += ' ';
       if (char === '\\' && quote === '"') text += line[++index] ?? '';
       else if (char === quote) quote = null;
       continue;
     }
+    bare += char;
     if (char === "'" || char === '"') {
       quote = char;
       text += char;
@@ -79,7 +84,7 @@ function commands(line) {
 export function filteredAction(line) {
   return (
     commands(line).find(
-      (command) => ACTION.test(command.text) && (command.piped || command.redirected),
+      (command) => ACTION.test(command.bare) && (command.piped || command.redirected),
     ) ?? null
   );
 }
@@ -87,7 +92,7 @@ export function filteredAction(line) {
 const LOOK = /(^|[\s(])(just\s+puppet|(\S*\/)?futo-puppet)\s+(--\s+)?look(\s|$)/;
 
 const refusal = (command) =>
-  LOOK.test(command.text)
+  LOOK.test(command.bare)
     ? `Blocked, so nothing in this command ran: \`${command.text}\` filters \`look\`, the whole ` +
       `screen in one read: run it with nothing after it and read it whole, or search one of the ` +
       `reads it combines, like \`just puppet elements | grep standup\`.`
@@ -100,7 +105,7 @@ const actionRefusal = (command) =>
   `\`>/dev/null\`) after the action, and read the receipt whole (puppet skill, "Run each ` +
   `action bare"). Searching a read, like \`just puppet notes | grep budget\`, is fine.`;
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   let input = {};
   try {
     input = JSON.parse(readFileSync(0, 'utf8') || '{}');

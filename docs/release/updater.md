@@ -21,7 +21,9 @@ only to the final signer after patching:
   written to `--out` for CI to upload.
 - **localdev** — `tauri.updater-localdev.conf.json` (localhost endpoint +
   committed throwaway pubkey + insecure transport), signed by
-  `keys/localdev-updater.key`. `node scripts/release-build.mjs e2e` runs the full local E2E
+  `keys/localdev-updater.key`. The build moves only the endpoint's port to the
+  worktree's slot (`just ports updaterLocaldev`, 8787 + slot), so worktrees can
+  serve updates side by side. `node scripts/release-build.mjs e2e` runs the full local E2E
   (build OLD+NEW signed AppImages → serve → run prior app → verify swap).
 
 The localdev↔prod trust boundary (why the localdev key is safe to commit) is in

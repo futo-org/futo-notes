@@ -18,6 +18,9 @@
         struct Node {
             let role: String
             let text: String
+            /// A field's accessibility label, when it shows something else (its value or
+            /// placeholder): futo-puppet names the field's verb by it.
+            let label: String?
             let id: String?
             let frame: CGRect
             /// Where a touch activates it: a switch row's is its switch, which the label beside
@@ -52,6 +55,7 @@
                         "w": Int(node.frame.width.rounded()), "h": Int(node.frame.height.rounded()),
                         "actions": node.actions, "flags": node.flags, "section": node.section,
                     ]
+                    if let label = node.label { entry["label"] = label }
                     // Only where it is not the middle, which is where a touch goes by default.
                     if abs(node.aim.x - node.frame.midX) > 1
                         || abs(node.aim.y - node.frame.midY) > 1
@@ -275,12 +279,20 @@
             if role == "switch", value == "1", !flags.contains("checked") {
                 flags.append("checked")
             }
-            if field, host.isFirstResponder { flags.append("focused") }
+            // A table cell is edited in a field over the note's text view, which the tree does
+            // not list: the note's field is where the keys go then.
+            if field,
+                host.isFirstResponder
+                    || nativeEditor?.controller?.cellEditor?.field.isFirstResponder == true
+            {
+                flags.append("focused")
+            }
             let text = field ? (value.isEmpty ? label : value) : (label.isEmpty ? value : label)
             if role == "text" || role == "heading" || role == "image", text.isEmpty { return nil }
+            let fieldLabel = field && !label.isEmpty && label != text ? label : nil
             return Node(
-                role: role, text: text, id: id, frame: frame, aim: aim, actions: actions,
-                flags: flags, section: nativeEditor == nil ? section : "editor")
+                role: role, text: text, label: fieldLabel, id: id, frame: frame, aim: aim,
+                actions: actions, flags: flags, section: nativeEditor == nil ? section : "editor")
         }
 
         /// Whether a long press here opens a menu: a list row's, which its collection view's

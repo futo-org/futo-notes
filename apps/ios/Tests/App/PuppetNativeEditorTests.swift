@@ -264,6 +264,16 @@
             #expect((editor["selection"] as? [String: Any])?["text"] as? String == "beta")
         }
 
+        @Test func aRightToLeftLineUnderTheScreensTopEdgeStaysVisible() {
+            // "- שלום עולם hello world" on a phone, as `at` read it there: left of the line is
+            // its end, right of it its start, and below the text is the note's end.
+            let length = 22
+            let visible = PuppetNativeEditor.Document.visibleRange(
+                left: 21, right: 381, top: 155, bottom: 545, length: length
+            ) { x, y in y > 200 ? length : (x < 200 ? length : 0) }
+            #expect(visible == NSRange(location: 0, length: length))
+        }
+
         @Test func docHoldsTheWholeNoteWhileShowAndSelectStayOnScreen() async throws {
             let h = TextFirstHarness(
                 String(repeating: "visible word ", count: 1500) + "HIDDEN-TAIL")

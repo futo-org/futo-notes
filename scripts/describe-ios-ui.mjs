@@ -325,6 +325,32 @@ export function parseArgs(argv) {
   return options;
 }
 
+const AX_SETTING = ['com.apple.Accessibility', 'ApplicationAccessibilityEnabled'];
+
+// `axe describe-ui` switches the simulator's ApplicationAccessibilityEnabled off and leaves it
+// off (iOS 27.2, AXe 1.8.0). The app then builds no accessibility tree for the next screen it
+// shows, and every `just puppet` read there is empty. Put the setting back as it was, as the
+// puppet CLI does around its own AXe calls.
+export function keepingAccessibility(udid, operation, exec = execFileSync) {
+  const defaults = (...args) =>
+    exec('xcrun', ['simctl', 'spawn', udid, 'defaults', ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  let original;
+  try {
+    original = String(defaults('read', ...AX_SETTING)).trim();
+  } catch {
+    // Never written (a new or erased simulator): nothing to put back.
+  }
+  try {
+    return operation();
+  } finally {
+    if (original === '0' || original === '1')
+      defaults('write', ...AX_SETTING, '-bool', original === '1' ? 'true' : 'false');
+  }
+}
+
 export function captureTree({ file, udid }) {
   if (file) return JSON.parse(readFileSync(file, 'utf8'));
   if (!udid) {
@@ -335,10 +361,12 @@ export function captureTree({ file, udid }) {
   const axe = process.env.AXE_BIN || 'axe';
   try {
     return JSON.parse(
-      execFileSync(axe, ['describe-ui', '--udid', udid], {
-        encoding: 'utf8',
-        maxBuffer: 64 * 1024 * 1024,
-      }),
+      keepingAccessibility(udid, () =>
+        execFileSync(axe, ['describe-ui', '--udid', udid], {
+          encoding: 'utf8',
+          maxBuffer: 64 * 1024 * 1024,
+        }),
+      ),
     );
   } catch (error) {
     // A bare `spawnSync axe ENOENT` reads as "the UI is unreadable" and has

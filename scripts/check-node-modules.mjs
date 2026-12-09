@@ -76,7 +76,9 @@ if (existsSync(manifest)) {
     .map(([, file]) => file);
   if (missing.length) {
     console.error(`node_modules is incomplete: ${missing.join(', ')}`);
-    console.error('  Run: pnpm install --force --frozen-lockfile');
+    console.error('  A hoisted link left dangling (e.g. into another checkout) can survive');
+    console.error('  `pnpm install --force`; reinstalling from scratch replaces it.');
+    console.error('  Run: rm -rf node_modules && pnpm install --frozen-lockfile');
     process.exit(1);
   }
 }

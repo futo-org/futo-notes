@@ -105,13 +105,27 @@ pub fn from_tree(body: &Value) -> Tree {
         .map(|node| {
             let text = one_line(node["text"].as_str().unwrap_or(""));
             let handlers = strings(&node["actions"]);
-            // Only a control stands for a verb: a heading that reads like a button does not.
+            // Only a control stands for a verb: a heading that reads like a button does not,
+            // nor a platform popup's (`popup:`), such as the text menu's "More options".
             let control = handlers
                 .iter()
-                .any(|action| action == "tap" || action == "hold");
+                .any(|action| action == "tap" || action == "hold")
+                && !node["id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with("popup:"));
+            // A field shows its value (an empty one its placeholder), but is labelled
+            // by its accessibility label, which iOS sends beside it.
+            let label = node["label"].as_str().map(one_line);
+            // A row the listener names a verb for (a `[[` suggestion) is that verb's, whatever
+            // its label reads: a note titled "Close" is not the menu's Close button.
+            let verb = node["verb"]
+                .as_str()
+                .map(str::to_owned)
+                .or_else(|| verb_for(&text, &controls))
+                .or_else(|| label.and_then(|label| verb_for(&label, &controls)));
             Node {
                 role: node["role"].as_str().unwrap_or("text").to_string(),
-                verb: control.then(|| verb_for(&text, &controls)).flatten(),
+                verb: control.then_some(verb).flatten(),
                 text,
                 id: node["id"].as_str().map(str::to_owned),
                 rect: Rect {
@@ -265,6 +279,10 @@ impl Refs {
                     Some(id) if id.starts_with("note:") => row["note"] = json!(&id[5..]),
                     Some(id) if id.starts_with("folder:") => row["folder"] = json!(&id[7..]),
                     _ => {}
+                }
+                // `show {"ref"}` reads it whole: a crash report or a long hint is not cut there.
+                if node.text.chars().count() > SHOWN_TEXT {
+                    row["fullText"] = json!(node.text);
                 }
                 row
             })

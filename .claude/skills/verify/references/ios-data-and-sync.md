@@ -73,9 +73,9 @@ just puppet doc                                  # → **boldtext**
 
 That reaches every item wherever it sits. On a 402pt-wide iPhone only the first eight sit
 inside the bar's viewport; `checklist`, `camera` and `photo` start past the right edge, where a
-tap does nothing. `axe drag` across the row with `--steps 30` scrolls it; `just puppet drag`
-passes no step count and has not been shown to. An item off screen is evidence to scroll, not
-that it is broken.
+tap does nothing. `just puppet drag` right to left along the bar's row (its `y` from `elements`)
+scrolls it (iOS 27.2: two drags reach Task list, Take photo and Choose from library). An item
+off screen is evidence to scroll, not that it is broken.
 
 ## Sync features
 

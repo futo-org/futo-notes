@@ -27,8 +27,8 @@ export function remoteEnvPreamble({ ndkVersion }) {
     'export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"',
     'export ANDROID_SDK_ROOT="$ANDROID_HOME"',
     `export ANDROID_NDK_HOME="\${FUTO_REMOTE_NDK:-$ANDROID_HOME/ndk/${ndkVersion}}"`,
-    // See GRADLE_JDK_CANDIDATES: Fedora's default JDK 25 is too new for the
-    // pinned Gradle, so prefer an explicitly supported one when it exists.
+    // See GRADLE_JDK_CANDIDATES: Fedora's default JDK is 25, not the JDK 21
+    // Gradle's daemon is pinned to, so prefer that one when it exists.
     `for candidate in "\${FUTO_REMOTE_JAVA_HOME:-}" ${GRADLE_JDK_CANDIDATES.map((p) => `"${p}"`).join(' ')}; do`,
     '  if [ -n "$candidate" ] && [ -x "$candidate/bin/javac" ]; then',
     '    export JAVA_HOME="$candidate"',

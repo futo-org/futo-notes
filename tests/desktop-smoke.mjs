@@ -14,7 +14,7 @@
 import { writeFileSync, mkdirSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { send, discoverPort, connectWs, sleep } from './lib/mcp-client.mjs';
+import { send, discoverPort, connectWs, screenshotPng, sleep } from './lib/mcp-client.mjs';
 
 // ── CLI args ────────────────────────────────────────────────────
 
@@ -222,13 +222,12 @@ async function main() {
   // capture is reported, never replaced by a placeholder image.
   try {
     const data = await send(ws, 'capture_native_screenshot', { format: 'png', maxWidth: 1280 });
-    const b64 = data?.image || data?.base64 || (typeof data === 'string' ? data : null);
-    if (!b64 || b64.length < 100) throw new Error('empty capture');
+    const png = screenshotPng(data);
     const screenshotDir = args['screenshot-dir'];
     mkdirSync(screenshotDir, { recursive: true });
     const filename = `smoke-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
     const filePath = join(screenshotDir, filename);
-    writeFileSync(filePath, Buffer.from(b64, 'base64'));
+    writeFileSync(filePath, png);
     console.log(`  Screenshot saved: ${filePath}`);
   } catch (err) {
     console.log(`  Screenshot unavailable (native capture failed: ${err.message}) — no artifact`);

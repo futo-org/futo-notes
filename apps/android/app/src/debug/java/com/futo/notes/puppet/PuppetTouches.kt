@@ -12,9 +12,11 @@ import org.json.JSONObject
  * The touches the app's own window received, so `futo-puppet` can tell a tap the app never got
  * from one it got and ignored: `adb shell input` exits 0 wherever the touch lands. Recorded
  * as each touch goes down, where the activity's window dispatches it, by wrapping the
- * window's callback. A dialog or menu is a window with its own callback, which this does not
- * see, so a read says when one is up (`covered`) and the CLI does not claim a miss then. The
- * listener's `touches` query; debug builds only. Main thread only.
+ * window's callback. A dialog, menu or platform popup is a window with its own callback, which
+ * this does not see, so a read says when one is up (`covered`): a dialog or menu, or a popup of
+ * the app's own that holds the touch's point (`at`: selection handles, the Cut/Copy/Paste
+ * menu), and the CLI does not claim a miss then. The listener's `touches` query; debug builds
+ * only. Main thread only.
  */
 internal object PuppetTouches {
     private const val KEPT = 64

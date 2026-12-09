@@ -10,6 +10,10 @@ machine ready.
   is not used here). The exact version is pinned in [`.nvmrc`](./.nvmrc);
   [fnm](https://github.com/Schniz/fnm) reads it (`fnm use`), and every CI surface
   — Linux, macOS and Windows — installs that same version the same way.
+  Run pnpm at the `packageManager` version itself, through Corepack under that Node
+  (`corepack enable`), as CI does. A pnpm of another version (Homebrew's on the Mac)
+  switches to the pinned one and writes `@pnpm/exe` into `pnpm-lock.yaml`, dirtying
+  every install.
 - **Rust** (stable) + `cargo` — for the Tauri backend and the shared crates.
 - **[just](https://github.com/casey/just)** — every build/dev/test command lives
   in the [`justfile`](./justfile). Run `just` with no args to list recipes.
@@ -40,7 +44,8 @@ Working alongside another session? `just wt new <name>` makes a sibling worktree
 with deps installed; Rust cache cloning is opt-in with `--clone-target` (or later,
 `just qa-clone-target <worktree>`). Even reflinks walk the cache and create filesystem
 metadata, which can stall the workstation. For reviews, use `--no-install` too when
-local tests are unnecessary. `just wt gc` reaps stale ones; `just orient` says where you are.
+local tests are unnecessary. It refuses a name whose port slot another worktree holds and
+suggests a free one. `just wt gc` reaps stale ones; `just orient` says where you are.
 
 If a fresh worktree or SSH shell cannot find Node/just, start with
 `bash scripts/dev-env.sh --install just setup`. Wrap later SSH commands with

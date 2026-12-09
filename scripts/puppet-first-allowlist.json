@@ -4,7 +4,7 @@
     {
       "file": "docs/agents/platform-traps.md",
       "rule": "axe-input",
-      "text": "Android throttles frames; iOS 26 nav items evade a11y taps, and `axe gesture`/`axe tap` report",
+      "text": "`axe gesture`/`axe tap` report success while doing nothing. Suspect the tool before the app,",
       "reason": "M21 names these tools in order to warn that they report success while doing nothing. Naming a trap is how the trap gets avoided."
     },
     {

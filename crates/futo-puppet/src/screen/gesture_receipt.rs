@@ -53,10 +53,11 @@ pub(crate) fn render_keys(keys: &Value) -> String {
 
 /// The app's count of the touches it has received, before one is sent, and whether a window
 /// the recorder does not see is up then (a menu the touch closes is gone by the time the
-/// receipt asks). `None` from a build without the recorder: its receipts cannot say whether
-/// a touch arrived.
-pub(super) fn touch_cursor(target: &Target) -> Result<Option<(u64, bool)>, String> {
-    let reply = call_once(target, "touches", &json!({}))?;
+/// receipt asks), or one the app owns over the touch's point (`at`, device units: Android's
+/// selection handles and text menu are popups of their own). `None` from a build without the
+/// recorder: its receipts cannot say whether a touch arrived.
+pub(super) fn touch_cursor(target: &Target, at: &Value) -> Result<Option<(u64, bool)>, String> {
+    let reply = call_once(target, "touches", &json!({ "at": at }))?;
     Ok(reply.body["last"]
         .as_u64()
         .filter(|_| reply.status == 200)
@@ -86,11 +87,20 @@ pub(super) fn touch_receipt(
     let Some((cursor, covered_before)) = cursor else {
         return Ok(touch);
     };
-    let reply = call_once(target, "touches", &json!({ "since": cursor }))?;
+    let at = touch_point(before, args);
+    let reply = call_once(target, "touches", &json!({ "since": cursor, "at": at }))?;
     if !covered_before && reply.body["covered"] != json!(true) {
         touch["received"] = json!(reply.body["touches"].as_array().map_or(0, Vec::len));
     }
     Ok(touch)
+}
+
+/// Where a touch lands in device units, as the app's listener measures its windows.
+pub(super) fn touch_point(before: &View, args: &Value) -> Value {
+    match (args["x"].as_f64(), args["y"].as_f64()) {
+        (Some(x), Some(y)) => json!({ "x": x * before.scale, "y": y * before.scale }),
+        _ => Value::Null,
+    }
 }
 
 /// A touch aimed at a row the app reported, which the app then never received: the one
@@ -114,7 +124,8 @@ pub(super) fn unreceived(
              booted simulator's touches. Quit it; `elements` and `do` still work."
         }
         NativePlatform::Android => {
-            "Something outside the app is in front of it: another app, or a system dialog."
+            "Something outside the app is in front of it: another app, a system dialog, or a \
+             chip the keyboard floats above its keys (that one acts: read `state`)."
         }
     };
     Some(format!(
@@ -247,6 +258,33 @@ mod tests {
         assert!(not_a_control_hint(&heading)
             .unwrap()
             .starts_with("n58 is not a control"));
+    }
+
+    /// The app is asked whether a popup of its own (Android's selection handles, its
+    /// Cut/Copy/Paste menu) holds the touch's point, in the device pixels it measures windows in.
+    #[test]
+    fn a_touch_point_is_sent_in_device_units() {
+        let view = View {
+            screen: "editor:note".into(),
+            size: crate::native::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 360.0,
+                h: 800.0,
+            },
+            scale: 2.0,
+            platform: NativePlatform::Android,
+            rows: vec![],
+            scroll: vec![],
+            native_editor: true,
+            moving: false,
+            ready: true,
+        };
+        assert_eq!(
+            touch_point(&view, &json!({"x": 91, "y": 107})),
+            json!({"x": 182.0, "y": 214.0})
+        );
+        assert_eq!(touch_point(&view, &json!({"ref": "n4"})), Value::Null);
     }
 
     /// A tap on the keyboard toolbar's Dismiss button, whose rect overlaps the end of the

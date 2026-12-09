@@ -17,18 +17,28 @@ just test-android-ui --shard   # split across every emulator this worktree claim
 just test-android-native-ui    # the same through Gradle connectedDirectDebugAndroidTest (slow; CI parity)
 just android-drive             # drive the running app; no args prints the commands
 just test-android-storage      # user-level storage stories on a real device
-just test-android-perf         # editor perf budgets on the low-end reference phone
+just test-android-perf         # typing + command benchmarks on a claimed emulator; timings, no budget
 ```
 
-`just test-android-ui com.futo.notes.textfirst.TextFirstTypingBenchmarkTest` measures
-native input and rendering. See `docs/agents/android-device-tests.md` for benchmark options.
+`just test-android-perf` records timings for synthetic notes and asserts no budget; the reports land in
+the dev app's external files dir (`text-first-bench-*.json`, `text-first-commands-*.json`). Run the
+benchmark classes through `just test-android-ui` only with their opt-in `--arg`s (see the recipe):
+without them both classes skip, and a skipped class still passes.
+
+There is no Kotlin formatter or style-lint recipe, and `just check` treats `apps/android/` as
+data, so it neither compiles nor tests Kotlin. Run `just build-android-native` and
+`just test-android-native`; CI's `build:android-native` also runs Android Lint's `lintVital` tasks.
 
 **Changed an Android dependency? Run `just android-lock` and commit `app/gradle.lockfile`.**
 The release classpaths are locked so FUTO's weekly Trivy scan can see every shipped library;
 a release build fails on a library missing from the lockfile.
 
 For app-only Kotlin iteration, `./gradlew :app:installDirectDebug` from here is
-enough **in a warm checkout**. In a FRESH worktree it is not, and the failures look
+enough **in a warm checkout**, run in a shell that has `$ANDROID_SERIAL` from
+`eval "$(just qa-claim android)"`. Without it Gradle installs on every attached
+device, including emulators other worktrees claimed, replacing their app mid-run;
+`just android-native` checks the claim before installing, a direct gradle call does not.
+In a FRESH worktree it is not enough, and the failures look
 unrelated to what you changed:
 
 - `SDK location not found` — a new worktree has no `local.properties` and a
@@ -74,7 +84,10 @@ build; with no single device to ask they build all three. A plain
 Each build starts `jniLibs/` empty, so a later bare `./gradlew` install carries
 only the ABI it built — none if it failed or was stopped — and crashes at
 library load anywhere else. Rebuild for the device you test on. A release build refuses to
-start until every shipped ABI is staged (guard in `app/build.gradle.kts`).
+start until every shipped ABI is staged (guard in `app/release-abis.gradle`).
+For the same reason, run one Android build or test recipe at a time per worktree: nothing
+locks `jniLibs/` or the APK outputs, so a second recipe's staging empties them under the first
+one's Gradle packaging (`Could not find EOCD`, or an APK missing `libfuto_notes_ffi.so`).
 
 ## Release installs from a fresh worktree
 
@@ -251,6 +264,12 @@ source set only; the release APK compiles a no-op sibling.
   storage switch that reverts itself is usually a stale journal — `ls -a`.
 - **`am broadcast` succeeds whether or not anything received it**, which is why
   every hook call waits for the app's own ack.
+- **A dev install built on another host cannot be updated from this one.** Debug builds
+  sign with each host's own `~/.android/debug.keystore`, so installing over it fails
+  `INSTALL_FAILED_UPDATE_INCOMPATIBLE`; `just android-native` checks this before it builds
+  (`scripts/qa/android-signer.mjs`). Uninstalling deletes the dev app's data, including
+  notes kept in app storage: on a device whose data matters, build on the host that signed
+  the installed app instead.
 ## Driving it under QA
 
 Emulator/device QA of the changed flow is required. Respect `$ANDROID_SERIAL`

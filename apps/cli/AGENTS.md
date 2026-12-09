@@ -52,3 +52,8 @@ prompt, or open an editor. `tests/server.rs` is `#[ignore]`d in a plain `cargo t
 `tests/pairing.rs` (agent pairing end to end) needs a server that speaks pairing v1: it uses
 `FUTO_NOTES_PAIRING_SERVER_BIN` when set, else the pinned server, and says SKIPPED on stderr
 while the pin predates pairing.
+
+To isolate a manual or QA run, point `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` at
+scratch directories (the CLI reads nothing else from `HOME`). Do not move `HOME` under `just cli`:
+rustup then finds no toolchain and installs the pinned one (1.8 GB) into the fake home. Or run the
+already-built debug binary (target/debug/futo-notes) directly.

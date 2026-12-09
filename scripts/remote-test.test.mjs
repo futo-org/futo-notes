@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 
-import { RSYNC_EXCLUDES, buildRsyncArgs } from './remote-test.mjs';
+import { RSYNC_EXCLUDES, buildRsyncArgs, classifyRecipe } from './remote-test.mjs';
 import { parseCliArgs } from './remote-test/cli.mjs';
-import { buildRunScript } from './remote-test/remote-scripts.mjs';
+import { LOCKED_FETCH_FN, buildLockScript, buildRunScript } from './remote-test/remote-scripts.mjs';
 
 const scratchpads = [];
 afterEach(() => {
@@ -103,6 +103,21 @@ it.skipIf(!rsyncAvailable)(
 );
 
 it.each([
+  'build-ios-capture-fixture',
+  'build-ios-capture-fixture-signed',
+  'build-ios-native-device',
+  'ios-capture-fixture-build-identity',
+  'test-ios-capture-artifact',
+  'test-ios-capture-fixture',
+  'test-ios-editor-stories',
+])('refuses the macOS-only recipe %s before any remote work', (recipe) => {
+  expect(classifyRecipe(recipe)).toMatchObject({
+    allowed: false,
+    reason: expect.stringContaining('macOS-only'),
+  });
+});
+
+it.each([
   ['Host key verification failed.', 'Verify the host fingerprint with Justin'],
   ['Permission denied (publickey).', 'ask Justin to authorize your public key'],
 ])('explains SSH setup failure: %s', (diagnostic, hint) => {
@@ -174,3 +189,89 @@ it('carries explicit Android build and target settings into the locked recipe on
     expect(() => parseCliArgs(['--android-env', value, 'test-android-native'])).toThrow();
   }
 });
+
+// A mistyped --dir must not silently become a fresh worktree with a cold
+// install and compile when the caller asked for an existing warm lane.
+it('--require-existing refuses a missing remote worktree before creating any state', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'remote-lock-'));
+  scratchpads.push(root);
+  const runLock = (remoteDir, requireExisting) =>
+    spawnSync('bash', ['-s'], {
+      input: buildLockScript({ remoteDir, holder: 'test', nonce: 'n', requireExisting }),
+      encoding: 'utf8',
+    });
+  expect(parseCliArgs(['--require-existing', 'check']).requireExisting).toBe(true);
+  expect(parseCliArgs(['check']).requireExisting).toBe(false);
+
+  const missing = path.join(root, 'typo', 'lane');
+  const refused = runLock(missing, true);
+  expect(refused.status).toBe(2);
+  expect(refused.stderr).toContain('--require-existing');
+  expect(existsSync(path.join(root, 'typo'))).toBe(false);
+
+  const lane = path.join(root, 'lane');
+  mkdirSync(lane);
+  expect(runLock(lane, true).status).toBe(0);
+  expect(existsSync(`${lane}.lock`)).toBe(true);
+});
+
+// Remote lanes are worktrees of one repo and share its refs/remotes; parallel
+// lanes' fetches failed each other's ref updates until fetches took a flock in
+// the common git dir.
+const flockAvailable = !spawnSync('flock', ['--version']).error;
+it.skipIf(!flockAvailable)(
+  'fetches origin under a lock in the shared git dir (optional integration: requires flock)',
+  () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'remote-fetch-'));
+    scratchpads.push(root);
+    const git = (...args) => {
+      const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout.trim();
+    };
+    git('init', '-q', '--bare', 'origin.git');
+    git('init', '-q', '-b', 'main', 'src');
+    git('-C', 'src', 'remote', 'add', 'origin', path.join(root, 'origin.git'));
+    git(
+      '-C',
+      'src',
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@t',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'a',
+    );
+    git('-C', 'src', 'push', '-q', 'origin', 'main');
+    git('-C', 'src', 'worktree', 'add', '-q', '--detach', path.join(root, 'lane'));
+
+    const fetch = spawnSync(
+      'bash',
+      ['-c', `set -e\n${LOCKED_FETCH_FN}\nfetch_origin "$1"`, 'bash', 'lane'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+      },
+    );
+    expect(fetch.status, fetch.stderr).toBe(0);
+    expect(git('-C', 'lane', 'rev-parse', 'origin/main')).toBe(
+      git('-C', 'src', 'rev-parse', 'main'),
+    );
+    expect(existsSync(path.join(root, 'src/.git/futo-remote-test-fetch.lock'))).toBe(true);
+
+    const script = buildRunScript({
+      remoteDir: '/lane',
+      sourceRepo: '/src',
+      mode: 'git',
+      sha: '123',
+      nonce: 'n',
+      recipe: 'check',
+    });
+    expect(script.match(/fetch --quiet origin/g)).toHaveLength(1); // only inside fetch_origin
+    expect(script).toContain('fetch_origin "$SOURCE_REPO"');
+    expect(script).toContain('fetch_origin .');
+  },
+);

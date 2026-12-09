@@ -368,7 +368,9 @@ story('table cell edit and copy', () => {
   const cell = puppet('show', { text: 'qq' });
   gesture('tap', { x: cell.rect.x + cell.rect.w - 2, y: cell.rect.y + cell.rect.h / 2 });
   gesture('press', { key: 'ArrowRight', count: 2 });
-  gesture('type', { text: 'x' });
+  const typed = gesture('type', { text: 'x' });
+  // pc_9ec7b045cf78: the cell's field read as no field having focus.
+  expectEqual(typed.keys?.into?.role, 'field', 'the keys went to the focused note field');
   expectSaved(NOTE_A, before.replace('| qq |', '| qqx |'), 'typed into the table cell');
   act('Select', { find: 'qqx' });
   act('Copy');

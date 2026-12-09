@@ -90,6 +90,10 @@ probe, the default listener refused host-IP traffic, the explicit listener answe
 and an HTTPS proxy rendered the shell without page errors. Stop the Vite process you started
 when finished; the diagnostic recipe disables file watching and needs a restart after edits.
 
+To serve a Tauri dev binary you launched yourself, pass `--host 127.0.0.1 --port <its port>`:
+the binary loads `http://127.0.0.1:<port>`, and Vite's default `localhost` listener can bind
+only IPv6 `::1`, which leaves the window blank.
+
 ## Tauri desktop (the default)
 
 Cold-start deep links need an embedded frontend, because the dev supervisor owns Vite's lifetime.
@@ -141,6 +145,10 @@ if [ "$ALREADY_RUNNING" = false ]; then
 fi
 ```
 
+Keep a leg's own scratch (a CLI vault, `XDG_*` or `TMPDIR` directories) in the
+session scratchpad, outside the worktree: the dev server watches the worktree and
+can reload the webview on a write there, which drops the `window.__*` probes.
+
 ### Discover the MCP bridge port
 
 The plugin prints its port on startup. (Plain `sed` — BSD/macOS grep has no
@@ -185,7 +193,7 @@ run that connects, signs out or forgets leaves `.qa-stale-keyring` in the vault,
 and the next launch without the variable deletes that vault's keyring entries
 before reading them, so it asks for the password too. Any
 other QA launch (including a hand-written `cargo tauri dev`) must set it too, and
-a story that is *about* the keyring (saved-password persistence across a
+a story that is _about_ the keyring (saved-password persistence across a
 relaunch) must launch without it.
 
 ### Interact

@@ -38,6 +38,15 @@ struct TextFirstSaveBanner: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 4)
             .accessibilityElement(children: .contain)
+            // Android's names (TextFirstSaveError.kt). Discard asks first, as the button does.
+            .puppetVerbs {
+                [
+                    PuppetVerbs.Verb("RetrySave", controls: ["notes.save.retry"]) { retry() },
+                    PuppetVerbs.Verb("DiscardEdits", controls: ["notes.save.discard"]) {
+                        discard()
+                    },
+                ]
+            }
         } else if let id = model.parkedId {
             VStack(alignment: .leading, spacing: 2) {
                 Text(localization.localizedText("notes.save.conflictCopy"))
@@ -48,5 +57,45 @@ struct TextFirstSaveBanner: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 4)
         }
+    }
+}
+
+/// The question the banner's Discard asks before the unsaved edits are lost.
+struct TextFirstDiscardQuestion: ViewModifier {
+    @Binding var isPresented: Bool
+    let localization: Localization
+    let discard: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                localization.localizedText("notes.save.discardQuestion"),
+                isPresented: $isPresented
+            ) {
+                Button(localization.localizedText("notes.save.discard"), role: .destructive) {
+                    discard()
+                }
+                Button(localization.localizedText("common.actions.cancel"), role: .cancel) {}
+            } message: {
+                Text(localization.localizedText("notes.save.discardWarning"))
+            }
+            // While it asks, its ConfirmDialog or DismissDialog is all a person can reach.
+            .background {
+                if isPresented {
+                    Color.clear.puppetVerbs(modal: true) {
+                        [
+                            PuppetVerbs.Verb("ConfirmDialog", controls: ["notes.save.discard"]) {
+                                isPresented = false
+                                discard()
+                            },
+                            PuppetVerbs.Verb(
+                                "DismissDialog", controls: ["common.actions.cancel"]
+                            ) {
+                                isPresented = false
+                            },
+                        ]
+                    }
+                }
+            }
     }
 }

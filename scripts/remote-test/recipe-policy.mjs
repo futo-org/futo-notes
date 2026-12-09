@@ -26,8 +26,12 @@ const REFUSED = [
   ['build-ios-native', 'macos'],
   [/^test-ios-native/, 'macos'],
   ['test-ios-stories', 'macos'],
+  ['test-ios-editor-stories', 'macos'],
+  // The #294 capture fixture: xcodebuild, codesign, swift test, a simulator.
+  [/ios-capture-/, 'macos'],
   ['ios-native', 'macos'],
   ['ios-native-device', 'macos'],
+  ['build-ios-native-device', 'macos'],
   ['deploy-ios', 'macos'],
   ['lint-swift', 'macos'],
   [/^sim-/, 'macos'],
@@ -65,7 +69,9 @@ const CAVEATED = [
     'boots the real Tauri desktop app, which is WebKitGTK on Linux. The assertions are on sync ' +
       'state and files, which are engine-independent — but a rendering regression will not show up here. ' +
       'It also needs a Wayland/X display that a bare ssh shell lacks: without one it fails in ~9s ' +
-      '(`no DISPLAY or WAYLAND_DISPLAY`); see docs/remote-testing.md "Suites that need a display".',
+      '(`no DISPLAY or WAYLAND_DISPLAY`). Wrap it in a private compositor instead: ' +
+      '`node scripts/remote-test.mjs desktop-headless just test-cross-platform`; see ' +
+      'docs/remote-testing.md "Suites that need a display".',
   ],
   [
     'prepush',

@@ -79,7 +79,6 @@ export async function showCameraPoster(
   const next = await ensureAvd(name, {
     preserveConfig: true,
     emulatorArgs: [
-      '-no-snapshot-load',
       '-camera-back',
       'virtualscene',
       '-virtualscene-poster',

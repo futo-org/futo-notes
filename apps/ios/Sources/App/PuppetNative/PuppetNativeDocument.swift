@@ -72,17 +72,23 @@
                     else { return 0 }
                     return tv.offset(from: tv.beginningOfDocument, to: p)
                 }
-                let first = max(
-                    0,
-                    min(
-                        string.length,
-                        at(viewport.minX + tv.textContainerInset.left + 1, viewport.minY + 1)))
-                let last = max(
-                    first,
-                    min(
-                        string.length,
-                        at(viewport.maxX - tv.textContainerInset.right - 1, viewport.maxY - 1)))
-                visible = NSRange(location: first, length: last - first)
+                visible = Self.visibleRange(
+                    left: viewport.minX + tv.textContainerInset.left + 1,
+                    right: viewport.maxX - tv.textContainerInset.right - 1,
+                    top: viewport.minY + 1, bottom: viewport.maxY - 1, length: string.length,
+                    at: at)
+            }
+
+            /// The text between the screen's top and bottom edge, from the offsets at both ends of
+            /// each edge: a right-to-left line starts at its right end, so one corner alone cut
+            /// its text out of the range.
+            static func visibleRange(
+                left: CGFloat, right: CGFloat, top: CGFloat, bottom: CGFloat, length: Int,
+                at: (CGFloat, CGFloat) -> Int
+            ) -> NSRange {
+                let first = max(0, min(length, min(at(left, top), at(right, top))))
+                let last = max(first, min(length, max(at(left, bottom), at(right, bottom))))
+                return NSRange(location: first, length: last - first)
             }
 
             var shown: [Line] {

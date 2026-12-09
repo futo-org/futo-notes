@@ -17,6 +17,20 @@ Severity is `minor` by default, `--severity major` for a time sink, and `--sever
 hard wall. Tool failures accept `--cmd`, `--exit`, and `--stderr-file`; never attach raw environment
 dumps. `papercuts schema` prints the full contract and `papercuts list --format md` the review digest.
 
+## Only what this repo can fix
+
+The open entries are a work list, so an entry stays open only while a change in this repository
+could remove the friction: a script, recipe, doc, skill, hook, or test config here. Friction owned
+elsewhere is not filed: the agent harness or its sandbox, a user-level skill or hook under
+`~/.claude`, an MCP server, another machine's setup. The one exception is when a line in a repo doc
+would spare the next agent; then file it and name the doc.
+
+An open entry that turns out to be unfixable here is resolved, not left open:
+
+```bash
+papercuts resolve <id> --note "not fixable here: <who owns it>"
+```
+
 The append-only `.papercuts.jsonl` log is committed with `merge=union`, so parallel worktrees can
 record friction independently.
 

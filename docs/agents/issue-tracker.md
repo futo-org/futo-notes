@@ -104,6 +104,13 @@ create` will not say so.** This project is public, so every _read_ succeeds with
   `futo-notes/futo-notes` on this host. Numeric IDs also avoid project-path
   lookup differences between CLI versions and server routes.
 
+- **`glab api graphql` turns any `__type`/`__schema` query into full introspection.** Even
+  `{ __type(name: "WorkItem") { name } }` returns the whole schema (about 9 MB) as
+  `data.__schema.types`, so a `jq` filter on `data.__type` finds nothing. Select the type
+  from that array, e.g. `jq '.data.__schema.types[] | select(.name == "WorkItem")'`, and
+  never print the response unfiltered. Queries without introspection fields return as
+  written. Checked with `glab 1.131.0`, both `-f query=` and `--input`.
+
 - **Pipeline `view` is an interactive terminal UI.** It requires a TTY even
   for a read. For scripts, use `glab ci get --pipeline-id "$pipeline_id" --output json`,
   `glab ci status`, or the REST API. To wait on a pipeline, use

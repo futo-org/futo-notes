@@ -159,6 +159,17 @@ fn a_gesture_argument_it_does_not_take_or_of_the_wrong_kind_is_refused() {
         .unwrap()
         .contains("seconds"));
     assert!(refused("tap", json!({"x": 1, "y": 2, "hold": -5})).is_some());
+    // pc_13eab06fbf3f: iOS cannot send two quick taps, so a count there says what to do
+    // instead. Android's tap takes one, so the argument itself is not refused.
+    assert_eq!(refused("tap", json!({"x": 1, "y": 2, "count": 2})), None);
+    let frame = Frame {
+        scale: 1.0,
+        width: 402.0,
+        height: 874.0,
+    };
+    let double_tap =
+        axe_arguments("tap", &json!({"x": 1, "y": 2, "count": 2}), frame, "UDID").unwrap_err();
+    assert!(double_tap.contains("doubleTap()"), "{double_tap}");
     assert!(refused(
         "drag",
         json!({"x": 1, "y": 2, "x2": 3, "y2": 4, "durration": 2})

@@ -8,6 +8,7 @@ const expected = fs.readFileSync(path.join(root, '.nvmrc'), 'utf8').trim();
 const actual = process.versions.node;
 if (actual !== expected) {
   console.error(`Node ${actual} is active; this repository requires ${expected} from .nvmrc.`);
-  console.error('  Run: just setup');
+  console.error('  Run the command with the pinned Node: bash scripts/dev-env.sh just <recipe>');
+  console.error('  Pinned Node not installed yet? Run: just setup');
   process.exit(1);
 }

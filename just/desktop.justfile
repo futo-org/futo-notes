@@ -38,13 +38,15 @@ test-desktop-smoke:
   node tests/desktop-smoke-local.mjs
 
 
-# Embedded debug app with test hooks; always build current web and Rust sources.
+# Embedded debug app with test hooks; always build current web and Rust sources (no display needed).
 build-desktop-test:
-  bash scripts/dev-env.sh node scripts/setup-worktree.mjs desktop --check
+  bash scripts/dev-env.sh node scripts/setup-worktree.mjs desktop --check --no-display
   # The desktop editor's engine (gitignored src/features/editor/desktop/wasm/): without it
   # the bundle builds, but no note opens.
-  node scripts/build-editor-wasm.mjs
-  VITE_INCLUDE_TEST_HOOKS=true just build
+  bash scripts/dev-env.sh node scripts/build-editor-wasm.mjs
+  # Build on the same .nvmrc Node the preflight checked: a caller's own PATH Node (e.g. under
+  # `just test-cross-platform`) passed the preflight, then failed `just build`'s check-node-version.
+  VITE_INCLUDE_TEST_HOOKS=true bash scripts/dev-env.sh just build
   # cargo clean -p so the build re-runs and re-embeds dist/ with the test
   # hooks: a futo-notes-tauri crate cached from a build without
   # VITE_INCLUDE_TEST_HOOKS can otherwise re-link a hooks-free binary. This

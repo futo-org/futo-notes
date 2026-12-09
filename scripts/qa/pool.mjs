@@ -14,6 +14,8 @@ const HOME = os.homedir();
 const STATE = path.join(HOME, '.futo-notes-qa');
 export const DEV_DIR = path.join(STATE, 'devices');
 export const SRV_DIR = path.join(STATE, 'server');
+// What each pool emulator printed on its last boot: the only trace of a boot that dies early.
+export const EMULATOR_LOG_DIR = path.join(STATE, 'emulator-logs');
 const ANDROID_HOME =
   process.env.ANDROID_HOME || path.join(HOME, IS_MAC ? 'Library/Android/sdk' : 'Android/Sdk');
 export const EMULATOR = path.join(ANDROID_HOME, 'emulator/emulator');

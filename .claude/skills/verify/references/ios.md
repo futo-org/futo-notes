@@ -91,7 +91,7 @@ Release the claim with `just qa-release ios` when the session is done — a bare
 ## 2. Build, install, launch
 
 ```bash
-just ios-native          # full chain: Rust ffi → editor bundle → xcodegen → xcodebuild → install + launch
+just ios-native          # full chain: Rust ffi → xcodegen → xcodebuild → install + launch
 SIM=<udid> just ios-native   # target a specific simulator instead of "the booted one"
 ```
 
@@ -101,8 +101,8 @@ raw `xcodebuild`:
 - **Ad-hoc signing** (`CODE_SIGN_IDENTITY="-"` + entitlements): required for
   the simulator keychain. Unsigned builds fail keychain reads with
   `errSecMissingEntitlement (-34018)`, which breaks sync-password persistence.
-- **Build order**: Rust xcframework → editor bundle → `xcodegen generate` →
-  build. The Xcode project references generated artifacts.
+- **Build order**: Rust xcframework → `xcodegen generate` → build. The Xcode
+  project references generated artifacts.
 
 If the build behaves strangely after config changes (`project.yml`,
 Info.plist), clear the cache: `rm -rf apps/ios/.build`.
@@ -114,7 +114,7 @@ without its puppet listener, which needs `SIMCTL_CHILD_FUTO_PUPPET_PORT`.
 ## 3. Native chrome only — what the verbs cannot reach
 
 [ios/native-chrome.md](ios/native-chrome.md): the menus iOS presents itself, hold-then-drag,
-and what nothing reaches.
+compact width on an iPad, and what nothing reaches.
 
 ## 4. Screenshots, appearance, logs
 
@@ -139,7 +139,7 @@ launch — `log stream` alone misses it:
 
 ```bash
 xcrun simctl terminate "$SIM" com.futo.notes.dev 2>/dev/null
-SIMCTL_CHILD_FUTO_PUPPET_PORT=$(node scripts/lib/slot.mjs puppet) \
+SIMCTL_CHILD_FUTO_PUPPET_PORT="${FUTO_PUPPET_PORT:-$(node scripts/lib/slot.mjs puppet)}" \
   xcrun simctl launch --console-pty "$SIM" com.futo.notes.dev   # stdout incl. print() (blocks; use run_in_background)
 xcrun simctl spawn "$SIM" log show --last 2m --debug --predicate 'process == "FutoNotesNative"'   # os_log/WebKit, bounded: exits
 ```
@@ -164,9 +164,14 @@ For fixture seeding, saved-content verification and sync setup, read
   `open -a Simulator` does NOT fix it: `-CurrentDeviceUDID` is only read when
   Simulator.app launches, so an already-running instance ignores it. The repair
   is a full device cycle: `just qa-claim ios --reboot`. Suspect this before the
-  app whenever screenshots work but UI queries return nothing (M21).
+  app whenever screenshots work but UI queries return nothing (M21). The same
+  repair applies when `axe` UI queries and taps fail with
+  `No translation object returned for simulator` while screenshots work, seen on a
+  long-booted simulator that was never rebooted.
 - **Keyboard keys listed OFF-SCREEN below the screen, no software keyboard
-  visible** → the simulator's boot-attached hardware keyboard is connected.
+  visible — or, on an iPad simulator, the keyboard's hide key only shrinks it
+  to the floating shortcut bar** → the simulator's boot-attached hardware
+  keyboard is connected.
   Every boot re-attaches it and Xcode 27 has no Simulator.app to detach it;
   `just qa-claim ios` and the stories detach it after each boot
   (`scripts/lib/simulator-keyboard.mjs`). A device you rebooted yourself needs
@@ -178,6 +183,11 @@ For fixture seeding, saved-content verification and sync setup, read
   touchscreen of every booted simulator, and the device log shows
   `already have a main display digitizer` for each scripted tap. Quit it and
   reboot the simulator.
+- **The software keyboard's Dictate key does not dictate on the iOS 27.2 simulator.** The tap
+  reaches UIKit (`dictation tapAction` in the app's log) and nothing starts: the keyboard daemon
+  logs `Dictation Enablement Prompt already being presented` with no prompt on screen, and
+  `com.apple.DictationExperience` has also been seen failing bootstrap (`LSApplicationRecord`
+  -10814). Dictation needs a physical iPhone; it is no evidence about the editor.
 - **Locked physical iPhone** → `FBSOpenApplicationErrorDomain error 7` on
   launch; unlock and relaunch (device installs: `just ios-native-device`).
 - **Theme**: the app pushes theme changes into the editor live

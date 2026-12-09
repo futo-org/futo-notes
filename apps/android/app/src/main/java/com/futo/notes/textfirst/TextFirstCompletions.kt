@@ -24,11 +24,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbRefusal
 import com.futo.notes.puppet.PuppetVerbScope
+import com.futo.notes.puppet.noteRowTag
+import com.futo.notes.puppet.puppetSection
 import com.futo.notes.ui.theme.FutoTheme
 import kotlinx.coroutines.launch
 
@@ -74,10 +77,10 @@ internal fun TextFirstCompletions(controller: TextFirstController) {
             PuppetVerb("DismissWikilinkCompletion", controls = listOf("common.actions.close")) { controller.dismissCompletion(draft) },
         )
     }
-    Row(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().puppetSection("menu")) {
         LazyColumn(Modifier.weight(1f).heightIn(max = 144.dp), state = list) {
             itemsIndexed(draft.value.candidates, key = { _, it -> it.noteId }) { index, candidate ->
-                Column(Modifier.fillMaxWidth().background(if (index == highlighted) colors.surfaceSunken else Color.Transparent).clickable {
+                Column(Modifier.fillMaxWidth().testTag(noteRowTag(candidate.noteId)).background(if (index == highlighted) colors.surfaceSunken else Color.Transparent).clickable {
                     scope.launch { controller.acceptCompletion(draft, candidate.noteId) }
                 }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     // A note's title and its folder: user data, at the row's full width.

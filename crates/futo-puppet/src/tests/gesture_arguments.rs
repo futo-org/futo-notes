@@ -14,6 +14,89 @@ fn ios_shift_is_an_explicit_modifier_press_and_android_keeps_refusing_it() {
     assert!(adb_arguments("press", &json!({"key": "Shift"}), frame)
         .unwrap_err()
         .contains("no key named"));
+    // Shift held over a key, as the editor's Shift+Tab outdent needs (pc_c12be70e4c70).
+    assert_eq!(
+        adb_arguments("press", &json!({"key": "Shift-Tab"}), frame).unwrap(),
+        strings(&["shell", "input", "keycombination", "59", "61"])
+    );
+    assert_eq!(
+        adb_arguments("press", &json!({"key": "Shift-Tab", "count": 2}), frame).unwrap(),
+        strings(&[
+            "shell",
+            "input",
+            "keycombination",
+            "59",
+            "61",
+            ";",
+            "input",
+            "keycombination",
+            "59",
+            "61"
+        ])
+    );
+    assert!(adb_arguments("press", &json!({"key": "Shift-F1"}), frame)
+        .unwrap_err()
+        .contains("no key named \"F1\""));
+}
+
+#[test]
+fn ios_shift_tab_is_one_key_combo_and_a_count_repeats_it_in_one_batch() {
+    let frame = Frame {
+        scale: 1.0,
+        width: 402.0,
+        height: 874.0,
+    };
+    assert_eq!(
+        axe_arguments("press", &json!({"key": "Shift-Tab"}), frame, "OWNED").unwrap(),
+        strings(&[
+            "key-combo",
+            "--modifiers",
+            "225",
+            "--key",
+            "43",
+            "--udid",
+            "OWNED"
+        ])
+    );
+    assert_eq!(
+        axe_arguments(
+            "press",
+            &json!({"key": "Shift-Tab", "count": 2}),
+            frame,
+            "OWNED"
+        )
+        .unwrap(),
+        strings(&[
+            "batch",
+            "--step",
+            "key-combo --modifiers 225 --key 43",
+            "--step",
+            "key-combo --modifiers 225 --key 43",
+            "--udid",
+            "OWNED"
+        ])
+    );
+}
+
+/// pc_3ef405914f01: a shifted first key with the software keyboard up latched Shift until a
+/// reboot, so iOS text holding one is preceded by a lone Shift press.
+#[test]
+fn ios_text_with_a_shifted_character_presses_shift_first() {
+    let shift = strings(&["key", "225", "--udid", "OWNED"]);
+    for text in ["Y", "a8Y", "2*3", "a?"] {
+        assert_eq!(
+            ios_shift_first(&json!({"text": text}), "OWNED").as_ref(),
+            Some(&shift),
+            "{text}"
+        );
+    }
+    for text in ["y", "a8 b-c/=;'.,"] {
+        assert_eq!(
+            ios_shift_first(&json!({"text": text}), "OWNED"),
+            None,
+            "{text}"
+        );
+    }
 }
 
 #[test]
@@ -44,6 +127,14 @@ fn axe_arguments_aim_in_screen_points() {
             "UDID"
         ])
     );
+    assert!(axe_arguments(
+        "tap",
+        &json!({"x": 40, "y": 163, "count": 2}),
+        frame,
+        "UDID"
+    )
+    .unwrap_err()
+    .contains("Android's"));
     assert_eq!(
         axe_arguments(
             "drag",
@@ -86,6 +177,26 @@ fn adb_arguments_scale_screen_dp_into_device_pixels() {
         adb_arguments("tap", &json!({"x": 40, "y": 144}), frame).unwrap(),
         strings(&["shell", "input", "tap", "100", "360"])
     );
+    // A double or triple tap is that many taps from one shell, close enough to count as one.
+    assert_eq!(
+        adb_arguments("tap", &json!({"x": 40, "y": 144, "count": 3}), frame).unwrap(),
+        strings(&[
+            "shell", "input", "tap", "100", "360", ";", "sleep", "0.05", ";", "input", "tap",
+            "100", "360", ";", "sleep", "0.05", ";", "input", "tap", "100", "360"
+        ])
+    );
+    assert!(
+        adb_arguments("tap", &json!({"x": 40, "y": 144, "count": 4}), frame)
+            .unwrap_err()
+            .contains("1, 2 or 3")
+    );
+    assert!(adb_arguments(
+        "tap",
+        &json!({"x": 40, "y": 144, "count": 2, "hold": 1}),
+        frame
+    )
+    .unwrap_err()
+    .contains("one touch"));
     // A long press is a zero-length swipe, which is how Android spells one.
     assert_eq!(
         adb_arguments("tap", &json!({"x": 40, "y": 144, "hold": 1}), frame).unwrap(),
@@ -162,7 +273,9 @@ fn type_and_press_become_real_key_presses() {
     // A key `press` lacks names the calls that send it.
     let unknown = adb_arguments("press", &json!({"key": "F1"}), frame).unwrap_err();
     assert!(unknown.contains("press knows Enter, Backspace"));
-    assert!(unknown.ends_with(r#"In the editor: do Press '{"key":"F1"}'"#));
+    // Android's editor has no `do Press`: the refusal names a chord instead.
+    assert!(!unknown.contains("do Press"), "{unknown}");
+    assert!(unknown.contains(r#""Shift-ArrowLeft""#), "{unknown}");
     assert!(adb_arguments("press", &json!({"key": "a"}), frame)
         .unwrap_err()
         .contains(r#"A character is typed: type '{"text":"a"}'."#));
@@ -250,4 +363,50 @@ fn ios_press_takes_the_editors_keys_and_hints_at_a_direct_edit() {
         accented.contains(r#"do Insert '{"after":"<the text before it>","text":"café"}'"#),
         "{accented}"
     );
+}
+
+/// Android's `press` takes the editor keymap's chords, as desktop's does, through `input
+/// keycombination`: the modifiers are held while the last key goes down.
+#[test]
+fn android_press_sends_chords_through_keycombination() {
+    let frame = Frame {
+        scale: 2.0,
+        width: 300.0,
+        height: 600.0,
+    };
+    assert_eq!(
+        adb_arguments("press", &json!({"key": "Mod-z"}), frame).unwrap(),
+        strings(&["shell", "input", "keycombination", "113", "54"])
+    );
+    assert_eq!(
+        adb_arguments(
+            "press",
+            &json!({"key": "Shift-ArrowLeft", "count": 2}),
+            frame
+        )
+        .unwrap(),
+        strings(&[
+            "shell",
+            "input",
+            "keycombination",
+            "59",
+            "21",
+            ";",
+            "input",
+            "keycombination",
+            "59",
+            "21"
+        ])
+    );
+    assert_eq!(
+        adb_arguments("press", &json!({"key": "Mod-Shift-Z"}), frame).unwrap(),
+        strings(&["shell", "input", "keycombination", "113", "59", "54"])
+    );
+    assert!(adb_arguments("press", &json!({"key": "Hyper-z"}), frame)
+        .unwrap_err()
+        .contains("no modifier"));
+    // A hyphen alone is still a character to type, not a chord.
+    assert!(adb_arguments("press", &json!({"key": "-"}), frame)
+        .unwrap_err()
+        .contains(r#"A character is typed: type '{"text":"-"}'."#));
 }

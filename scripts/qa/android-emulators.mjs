@@ -8,6 +8,7 @@ import {
   AVDMANAGER,
   AVD_DIR,
   EMULATOR,
+  EMULATOR_LOG_DIR,
   IS_MAC,
   SDKMANAGER,
   die,
@@ -53,19 +54,39 @@ const AVD_PROFILE_KEYS = [
 
 export const avdNames = () => (tryRun(EMULATOR, ['-list-avds']) || '').split('\n').filter(Boolean);
 
-// serial → AVD name for every running emulator (physical devices are skipped)
+// serial → AVD name for every running emulator (physical devices are skipped). A stalled
+// emulator's console never answers, so its name query is bounded and it is left out.
+const unanswered = new Set();
 export function runningEmus() {
   const out = {};
   const devices = tryRun('adb', ['devices']) || '';
   for (const m of devices.matchAll(/^(emulator-\d+)\tdevice$/gm)) {
-    const name = (tryRun('adb', ['-s', m[1], 'emu', 'avd', 'name']) || '').split('\n')[0].trim();
+    const answer = tryRun('adb', ['-s', m[1], 'emu', 'avd', 'name'], { timeout: 5000 });
+    // Said once per run: a caller that skips this emulator would otherwise skip it silently.
+    if (answer === null && !unanswered.has(m[1])) {
+      unanswered.add(m[1]);
+      info(`${m[1]} did not answer its console; treating it as not running`);
+    }
+    const name = (answer || '').split('\n')[0].trim();
     if (name) out[name] = m[1];
   }
   return out;
 }
 
 function installedSystemImage() {
-  const list = tryRun(SDKMANAGER, ['--list_installed']) || '';
+  // A failed listing is not an empty one: without Java, sdkmanager exits with "JAVA_HOME is
+  // not set", which used to read as "no Android system image installed".
+  const res = spawnSync(SDKMANAGER, ['--list_installed'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  if (res.error) die(`cannot run ${SDKMANAGER}: ${res.error.message}`);
+  if (res.status !== 0) {
+    const output = `${res.stderr}\n${res.stdout}`.trim();
+    const java = /java/i.test(output) ? ' (is Java installed and JAVA_HOME set?)' : '';
+    die(`sdkmanager --list_installed failed${java}: ${output.split('\n')[0]}`);
+  }
+  const list = res.stdout;
   const images = [...list.matchAll(/^\s*(system-images;\S+)/gm)].map((m) => m[1]);
   if (!images.length)
     die(
@@ -98,7 +119,7 @@ export function applyAvdBaseline(name) {
   const dir = path.join(AVD_DIR, `${name}.avd`);
   const cfg = path.join(dir, 'config.ini');
   if (!fs.existsSync(cfg)) return;
-  if (runningEmus()[name]) {
+  if (runningEmus()[name] || emulatorPid(name)) {
     info(`skipping baseline for ${name}: emulator is running (re-claim after shutdown)`);
     return;
   }
@@ -143,9 +164,14 @@ export function applyAvdBaseline(name) {
   fs.rmSync(path.join(dir, 'hardware-qemu.ini'), { force: true });
 }
 
+// SettingsProvider acknowledges a put at once but writes settings_secure.xml
+// up to 2 s later (SettingsState's MAX_WRITE_SETTINGS_DELAY_MILLIS); even a
+// graceful `adb reboot` inside that window boots with the old value.
+const SETTINGS_WRITE_DELAY_MS = 3000;
+
 // Android can turn this off after host-keyboard input. Pin it before the app
 // runs, then reboot when changed so InputMethodManager observes the setting.
-function pinSoftKeyboard(name, serial) {
+async function pinSoftKeyboard(name, serial) {
   assertAndroidTarget({ serial, expectedAvd: name, allowPending: true });
   const args = ['-s', serial, 'shell', 'settings'];
   const read = () => tryRun('adb', [...args, 'get', 'secure', 'show_ime_with_hard_keyboard']);
@@ -157,11 +183,12 @@ function pinSoftKeyboard(name, serial) {
     read()?.trim() !== '1'
   )
     die(`cannot enable the software keyboard on ${name}`);
+  await sleep(SETTINGS_WRITE_DELAY_MS);
   return true;
 }
 
-// Reboot Android, not its host process: SettingsProvider can acknowledge a
-// secure-setting write before its asynchronous persistence has completed.
+// Reboot Android, not its host process: killing the emulator drops whatever
+// SettingsProvider has not yet written (see SETTINGS_WRITE_DELAY_MS).
 async function rebootGuest(name, serial) {
   const options = { timeout: 5000 };
   const deadline = Date.now() + 180_000;
@@ -194,6 +221,123 @@ async function rebootGuest(name, serial) {
   die(`Android on ${name} did not finish rebooting`);
 }
 
+// The emulator's window is Qt on X11 only (its SDK ships no Wayland plugin), so a Linux shell
+// without DISPLAY, such as an ssh or agent session, boots it headless the way CI does
+// (scripts/ci-android-emulator.sh) instead of letting it die opening a window.
+const headlessArgs = () =>
+  process.platform === 'linux' && !process.env.DISPLAY
+    ? ['-no-window', '-no-audio', '-gpu', 'swangle_indirect']
+    : [];
+
+// The emulator's own words end a failed boot's message; without them every cause, such as
+// a shell that cannot open the emulator's window, read as the same timeout.
+function bootFailure(name, log, what) {
+  let tail = '';
+  try {
+    tail = fs.readFileSync(log, 'utf8').trimEnd().split('\n').slice(-15).join('\n');
+  } catch {
+    // no output to show
+  }
+  const hint = /Authorization required|could not connect to display|Qt platform plugin/i.test(tail)
+    ? "\nThe emulator could not open its window: set DISPLAY and XAUTHORITY to your desktop session's, or unset DISPLAY to boot it without one."
+    : '';
+  return `emulator ${name} ${what}; its output is in ${log}${tail ? `:\n${tail}` : ''}${hint}`;
+}
+
+// A cold boot (every pool boot is one: -no-snapshot-load) took 15-45 s from spawn to a ready
+// claim on the Linux workstation (2026-12, three other emulators up, with a window and
+// headless alike). Said when a boot starts so a caller sets its timeout to match; the claim
+// itself waits up to about seven minutes (the loops below) before it calls a boot dead.
+const BOOT_EXPECTED =
+  'a cold boot takes 15-45 s on a fast host, up to 3 min on a loaded one or a first boot; this claim waits up to 7 min';
+
+// The pid of a running emulator process (the launcher or its qemu) for AVD `name`, or null.
+// The emulator is started detached, so a claim killed mid-boot (a caller's tool timeout)
+// leaves it booting, and it shows here before adb lists it as a device.
+export function emulatorPid(name, listing = tryRun('ps', ['-A', '-ww', '-o', 'pid=,args=']) || '') {
+  for (const line of listing.split('\n')) {
+    const m = line.match(/^\s*(\d+)\s+(\S+)\s(.*)$/);
+    if (!m || !/(^|\/)(emulator|qemu-system-[\w-]+)$/.test(m[2])) continue;
+    const args = m[3].split(/\s+/);
+    const at = args.indexOf('-avd');
+    if (at >= 0 && args[at + 1] === name) return Number(m[1]);
+  }
+  return null;
+}
+
+// Boot `name`, or wait for the boot a killed claim left running: a second emulator on the
+// same AVD is refused ("Running multiple emulators with the same AVD"). Returns its serial.
+async function startOrJoinBoot(name, log, emulatorArgs) {
+  let failedExit = null;
+  const launch = () => {
+    info(
+      `booting emulator ${name}: ${BOOT_EXPECTED}. It runs detached, so if this claim is killed, re-run it to wait for the same boot`,
+    );
+    fs.mkdirSync(EMULATOR_LOG_DIR, { recursive: true });
+    const output = fs.openSync(log, 'w');
+    // Always a cold boot: a quick-boot snapshot saved under another renderer (a headless boot's
+    // software GPU, or a hand-started emulator's) loads as a solid black display.
+    const args = ['-avd', name, '-no-snapshot-load', ...headlessArgs(), ...emulatorArgs];
+    const child = spawn(EMULATOR, args, {
+      detached: true,
+      stdio: ['ignore', output, output],
+    });
+    fs.closeSync(output);
+    // A clean exit can be a launcher handing off; a failed one is a boot that died.
+    child.on('exit', (code, signal) => {
+      if (code !== 0) failedExit = signal || `exit code ${code}`;
+    });
+    child.unref();
+  };
+  let joined = emulatorPid(name);
+  if (joined)
+    info(
+      `emulator ${name} is already starting (pid ${joined}); waiting for that boot: ${BOOT_EXPECTED}`,
+    );
+  else launch();
+  for (let i = 0; i < 60; i++) {
+    await sleep(2000);
+    if (failedExit) die(bootFailure(name, log, `exited (${failedExit}) before it booted`));
+    const serial = runningEmus()[name];
+    if (serial) return serial;
+    // The process waited for was shutting down, not starting: boot it now, once.
+    if (joined && !emulatorPid(name)) {
+      joined = null;
+      launch();
+    }
+  }
+  die(bootFailure(name, log, 'did not appear in adb devices'));
+}
+
+// Wait until `serial` has booted far enough to install the app, saying how long it has taken.
+async function waitForBoot(name, serial, log) {
+  const started = Date.now();
+  const progress = (i, what) => {
+    if (i % 8 === 7) info(`${name}: ${what} (${Math.round((Date.now() - started) / 1000)} s)`);
+  };
+  for (let i = 0; i < 90; i++) {
+    const boot = (
+      tryRun('adb', ['-s', serial, 'shell', 'getprop', 'sys.boot_completed']) || ''
+    ).trim();
+    // boot_completed flips before servicemanager has registered the package
+    // service, and the next thing a caller does is install the app —
+    // `adb install` then dies with "cmd: Can't find service: package".
+    const packageService = tryRun('adb', ['-s', serial, 'shell', 'service', 'check', 'package']);
+    if (boot === '1' && (packageService || '').includes('found')) break;
+    progress(i, 'still booting');
+    await sleep(2000);
+    if (i === 89) die(bootFailure(name, log, `(${serial}) did not finish booting`));
+  }
+  // Probe the install path too: a registered package service can still hit
+  // StorageManager.getVolumes() before system_server finishes wiring services.
+  for (let i = 0; i < 60; i++) {
+    if (isAndroidPackageInstallerReady({ serial, expectedAvd: name, allowPending: true })) return;
+    progress(i, 'booted; waiting for its package installer');
+    await sleep(2000);
+  }
+  die(`emulator ${name} (${serial}): storage manager never came up`);
+}
+
 export async function ensureAvd(
   name,
   { preserveConfig = false, reboot = false, emulatorArgs = [] } = {},
@@ -212,60 +356,25 @@ export async function ensureAvd(
   }
   if (!preserveConfig) applyAvdBaseline(name);
   let serial = runningEmus()[name];
-  if (serial && reboot) {
-    if (!preserveConfig) pinSoftKeyboard(name, serial);
+  const wasRunning = Boolean(serial);
+  const log = path.join(EMULATOR_LOG_DIR, `${name}.log`);
+  if (!serial) serial = await startOrJoinBoot(name, log, emulatorArgs);
+  // Also for an emulator adb already lists: a re-run claim can find one mid-boot.
+  await waitForBoot(name, serial, log);
+  if (wasRunning && reboot) {
+    if (!preserveConfig) await pinSoftKeyboard(name, serial);
     await rebootGuest(name, serial);
   }
-  if (!serial) {
-    info(`booting emulator ${name} (first boot can take a couple of minutes)`);
-    const child = spawn(EMULATOR, ['-avd', name, ...emulatorArgs], {
-      detached: true,
-      stdio: 'ignore',
-    });
-    child.unref();
-    for (let i = 0; i < 60 && !serial; i++) {
-      await sleep(2000);
-      serial = runningEmus()[name];
-    }
-    if (!serial) die(`emulator ${name} did not appear in adb devices`);
-    for (let i = 0; i < 90; i++) {
-      const boot = (
-        tryRun('adb', ['-s', serial, 'shell', 'getprop', 'sys.boot_completed']) || ''
-      ).trim();
-      // boot_completed flips before servicemanager has registered the package
-      // service, and the next thing a caller does is install the app —
-      // `adb install` then dies with "cmd: Can't find service: package".
-      const packageService = tryRun('adb', ['-s', serial, 'shell', 'service', 'check', 'package']);
-      if (boot === '1' && (packageService || '').includes('found')) break;
-      await sleep(2000);
-      if (i === 89) die(`emulator ${name} (${serial}) did not finish booting`);
-    }
-    // Probe the install path too: a registered package service can still hit
-    // StorageManager.getVolumes() before system_server finishes wiring services.
-    let storageReady = false;
-    for (let i = 0; i < 60; i++) {
-      if (isAndroidPackageInstallerReady({ serial, expectedAvd: name, allowPending: true })) {
-        storageReady = true;
-        break;
-      }
-      await sleep(2000);
-    }
-    if (!storageReady) die(`emulator ${name} (${serial}): storage manager never came up`);
-  }
-  if (!preserveConfig && pinSoftKeyboard(name, serial)) {
+  if (!preserveConfig && (await pinSoftKeyboard(name, serial))) {
     info(`rebooting Android on ${name} after enabling the software keyboard`);
     await rebootGuest(name, serial);
-    const setting = tryRun('adb', [
-      '-s',
-      serial,
-      'shell',
-      'settings',
-      'get',
-      'secure',
-      'show_ime_with_hard_keyboard',
-    ]);
-    if (setting?.trim() !== '1')
-      die(`software-keyboard setting did not persist after rebooting ${name}`);
+    // Some images reset it on every boot (a fresh arm64 AVD, a headless swiftshader one), so a
+    // second reboot would lose it again: set it for this boot, which the claim is for, and go on.
+    if (await pinSoftKeyboard(name, serial))
+      info(
+        `${name} reset the software-keyboard setting while rebooting; it is set for this boot ` +
+          `only, so re-run \`just qa-claim android\` after anything reboots ${name}`,
+      );
   }
   return serial;
 }

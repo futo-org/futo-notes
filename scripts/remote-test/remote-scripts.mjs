@@ -7,6 +7,16 @@ import { EXIT_LOCKED, EXIT_MOVED, EXIT_REFUSED } from './settings.mjs';
 // Remote scripts
 // ---------------------------------------------------------------------------
 
+// Every remote lane is a worktree of one source repo, so all lanes share its
+// refs/remotes. The per-worktree lock does not serialize them, and two lanes
+// fetching at once failed each other's ref updates ("cannot lock ref
+// 'refs/remotes/origin/...'") before any test ran. Every fetch goes through
+// this, which holds a flock in the repo's common git dir.
+export const LOCKED_FETCH_FN = `fetch_origin() {
+  flock "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)/futo-remote-test-fetch.lock" \\
+    git -C "$1" fetch --quiet origin
+}`;
+
 // Run before locking or transferring: missing fnm is a host setup problem, not
 // a failed suite. Node itself is activated from .nvmrc only after checkout.
 export function buildNodePreflightScript({ ndkVersion }) {
@@ -40,13 +50,29 @@ fi
 // between phases the lock leaks — bounded by the holder file, which records
 // phase=transfer and a timestamp so the next user can see it is stale and clear
 // it with --force-lock.
-export function buildLockScript({ remoteDir, holder, forceLock, waitSeconds = 0, nonce }) {
+export function buildLockScript({
+  remoteDir,
+  holder,
+  forceLock,
+  waitSeconds = 0,
+  nonce,
+  requireExisting = false,
+}) {
   const lockDir = `${remoteDir}.lock`;
   return `
 set -uo pipefail
 
 LOCK_DIR="${lockDir}"
 WAIT_SECS=${waitSeconds}
+${
+  // Checked before the lock's mkdir -p, so a refused run leaves nothing behind.
+  requireExisting
+    ? `if [ ! -d "${remoteDir}" ]; then
+  echo "remote-test: --require-existing: no remote worktree at ${remoteDir}; refusing to create one." >&2
+  exit ${EXIT_REFUSED}
+fi`
+    : ''
+}
 
 show_holder() {
   if [ -f "$LOCK_DIR/holder" ]; then
@@ -182,10 +208,12 @@ if [ ! -d "$LOCK_DIR" ] || [ "$(cat "$LOCK_DIR/nonce" 2>/dev/null)" != "$LOCK_NO
 fi
 trap 'rm -rf "$LOCK_DIR"' EXIT INT TERM HUP
 
+${LOCKED_FETCH_FN}
+
 set -e
 if [ ! -d "$REMOTE_DIR" ]; then
   echo "==> creating remote worktree $REMOTE_DIR from $SOURCE_REPO"
-  git -C "$SOURCE_REPO" fetch --quiet origin
+  fetch_origin "$SOURCE_REPO"
   git -C "$SOURCE_REPO" worktree add --detach "$REMOTE_DIR" ${shQuote(sha)}
 fi
 cd "$REMOTE_DIR"
@@ -193,7 +221,7 @@ cd "$REMOTE_DIR"
 ${
   mode === 'git'
     ? `echo "==> git mode: fetch + detach at ${sha}"
-git fetch --quiet origin
+fetch_origin .
 git -c advice.detachedHead=false checkout --force --detach ${shQuote(sha)}`
     : `echo "==> rsync mode: using the tree rsync just pushed (local HEAD ${sha})"`
 }

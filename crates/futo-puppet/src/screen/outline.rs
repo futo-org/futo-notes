@@ -4,7 +4,7 @@
 use super::*;
 
 /// Where more of a scrolling section is, in words: `rows 7–14 of 18 · more above and below`.
-fn scroll_summary(entry: &Value) -> String {
+pub(super) fn scroll_summary(entry: &Value) -> String {
     let mut parts = Vec::new();
     let mut up = entry["up"] == json!(true);
     let mut down = entry["down"] == json!(true);

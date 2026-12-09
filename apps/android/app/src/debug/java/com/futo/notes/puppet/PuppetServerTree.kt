@@ -6,7 +6,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
+import android.widget.AdapterView
+import android.widget.TextView
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsConfiguration
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -15,6 +19,7 @@ import androidx.compose.ui.unit.roundToIntRect
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.futo.notes.puppet.PuppetServer.Binding
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -34,14 +39,37 @@ internal fun tree(anchor: View, all: List<View>, bound: Binding?): PuppetReply {
     val modal = touchModalAbove(all, null)
     val windows = all.drop(modal.coerceAtLeast(0))
     val seen = mutableListOf<PuppetContract.SeenNode>()
-    for ((index, root) in windows.flatMap(::composeRoots).withIndex()) {
-        val rootRect = root.view.screenRect()
-        walk(root.semanticsOwner.rootSemanticsNode, rootRect.topLeft, rootRect.intersect(screenRect), index, seen)
+    var index = 0
+    for (window in windows) {
+        val roots = composeRoots(window)
+        for (root in roots) {
+            val rootRect = root.view.screenRect()
+            walk(root.semanticsOwner.rootSemanticsNode, rootRect.topLeft, rootRect.intersect(screenRect), index++, seen)
+        }
+        if (roots.isEmpty() && window.isShown && isPopup(window)) walkViews(window, screenRect, index++, seen)
     }
     val rows = bound?.let { PuppetVerbs.listRows(it.navigator.currentScreen) }.orEmpty()
     val controls = bound?.let(::controlLabels) ?: JSONObject()
-    val tree = PuppetContract.tree(density(anchor), screen, seen, rows).put("controls", controls)
-    return PuppetReply(200, tree.toString())
+    val tree = PuppetContract.tree(density(anchor), screen, seen, rows)
+    if (bound != null && PuppetVerbs.verb(ACCEPT_COMPLETION, bound.navigator.currentScreen) != null) {
+        nameCompletionRows(tree.getJSONArray("nodes"))
+    }
+    return PuppetReply(200, tree.put("controls", controls).toString())
+}
+
+private const val ACCEPT_COMPLETION = "AcceptWikilinkCompletion"
+
+/**
+ * A `[[` suggestion is its note's row in the editor's menu, and picking it is one verb: named
+ * on the row (`verb`), never in `controls` by the row's label. A label is a note's title there,
+ * and a note titled "Close" took the menu's Close button's verb with it.
+ */
+internal fun nameCompletionRows(nodes: JSONArray) {
+    for (node in (0 until nodes.length()).map(nodes::getJSONObject)) {
+        if (node.getString("section") == "menu" && node.optString("id").startsWith("note:")) {
+            node.put("verb", ACCEPT_COMPLETION)
+        }
+    }
 }
 
 /**
@@ -83,6 +111,30 @@ internal fun touchModalAbove(all: List<View>, above: View?): Int {
     }
 }
 
+/**
+ * Whether a window of the app's own stacked over [above] takes a touch itself, so the
+ * activity's window never records it. With the touch's display point [at], a window that holds
+ * it: the editor's selection handles, its Cut/Copy/Paste menu, a PopupMenu. Without one, a
+ * platform popup with no Compose in it that has a button (the floating text menu, a
+ * PopupMenu): a text caret's handle is such a window too, and a touch the app never received
+ * must still read as one while it shows.
+ */
+internal fun popupCovers(all: List<View>, above: View, at: Pair<Double, Double>?): Boolean =
+    all.drop(all.indexOf(above) + 1).any { window ->
+        window.isShown && if (at != null) {
+            window.screenRect().let { rect ->
+                at.first >= rect.left && at.first < rect.right && at.second >= rect.top && at.second < rect.bottom
+            }
+        } else {
+            isPopup(window) && composeRoots(window).isEmpty() &&
+                mutableListOf<PuppetContract.SeenNode>().also { walkViews(window, window.screenRect(), 0, it) }.size > 1
+        }
+    }
+
+/** A window over the activity's own: a popup, menu or dialog, not the screen. */
+private fun isPopup(window: View) =
+    (window.layoutParams as? WindowManager.LayoutParams)?.type != WindowManager.LayoutParams.TYPE_BASE_APPLICATION
+
 /** Pre-order, each node clipped to its ancestors; an unplaced node (a list's prefetch) is not on screen. */
 private fun walk(
     node: SemanticsNode,
@@ -98,6 +150,47 @@ private fun walk(
     into.add(seen)
     for (child in node.children) walk(child, origin, rect, window, into)
     seen.end = into.size
+}
+
+/**
+ * A window with no Compose in it is a platform popup the app opened: the editor's floating
+ * text menu (Cut, Copy, Paste) or a PopupMenu (a table grip's Add above, Delete row). It has
+ * no semantics, so its views stand in: the window is a popup (its section reads `menu`), and
+ * each shown view that takes a click and reads as text, or a list's item, is a button.
+ */
+private fun walkViews(window: View, clip: IntRect, index: Int, into: MutableList<PuppetContract.SeenNode>) {
+    val windowRect = window.screenRect().intersect(clip)
+    if (windowRect.width <= 0 || windowRect.height <= 0) return
+    val popup = PuppetContract.SeenNode(SemanticsConfiguration().apply { set(SemanticsProperties.IsPopup, Unit) }, windowRect, index)
+    into.add(popup)
+    fun visit(view: View) {
+        if (!view.isShown) return
+        val rect = view.screenRect().intersect(windowRect)
+        if (rect.width <= 0 || rect.height <= 0) return
+        // A PopupMenu's rows are a list's items: the list takes the click, not the row.
+        val list = view.parent as? AdapterView<*>
+        val label = (if (list != null) texts(view).joinToString(" ") else (view as? TextView)?.text ?: view.contentDescription)
+            ?.toString()?.trim().orEmpty()
+        if ((view.isClickable || list != null) && view.isEnabled && label.isNotEmpty()) {
+            val click = if (list != null) {
+                { list.getPositionForView(view).let { list.performItemClick(view, it, list.getItemIdAtPosition(it)) } }
+            } else {
+                { view.performClick() }
+            }
+            into.add(PuppetContract.SeenNode(PuppetContract.popupControl(label, click), rect, index).also { it.end = into.size + 1 })
+            return
+        }
+        if (view is ViewGroup) for (child in 0 until view.childCount) visit(view.getChildAt(child))
+    }
+    visit(window)
+    popup.end = into.size
+}
+
+private fun texts(view: View): List<CharSequence> = when {
+    !view.isShown -> emptyList()
+    view is TextView -> listOfNotNull(view.text?.takeIf { it.isNotBlank() })
+    view is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
+    else -> emptyList()
 }
 
 private fun composeRoots(view: View): List<ViewRootForTest> = when {

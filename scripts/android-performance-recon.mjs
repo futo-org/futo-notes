@@ -233,7 +233,7 @@ function main() {
   console.log(`Reconnaissance completed: 1 passed, 0 skipped; ${out}/receipt.json`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   try {
     main();
   } catch (error) {

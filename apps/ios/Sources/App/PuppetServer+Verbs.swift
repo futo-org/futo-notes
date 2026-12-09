@@ -164,11 +164,12 @@
                     }
                     navigation.path.append(.note(target.id))
                     // Navigation already committed. The CLI settles the native surface's
-                    // ready/loading state; never return a retryable refusal after pushing it.
-                    if let refusal = await awaitEditorLoaded(for: name) {
-                        return refusal
-                    }
-                    return receipt(name, ["noteId": target.id])
+                    // ready/loading state; never return a retryable refusal after pushing it:
+                    // the CLI resends a 503, and the resent OpenNote meets the editor screen
+                    // and is refused 404 although the note opened.
+                    var reported: [String: Any] = ["noteId": target.id]
+                    if await awaitEditorLoaded(for: name) != nil { reported["loading"] = true }
+                    return receipt(name, reported)
                 default:  // OpenFolder
                     let path = try folder("path")
                     guard await rowsOnScreen().folders.contains(path) else {

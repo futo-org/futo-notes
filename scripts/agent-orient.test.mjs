@@ -48,3 +48,50 @@ it('counts each papercut ID once after union merges and keeps resolves idempoten
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+it('names a tool installed in ~/.cargo/bin that the shell PATH omits', () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'futo-orient-path-'));
+  try {
+    const home = path.join(scratch, 'home');
+    const bin = path.join(scratch, 'bin');
+    const cargoBin = path.join(home, '.cargo', 'bin');
+    fs.mkdirSync(bin);
+    fs.mkdirSync(cargoBin, { recursive: true });
+    // A PATH holding only node and git, so every probed tool is missing from it.
+    const gitPath = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+    fs.symlinkSync(process.execPath, path.join(bin, 'node'));
+    fs.symlinkSync(gitPath, path.join(bin, 'git'));
+    fs.writeFileSync(path.join(cargoBin, 'just'), '#!/bin/sh\n', { mode: 0o755 });
+    const repo = path.join(scratch, 'repo');
+    fs.mkdirSync(repo);
+    const git = (...args) => spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+    git('init', '-q');
+    git(
+      '-c',
+      'user.name=T',
+      '-c',
+      'user.email=t@example.com',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'i',
+    );
+    const orient = (...args) =>
+      spawnSync(
+        process.execPath,
+        [fileURLToPath(new URL('./agent-orient.mjs', import.meta.url)), '--base', 'HEAD', ...args],
+        { cwd: repo, encoding: 'utf8', env: { ...process.env, HOME: home, PATH: bin } },
+      );
+
+    const json = orient('--json');
+    expect(json.status, json.stderr).toBe(0);
+    const data = JSON.parse(json.stdout);
+    expect(data.tools.just).toBeNull();
+    expect(data.toolsOffPath).toEqual({ just: path.join(cargoBin, 'just') });
+    const text = orient().stdout;
+    expect(text).toContain(`NOT ON PATH but installed: just=${path.join(cargoBin, 'just')}`);
+    expect(text).toContain(`export PATH="${cargoBin}:$PATH"`);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});

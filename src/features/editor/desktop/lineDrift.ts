@@ -32,13 +32,20 @@ function describeLine(line: Line | undefined): string {
 
 /** The first line whose text, offsets, block (a code line's place and gutter width included),
  *  formats, atoms or gaps differ between `shown` and `read`
- *  (the engine's full projection, `LineModel.from`), described; null when all agree. */
-export function lineModelDrift(shown: readonly Line[], read: readonly Line[]): string | null {
+ *  (the engine's projection, `LineModel.from`), described; null when all agree. Both may be the
+ *  note's lines from index `first` on, not all of them. */
+export function lineModelDrift(
+  shown: readonly Line[],
+  read: readonly Line[],
+  first = 0,
+): string | null {
   const count = Math.max(shown.length, read.length);
   for (let index = 0; index < count; index++) {
     const page = describeLine(shown[index]);
     const engine = describeLine(read[index]);
-    if (page !== engine) return `line ${index + 1}: the page has ${page}, the engine ${engine}`;
+    if (page !== engine) {
+      return `line ${first + index + 1}: the page has ${page}, the engine ${engine}`;
+    }
   }
   return null;
 }

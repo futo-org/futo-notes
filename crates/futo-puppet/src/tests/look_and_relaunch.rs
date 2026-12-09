@@ -12,6 +12,36 @@ fn relaunch_on_desktop_is_refused_with_what_to_do() {
     assert!(error.contains("just tauri-dev"), "{error}");
 }
 
+/// `am` reports on stdout: a failed start says what it printed, and an app an instrumentation
+/// run uninstalled says how to put it back.
+#[test]
+fn a_failed_am_start_names_the_missing_app_and_its_launch_command() {
+    let stdout = b"Starting: Intent { cmp=com.futo.notes.dev/com.futo.notes.MainActivity }\nError type 3\nError: Activity class {com.futo.notes.dev/com.futo.notes.MainActivity} does not exist.\n";
+    let error = failure_text(stdout, b"");
+    assert!(error.contains("does not exist"), "{error}");
+    assert_eq!(failure_text(b"out", b" err \n"), "err");
+    let message = am_start_failed("emulator-5554", &error);
+    assert!(
+        message.contains("ANDROID_SERIAL=emulator-5554 just android-native"),
+        "{message}"
+    );
+    assert_eq!(
+        am_start_failed("emulator-5554", "boom"),
+        "adb am start: boom"
+    );
+}
+
+/// A relaunch keeps a debug app on the hosted server `FUTO_HOSTED_SERVER` names.
+#[test]
+fn an_android_launch_carries_the_hosted_server_when_one_is_set() {
+    assert_eq!(
+        hosted_server_extra(Some("http://10.0.2.2:3108".into())),
+        ["--es", "futo_hosted_server", "http://10.0.2.2:3108"]
+    );
+    assert!(hosted_server_extra(Some(" ".into())).is_empty());
+    assert!(hosted_server_extra(None).is_empty());
+}
+
 /// A read the app cannot answer yet (Android's `notes` while its first-run screen has no vault)
 /// prints its refusal where its line goes, and `look` reads the rest.
 #[test]

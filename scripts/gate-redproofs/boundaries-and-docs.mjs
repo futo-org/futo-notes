@@ -133,7 +133,8 @@ export const BOUNDARIES_AND_DOCS_PROOFS = [
     seeded: 'imported a missing justfile',
     claim: 'a failed just metadata command must fail the gate rather than skip recipe validation',
     inject: (wt) => seed.append(wt, 'justfile', "\nimport 'redproof-sentinel-missing.just'\n"),
-    expect: ['redproof-sentinel-missing.just', 'Could not find source file for import'],
+    // just 1.42 capitalises "Could not find", 1.58 does not: match the words both share.
+    expect: ['redproof-sentinel-missing.just', 'source file for import'],
     fix: 'readJustCommands() must propagate just parsing failures; never fall back to an empty recipe list.',
   },
   {

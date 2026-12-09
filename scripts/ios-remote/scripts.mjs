@@ -15,7 +15,13 @@ export function shellPath(value) {
 
 export function macEnvironment(pin) {
   if (!/^\d+\.\d+\.\d+$/.test(pin)) throw new Error('Invalid Node version pin');
-  return `export PATH="$HOME/.nvm/versions/node/v${pin}/bin:/opt/homebrew/bin:$HOME/.cargo/bin:$HOME/bin:$PATH"\n`;
+  // `just setup ios` installs the pin with fnm (XDG layout; older fnm used
+  // Application Support); nvm installs predate it. An ssh command reads no profile.
+  const node = ['${FNM_DIR:-$HOME/.local/share/fnm}', '$HOME/Library/Application Support/fnm'].map(
+    (dir) => `${dir}/node-versions/v${pin}/installation/bin`,
+  );
+  node.push(`$HOME/.nvm/versions/node/v${pin}/bin`);
+  return `export PATH="${node.join(':')}:/opt/homebrew/bin:$HOME/.cargo/bin:$HOME/bin:$PATH"\n`;
 }
 
 export function preflightScript({ pin, repo, id, spaceSource, minFreeGiB }) {
@@ -86,7 +92,7 @@ ${bundle ? 'git -C "$SOURCE_REPO" fetch --quiet "$RUN_DIR/source.bundle" HEAD' :
 git -C "$SOURCE_REPO" cat-file -e ${shQuote(`${sha}^{commit}`)}
 if [ ! -e "$REMOTE_DIR" ]; then
   node "$RUN_DIR/space.mjs" "$SOURCE_REPO/target"
-  (cd "$SOURCE_REPO" && just wt new ${shQuote(`remote-ios-${id}`)} --branch "remote-ios/${id}-$(basename "$RUN_DIR")" --base ${shQuote(sha)} --no-install --no-target)
+  (cd "$SOURCE_REPO" && just wt new ${shQuote(`remote-ios-${id}`)} --branch "remote-ios/${id}-$(basename "$RUN_DIR")" --base ${shQuote(sha)} --no-install --no-target --share-slot)
   OWNER=$(git -C "$REMOTE_DIR" rev-parse --git-path futo-ios-remote-owner)
   case "$OWNER" in /*) ;; *) OWNER="$REMOTE_DIR/$OWNER" ;; esac
   printf '%s\n' ${shQuote(id)} > "$OWNER"

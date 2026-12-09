@@ -2,11 +2,10 @@
  * `show {"text"}` and where a point lands, in the engine's display offsets (UTF-16), with the
  * same names as the other editors' reads. The selection is the engine's. */
 import { pointInLine, withMeasuringRange } from '$features/editor/desktop/lineElements';
-import { drawnLineDrift, lineModelDrift } from '$features/editor/desktop/lineDrift';
-import { LineModel } from '$features/editor/desktop/lineModel';
 import { scrollerOf } from '$features/editor/desktop/paneScroll';
 import type { EditorView } from '$features/editor/desktop/view';
 import { clipboardText } from './puppetClipboard';
+import { drawnDrift } from './puppetDrift';
 import { puppetPicturesOf } from './puppetPictures';
 import {
   editorOnScreen,
@@ -42,26 +41,6 @@ export function textEditorPositionAt(
   return { pos: offset, ...lineAndColumn(view, offset) };
 }
 
-/** The indices `from` to `to` of the line elements the window shows. */
-function elementsOnScreen(view: EditorView): [number, number] {
-  const onScreen = textLinesOnScreen(view);
-  return onScreen ? [onScreen.first - 1, onScreen.last] : [0, 0];
-}
-
-/** Why the page does not draw the engine's reading of the note, or null: its lines against the
- *  engine's whole projection, then the line elements on screen against a fresh draw of their
- *  lines (an input method's composition leads while it lasts). */
-function drawnDrift(view: EditorView): string | null {
-  const engine = view.currentEngine();
-  const model = view.lineModel();
-  if (!engine || !model) return null;
-  const read = LineModel.from(engine.projectAll()).lines;
-  view.typedWikilink.leaveOutOf(read);
-  const lines = lineModelDrift(model.lines, read);
-  if (lines || view.isComposing()) return lines;
-  return drawnLineDrift(view.lineElements(), model.lines, ...elementsOnScreen(view));
-}
-
 const DRIFT_ERROR = 'drawn lines differ from the engine';
 
 /** Why the page's selection is not the engine's, or null while they agree. An input
@@ -76,16 +55,20 @@ function selectionMismatch(view: EditorView): string | null {
   return `the page selects ${start}..${end}, the engine ${engine.start}..${engine.end}`;
 }
 
-/** `state`'s `error`: what the page shows that the engine does not. */
-function viewErrors(view: EditorView): { error: string } | undefined {
+/** `state`'s `error`: what the page shows that the engine does not; `errorScope`: the lines
+ *  of a large note it did not check, and why. */
+function viewErrors(view: EditorView): { error?: string; errorScope?: string } {
   const mismatch = selectionMismatch(view);
-  const drift = drawnDrift(view);
+  const { drift, bounded } = drawnDrift(view);
   const errors = [
     // The engine's selection is the one the editor shows; the page's must be the same.
     mismatch && `selection mismatch: ${mismatch}`,
     drift && `${DRIFT_ERROR}: ${drift}`,
   ].filter((error) => !!error);
-  return errors.length > 0 ? { error: errors.join('; ') } : undefined;
+  return {
+    ...(errors.length > 0 && { error: errors.join('; ') }),
+    ...(bounded && { errorScope: bounded }),
+  };
 }
 
 /** The display text between two offsets, `\r` kept where a line has one. */
@@ -98,7 +81,7 @@ export function displayTextBetween(view: EditorView, from: number, to: number): 
 }
 
 /** The editor's part of `state`. A receipt's copy leaves out the drift check (`error`), which
- *  projects the whole note again: a verb before typed keys would leave that garbage to them. */
+ *  projects the note again: a verb before typed keys would leave that garbage to them. */
 export function textEditorState(
   options: { checked: boolean } = { checked: true },
 ): Record<string, unknown> {
@@ -174,13 +157,14 @@ export function textEditorLinesOnScreen(): Record<string, unknown>[] {
 }
 
 /** `doc {"line":N}`: one line on screen, piece by piece. */
-function textEditorDocLine(view: EditorView, number: number): PuppetOutcome {
+function textEditorDocLine(view: EditorView, number: number, checked?: string): PuppetOutcome {
   const line = textLineOnScreen(view, number);
   if (isPuppetOutcome(line)) return line;
   const element = view.lineElements()[number - 1];
   return ok({
     docVersion: docVersionOfView(view),
     line: number,
+    ...(checked && { checked }),
     at: line.start,
     end: line.start + line.text.length,
     kind: kindsOf(view.displayLines())[number - 1],
@@ -197,15 +181,16 @@ export function textEditorDoc(args: Args): PuppetOutcome {
   const view = mountedTextEditor();
   if (isPuppetOutcome(view)) return view;
   // Lines read from the page are only worth having while they are the engine's.
-  const drift = drawnDrift(view);
+  const { drift, bounded } = drawnDrift(view);
   if (drift) return refuse(500, `${DRIFT_ERROR}: ${drift}`);
-  if (typeof args.line === 'number') return textEditorDocLine(view, args.line);
+  if (typeof args.line === 'number') return textEditorDocLine(view, args.line, bounded);
   const lines = view.displayLines();
   const onScreen = textLinesOnScreen(view);
   return ok({
     docVersion: docVersionOfView(view),
     onScreen,
     more: onScreen ? { above: onScreen.first > 1, below: onScreen.last < lines.length } : null,
+    ...(bounded && { checked: bounded }),
     lines: docLines(view, 0, lines.length),
     source: puppetProviders.textEditor?.source() ?? null,
   });
