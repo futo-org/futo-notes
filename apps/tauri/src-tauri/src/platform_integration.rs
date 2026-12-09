@@ -25,7 +25,7 @@ pub(crate) fn prepare_process() {
     #[cfg(target_os = "linux")]
     {
         let has_nvidia_gpu = linux_has_nvidia_gpu();
-        configure_linux_display_backend(has_nvidia_gpu);
+        configure_linux_display_backend();
         // Before the scale check, which can leave a thread running and restarts the process.
         no_avx_cpu::avoid_webkit_avx_crash();
         xwayland_scale::correct_xwayland_scale();
@@ -210,31 +210,21 @@ fn linux_has_nvidia_gpu() -> bool {
         .unwrap_or(false)
 }
 
-/// GTK backend order when the user has not chosen one. X11 first, so a Wayland session runs the
-/// app under XWayland, then Wayland for a session with no X server. WebKitGTK is GTK3, which on
-/// Wayland renders only at whole-number scales: at a 1.6x display it draws at 2x and the
-/// compositor shrinks the window, softening every glyph edge. Under XWayland (KDE "apply scaling
-/// themselves") it draws at the true scale.
-///
-/// With an NVIDIA GPU, Wayland first, as deb and rpm installs ran before 2.0.0. Under XWayland
-/// on NVIDIA the window stayed blank: reported on Kubuntu 24.04 (GitHub #67), and reproduced
-/// with WebKitGTK's GPU renderer on both XWayland 23.2 (Kubuntu 24.04's) and a current one,
-/// while native Wayland drew the same build. A blurry fractional scale beats an empty window.
+/// GTK backend order when the user has not chosen one: native Wayland, then X11 for a session
+/// with no Wayland compositor, as before 2.0.0. 2.0.0 tried X11 first, so a Wayland session ran
+/// the app under XWayland, for text that stays sharp at fractional scales on KDE (WebKitGTK is
+/// GTK3, which on Wayland draws only at whole-number scales). Under XWayland the window stayed
+/// blank on NVIDIA (GitHub #67) and COSMIC drew its own title bar over the app's (GitHub #70).
+/// `GDK_BACKEND=x11` still runs XWayland, with the scale correction in `xwayland_scale`.
 ///
 /// The AppImage launch hook leaves the choice to this (`scripts/patch-appimage.mjs`).
-#[cfg(any(test, target_os = "linux"))]
-fn linux_default_gdk_backend(has_nvidia_gpu: bool) -> &'static str {
-    if has_nvidia_gpu {
-        "wayland,x11"
-    } else {
-        "x11,wayland"
-    }
-}
+#[cfg(target_os = "linux")]
+const DEFAULT_GDK_BACKEND: &str = "wayland,x11";
 
 #[cfg(target_os = "linux")]
-fn configure_linux_display_backend(has_nvidia_gpu: bool) {
+fn configure_linux_display_backend() {
     if std::env::var_os("GDK_BACKEND").is_none() {
-        std::env::set_var("GDK_BACKEND", linux_default_gdk_backend(has_nvidia_gpu));
+        std::env::set_var("GDK_BACKEND", DEFAULT_GDK_BACKEND);
     }
 }
 
@@ -244,7 +234,7 @@ fn configure_linux_display_backend(has_nvidia_gpu: bool) {
 /// the config, not on the built window, because on native Wayland only a window built
 /// undecorated is one KDE leaves bare: tao gives it an empty GTK titlebar, which tells the
 /// compositor the client draws its own frame. `set_decorations(false)` on a built window only
-/// hides GTK's, so KWin kept its titlebar above the app's controls (two bars, NVIDIA default).
+/// hides GTK's, so KWin kept its titlebar above the app's controls (two bars).
 ///
 /// Under X11 GTK sizes windows in screen pixels, while the page's CSS pixels grow with the
 /// desktop's font DPI (or the XWayland correction's `GDK_DPI_SCALE`). The configured window
@@ -397,13 +387,6 @@ mod tests {
         assert!(!has_nvidia_kernel_module(
             "nvidia_uvm 1 0 - Live 0x0\nnouveau 2 1 - Live 0x0\n"
         ));
-    }
-
-    #[test]
-    fn nvidia_keeps_native_wayland_first() {
-        // GitHub #67: under XWayland on NVIDIA the window stayed blank.
-        assert_eq!(linux_default_gdk_backend(true), "wayland,x11");
-        assert_eq!(linux_default_gdk_backend(false), "x11,wayland");
     }
 
     #[test]

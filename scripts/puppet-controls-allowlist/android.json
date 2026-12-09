@@ -85,7 +85,8 @@
     "android:AcceptWikilinkCompletion": "Existing-note candidate rows are labelled with engine-delivered user titles and paths, not authored catalog text; the verb accepts their noteId through the same handler.",
     "android:ChooseRegion": "a region row, labelled by the server's region name (counted under computed); picks it for the permanent-choice confirmation",
     "android:DebugSignIn": "debug builds only: finishes a sign-in through the test stack's mock identity provider, which stands in for the Custom Tab Puppet cannot reach; no control exists",
-    "android:OpenAgent": "an agent row on Devices & access, labelled by the agent's own name (counted under computed); futo-puppet passes name= or sessionId="
+    "android:OpenAgent": "an agent row on Devices & access, labelled by the agent's own name (counted under computed); futo-puppet passes name= or sessionId=",
+    "android:SetTableSize": "the table size picker's grid, one drag surface with no control per cell"
   },
   "unclaimed": {
     "android:notes.actions.share": "hands the note to the OS share sheet; the app does nothing more",

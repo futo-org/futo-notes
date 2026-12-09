@@ -59,7 +59,8 @@
   place for existing taskbar pins. →
   linux/futo-notes-tauri.desktop, tauri.conf.json, linux-packaging.test.mjs
 - The AppImage's launch hook moves `XDG_ACTIVATION_TOKEN` into `DESKTOP_STARTUP_ID`
-  when that is unset, and unsets the token, so the XWayland window ends the
+  when that is unset, and unsets the token, so a window under XWayland
+  (`GDK_BACKEND=x11`; the default through 2.0.6 with no NVIDIA GPU) ends the
   desktop's launch and the dock shows it with its icon at once; an in-app restart
   inherits no spent id, except the one that updates from 2.0.5 or earlier. GNOME
   sets both to the same value, AppImageLauncher drops `DESKTOP_STARTUP_ID` before
@@ -99,6 +100,12 @@
 - Window size, position, maximized and fullscreen state persist across launches,
   validated against the attached monitors so an unplugged display cannot strand
   the window off-screen. → application.rs (tauri-plugin-window-state)
+
+  > **Gap:** _(Linux)_ on native Wayland, the default on a Wayland session, the
+  > saved position is not restored: Wayland gives an app no request that places
+  > its own window, so the compositor chooses where it opens. Read from the
+  > protocol, not measured on a desktop.
+
 - The window cannot be resized below 720×600: the default sidebar plus a usable
   editor, with room for the 600px Settings dialog and its margins, and no
   wider than half of a 1440pt screen. A smaller size saved before the minimum

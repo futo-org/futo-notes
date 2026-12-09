@@ -34,16 +34,18 @@ FUTO Notes enables this workaround automatically when it detects an NVIDIA GPU. 
 `WEBKIT_DISABLE_DMABUF_RENDERER` environment value always takes precedence. To test or force the
 GPU path despite NVIDIA detection, launch with `FUTO_NOTES_SOFTWARE_RENDER=0`.
 
-On a Wayland session FUTO Notes runs under XWayland, where text stays sharp at fractional display
-scales, except with an NVIDIA GPU, where XWayland can leave the window blank and the app runs on
-native Wayland. If the window is blank or stops updating on a Wayland session, run it on native
-Wayland:
+On a Wayland session FUTO Notes runs on native Wayland. At a fractional display scale (1.25×,
+1.6×) text there can look slightly soft, because WebKitGTK on Wayland draws only at whole-number
+scales. Running it under XWayland can draw sharper text on desktops that let X11 apps scale
+themselves (KDE's "apply scaling themselves"):
 
 ```bash
-GDK_BACKEND=wayland futo-notes-tauri
+GDK_BACKEND=x11 futo-notes-tauri
 ```
 
-`GDK_BACKEND=x11` runs it under XWayland.
+Under XWayland the window can stay blank on NVIDIA GPUs, and some desktops (COSMIC) draw their own
+title bar above the app's. Versions 2.0.0 through 2.0.6 ran under XWayland by default; if the
+window is blank or stops updating on one of those, run it with `GDK_BACKEND=wayland` instead.
 
 If a note's tab opens but its content never loads and the window stops responding, and the
 terminal shows `the web process ended (Crashed)`, check whether the CPU has AVX:

@@ -632,6 +632,28 @@
         "addColumnRight": "Add to right",
         "deleteColumn": "Delete column",
         "deleteTable": "Delete table"
+      },
+      "tablePicker": {
+        "add": "Add",
+        "rows": {
+          "plural": "count",
+          "variants": {
+            "one": "row",
+            "other": "rows"
+          }
+        },
+        "columns": {
+          "plural": "count",
+          "variants": {
+            "one": "column",
+            "other": "columns"
+          }
+        },
+        "size": "Table size",
+        "addRow": "Add row",
+        "removeRow": "Remove row",
+        "addColumn": "Add column",
+        "removeColumn": "Remove column"
       }
     },
     "sync": {
