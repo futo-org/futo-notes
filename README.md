@@ -2,6 +2,8 @@
 
 FUTO Notes is an offline-first markdown notes app with optional E2EE sync. The app is built to be simple, performant, and intelligent. Your notes app shouldn't get in the way of what you actually want to accomplish. FUTO Notes isn't a place to garden, it's a place to think and remember.
 
+Follow [FUTO Notes on Harbor](https://harbor.social/a1a7b96b2d380ac84667201e63c4d2ee8a50eef371be4390500856db42645ae1).
+
 ## Sync Server
 
 The sync server lives in a separate repo:
