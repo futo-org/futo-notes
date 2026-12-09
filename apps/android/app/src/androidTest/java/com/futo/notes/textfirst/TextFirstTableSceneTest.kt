@@ -189,6 +189,31 @@ class TextFirstTableSceneTest {
         assertEquals(before, readOnMainThread { view.text.toString() })
     }
 
+    /**
+     * A typed `|`, Tab and Enter each move the open field to another cell while the keyboard keeps sending keys: none
+     * is lost. The field stays on one live connection; a restart there dropped the keys sent until the keyboard
+     * rebound (v2.0.5/v2.0.6 RC on Gboard: "Red | green apples" saved as `| Red | greeapples |`).
+     */
+    @Test
+    fun keysTypedRightAfterTheFieldMovesToAnotherCellAllLand() = TestKeyboard.use { keyboard ->
+        compose.withTextFirstScreen(
+            "| Name | Owner |\n| - | - |\n|  | two |\n\n" + "ordinary note text ".repeat(10) + "\n",
+            nativeTheme = tableSceneTheme,
+        ) { view, _ ->
+            val scene = TableCellScene(view, compose.activity) { action -> compose.runOnUiThread(action) }
+            compose.runOnUiThread { view.revealRange(0, 0) }
+            scene.tap(scene.pointAt("two", 0))
+            compose.waitUntil(10_000) { scene.field()?.let { it.isFocused && it.placementTarget(view)?.column == 0 } == true }
+            val (x, y, z) = listOf("x", "y", "z").map { it.repeat(60) }
+            // The first `|` leaves an empty cell for an empty one: the field's text and caret do not change.
+            keyboard.type("|Red |$x\t$y\n$z", android.view.inputmethod.EditorInfo.IME_ACTION_NONE)
+            fun rows() = readOnMainThread { view.text.toString() }.lines().filter { it.startsWith("|") }.drop(2)
+            val expected = listOf("| |Red |$x | two$y |", "|  |  |  | $z |")
+            runCatching { compose.waitUntil(10_000) { rows() == expected } }
+            assertEquals("every key typed across the cell moves lands", expected, rows())
+        }
+    }
+
     @Test fun closingPlainNoteFindDismissesTheQueryKeyboard() = findCloseKeyboard(cell = false)
     @Test fun closingCellFindDismissesTheQueryKeyboard() = findCloseKeyboard(cell = true)
     @Test fun closingFindKeepsTheCellsOwnKeyboard() = findCloseKeyboard(cell = true, cellFocus = true)
