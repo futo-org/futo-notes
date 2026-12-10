@@ -1,5 +1,6 @@
 //! The seam tests: `AgentSession` against a real temp vault and a scripted
 //! stand-in for OpenRouter.
+#[allow(dead_code)]
 mod common;
 
 use std::future::Future;

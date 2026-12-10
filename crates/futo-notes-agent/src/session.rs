@@ -15,6 +15,13 @@ pub trait AgentListener: Send + Sync {
     /// Called on an agent runtime worker, in event order, never while the session's
     /// state lock is held. Must not block.
     fn on_event(&self, event: AgentEvent);
+
+    /// Called once before an approved proposal changes the vault, with the conversation as
+    /// it stands then (applying), on a blocking thread, never while the state lock is held.
+    /// Write it where the conversation is kept and return once it is written: if the app
+    /// dies mid-apply, reopening this snapshot finds what landed and keeps its undo. Must
+    /// not call back into the session.
+    fn save_before_apply(&self, conversation_id: String, conversation_json: String);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +40,7 @@ pub struct AgentSession {
 
 pub(crate) struct Inner {
     pub(crate) store: Arc<LocalNoteStore>,
+    pub(crate) listener: Arc<dyn AgentListener>,
     runtime: tokio::runtime::Handle,
     pub(crate) client: OnceLock<reqwest::Client>,
     state: Mutex<State>,
@@ -83,30 +91,20 @@ impl State {
         }
     }
 
-    /// Decides the pending proposal: fills its slot with `result`, sets `status`, emits
-    /// `ToolCallFinished` and commits the batch. False when nothing is pending.
+    /// Decides the pending proposal (`Conversation::decide`) and emits `ToolCallFinished`.
+    /// False when nothing is pending.
     pub(crate) fn decide(&mut self, status: ProposalStatus, result: String) -> bool {
-        let Some(mut pending) = self.conv.pending.take() else {
+        let Some(call_id) = self.conv.decide(status, &result) else {
             return false;
         };
-        let call_id = self
-            .conv
-            .record_mut(&pending.proposal_id)
-            .map(|record| record.call_id.clone())
-            .unwrap_or_default();
-        if let Some(at) = pending.call_ids.iter().position(|id| *id == call_id) {
-            pending.results[at] = Some(result.clone());
-        }
-        self.conv.set_proposal_status(&pending.proposal_id, status);
-        self.conv.set_tool_result(&call_id, &result);
         self.emit(AgentEvent::ToolCallFinished { call_id, result });
-        self.conv.commit_batch(&pending.call_ids, pending.results);
         true
     }
 }
 
 impl AgentSession {
     /// Shares `store` (the shell's own engine instance). Run tasks are spawned on `runtime`.
+    /// Blocking only for a conversation saved mid-apply, whose proposal's notes it reads.
     pub fn open(
         store: Arc<LocalNoteStore>,
         conversation: Conversation,
@@ -114,11 +112,13 @@ impl AgentSession {
         runtime: tokio::runtime::Handle,
     ) -> Self {
         let mut conv = conversation;
+        conv.recover_apply(&store);
         conv.repair();
         let (events, mut queue) = mpsc::unbounded_channel::<AgentEvent>();
+        let emitter = listener.clone();
         runtime.spawn(async move {
             while let Some(event) = queue.recv().await {
-                listener.on_event(event);
+                emitter.on_event(event);
             }
         });
         let state = State {
@@ -132,6 +132,7 @@ impl AgentSession {
         Self {
             inner: Arc::new(Inner {
                 store,
+                listener,
                 runtime,
                 client: OnceLock::new(),
                 state: Mutex::new(state),

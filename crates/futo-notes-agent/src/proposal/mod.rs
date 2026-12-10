@@ -6,9 +6,11 @@ use crate::{OperationKind, OperationView, ProposalView, UndoReport};
 
 mod apply;
 mod diff;
+mod recover;
 mod validate;
 
 pub(crate) use apply::{apply, undo};
+pub(crate) use recover::recover;
 pub(crate) use validate::validate;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

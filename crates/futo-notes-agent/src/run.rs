@@ -259,16 +259,18 @@ async fn call_tool(
 
 /// The approve continuation: apply the pending proposal, record it, then continue or stop.
 async fn apply(inner: &Arc<Inner>) -> Flow {
-    let proposal = {
+    let (proposal, conversation_id, snapshot) = {
         let mut st = inner.lock();
         let pending_id = st.conv.pending.as_ref().map(|p| p.proposal_id.clone());
         match pending_id.and_then(|id| st.conv.record_mut(&id).map(|r| r.proposal.clone())) {
-            Some(proposal) => proposal,
+            Some(proposal) => (proposal, st.conv.id.clone(), st.conv.to_json()),
             None => return fail(&mut st, None, other("no proposal is waiting for approval")),
         }
     };
-    let store = inner.store.clone();
+    let (store, listener) = (inner.store.clone(), inner.listener.clone());
     let task = tokio::task::spawn_blocking(move || {
+        // Durable before the first change lands: a kill mid-apply reopens from this.
+        listener.save_before_apply(conversation_id, snapshot);
         let applied = proposal::apply(&store, &proposal);
         (proposal.id, applied)
     });
@@ -477,6 +479,7 @@ impl Drop for Guard {
         if st.run.as_ref().is_none_or(|run| run.id != self.id) {
             return;
         }
+        st.conv.recover_apply(&self.inner.store);
         st.conv.repair();
         let failure = other("the agent stopped unexpectedly");
         st.conv

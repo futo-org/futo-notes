@@ -104,7 +104,7 @@ fn undo_step(
 }
 
 /// What the agent has now seen of the notes an applied step touched (None = forget).
-fn seen_updates(step: &UndoStep) -> Vec<(String, Option<String>)> {
+pub(super) fn seen_updates(step: &UndoStep) -> Vec<(String, Option<String>)> {
     match step.clone() {
         UndoStep::Created { id, after } | UndoStep::Edited { id, after, .. } => {
             vec![(id, Some(after))]
@@ -118,7 +118,7 @@ fn seen_updates(step: &UndoStep) -> Vec<(String, Option<String>)> {
 /// and moves, each group in the model's order. A rename rewrites backlinks in other notes,
 /// which would fail the exact-text guard of a later edit or delete of one of them. Undo runs
 /// in reverse, so the reverse rename restores those links before the content steps are checked.
-fn apply_order(ops: &[Operation]) -> Vec<(usize, &Operation)> {
+pub(super) fn apply_order(ops: &[Operation]) -> Vec<(usize, &Operation)> {
     let is_rename =
         |op: &&Operation| matches!(op, Operation::Rename { .. } | Operation::Move { .. });
     let (renames, content): (Vec<_>, Vec<_>) =

@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
+use futo_notes_store::LocalNoteStore;
 use serde::{Deserialize, Serialize};
 
 use crate::openrouter::Message;
-use crate::proposal::{Proposal, UndoRecord};
+use crate::proposal::{self, Proposal, UndoRecord};
 use crate::{AgentError, Phase, ProposalStatus, ReplyEnd, TranscriptItem};
 
 pub const CONVERSATION_VERSION: u32 = 1;
@@ -73,13 +74,12 @@ impl Conversation {
         }
     }
 
-    /// InvalidConversation if version != 1. A snapshot taken mid-run is repaired.
+    /// InvalidConversation if version != 1. A snapshot taken mid-run is repaired when a
+    /// session opens it, which first settles an interrupted apply against the vault.
     pub fn from_json(json: &str) -> Result<Self, AgentError> {
         let value: serde_json::Value = serde_json::from_str(json).map_err(invalid)?;
         check_version(value.get("version").and_then(serde_json::Value::as_u64))?;
-        let mut conversation: Self = serde_json::from_value(value).map_err(invalid)?;
-        conversation.repair();
-        Ok(conversation)
+        serde_json::from_value(value).map_err(invalid)
     }
 
     pub fn to_json(&self) -> String {
@@ -164,13 +164,67 @@ impl Conversation {
         }
     }
 
+    /// Decides the pending proposal: fills its slot with `result`, sets `status` and commits
+    /// the batch. Returns the proposal's call id, None when nothing is pending.
+    pub(crate) fn decide(&mut self, status: ProposalStatus, result: &str) -> Option<String> {
+        let mut pending = self.pending.take()?;
+        let call_id = self
+            .record_mut(&pending.proposal_id)
+            .map(|record| record.call_id.clone())
+            .unwrap_or_default();
+        if let Some(at) = pending.call_ids.iter().position(|id| *id == call_id) {
+            pending.results[at] = Some(result.to_owned());
+        }
+        self.set_proposal_status(&pending.proposal_id, status);
+        self.set_tool_result(&call_id, result);
+        self.commit_batch(&pending.call_ids, pending.results);
+        Some(call_id)
+    }
+
+    /// A snapshot saved while a proposal was applying (the app was killed or crashed
+    /// mid-apply): the vault says what landed. The landed operations are recorded as applied,
+    /// with their undo, and the run ends. When nothing landed, `repair` leaves the proposal
+    /// waiting for approval again. Blocking (reads the proposal's notes).
+    pub(crate) fn recover_apply(&mut self, store: &LocalNoteStore) {
+        if self.phase != Phase::Applying {
+            return;
+        }
+        let Some(id) = self.pending.as_ref().map(|p| p.proposal_id.clone()) else {
+            return;
+        };
+        let Some(record) = self.record_mut(&id) else {
+            return;
+        };
+        let Some(found) = proposal::recover(store, &record.proposal) else {
+            return;
+        };
+        record.undo = (!found.undo.steps.is_empty()).then_some(found.undo);
+        for (note, text) in found.seen {
+            match text {
+                Some(text) => self.seen.insert(note, text),
+                None => self.seen.remove(&note),
+            };
+        }
+        let status = ProposalStatus::Applied {
+            applied: found.applied,
+            total: found.total,
+            failure: found.failure,
+        };
+        self.decide(status, &found.tool_result);
+        self.transcript
+            .push(TranscriptItem::Notice { text: found.notice });
+        self.phase = Phase::Idle;
+        self.touch();
+    }
+
     pub(crate) fn record_mut(&mut self, proposal_id: &str) -> Option<&mut ProposalRecord> {
         self.proposals
             .iter_mut()
             .find(|record| record.proposal.id == proposal_id)
     }
 
-    /// Makes a snapshot taken in any phase resumable: Applying waits for approval again;
+    /// Makes a snapshot taken in any phase resumable: Applying (after `recover_apply` found
+    /// nothing landed) waits for approval again;
     /// Running ends with every open tool call answered as cancelled.
     pub(crate) fn repair(&mut self) {
         match self.phase {

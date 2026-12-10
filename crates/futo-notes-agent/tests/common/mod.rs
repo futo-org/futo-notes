@@ -230,6 +230,8 @@ pub fn note_on_disk(root: &Path, id: &str) -> Option<String> {
 pub struct Recorder {
     events: Mutex<Vec<AgentEvent>>,
     notify: Notify,
+    /// What a shell would have on disk: every save-before-apply JSON, in order.
+    saved: Mutex<Vec<String>>,
 }
 
 impl AgentListener for Recorder {
@@ -237,11 +239,19 @@ impl AgentListener for Recorder {
         self.events.lock().unwrap().push(event);
         self.notify.notify_one();
     }
+
+    fn save_before_apply(&self, _conversation_id: String, conversation_json: String) {
+        self.saved.lock().unwrap().push(conversation_json);
+    }
 }
 
 impl Recorder {
     pub fn all(&self) -> Vec<AgentEvent> {
         self.events.lock().unwrap().clone()
+    }
+
+    pub fn saved(&self) -> Vec<String> {
+        self.saved.lock().unwrap().clone()
     }
 
     /// The `n`th (1-based) event matching `pred`, waiting for it if needed.
