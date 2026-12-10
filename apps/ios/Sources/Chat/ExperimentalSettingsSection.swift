@@ -29,6 +29,7 @@ struct ExperimentalSettingsSection: View {
                 if let failure {
                     Text(failure).font(.footnote).foregroundStyle(.red)
                 }
+                SpeechModelRows()
             }
         }
     }

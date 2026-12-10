@@ -204,6 +204,7 @@ private struct ChatScreen: View {
                 )
                 .lineLimit(1...6)
                 .textFieldStyle(.roundedBorder)
+                MicButton(text: $model.draft)
                 if model.working {
                     Button {
                         model.stop()
