@@ -10,6 +10,12 @@ struct SpeechModelRows: View {
         switch store.state {
         case .absent, .failed:
             Button("Download (about 480 MB)") { store.download() }
+            // A failed or interrupted download leaves files behind.
+            if store.hasFiles {
+                Button("Delete speech model", role: .destructive) {
+                    Task { await store.delete() }
+                }
+            }
         case .downloading:
             ProgressView()
         case .ready:

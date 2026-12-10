@@ -16,6 +16,7 @@ final class SpeechModelStore: ObservableObject {
     }
 
     @Published private(set) var state: State
+    private var progress = SpeechDownloadProgress()
 
     /// The last path component must be the model's repo folder name (FluidAudio derives paths from it).
     nonisolated static var modelDirectory: URL { root.appendingPathComponent("parakeet-tdt-0.6b-v3-coreml", isDirectory: true) }
@@ -34,6 +35,7 @@ final class SpeechModelStore: ObservableObject {
 
     func download() {
         guard !isDownloading else { return }
+        progress = SpeechDownloadProgress()
         state = .downloading(fraction: nil, phase: "Preparing")
         UIApplication.shared.isIdleTimerDisabled = true
         Task {
@@ -63,6 +65,12 @@ final class SpeechModelStore: ObservableObject {
         state = .absent
     }
 
+    /// Whether anything is on disk, including the leftovers of a failed or interrupted download.
+    var hasFiles: Bool {
+        let names = try? FileManager.default.contentsOfDirectory(atPath: Self.root.path)
+        return !(names ?? []).isEmpty
+    }
+
     /// Bytes the model occupies on disk.
     nonisolated static func sizeOnDisk() -> Int64 {
         let files = FileManager.default.enumerator(
@@ -74,14 +82,14 @@ final class SpeechModelStore: ObservableObject {
         return total
     }
 
-    private func apply(_ progress: DownloadProgress) {
+    private func apply(_ report: DownloadProgress) {
         // A late callback must not overwrite the final state.
         guard isDownloading else { return }
-        switch progress.phase {
+        switch report.phase {
         case .listing:
-            state = .downloading(fraction: nil, phase: "Preparing")
+            state = .downloading(fraction: progress.fraction > 0 ? progress.fraction : nil, phase: "Preparing")
         case .downloading:
-            state = .downloading(fraction: progress.fractionCompleted, phase: "Downloading")
+            state = .downloading(fraction: progress.downloading(report.fractionCompleted), phase: "Downloading")
         case .compiling:
             state = .downloading(fraction: nil, phase: "Compiling")
         }
