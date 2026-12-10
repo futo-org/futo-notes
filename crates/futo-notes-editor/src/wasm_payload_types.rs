@@ -2,6 +2,7 @@
 //! (packages/editor/src/wasmPayloads.d.ts) from the Rust types themselves, so the desktop
 //! page cannot drift from them. `just editor-payload-types` regenerates the file;
 //! `wasm_payload_types_are_current` fails when it is stale.
+use crate::host::ToolbarManifest;
 use crate::*;
 use std::path::PathBuf;
 
@@ -50,6 +51,7 @@ fn render() -> String {
         .register::<TableKey>()
         .register::<PortableTableStep>()
         .register::<ToolbarCommand>()
+        .register::<ToolbarManifest>()
         .register::<ToolbarState>()
         .register::<ViewChange>()
         .register::<WikilinkCandidate>()

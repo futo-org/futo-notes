@@ -33,14 +33,6 @@ coin-check:
 coin-tuner:
   @node scripts/coin-tuner.mjs
 
-# Regenerate the native toolbar specs from packages/editor/src/toolbar.ts.
-toolbar-spec:
-  pnpm exec tsx scripts/gen-toolbar-spec.ts --write
-
-# Fail if a generated native toolbar spec has drifted from the manifest.
-toolbar-spec-check:
-  pnpm exec tsx scripts/gen-toolbar-spec.ts --check
-
 # Regenerate the native title-validation constants from packages/editor/src/filename.ts.
 title-spec:
   pnpm exec tsx scripts/gen-title-spec.ts --write

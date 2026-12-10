@@ -8,10 +8,11 @@
    * after Code, opens the Link prompt (linkPrompt.ts). */
   import { Bold, Code, Italic, Link, Strikethrough, TextQuote } from '@lucide/svelte';
   import type { Component } from 'svelte';
-  import type { BlockCommand, InlineFormat } from '@futo-notes/editor/wasm-payloads';
+  import type { BlockCommand, InlineFormat, ToolbarItem } from '@futo-notes/editor/wasm-payloads';
   import { puppetRefusal, puppetVerb, registerPuppetVerbs } from '$app/puppet/puppetRegistry';
   import { localizedText } from '$shared/localization';
-  import { BLOCK_ITEMS } from './blockButtons';
+  import { blockItems } from './blockButtons';
+  import { toolbarManifest } from './engine';
   import { FORMATS } from './formats';
   import type { ToolbarState } from './overlays';
 
@@ -38,6 +39,12 @@
 
   /** Between the toolbar and the selection, and between it and the pane's sides. */
   const GAP = 8;
+
+  // From the Rust manifest; loaded at mount, before any selection can show the toolbar.
+  let blockItemList = $state<readonly ToolbarItem[]>([]);
+  $effect(() => {
+    void toolbarManifest().then((manifest) => (blockItemList = blockItems(manifest)));
+  });
 
   // The toolbar is always laid out (hidden, not removed), so its size is known before it shows.
   let width = $state(0);
@@ -71,7 +78,7 @@
     registerPuppetVerbs(() => {
       if (position === null) return [];
       return [
-        ...BLOCK_ITEMS.map((item) => {
+        ...blockItemList.map((item) => {
           const verb = verbNameOf(item.id);
           return puppetVerb(
             verb,
@@ -123,7 +130,7 @@
   bind:offsetWidth={width}
   bind:offsetHeight={height}
 >
-  {#each BLOCK_ITEMS as item (item.id)}
+  {#each blockItemList as item (item.id)}
     {@const button = blockOf(item.id)}
     <button
       type="button"

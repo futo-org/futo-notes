@@ -1,9 +1,8 @@
 /* The selection toolbar's block buttons: Heading 1, 2 and 3 and Quote, taken from the shared
- * toolbar manifest (packages/editor/src/toolbar.ts) without its Text item (the owner's call),
+ * toolbar manifest (Rust's toolbar_manifest.rs, via engine.ts) without its Text item (the owner's call),
  * each the engine's toggle: a lit heading level makes the lines text, a lit Quote takes a quote
  * level off (portable-core/block-commands.md). */
-import { TOOLBAR_GROUPS, type ToolbarItem } from '@futo-notes/editor';
-import type { BlockCommand } from '@futo-notes/editor/wasm-payloads';
+import type { BlockCommand, ToolbarItem, ToolbarManifest } from '@futo-notes/editor/wasm-payloads';
 
 /** What the selection's lines share, by the engine's rule (its `toolbar_state`): the heading
  *  level every touched line with text has (0 for text, null when they differ), whether a
@@ -53,13 +52,15 @@ const BLOCK_COMMANDS: Record<string, BlockItemRule> = {
 };
 
 /** The toolbar's block items, in the manifest's order. */
-export const BLOCK_ITEMS: readonly ToolbarItem[] = TOOLBAR_GROUPS.flat().filter(
-  (item) => item.id in BLOCK_COMMANDS,
-);
+export function blockItems(manifest: ToolbarManifest): ToolbarItem[] {
+  return manifest.groups.flat().filter((item) => item.id in BLOCK_COMMANDS);
+}
 
 export function blockButtons(formats: BlockFormats): BlockButton[] {
-  return BLOCK_ITEMS.map((item) => {
-    const { command, isLit, isDisabled } = BLOCK_COMMANDS[item.id];
-    return { id: item.id, command, lit: isLit(formats), disabled: isDisabled(formats) };
-  });
+  return Object.entries(BLOCK_COMMANDS).map(([id, { command, isLit, isDisabled }]) => ({
+    id,
+    command,
+    lit: isLit(formats),
+    disabled: isDisabled(formats),
+  }));
 }

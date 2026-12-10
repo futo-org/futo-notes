@@ -60,7 +60,6 @@ const GATES = {
   'drift-check': ['node', ['scripts/drift-check.mjs']],
   'agent-docs': ['node', ['scripts/check-agent-docs.mjs']],
   'qa-input-safety': ['node', ['scripts/check-qa-input-safety.mjs']],
-  'toolbar-spec': ['node_modules/.bin/tsx', ['scripts/gen-toolbar-spec.ts', '--check']],
   'title-spec': ['node_modules/.bin/tsx', ['scripts/gen-title-spec.ts', '--check']],
   'theme-single-pace': ['node', ['scripts/check-theme-single-pace.mjs']],
   'supporter-coin-glyph': ['node', ['scripts/check-supporter-coin-glyph.mjs']],

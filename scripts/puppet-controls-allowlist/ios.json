@@ -2,7 +2,7 @@
   "computed": {
     "apps/ios/Sources/Editor/Toolbar/EditorToolbar.swift": {
       "count": 1,
-      "why": "the keyboard accessory's items, labelled from ToolbarSpec (generated from packages/editor/src/toolbar.ts); each is a native editor verb (PuppetNativeVerbs.swift)"
+      "why": "the keyboard accessory's items, labelled from ToolbarSpec (the Rust toolbar manifest); each is a native editor verb (PuppetNativeVerbs.swift)"
     },
     "apps/ios/Sources/Editor/Toolbar/ToolbarControls.swift": {
       "count": 1,

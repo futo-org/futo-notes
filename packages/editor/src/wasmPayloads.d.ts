@@ -318,6 +318,8 @@ export type ImageDescription = {
 	vault: boolean,
 };
 
+export type ImageSource = "camera" | "library";
+
 // Inline meaning supplied by the engine; views never parse marker spelling.
 export type InlineFormat = "Bold" | "Italic" | "Strike" | "Code";
 
@@ -565,6 +567,15 @@ export type TableLineDescription = {
 // What a table line is.
 export type TableLineRole = "Header" | "Delimiter" | "Row";
 
+// What tapping a toolbar item does.
+export type ToolbarAction = 
+// Run the editor command the item's id names.
+{ kind: "exec" } | 
+// Ask the native shell for an image; it saves the bytes and inserts the image.
+{ kind: "pickImage"; source: ImageSource } | 
+// Blur the editor: drops the soft keyboard and hides the toolbar.
+{ kind: "dismiss" };
+
 // A command a toolbar offers (`ToolbarState::allowed`).
 export type ToolbarCommand = 
 // The toolbar's format toggles (`toggle_toolbar_format`).
@@ -576,7 +587,32 @@ export type ToolbarCommand =
 // `insert_image` at the selection.
 "Image";
 
+export type ToolbarItem = {
+	// Stable id. For `Exec` items it is the command the shell dispatches.
+	id: string,
+	/**
+	 *  The catalog key of the accessibility label (aria-label, accessibilityLabel,
+	 *  contentDescription): the same text on every platform.
+	 */
+	localizationPath: string,
+	// Visible text instead of an icon (the heading levels).
+	text: string | null,
+	// SF Symbol name (iOS).
+	sfSymbol: string,
+	// Material Symbols name (Android).
+	material: string,
+	// Shown only inside a list or quote (indentation).
+	onlyInContainer: boolean,
+	action: ToolbarAction,
+};
+
 export type ToolbarList = "Bullet" | "Ordered" | "Task";
+
+// The whole manifest, as the desktop page receives it.
+export type ToolbarManifest = {
+	groups: ToolbarItem[][],
+	dismiss: ToolbarItem,
+};
 
 export type ToolbarState = {
 	formats: InlineFormat[],

@@ -6,14 +6,14 @@
   greyed out where nothing sensible can happen), Table, Camera, Image — horizontally scrollable, with a collapse chevron
   that blurs the editor (dropping both the keyboard and the toolbar). Verified
   emulator + simulator 2026-07-08 for the original controls (Link sat after
-  Strikethrough). → packages/editor/src/toolbar.ts
+  Strikethrough). → crates/futo-notes-editor/src/host/toolbar_manifest.rs
 - Undo and Redo are the FIRST two items, ahead of every formatting control,
   and run the editor session's own Undo and Redo — never a hand-rolled stack.
   Each grays out and stops accepting taps exactly when its stack is empty (no
   visual-only disable): the toolbar's state reports it on the same triggers as
   the active-format set, and both native toolbars gray the button AND refuse
   the tap. Verified emulator 2026-09-11 (`enabled=false` on the platform
-  semantics node, not just a dimmed icon). → packages/editor/src/toolbar.ts
+  semantics node, not just a dimmed icon). → crates/futo-notes-editor/src/host/toolbar_manifest.rs
 
 - Code block converts the current paragraph(s) into a fenced code block —
   the same command the `/` menu's Code block item runs. It toggles: on lines
@@ -24,7 +24,7 @@
   leaves a code block alone (docs/spec/editor.md "A block-format command never
   touches a CODE BLOCK" below). Was missing from the manifest entirely — every
   mobile shell, not only Android — until QA-009. Verified emulator 2026-09-11. →
-  packages/editor/src/toolbar.ts,
+  crates/futo-notes-editor/src/host/toolbar_manifest.rs,
   crates/futo-notes-editor/src/engine/commands/fences/mod.rs `code_off`,
   crates/futo-notes-editor/tests/fixtures/engine/fences.json
 - Link opens the platform's own Link prompt (an alert on iOS, a dialog on
@@ -41,7 +41,7 @@
   `@futo-notes/editor` manifest, and the editing BEHAVIOR behind every button is
   the Rust editor session's. Toolbars are dumb dispatchers: no
   platform restates the item list or reimplements a command. →
-  packages/editor/src/toolbar.ts, crates/futo-notes-editor
+  crates/futo-notes-editor/src/host/toolbar_manifest.rs, crates/futo-notes-editor
 
 - Every toolbar highlights the commands ACTIVE at the caret: the editor session reports
   the covering manifest ids on every selection move and after a toolbar tap, and
@@ -49,7 +49,7 @@
   an accent-tinted icon on a rounded accent wash inset inside the button, the
   same treatment on iOS and Android. A task item reports
   Task and never also Bullet, so the two never light up together.
-  → packages/editor/src/toolbar.ts, crates/futo-notes-editor
+  → crates/futo-notes-editor/src/host/toolbar_manifest.rs, crates/futo-notes-editor
 
 - Bold, Italic and Strikethrough light only when every selected visible character other than whitespace carries that format, across lines and blocks alike, so a lit button means a tap removes it; a collapsed caret shows its carried formats. Code block and the list buttons follow the line the selection starts on; Heading and Quote follow the rule below; Text lights when none of those does, except on a level 4–6 heading, which has no control and lights none. → crates/futo-notes-editor/src/engine/surface.rs `toolbar`, crates/futo-notes-editor/src/engine/commands/inline/mod.rs `toolbar_formats`, crates/futo-notes-editor/src/host/toolbar_ids.rs
 - The H1/H2/H3 and Quote buttons use the same rule as their taps, so an unlit button's tap never takes the format off and a lit button's tap takes it off (a `\` keeps text that would read as another block plain, portable-core/block-commands.md). Heading lights when every selected text, heading or list line with text carries that level (a list item counts as Text), at any quote depth; Quote lights when every selected line with text is quoted. Blank lines are set aside by both (a caret or a selection of only blank lines still reads them); both set aside code, front matter and dividers, which they never change, and Heading also sets aside table lines. → crates/futo-notes-editor/src/engine/commands/blocks/mod.rs `toolbar_heading`, `toolbar_quote`, `targets`, crates/futo-notes-editor/src/engine/tests/blocks.rs `a_lit_toolbar_button_takes_its_format_off_and_an_unlit_one_never_does`
@@ -58,7 +58,7 @@
   both native toolbars. Choosing a level applies that same level to every
   selected prose block; choosing the lit level again returns them to paragraphs
   (mobile/toolbar.md). Enclosing quotes keep their nesting. →
-  packages/editor/src/toolbar.ts,
+  crates/futo-notes-editor/src/host/toolbar_manifest.rs,
   apps/ios/Sources/Editor/TextFirst/TextFirstEditorController+Toolbar.swift `hiddenToolbarItems`,
   apps/android/app/src/main/java/com/futo/notes/textfirst/TextFirstToolbar.kt
 - Quote toggles: on unquoted lines it applies quote formatting, and on lines

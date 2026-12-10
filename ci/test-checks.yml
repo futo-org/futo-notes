@@ -47,7 +47,6 @@ test:
   script:
     - sh "$CI_PROJECT_DIR/ci/install-just.sh"
     - pnpm install --frozen-lockfile --prefer-offline
-    - pnpm exec tsx scripts/gen-toolbar-spec.ts --check
     - pnpm exec tsx "$CI_PROJECT_DIR/scripts/gen-title-spec.ts" --check
     - pnpm run lint
     - pnpm run lint:platform

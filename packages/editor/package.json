@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Shared editor rules (the TypeScript mirrors of the Rust note rules) and the toolbar/title manifests the native iOS and Android hosts codegen from.",
+  "description": "Shared editor rules (the TypeScript mirrors of the Rust note rules) and the title manifest the native iOS and Android hosts codegen from.",
   "exports": {
     ".": "./src/index.ts",
     "./wasm-payloads": "./src/wasmPayloads.d.ts"
