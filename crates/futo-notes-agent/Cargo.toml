@@ -1,0 +1,29 @@
+[package]
+name = "futo-notes-agent"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "futo_notes_agent"
+
+[dependencies]
+futo-notes-core = { path = "../futo-notes-core" }
+futo-notes-model = { path = "../futo-notes-model" }
+futo-notes-store = { path = "../futo-notes-store" }
+# Only for bundled_roots_client_config: the ring + Mozilla-roots TLS setup the
+# license activation call uses. sync must never depend on this crate.
+futo-notes-sync = { path = "../futo-notes-sync" }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Proposal-card diffs; the editor already links it.
+similar = { version = "3.2", default-features = false, features = ["text"] }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "time", "net", "io-util"] }
+
+[lints]
+workspace = true
