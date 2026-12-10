@@ -10,7 +10,10 @@ actor SpeechEngine {
 
     private init() {
         // About 480 MB of CoreML models: free them when the app has no use for them or the system wants memory.
-        for name in [UIApplication.didReceiveMemoryWarningNotification, UIApplication.didEnterBackgroundNotification] {
+        for name in [
+            UIApplication.didReceiveMemoryWarningNotification,
+            UIApplication.didEnterBackgroundNotification,
+        ] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
                 Task { await SpeechEngine.shared.unload() }
             }

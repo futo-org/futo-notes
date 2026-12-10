@@ -14,7 +14,8 @@ final class VoiceRecorder: ObservableObject {
     @Published private(set) var transcript: String?
     private var recorder: AVAudioRecorder?
     private var startAttempt = 0
-    private var previousSession: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+    private var previousSession:
+        (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private static var sweptLeftovers = false
 
     init() {
@@ -22,7 +23,9 @@ final class VoiceRecorder: ObservableObject {
         guard !Self.sweptLeftovers else { return }
         Self.sweptLeftovers = true
         let directory = FileManager.default.temporaryDirectory
-        for url in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for url
+            in (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil)) ?? []
         where url.lastPathComponent.hasPrefix("chat-dictation-") && url.pathExtension == "caf" {
             try? FileManager.default.removeItem(at: url)
         }
@@ -37,7 +40,8 @@ final class VoiceRecorder: ObservableObject {
         // A cancel (or a newer start) during the permission wait voids this one.
         guard attempt == startAttempt, state == .starting else { return }
         guard allowed else {
-            state = .failed("Microphone access is off for FUTO Notes. You can turn it on in Settings.")
+            state = .failed(
+                "Microphone access is off for FUTO Notes. You can turn it on in Settings.")
             return
         }
         let file = FileManager.default.temporaryDirectory

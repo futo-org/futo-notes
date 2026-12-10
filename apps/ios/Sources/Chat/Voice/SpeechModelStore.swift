@@ -20,7 +20,9 @@ final class SpeechModelStore: ObservableObject {
 
     /// FluidAudio keeps the files in a sibling of this URL named for the repo (`parakeet-tdt-0.6b-v3`), so the
     /// last component must be exactly that or `sizeOnDisk` looks in the wrong folder.
-    nonisolated static var modelDirectory: URL { root.appendingPathComponent("parakeet-tdt-0.6b-v3", isDirectory: true) }
+    nonisolated static var modelDirectory: URL {
+        root.appendingPathComponent("parakeet-tdt-0.6b-v3", isDirectory: true)
+    }
     nonisolated private static var root: URL {
         URL.applicationSupportDirectory.appendingPathComponent("speech", isDirectory: true)
     }
@@ -42,9 +44,11 @@ final class SpeechModelStore: ObservableObject {
         Task {
             defer { UIApplication.shared.isIdleTimerDisabled = false }
             do {
-                try FileManager.default.createDirectory(at: Self.root, withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(
+                    at: Self.root, withIntermediateDirectories: true)
                 Self.excludeFromBackup(Self.root)
-                _ = try await AsrModels.download(to: Self.modelDirectory, version: .v3) { [weak self] progress in
+                _ = try await AsrModels.download(to: Self.modelDirectory, version: .v3) {
+                    [weak self] progress in
                     Task { @MainActor in self?.apply(progress) }
                 }
                 Self.excludeFromBackup(Self.modelDirectory)
@@ -78,7 +82,9 @@ final class SpeechModelStore: ObservableObject {
             at: modelDirectory, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
         var total: Int64 = 0
         for case let url as URL in files ?? NSEnumerator() {
-            total += Int64((try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize ?? 0)
+            total += Int64(
+                (try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?
+                    .totalFileAllocatedSize ?? 0)
         }
         return total
     }
@@ -88,9 +94,11 @@ final class SpeechModelStore: ObservableObject {
         guard isDownloading else { return }
         switch report.phase {
         case .listing:
-            state = .downloading(fraction: progress.fraction > 0 ? progress.fraction : nil, phase: "Preparing")
+            state = .downloading(
+                fraction: progress.fraction > 0 ? progress.fraction : nil, phase: "Preparing")
         case .downloading:
-            state = .downloading(fraction: progress.downloading(report.fractionCompleted), phase: "Downloading")
+            state = .downloading(
+                fraction: progress.downloading(report.fractionCompleted), phase: "Downloading")
         case .compiling:
             state = .downloading(fraction: nil, phase: "Compiling")
         }

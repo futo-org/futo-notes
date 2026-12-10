@@ -95,6 +95,14 @@
     "apps/ios/Sources/Chat/ExperimentalSettingsSection.swift": {
       "count": 6,
       "why": "the section's toggle, key field and buttons; the key has no verb on purpose, so it never reaches a puppet log; experimental screen, hardcoded English per its spec page"
+    },
+    "apps/ios/Sources/Chat/Voice/MicButton.swift": {
+      "count": 4,
+      "why": "the composer's mic button (StartDictation, StopDictation) and the buttons of its download and error alerts, system UI reached by real touch; experimental screen, hardcoded English per its spec page"
+    },
+    "apps/ios/Sources/Chat/Voice/SpeechModelRows.swift": {
+      "count": 3,
+      "why": "the speech model's Download and Delete rows (DownloadSpeechModel, DeleteSpeechModel); experimental screen, hardcoded English per its spec page"
     }
   },
   "noControl": {
@@ -140,7 +148,11 @@
     "ios:SetShowAllModels": "experimental screen, hardcoded English per its spec page; no catalog key",
     "ios:RetryModels": "experimental screen, hardcoded English per its spec page; no catalog key",
     "ios:OpenConversation": "experimental screen, hardcoded English per its spec page; no catalog key",
-    "ios:SetChatEnabled": "experimental screen, hardcoded English per its spec page; no catalog key"
+    "ios:SetChatEnabled": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:StartDictation": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:StopDictation": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:DownloadSpeechModel": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:DeleteSpeechModel": "experimental screen, hardcoded English per its spec page; no catalog key"
   },
   "unclaimed": {
     "ios:notes.actions.share": "hands the note to the OS share sheet; the app does nothing more",

@@ -2,7 +2,7 @@
 
 Decisions agreed with Justin on 2026-12-10. This is a living document: change it when a decision changes, and say what changed in the commit.
 
-Status: nothing is built yet.
+Status: built on three draft merge requests (!786 agent crate, !787 FFI and iOS screens, MR 3 voice dictation), none merged; decisions for the maintainer are still open.
 
 The decisions are split by section, with the text unchanged:
 

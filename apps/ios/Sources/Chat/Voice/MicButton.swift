@@ -6,6 +6,7 @@ struct MicButton: View {
     @Binding var text: String
     @StateObject private var recorder = VoiceRecorder()
     @ObservedObject private var models = SpeechModelStore.shared
+    @EnvironmentObject private var navigation: AppNavigation
     @State private var askToDownload = false
     /// Whether this button started the download, so a failure from Settings is not shown here.
     @State private var startedDownload = false
@@ -15,14 +16,20 @@ struct MicButton: View {
             .tint(recorder.state == .recording ? .red : Theme.primary)
             .frame(width: 32, height: 32)
             .accessibilityLabel(recorder.state == .recording ? "Stop dictation" : "Dictate")
+            .puppetVerbs { puppetVerbs }
             .onDisappear {
                 recorder.cancel()
                 Task { await SpeechEngine.shared.unload() }
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            .onReceive(
+                NotificationCenter.default.publisher(
+                    for: UIApplication.didEnterBackgroundNotification)
+            ) { _ in
                 recorder.cancel()
             }
-            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
+            .onReceive(
+                NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            ) { note in
                 let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
                 if raw == AVAudioSession.InterruptionType.began.rawValue { recorder.cancel() }
             }
@@ -37,12 +44,15 @@ struct MicButton: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Dictation runs on this device. The model downloads once and can be deleted in Settings.")
+                Text(
+                    "Dictation runs on this device. The model downloads once and can be deleted in Settings."
+                )
             }
             .alert(
                 "Dictation",
                 isPresented: Binding(
-                    get: { failure != nil }, set: {
+                    get: { failure != nil },
+                    set: {
                         if !$0 {
                             recorder.clearFailure()
                             if startedDownload {
@@ -56,6 +66,46 @@ struct MicButton: View {
             } message: {
                 Text(failure ?? "")
             }
+    }
+
+    /// What a person could do with the button right now. Starting never opens the download
+    /// alert: the puppet is told to download the model from Settings instead.
+    private var puppetVerbs: [PuppetVerbs.Verb] {
+        guard navigation.sheet == nil else { return [] }
+        switch recorder.state {
+        case .recording:
+            return [
+                PuppetVerbs.Verb("StopDictation") { _ in
+                    await recorder.stopAndTranscribe()
+                    if case .failed(let message) = recorder.state {
+                        throw PuppetVerbRefusal(409, message)
+                    }
+                    return ["stopped": true]
+                }
+            ]
+        case .starting, .transcribing:
+            return []
+        case .idle, .failed:
+            return [
+                PuppetVerbs.Verb("StartDictation") { _ in
+                    recorder.clearFailure()
+                    if models.isDownloading {
+                        throw PuppetVerbRefusal(409, "the speech model is still downloading")
+                    }
+                    guard models.state == .ready else {
+                        throw PuppetVerbRefusal(
+                            409,
+                            "the speech model is not downloaded: open Settings, then DownloadSpeechModel"
+                        )
+                    }
+                    await recorder.start()
+                    if case .failed(let message) = recorder.state {
+                        throw PuppetVerbRefusal(409, message)
+                    }
+                    return ["recording": recorder.state == .recording]
+                }
+            ]
+        }
     }
 
     @ViewBuilder
