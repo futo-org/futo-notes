@@ -208,5 +208,5 @@ see them. → [localization.md](localization.md)
   `chat_conversation_summary` and their types) exist for this experiment alone.
   They are experimental and may be removed when the experiment ends.
 - This is **proposed**, and the maintainer has not confirmed it. It departs from
-  the FFI manual, which says an export is not removable because no shell calls
-  it and that a new capability needs both shells. → `crates/futo-notes-ffi/AGENTS.md`
+  the usual shape, where a capability ships on both phones and an export stays.
+  Android gets the generated bindings and no screen.
