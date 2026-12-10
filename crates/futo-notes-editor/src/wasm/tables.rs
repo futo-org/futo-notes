@@ -103,9 +103,5 @@ impl WasmSession {
 }
 
 fn table_step(step: Option<PortableTableStep>) -> Result<String, JsValue> {
-    json(&match step {
-        None => serde_json::Value::Null,
-        Some(PortableTableStep::Selected(change)) => serde_json::json!({ "selected": change }),
-        Some(PortableTableStep::Edited(applied)) => serde_json::json!({ "edited": applied }),
-    })
+    json(&step)
 }

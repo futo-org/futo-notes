@@ -57,6 +57,10 @@ check-command-reachability:
 check-platform-discipline:
   node scripts/check-platform-discipline.mjs
 
+# Regenerate the desktop editor's WASM payload types (packages/editor/src/wasmPayloads.d.ts) from the Rust types.
+editor-payload-types:
+  FUTO_UPDATE_EDITOR_PAYLOAD_TYPES=1 cargo test -p futo-notes-editor --lib wasm_payload_types_are_current
+
 # Generate TypeScript records from the Rust-owned Tauri sync IPC contract.
 sync-contract:
   mkdir -p dist

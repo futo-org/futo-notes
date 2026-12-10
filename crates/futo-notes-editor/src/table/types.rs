@@ -3,6 +3,7 @@ use crate::{DisplayRange, SourceRange};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum TableAlignment {
     None,
     Left,
@@ -13,6 +14,7 @@ pub enum TableAlignment {
 /// One editable cell. `source` and `content` cover the cell's text without the
 /// padding spaces; an empty cell has an empty range inside its padding.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct TableCell {
     pub row: usize,
     pub column: usize,
@@ -21,6 +23,7 @@ pub struct TableCell {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct TableFocus {
     pub row: usize,
     pub column: usize,
@@ -29,6 +32,7 @@ pub struct TableFocus {
 /// Which structural commands apply to the focused cell. Platform controls only
 /// reflect these flags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct TableControls {
     pub insert_row_above: bool,
     pub insert_row_below: bool,
@@ -41,6 +45,7 @@ pub struct TableControls {
 /// A recognized root-level GFM table. Row 0 is the header; the delimiter row is
 /// never a row. A body row shorter than `columns` lists only the cells it has.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct TableDescription {
     pub source: SourceRange,
     pub display: DisplayRange,
@@ -60,6 +65,7 @@ pub struct TableDescription {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum TableKey {
     Tab,
     ShiftTab,
@@ -76,6 +82,7 @@ pub enum TableOutcome {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum TableCommand {
     InsertRowAbove,
     InsertRowBelow,

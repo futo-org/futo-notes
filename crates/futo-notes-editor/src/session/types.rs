@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// Views draw this overlay without interpreting markdown. Its range always
 /// addresses committed display text, never the provisional string's offsets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct Composition {
     pub revision: Revision,
     pub range: DisplayRange,
@@ -18,6 +19,7 @@ pub struct Composition {
 
 /// One formatted stretch of marked text, in byte offsets into `Composition::text`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct MarkedRun {
     pub start: usize,
     pub end: usize,
@@ -25,6 +27,7 @@ pub struct MarkedRun {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum ParagraphKey {
     Enter,
     ShiftEnter,
@@ -45,6 +48,7 @@ pub enum ParagraphKey {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum BlockCommand {
     /// Zero selects plain paragraph text; one through six select a heading.
     Heading(u8),
@@ -86,6 +90,7 @@ pub enum BlockCommand {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum ToolbarList {
     Bullet,
     Ordered,
@@ -94,6 +99,7 @@ pub enum ToolbarList {
 
 /// A command a toolbar offers (`ToolbarState::allowed`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum ToolbarCommand {
     /// The toolbar's format toggles (`toggle_toolbar_format`).
     Bold,
@@ -116,6 +122,7 @@ pub enum ToolbarCommand {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct ToolbarState {
     pub formats: Vec<InlineFormat>,
     pub heading: Option<u8>,

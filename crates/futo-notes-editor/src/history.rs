@@ -6,6 +6,7 @@ use std::time::Duration;
 /// Native marked text stays provisional. Only its final commit enters source,
 /// as one isolated history action, never joined with preceding/following typing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum InputAction {
     Typing,
     Isolated,

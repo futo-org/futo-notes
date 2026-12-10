@@ -1,23 +1,28 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct Revision(pub u64);
 
 /// UTF-8 byte coordinates in the display, never a native UTF-16 index.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct DisplayOffset(pub usize);
 
 /// UTF-8 byte coordinates in exact source, distinct from display positions.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct SourceOffset(pub usize);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct DisplayRange {
     pub start: DisplayOffset,
     pub end: DisplayOffset,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct SourceRange {
     pub start: SourceOffset,
     pub end: SourceOffset,
@@ -25,9 +30,11 @@ pub struct SourceRange {
 
 /// Native UTF-16 code-unit coordinates, never UTF-8 byte indices.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct DisplayUtf16Offset(pub usize);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct DisplayUtf16Range {
     pub start: DisplayUtf16Offset,
     pub end: DisplayUtf16Offset,
@@ -35,6 +42,7 @@ pub struct DisplayUtf16Range {
 
 /// A validated source replacement. The host accepts this before the view changes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct SourceEdit {
     pub previous_revision: Revision,
     pub revision: Revision,
@@ -44,6 +52,7 @@ pub struct SourceEdit {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct EditWork {
     /// Bytes in materialized source windows, the final candidate and removed
     /// footprints. Excludes per-segment copies and Ropey's internal tree work;
@@ -64,6 +73,7 @@ pub struct EditWork {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct ViewChange {
     pub previous_revision: Revision,
     pub revision: Revision,
@@ -97,6 +107,7 @@ pub enum CaretDirection {
 
 /// A selection-only update: source and its revision are unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct SelectionChange {
     pub revision: Revision,
     pub selection: DisplayRange,
@@ -140,6 +151,7 @@ impl std::error::Error for EditorError {}
 
 /// Inline meaning supplied by the engine; views never parse marker spelling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum InlineFormat {
     Bold,
     Italic,
@@ -149,6 +161,7 @@ pub enum InlineFormat {
 
 /// Which visible neighbor supplies formatting at a hidden marker boundary.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum Affinity {
     Backward,
     #[default]
@@ -156,6 +169,7 @@ pub enum Affinity {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct SemanticRun {
     pub range: DisplayRange,
     pub formats: Vec<InlineFormat>,
@@ -164,6 +178,7 @@ pub struct SemanticRun {
 /// One contiguous link identity, independent of nested formatting or other
 /// links with the same destination. The range covers only visible link glyphs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct LinkDescription {
     pub range: DisplayRange,
     pub destination: String,
@@ -172,6 +187,7 @@ pub struct LinkDescription {
 
 /// How a correspondence piece maps its source onto its display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum CorrespondenceKind {
     /// Equal lengths; each display byte is the source byte at the same distance
     /// into the run. Adjacent literal stretches arrive as one run.
@@ -186,6 +202,7 @@ pub enum CorrespondenceKind {
 
 /// One source/display piece. Pieces arrive in display (and source) order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct Correspondence {
     pub source: SourceRange,
     pub display: DisplayRange,
@@ -194,6 +211,7 @@ pub struct Correspondence {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 /// A list line, or an indented plain line (empty `marker`, not `ordered`).
+#[cfg_attr(test, derive(specta::Type))]
 pub struct ListDescription {
     /// Columns of the line's own leading whitespace (space 1, tab 4).
     pub indent: usize,
@@ -207,6 +225,7 @@ pub struct ListDescription {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct BlockDescription {
     pub range: DisplayRange,
     pub heading: u8,
@@ -227,6 +246,7 @@ pub struct BlockDescription {
 /// One shown line of a fenced code block. An empty block shows one line, which
 /// is both its first and last.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct CodeLineDescription {
     /// 1-based within its block.
     pub line_number: u32,
@@ -237,6 +257,7 @@ pub struct CodeLineDescription {
 
 /// A line mark from the opening fence's `hl:` and `ll:` options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum CodeLineMark {
     Highlight,
     Lowlight,
@@ -245,6 +266,7 @@ pub enum CodeLineMark {
 /// What `set_code_block_header` writes: the language and `name:` of the code
 /// block whose code shows at `at`. An empty one is cleared.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct CodeBlockHeader {
     pub at: DisplayOffset,
     pub language: String,
@@ -255,6 +277,7 @@ pub struct CodeBlockHeader {
 /// `range` runs from its first code line's start to its last code line's end
 /// (that line's break excluded). Rendering never rewrites the info string.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct CodeBlockDescription {
     pub range: DisplayRange,
     /// The info string's first word, case kept.
@@ -267,6 +290,7 @@ pub struct CodeBlockDescription {
 
 /// What a table line is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum TableLineRole {
     Header,
     Delimiter,
@@ -275,6 +299,7 @@ pub enum TableLineRole {
 
 /// One line of a table, read from that line alone (its row number aside).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct TableLineDescription {
     pub role: TableLineRole,
     /// As `TableCell::row` counts: the header is 0, the first row under the
@@ -290,6 +315,7 @@ pub struct TableLineDescription {
 /// runs from its header's start to its last line's end (that line's break
 /// excluded).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct TableBlockDescription {
     pub range: DisplayRange,
     /// Cells in its widest row, the delimiter row aside.
@@ -299,6 +325,7 @@ pub struct TableBlockDescription {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct ProjectionSlice {
     pub revision: Revision,
     pub range: DisplayRange,
@@ -325,6 +352,7 @@ pub struct ProjectionSlice {
 
 /// What an atom is. Renderers draw it as one unit and keep the caret outside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum AtomKind {
     Image,
     Divider,
@@ -339,6 +367,7 @@ pub enum AtomKind {
 /// `before` and `after`; none lies strictly inside. Deleting an atom is replacing
 /// `range` with nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct AtomDescription {
     pub kind: AtomKind,
     pub range: DisplayRange,
@@ -353,6 +382,7 @@ pub struct AtomDescription {
 /// images. `vault` is the canonical vault-image classification, so a shell
 /// resolves a platform URL for display only and never writes it to source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct ImageDescription {
     pub alt: String,
     pub destination: String,
@@ -370,6 +400,7 @@ pub struct ImageClaim(pub u64);
 /// glyphs; a renderer may draw `label` in their place. `note_id` is `None` for
 /// an absent or ambiguous target, whose label is the raw target.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct WikilinkDescription {
     pub range: DisplayRange,
     pub target: String,
@@ -381,6 +412,7 @@ pub struct WikilinkDescription {
 /// name; `label` is its shortest unique suffix; `detail` repeats the id only when
 /// the label does not already show it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct WikilinkCandidate {
     pub note_id: String,
     pub label: String,
@@ -392,6 +424,7 @@ pub struct WikilinkCandidate {
 /// `query` is the source text typed after `[[`. A run nothing matches is still
 /// reported, with no candidates, so a consumer can remember a dismissal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct WikilinkCompletion {
     pub revision: Revision,
     pub range: DisplayRange,
@@ -402,6 +435,7 @@ pub struct WikilinkCompletion {
 /// Semantic replacements for only the wikilinks whose resolution or label a
 /// note-id delivery changed. Source, display text and revision are unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct NoteIdChange {
     pub revision: Revision,
     pub projections: Vec<ProjectionSlice>,
@@ -409,6 +443,7 @@ pub struct NoteIdChange {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct NoteIdWork {
     /// Id suffix entries indexed and ids compared; proportional to the vault.
     pub catalog_items: usize,

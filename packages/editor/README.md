@@ -23,7 +23,8 @@ and `scripts/gen-title-spec.ts` generate `ToolbarSpec.*` / `TitleSpec.*` from th
 (`just toolbar-spec`, `just title-spec`).
 
 `wasmPayloads.d.ts` (`@futo-notes/editor/wasm-payloads`) holds the TypeScript shapes of the engine's
-WASM payloads.
+WASM payloads, generated from the Rust types (`just editor-payload-types`; a stale copy fails
+`cargo test -p futo-notes-editor`). Never edit it by hand.
 
 ## Test
 
