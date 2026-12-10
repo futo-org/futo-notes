@@ -7,6 +7,8 @@ enum Route: Hashable {
     case note(String)
     /// A just-created note — opens with the editor focused + keyboard up.
     case newNote(String)
+    /// The experimental chat screen (pushed only from the root list).
+    case chat
 }
 
 /// A list row's identity: its accessibility id (what `futo-puppet` reads as `note=` and
@@ -62,6 +64,8 @@ struct NoteListView: View {
     /// Path, presented sheet and search query live here, not in `@State`, so
     /// the debug puppet listener reads and drives the same values (AppNavigation).
     @EnvironmentObject private var navigation: AppNavigation
+    @ObservedObject private var gate = ChatGate.shared
+    @AppStorage(ChatSettings.enabledKey) private var chatEnabled = false
     /// Note ids pending the search-results delete confirmation.
     @State private var searchDeleteIds: [String] = []
     @State private var showSearchDelete = false
@@ -125,6 +129,19 @@ struct NoteListView: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier("nav-sync")
                 }
+                if gate.isAvailable && chatEnabled {
+                    ToolbarItem(id: "chat", placement: .topBarLeading) {
+                        Button {
+                            navigation.path.append(.chat)
+                        } label: {
+                            Image(systemName: "bubble.left.and.text.bubble.right")
+                        }
+                        .tint(Theme.primary)
+                        .accessibilityLabel("Chat with notes")
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityIdentifier("nav-chat")
+                    }
+                }
             }
             .appSheets()
             // Centered fullScreenCover, not a .confirmationDialog — see
@@ -158,6 +175,8 @@ struct NoteListView: View {
                     noteScreen(id: id, autoFocus: false)
                 case .newNote(let id):
                     noteScreen(id: id, autoFocus: true)
+                case .chat:
+                    ChatView()
                 }
             }
         }
