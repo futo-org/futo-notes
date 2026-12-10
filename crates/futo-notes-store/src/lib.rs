@@ -7,6 +7,7 @@ mod editor_draft;
 mod editor_session;
 mod flush;
 mod folders;
+mod guarded;
 mod list_cache;
 mod notes;
 mod paths;
@@ -37,6 +38,7 @@ pub use editor_session::{
 };
 pub use futo_notes_model::{WELCOME_NOTE, WELCOME_NOTE_ID};
 pub use futo_notes_search::{SearchHit, SearchStatus};
+pub use guarded::{GuardedChange, GuardedResult, OnRefusal};
 pub use vault_migration::{
     VaultDestinationInspection, VaultDestinationState, VaultMigrationFinalization,
     VaultMigrationOutcome, VaultMigrationStatus,
@@ -457,7 +459,7 @@ impl LocalNoteStore {
         vault_migration::finalize(&self.root, destination, allow_source_removal)
     }
 
-    fn lock_gate(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
+    pub(crate) fn lock_gate(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
         #[cfg(test)]
         if let Some(hook) = self.gate_wait_hook.lock().unwrap().as_ref() {
             hook();

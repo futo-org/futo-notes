@@ -275,6 +275,14 @@ impl LocalNoteStore {
         if !may_delete()? {
             return Ok(self.finish_mutation(Vec::new(), MutationResult::default()));
         }
+        self.delete_locked(id, remove)
+    }
+
+    /// The delete itself; the caller holds the gate and the vault guard and has decided.
+    pub(crate) fn delete_locked<F>(&self, id: &str, remove: F) -> Result<MutationResult, String>
+    where
+        F: FnOnce(&Path) -> Result<(), String>,
+    {
         let path = paths::note_path(&self.root, id)?;
         if !path.exists() {
             let journal_warning = self.forget_rename_into(id);
