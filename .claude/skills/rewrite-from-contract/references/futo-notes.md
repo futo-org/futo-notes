@@ -10,7 +10,7 @@ Pick the highest-fidelity black-box suites that exercise the scope from outside:
 | Scope layer | Black-box suites (the contract) | Fast layer |
 |---|---|---|
 | Sync crate (`futo-notes-sync`) | real-server `server_integration` + `sse_live` (isolated server, `--ignored`), `tests/cross-platform-sync.mjs` (30 scenarios, 2 real Tauri instances) | crate unit tests |
-| Note domain (`futo-notes-model` / `-core`) | reviewed conformance fixtures (`just test-rust`, `just test-unit packages/editor`) plus the batched every-family rule differential — TS↔Rust locked | crate unit tests |
+| Note domain (`futo-notes-model` / `-core`) | reviewed conformance fixtures (`just test-rust`); the page runs the same Rust as wasm (`src/lib/rules.ts`) | crate unit tests |
 | Desktop TS/Svelte (`src/lib`, components) | Playwright (`just test-e2e-rest`, targeted specs), desktop editor stories, cross-platform harness when sync-adjacent | Vitest with `vi.mock('$lib/platform')` |
 | Editor behavior | `tests/desktop-editor-*-stories.mjs` (Puppet, drives the desktop editor) | co-located `src/features/editor/desktop/*.test.ts` |
 | Tauri commands | e2e + desktop smoke (`just test-desktop-smoke`) and journeys (`just test-desktop-journeys`) | `_impl` unit tests in-file |
@@ -63,11 +63,10 @@ before judging native shells (M9). Whole umbrella before merge: `just check`.
 
 ## Repo-specific contract constraints
 
-- **Conformance-locked pairs (docs/rules.md §12 "Drift watchlist")**: note rules exist in TS
-  (`packages/editor`) AND Rust. A rewrite of either side must keep `tests/conformance/*` green
-  bit-for-bit or change both sides plus the reviewed goldens (docs/rules.md §7.3,
-  Note rule). The fixtures ARE part of the contract; `just test-rust` also differentially compares
-  a broad title corpus without deriving expected behavior from either implementation.
+- **Note-rule goldens**: note rules exist once, in Rust; the desktop page runs them as wasm
+  (`crates/futo-notes-rules-wasm`), the phones through UniFFI. A rewrite must keep
+  `tests/conformance/*` green bit-for-bit or change the rule plus the reviewed goldens
+  (docs/rules.md §7.3, Note rule). The fixtures ARE part of the contract.
 - **Drift registry** (`just check-drift` via arch-gate): registered multi-copy concepts
   (path safety, notes-root split, image extensions, sort order, bridge handling) — a rewrite
   that touches one copy touches all, and the registry must stay consistent.

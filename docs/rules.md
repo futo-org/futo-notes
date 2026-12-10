@@ -8,9 +8,10 @@ section numbers match the AGENTS.md they were first written in, so existing cita
 
 1. **Note rule or note-tree mutation?** Rust model/core/store, projected through Tauri or UniFFI;
    never reimplement it in TS, Swift, or Kotlin.
-2. **Needed per keystroke?** The only exception is a conformance-locked hot-path TS mirror, reached
-   from the app through `src/lib/rules.ts`; Rust remains canonical and `tests/conformance/README.md`
-   owns the procedure (§7.3).
+2. **Needed per keystroke?** Still Rust. The desktop page runs the note rules as a small wasm build
+   (`crates/futo-notes-rules-wasm`) that `src/lib/rules.ts` loads synchronously; the phones call
+   them through UniFFI. No language holds a copy; `tests/conformance/README.md` owns the procedure
+   (§7.3).
 3. **View, reactive state, coordination, or shell?** TypeScript/Svelte in `src/`.
 4. **Compute-heavy or protocol-shaped?** Rust.
 5. **OS capability?** Extend `PlatformFS`; components never branch on platform, never invoke note
@@ -94,19 +95,20 @@ These are observed failures, not generic advice.
   `FUTO_NOTES_DATA_DIR` test override.
 - **M4 — Piecemeal reset.** Stop live sync, reset disk plus every module cache/watermark, and prefer
   a webview/process reload over trusting partial invalidation.
-- **M5 — Background jank.** Typing is sacred: only sanctioned hot-path TS runs per keystroke;
+- **M5 — Background jank.** Typing is sacred: only sanctioned hot-path code runs per keystroke;
   saves, indexing, and sync stay in the background.
 
 ### B. The single-source rule
 
-- **M6 — Reimplemented note rule.** Rust owns the domain. The only TS mirrors live in
-  `packages/editor` behind conformance fixtures; never add Swift/Kotlin copies.
-- **M7 — One-sided rule edit.** Change canonical Rust + TS, update the hand-reviewed
-  `tests/conformance/*` goldens, pass the differential lock, and test both consumers;
-  `tests/conformance/README.md` owns the procedure.
+- **M6 — Reimplemented note rule.** Rust owns the domain and holds its only copy: the desktop page
+  reaches it as wasm through `src/lib/rules.ts`, the phones through UniFFI. Never add a TS, Swift
+  or Kotlin copy.
+- **M7 — One-sided rule edit.** Change the Rust rule and its hand-reviewed `tests/conformance/*`
+  goldens in the same commit, and test the consumers that call it (the page through `$lib/rules`,
+  the phones through UniFFI); `tests/conformance/README.md` owns the procedure.
 - **M8 — Generated-file edit.** Edit the registered source of truth and regenerate; never hand-edit
-  `ToolbarSpec.*`/`TitleSpec.*` or uniffi bindings/JNI libs. Regenerate with
-  `just toolbar-spec` / `just title-spec` / `scripts/build-rust-ios.sh` (and its
+  `ToolbarSpec.*` or uniffi bindings/JNI libs. Regenerate with
+  `just toolbar-spec` / `scripts/build-rust-ios.sh` (and its
   android sibling).
 - **M9 — Stale FFI bindings.** Rebuild Rust bindings (`just build-rust-ios` /
   `just build-rust-android`) before native testing. `just *-native` does; direct Xcode/Gradle
@@ -190,7 +192,7 @@ once on device, and commit; the full suites run once, on the merged branch. Repo
 | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------------ |
 | **7.1**  | UI/Svelte        | `just check` (it prints the steps it picked for your diff)                                                         |
 | **7.2**  | Desktop editor   | `just check`; drive it with `just puppet` before calling it done                                                   |
-| **7.3**  | Note/editor rule | `tests/conformance/README.md` + both Rust/TS consumers + `just test-rust` (goldens + TS↔Rust differential)         |
+| **7.3**  | Note/editor rule | `tests/conformance/README.md` + `just test-rust` (goldens) + the consumers that call it (`$lib/rules`, UniFFI)     |
 | **7.4**  | Rust core/Tauri  | `just check` (`just test-rust-full` for workspace-wide changes)                                                    |
 | **7.5**  | Sync             | `just check` + `just test-cross-platform`; preserve push-first                                                     |
 | **7.6**  | iOS              | `just ios-native`; `.claude/skills/verify/references/ios.md`                                                       |

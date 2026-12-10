@@ -21,11 +21,12 @@ macOS hosts can run iOS, Android and desktop; Linux runs Android, desktop and th
 
 ### shared — note-rule conformance
 
-Both consumers and the differential lock are required:
+The reviewed goldens, then the consumers that call the changed rule (the page's
+`$lib/rules` tests, the native title/folder tests):
 
 ```bash
-just test-unit packages/editor
 just test-rust
+just test-unit src/lib src/features/notes src/features/folders
 ```
 
 ## UI verification

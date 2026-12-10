@@ -1,5 +1,4 @@
-//! Tag parsing + validation. Ported bit-for-bit from
-//! `packages/editor/src/tags.ts`.
+//! Tag parsing + validation, locked by `tests/conformance/tags.json`.
 //!
 //! Tag syntax: `#[a-z][a-z0-9_-]*` (≤ 50 chars after `#`), must follow
 //! whitespace or start-of-line, must not sit inside front matter, a code fence
@@ -182,7 +181,7 @@ pub fn extract_tags(content: &str) -> Vec<String> {
 /// (the list/search display form) needs.
 ///
 /// One pass over the original text rather than over a copy with code blanked
-/// to spaces (as `packages/editor/src/tags.ts` does): a `#` inside a code
+/// to spaces: a `#` inside a code
 /// region is skipped, and a position inside one counts as whitespace for the
 /// boundary checks, which is what the blanked copy would have held there. A
 /// name can never run into a region, since fences and front matter start a
