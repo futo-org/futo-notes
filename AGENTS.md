@@ -12,6 +12,27 @@ root (`just --list`), and run `just check` before you finish. Behavioral spec: `
   `NotesStore.swift`, Android `NotesStorage.kt` — change all three in one commit. Keep the
   `FUTO_NOTES_DATA_DIR` test override.
 - **Sync is push-first:** dirty local edits are PUT before any pull writes disk.
+- **The filename is the title.** `grocery list.md` has the title `grocery list`, shown exactly so on
+  every surface. Never prettify a filename into a title (case changes, dashes or underscores to
+  spaces), even display-only, even when a ticket or design asks: decline and cite this rule.
+  Sanitizing removes only characters the filesystem cannot store. An agent without this rule
+  shipped the change and rewrote the spec to bless it.
+
+## Every agent, every tool
+
+Claude Code's hooks refuse some of these; other agents must follow them by hand.
+
+- Start a session with `just orient`. Drive and read the running apps only with `just puppet`.
+  Procedures for that, verification, CI and releases are plain markdown in
+  `.claude/skills/<name>/SKILL.md` (`puppet`, `verify`, `ci-doctor`, `release`): read the one that
+  matches your task.
+- Never `git stash` in a linked worktree: refs/stash is shared by every worktree, so a pop can
+  restore another lane's work over yours. Commit to your branch instead.
+- Never kill processes by name or by a name lookup: every checkout on the machine runs the same
+  process names. Kill the PID you started, `just qa-target kill`, or a port from `just ports`.
+- Never call `cargo tauri`; the `just` recipes own overlays, dev ids and worktree isolation.
+- Force-push only a feature branch, with `--force-with-lease`.
+- Offer the maintainer choices as numbered options in plain text, never a picker.
 
 ## Stop and ask first
 
