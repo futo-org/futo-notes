@@ -142,6 +142,8 @@ struct SettingsView: View {
                     }
                 }
 
+                ExperimentalSettingsSection()
+
                 Section(localization.localizedText("settings.sections.dangerZone")) {
                     Button(role: .destructive) {
                         showResetConfirm = true

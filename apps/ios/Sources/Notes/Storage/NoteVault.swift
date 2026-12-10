@@ -52,6 +52,11 @@ actor NoteVault {
         try core.openEditorRead(read: read)
     }
 
+    /// A chat session over this vault's store. Callbacks run on an agent runtime thread.
+    nonisolated func openChat(conversation: String?, listener: ChatListener) throws -> ChatSession {
+        try core.openChat(conversationJson: conversation, listener: listener)
+    }
+
     /// A missing note reads as empty; one that exists but cannot be decoded
     /// throws, so it never opens as a blank page.
     func read(_ id: String) throws -> String { try core.read(id: id) }
