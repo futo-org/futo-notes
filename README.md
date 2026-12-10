@@ -46,8 +46,9 @@ GDK_BACKEND=x11 futo-notes-tauri
 ```
 
 Under XWayland the window can stay blank on NVIDIA GPUs, and some desktops (COSMIC) draw their own
-title bar above the app's. Versions 2.0.0 through 2.0.6 ran under XWayland by default; if the
-window is blank or stops updating on one of those, run it with `GDK_BACKEND=wayland` instead.
+title bar above the app's. Versions 2.0.0 through 2.0.5 ran under XWayland by default (from 2.0.3,
+not when they detected an NVIDIA GPU); if the window is blank or stops updating on one of those, run
+it with `GDK_BACKEND=wayland` instead.
 
 If a note's tab opens but its content never loads and the window stops responding, and the
 terminal shows `the web process ended (Crashed)`, check whether the CPU has AVX:

@@ -12,7 +12,7 @@
   `scripts/patch-appimage.mjs`, `scripts/patch-appimage.test.mjs`, `scripts/tauri-dev.mjs`
 - On native Wayland at a fractional display scale text is slightly soft:
   WebKitGTK is GTK3, which on Wayland renders only at whole-number scales, so at
-  1.6× it draws at 2× and the compositor shrinks the window. 2.0.0–2.0.6 ran
+  1.6× it draws at 2× and the compositor shrinks the window. 2.0.0–2.0.5 ran
   X11 first for sharper text under XWayland on KDE (from 2.0.3, Wayland first
   with an NVIDIA GPU); that was reverted because XWayland broke other
   desktops: on NVIDIA the window stayed blank (GitHub #67, Kubuntu 24.04;
