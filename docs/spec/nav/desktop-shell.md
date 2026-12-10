@@ -97,14 +97,37 @@
   > Wayland a focus request would also need an activation token, which a
   > relaunched process does not have.
 
-- Window size, position, maximized and fullscreen state persist across launches,
-  validated against the attached monitors so an unplugged display cannot strand
-  the window off-screen. → application.rs (tauri-plugin-window-state)
+- Window size, position, maximized and fullscreen state persist across launches.
+  The saved position gets a best-effort check: it is restored only when a corner
+  of the saved window lies on a monitor attached now, otherwise the OS places
+  the window. For a maximized window it checks the maximized position but
+  restores the earlier unmaximized one, unchecked. So a window can still open
+  partly or wholly off-screen.
+  The saved size is restored as saved, in screen pixels, with no check against
+  the monitor's size or a changed display scale.
+  → window_state.rs (tauri-plugin-window-state)
+- _(Linux)_ A window on native Wayland keeps its own record
+  (`.window-state-wayland.json`), apart from the one X11 and XWayland keep
+  (`.window-state.json`), chosen by the display GTK actually opened. The saved
+  size is in screen pixels, which mean a different window under each: an
+  XWayland window saved at 1800×1200 on KDE at 1.5× reopened on native Wayland
+  at 900×600, and stayed that size. The first native-Wayland launch with no
+  Wayland record opens once at the configured 1200×800, neither maximized nor
+  fullscreen. That covers an upgrade from XWayland (2.0.5 and earlier with no
+  NVIDIA GPU) and also a window that already ran on native Wayland (2.0.6, or
+  2.0.3 to 2.0.5 with an NVIDIA GPU), whose state those versions kept in the
+  X11 record. After that, each backend restores its own record. A
+  `GDK_BACKEND=x11` launch or an older version finds the X11 record as it was
+  left, including a size or 0,0 position a native-Wayland run of 2.0.6 wrote
+  there. A launch on which GTK has opened no display when the plugin is built,
+  or one of a type other than Wayland or X11, neither restores nor saves either
+  record. Verified 2026-12-09 on KWin 6.8.4 (virtual output, 1.5×)
+  with a record 2.0.5 wrote. → window_state.rs
 
   > **Gap:** _(Linux)_ on native Wayland, the default on a Wayland session, the
-  > saved position is not restored: Wayland gives an app no request that places
-  > its own window, so the compositor chooses where it opens. Read from the
-  > protocol, not measured on a desktop.
+  > window's position is neither captured nor restored (the record's `x`, `y`,
+  > `prev_x` and `prev_y` stay 0): Wayland gives an app no request that places
+  > its own window, so the compositor chooses where it opens.
 
 - The window cannot be resized below 720×600: the default sidebar plus a usable
   editor, with room for the 600px Settings dialog and its margins, and no
