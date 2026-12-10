@@ -7,6 +7,14 @@ options:
     iOS: '18.0'
   createIntermediateGroups: true
 
+packages:
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    exactVersion: 0.18.6
+    # Drops NemoTextProcessing (its Rust staticlib collides with ours:
+    # FluidAudio #880), TTS and the diarizer.
+    traits: []
+
 settings:
   base:
     CODE_SIGNING_ALLOWED: 'NO'
@@ -55,6 +63,8 @@ targets:
       # may reference when linked into the app.
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
+      # On-device speech to text for chat voice input.
+      - package: FluidAudio
     postBuildScripts:
       - name: Project this worktree's developer collector port
         script: |
