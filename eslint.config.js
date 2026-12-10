@@ -12,6 +12,8 @@ export default tseslint.config(
       'node_modules/*',
       'src/features/editor/desktop/wasm/*',
       'src/lib/rules-wasm/*',
+      'src/features/editor/desktop/wasm.partial-*/*',
+      'src/lib/rules-wasm.partial-*/*',
     ],
   },
   {

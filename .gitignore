@@ -206,3 +206,6 @@ flatpak/.builder-state/
 src/features/editor/desktop/wasm/
 # The desktop note rules (scripts/build-editor-wasm.mjs)
 src/lib/rules-wasm/
+# An interrupted scripts/build-editor-wasm.mjs run's scratch output
+src/features/editor/desktop/wasm.partial-*/
+src/lib/rules-wasm.partial-*/

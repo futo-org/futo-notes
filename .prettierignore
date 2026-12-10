@@ -18,6 +18,8 @@ src/features/sync/syncContract.generated.ts
 # The desktop editor's engine build (scripts/build-editor-wasm.mjs)
 src/features/editor/desktop/wasm/
 src/lib/rules-wasm/
+src/lib/rules-wasm.partial-*/
+src/features/editor/desktop/wasm.partial-*/
 tests/conformance/*.json
 pnpm-lock.yaml
 
