@@ -1,4 +1,4 @@
-import { FORBIDDEN_CHARS_RE, validateTitle } from '$lib/rules';
+import { stripForbiddenTitleCharacters, validateTitle } from '$lib/rules';
 import { runWhenPointerIdle } from '$shared/dom/pointerGesture';
 import { resolveLocalizedMessage, type LocalizedMessage } from '$shared/localization';
 import { titleValidationMessage } from './titleValidationMessage';
@@ -57,14 +57,14 @@ export function createNoteTitleController(options: NoteTitleControllerOptions) {
   function applyInput(input: HTMLTextAreaElement): void {
     const typed = input.value;
     const withoutNewlines = typed.replace(/[\r\n]/g, '');
-    const cleaned = withoutNewlines.replace(FORBIDDEN_CHARS_RE, '');
+    const cleaned = stripForbiddenTitleCharacters(withoutNewlines);
     options.setTitle(cleaned);
 
     if (typed !== cleaned) {
       // Written here, not left to the `value` binding: it skips a title that
       // didn't change, so stripping "a/" back to "a" would leave the "/" shown.
       const beforeCaret = typed.slice(0, input.selectionStart ?? typed.length);
-      const caret = beforeCaret.replace(/[\r\n]/g, '').replace(FORBIDDEN_CHARS_RE, '').length;
+      const caret = stripForbiddenTitleCharacters(beforeCaret.replace(/[\r\n]/g, '')).length;
       input.value = cleaned;
       input.setSelectionRange(caret, caret);
     }

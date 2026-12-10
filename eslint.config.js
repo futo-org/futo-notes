@@ -7,7 +7,12 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   prettier,
   {
-    ignores: ['dist/*', 'node_modules/*', 'src/features/editor/desktop/wasm/*'],
+    ignores: [
+      'dist/*',
+      'node_modules/*',
+      'src/features/editor/desktop/wasm/*',
+      'src/lib/rules-wasm/*',
+    ],
   },
   {
     rules: {

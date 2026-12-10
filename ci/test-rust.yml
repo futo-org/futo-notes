@@ -86,7 +86,6 @@ test:rust:workspace:
     # because they start the pinned sync server; run them here against it.
     - !reference [.setup-futo-notes-server, script]
     - cargo test -p futo-notes-cli --test server -- --ignored
-    - node --experimental-strip-types "$CI_PROJECT_DIR/tests/conformance/title-rules-differential.mjs"
   # Job 189242 exhausted the default 60m starting cold while still compiling
   # dependencies. A slot's first run, and the run after a reset, start cold;
   # what they compile stays in the build folder even if the job then fails.
@@ -106,14 +105,6 @@ test:rust:workspace:
         - ci/install-nextest.sh
         - .cargo/**/*
         - crates/**/*
-        # Every TypeScript copy the note-rule differential runs against Rust
-        # (tests/conformance/title-rules-differential.mjs). Listing only
-        # filename.ts left a tags/preview/image drift able to land without this
-        # job ever running.
-        - packages/editor/src/filename.ts
-        - packages/editor/src/tags.ts
-        - packages/editor/src/preview.ts
-        - packages/editor/src/images.ts
         - packages/editor/src/wasmPayloads.d.ts
         - apps/tauri/src-tauri/**/*
         - apps/tauri/Cargo.toml

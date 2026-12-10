@@ -1,11 +1,7 @@
-import { extractTags } from '$lib/rules';
-
 /**
  * Canonical list-level tag names for a note — lowercase, WITHOUT the leading
- * `#`. Mirrors the Rust `futo-notes-model::note_tags` (and the `NoteMeta.tags`
- * the local-note store returns), so committed cache updates produce the
- * same tag shape as a Rust scan. `extractTags` returns `#tag`; strip it.
+ * `#`: the Rust `futo-notes-model::note_tags` itself (the same list the
+ * local-note store's `NoteMeta.tags` carries), so committed cache updates
+ * produce the same tag shape as a Rust scan.
  */
-export function noteTags(content: string): string[] {
-  return extractTags(content).map((t) => t.replace(/^#/, ''));
-}
+export { noteTags } from '$lib/rules';

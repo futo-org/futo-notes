@@ -57,12 +57,10 @@ test-cross-platform *args: node-deps
 test-sync-integration *args:
   node tests/sync-integration.mjs "$@"
 
-# Editor engine + store/core tests, Rust conformance goldens + the TS↔Rust rules differential.
+# Editor engine + store/core/model tests and the Rust conformance goldens.
 test-rust:
-  cargo test -p futo-notes-editor -p futo-notes-store -p futo-notes-core -p futo-notes-merge
-  cargo test -p futo-notes-model --test conformance
+  cargo test -p futo-notes-editor -p futo-notes-store -p futo-notes-core -p futo-notes-merge -p futo-notes-model
   cargo test -p futo-notes-license
-  node --experimental-strip-types tests/conformance/title-rules-differential.mjs
 
 # Run a selected Cargo test target/filter (fails if it ran no test); owner gates remain test-rust/test-rust-full.
 test-rust-focused +args:
@@ -103,11 +101,10 @@ test-sync-timeout-proof:
 test-conformance-relocation:
   node scripts/conformance-relocation-proof.mjs
 
-# The full Rust workspace + doctests + differential; sync uses bounded per-test processes.
+# The full Rust workspace + doctests; sync uses bounded per-test processes.
 test-rust-full:
   mkdir -p dist
   node scripts/rust-tests.mjs workspace
-  node --experimental-strip-types tests/conformance/title-rules-differential.mjs
 
 # Run the futo-notes CLI from source (a debug build: its own futo-notes-cli-dev settings).
 cli *args:

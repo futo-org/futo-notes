@@ -1,0 +1,20 @@
+[package]
+name = "futo-notes-rules-wasm"
+version = "0.1.0"
+edition = "2021"
+
+# The note rules the desktop page needs synchronously (title, folder name, tags,
+# preview, image names), compiled to a small wasm32 module the page instantiates
+# at boot. A projection only: every rule lives in futo-notes-model.
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+futo-notes-model = { path = "../futo-notes-model" }
+serde_json = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+
+[lints]
+workspace = true

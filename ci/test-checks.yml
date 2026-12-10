@@ -48,6 +48,9 @@ test:
     - sh "$CI_PROJECT_DIR/ci/install-just.sh"
     - pnpm install --frozen-lockfile --prefer-offline
     - pnpm exec tsx scripts/gen-toolbar-spec.ts --check
+    # The page's Rust as wasm (editor engine + note rules, gitignored): lint,
+    # svelte-check and the build type-check against the note rules' bindings.
+    - node "$CI_PROJECT_DIR/scripts/build-editor-wasm.mjs"
     - pnpm run lint
     - pnpm run lint:platform
     - pnpm run check:svelte

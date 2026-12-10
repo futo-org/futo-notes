@@ -9,8 +9,8 @@
   },
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
-    "dev": "vite",
-    "build": "tsc && vite build",
+    "dev": "node scripts/build-editor-wasm.mjs && vite",
+    "build": "node scripts/build-editor-wasm.mjs && tsc && vite build",
     "lint": "eslint src packages/editor/src tests",
     "check:svelte": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "format": "node scripts/format.mjs --write",

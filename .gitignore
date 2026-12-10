@@ -204,3 +204,5 @@ flatpak/.builder-state/
 
 # The desktop editor engine (scripts/build-editor-wasm.mjs)
 src/features/editor/desktop/wasm/
+# The desktop note rules (scripts/build-editor-wasm.mjs)
+src/lib/rules-wasm/

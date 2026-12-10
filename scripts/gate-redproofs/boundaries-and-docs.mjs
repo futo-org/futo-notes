@@ -108,7 +108,7 @@ export const BOUNDARIES_AND_DOCS_PROOFS = [
       'pointed a registry copy at src/redproof-sentinel-missing-copy.ts, which does not exist',
     claim: 'a registered copy whose file is gone must fail (the registry cannot go stale silently)',
     inject: (wt) =>
-      seed.json(wt, 'scripts/drift-registry/note-rules-ts-rust.json', (data) => {
+      seed.json(wt, 'scripts/drift-registry/path-safety-pair.json', (data) => {
         data.copies.push({
           location: 'src/redproof-sentinel-missing-copy.ts',
           pattern: 'redproofSentinel',
