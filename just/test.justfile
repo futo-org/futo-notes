@@ -53,7 +53,7 @@ test-e2e-rest:
 test-cross-platform *args: node-deps
   pnpm run test:cross-platform "$@"
 
-# The Rust server-backed sync suites against REAL servers (two server modes); see justfile-notes.md.
+# The Rust server-backed sync suites against REAL servers (two server modes)
 test-sync-integration *args:
   node tests/sync-integration.mjs "$@"
 
@@ -174,7 +174,7 @@ check-full: check-node-modules check-node-version _require-node-modules toolbar-
 prepush: check-full test-rust-full
   #!/usr/bin/env bash
   set -euo pipefail
-  # --retries=1 absorbs the local 30s timeout's flakes, not real bugs; see justfile-notes.md.
+  # --retries=1 absorbs the local 30s timeout's flakes, not real bugs
   pnpm exec playwright test --retries=1
   pnpm run test:cross-platform
   bash scripts/run-ios-stories-if-available.sh

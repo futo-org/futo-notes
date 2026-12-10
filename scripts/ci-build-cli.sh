@@ -19,7 +19,7 @@
 # emulator (qemu-aarch64 for the arm64 Linux build); a foreign macOS binary
 # (x86_64 on an Apple Silicon VM without Rosetta) gets the `file` check only.
 #
-# Runs in the CI images and Tart VMs, which have no `just` (scripts/AGENTS.md).
+# Runs in the CI images and Tart VMs, which have no `just`.
 set -euo pipefail
 
 if [ "$#" -ne 3 ]; then

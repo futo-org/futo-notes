@@ -93,7 +93,7 @@ pub(crate) fn number(args: &Value, key: &str) -> Result<f64, String> {
 /// Refuses a point off the screen: a coordinate read off a screenshot is in the image's
 /// pixels, not the screen's units, and the touch it aims lands somewhere else or nowhere.
 /// That failure is invisible — the gesture is delivered, the CLI exits 0, and the receipt
-/// says `no change` (AGENTS.md M21) — so it is refused before anything is sent.
+/// says `no change` (docs/rules.md M21) — so it is refused before anything is sent.
 fn screen_point(args: &Value, frame: Frame, x: &str, y: &str) -> Result<(f64, f64), String> {
     let (screen_x, screen_y) = (number(args, x)?, number(args, y)?);
     if screen_x < 0.0 || screen_y < 0.0 || screen_x > frame.width || screen_y > frame.height {
@@ -342,7 +342,7 @@ mod frame_tests {
 
     /// A coordinate read off a screenshot is in the image's pixels, so it aims somewhere
     /// else or off the screen, and the delivered touch reads as an app that ignored it.
-    /// Refuse instead (AGENTS.md M21).
+    /// Refuse instead (docs/rules.md M21).
     #[test]
     fn a_point_off_the_screen_is_refused_with_its_size() {
         let error = match screen_point(&json!({"x": 1080, "y": 112}), SCREEN, "x", "y") {

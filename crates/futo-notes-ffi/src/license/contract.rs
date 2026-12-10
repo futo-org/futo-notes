@@ -81,7 +81,7 @@ pub enum LicenseStatus {
 /// the way across: an RFC 3339 string has to be formatted here and re-parsed
 /// there, and every failure in that round trip would render as `None` — which
 /// for `expires_at` means "perpetual", turning a formatting bug into a free
-/// forever-license (crates/futo-notes-license/AGENTS.md). Formatting the
+/// forever-license. Formatting the
 /// instant for a human stays the shell's job; only it knows the locale and
 /// calendar (localization.md).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

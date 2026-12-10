@@ -41,7 +41,7 @@ import { parseDirListing } from './lib/android/adbClient.mjs';
 import { describeVaultViolations, vaultInvariant } from './lib/vaultInvariant.mjs';
 
 const PACKAGE = 'com.futo.notes.dev';
-// The debug build's dev/prod split (AGENTS.md M3): "FUTO Notes Dev", not "FUTO Notes".
+// The debug build's dev/prod split (docs/rules.md M3): "FUTO Notes Dev", not "FUTO Notes".
 const DEVICE_VAULT = '/sdcard/Documents/FUTO Notes Dev';
 const APP_VAULT = `/sdcard/Android/data/${PACKAGE}/files/futo-notes`;
 const SEEDED_NOTE = 'Groceries.md';

@@ -35,7 +35,7 @@ itself (AGENTS.md, the justfile, the scripts, the docs).
 1. **Triage the list.** Pick at most five cuts that are tooling-, docs-, script-,
    or recipe-shaped and that you can fix and verify on this machine without a
    device. Prefer majors, then the oldest. A cut that describes product
-   behavior is not a papercut (see `docs/agents/papercuts.md`) — skip it with
+   behavior is not a papercut — skip it with
    reason "product behavior, belongs in the tracker". A cut that is already
    fixed on main gets resolved with a note saying where. A cut no change in this
    repository can fix (the agent harness or its sandbox, a user-level skill or hook, another
@@ -79,7 +79,7 @@ Every cut you looked at appears in exactly one of the two lists.
 
 - Prefer deleting a stale instruction over adding a new one.
 - If a fix would add a `just` recipe, it also gets a one-line comment above it
-  and, if agents must know about it, a pointer in the nearest `AGENTS.md`.
+  and, if agents must know about it, a pointer in `AGENTS.md`.
 - When the right fix is bigger than this sweep (a new tool, a Mac, a design
   call), skip it with a reason that names the missing piece, so the human can
   decide.

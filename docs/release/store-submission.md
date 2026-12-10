@@ -218,7 +218,7 @@ fallback is a public deletion-request page (see Privacy policy host).
 - Upload an **AAB** of the `play` flavor (`./gradlew :app:bundlePlayRelease`),
   not an APK. The `direct` flavor is the sideload/F-Droid APK and never goes to
   Play; both carry the same `applicationId` and signing key, so a user can move
-  between them (see `apps/android/AGENTS.md`, "Distribution flavors").
+  between them.
 
 ### CI/CD publishing (automated end to end)
 

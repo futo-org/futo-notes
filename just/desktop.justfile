@@ -18,7 +18,7 @@ desktop-chrome-preview:
 # Build the desktop AppImage/bundle for this platform; extra args go to `cargo tauri build`, run in apps/tauri.
 tauri-build *args:
   pnpm run build
-  # NO_STRIP: linuxdeploy's strip can't read newer binutils' AppImages locally; see justfile-notes.md.
+  # NO_STRIP: linuxdeploy's strip can't read newer binutils' AppImages locally
   cd apps/tauri && NO_STRIP=true cargo tauri build "$@"
 
 # Read the desktop instance journal (JSONL); native shells don't journal yet.
@@ -29,7 +29,7 @@ journal *args:
 desktop-logs *args:
   @node scripts/desktop-logs.mjs "$@"
 
-# Desktop smoke test (tests/AGENTS.md): launches an isolated debug app and vault, never the real one.
+# Desktop smoke test: launches an isolated debug app and vault, never the real one.
 test-desktop-smoke:
   #!/usr/bin/env bash
   set -euo pipefail
@@ -103,7 +103,7 @@ deploy-deb:
   (cd apps/tauri && cargo tauri build --bundles deb --config "$VERSION_CONFIG")
   DEB=$(ls -t "${BUNDLE_DIR}"/*.deb | head -1)
   # Single-checkout install: stops every FUTO Notes on the machine before
-  # overwriting /usr/bin. NOT a QA-cleanup template — see justfile-notes.md.
+  # overwriting /usr/bin. NOT a QA-cleanup template (docs/rules.md M25).
   pkill -f futo-notes-tauri 2>/dev/null && echo "Stopped running instance." && sleep 1 || true
   echo "Installing ${DEB}..."
   sudo dpkg -i "$DEB"
@@ -133,10 +133,10 @@ deploy-rpm:
   (cd apps/tauri && cargo tauri build --bundles rpm --config "$VERSION_CONFIG")
   RPM=$(ls -t "${BUNDLE_DIR}"/*.rpm | head -1)
   # Single-checkout install: stops every FUTO Notes on the machine before
-  # overwriting /usr/bin. NOT a QA-cleanup template — see justfile-notes.md.
+  # overwriting /usr/bin. NOT a QA-cleanup template (docs/rules.md M25).
   pkill -f futo-notes-tauri 2>/dev/null && echo "Stopped running instance." && sleep 1 || true
   echo "Installing ${RPM}..."
-  # rpm -U --force, not dnf reinstall (silently no-ops on a version mismatch); justfile-notes.md.
+  # rpm -U --force, not dnf reinstall (silently no-ops on a version mismatch)
   if rpm -q futo-notes >/dev/null 2>&1; then
     # --nosignature: rpm 6 refuses unsigned packages; local builds are unsigned
     # and the header/payload digests are still verified.

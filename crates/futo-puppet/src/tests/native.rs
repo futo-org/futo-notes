@@ -274,7 +274,7 @@ fn android_semantics_are_read_in_dp() {
 }
 
 /// A field or row reads its text as the screen shows it: a note named with two spaces keeps them
-/// (AGENTS.md M2), and only the line breaks between a row's parts become one space.
+/// (docs/rules.md M2), and only the line breaks between a row's parts become one space.
 #[test]
 fn a_rows_text_keeps_its_runs_of_spaces_and_joins_its_lines() {
     let tree = from_tree(&json!({

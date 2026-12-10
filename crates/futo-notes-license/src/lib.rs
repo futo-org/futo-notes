@@ -14,7 +14,7 @@
 //! predicate, deep-link parsing, the Buy and support URLs, and the single
 //! activation request. Shells own only UI, URL scheme registration, and
 //! preference storage — no license rule is written again in Swift, Kotlin, or
-//! TypeScript (AGENTS.md M6).
+//! TypeScript (docs/rules.md M6).
 //!
 //! # What it deliberately does not own
 //!

@@ -1,7 +1,7 @@
 //! `puppet_notes_dir_refusal`, the debug-only check behind `SetNotesDirectory`: an agent
 //! may point the app only at a folder inside the data folder `just tauri-dev` gives this
 //! checkout (`FUTO_NOTES_DATA_DIR`), judged by where the path resolves with symlinks
-//! followed, so no spelling of a path reaches another vault (AGENTS.md M3). A person's own
+//! followed, so no spelling of a path reaches another vault (docs/rules.md M3). A person's own
 //! pick through the OS folder picker never comes here.
 
 use std::path::{Component, Path, PathBuf};

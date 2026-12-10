@@ -131,11 +131,6 @@ DOM, one element per display line; it holds no Markdown rules of its own.
   `measureCaret`, caretPixels.ts `snapCaretToDevicePixels`, view.ts,
   src/styles/desktop-native.css
 
-> **Gap:** _(Linux)_ The blink is an opacity animation, which WebKit runs on its compositor at
-> no cost while idle; on WebKitGTK a restart of it (and the caret's new place) can reach the
-> screen a frame after the text it follows. A `visibility` blink is drawn with the page, in the
-> same frame, but costs a style and paint pass on every blink.
-
 - After an edit the engine applies (typing, Enter, a deletion, a paste, Undo, Redo, a drag
   that moves text, a composition's commit), a caret outside the pane (with a selection, its
   focus) is scrolled into it, by no more than it takes, with a row to spare; a caret inside
@@ -217,8 +212,7 @@ DOM, one element per display line; it holds no Markdown rules of its own.
   retries. A quit waits for the save for 3 s, or 15 s while it is still pending; the
   host then tries one last save, and if that fails too the app exits and logs that
   the unsaved edits are lost. → src/features/editor/desktop/attachedNote.ts,
-  src/shared/lifecycle/flushBeforeExit.ts, apps/tauri/src-tauri/src/editor_host/worker.rs,
-  docs/architecture/text-first-editor-desktop-host.md
+  src/shared/lifecycle/flushBeforeExit.ts, apps/tauri/src-tauri/src/editor_host/worker.rs
 - Our own work per keystroke (the input handler and the caret draw after it) is measured;
   the budget is a median under 1 ms and a p99 under 2 ms. The timings are a note's own:
   opening a note clears them. → src/features/editor/desktop/timings.ts, view.ts `open`

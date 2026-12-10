@@ -82,5 +82,5 @@ before any store submission.
 | A3 | Android `play` Billing layer: Buy, Restore, pending slot, acknowledge-after-pair, flavor split + Gradle check | M | `app/src/play/.../PlayLicenseStore.kt`, `app/src/direct/.../NoLicenseStore.kt`, `LicenseModel.kt`, `app/build.gradle.kts` |
 | A4 | UI + copy on both shells: pending state, Try again, Restore, Buy in the picker sheet, catalog | S-M | `LicenseSettingsSection.swift`, `LicenseCopy.swift`, `AppIconPicker.swift`, the Android equivalents, `languages/en.json` |
 | A5 | Tests: fake store + fake redeem on both shells, StoreKit config file, TestFlight / internal-track QA against staging | M | `apps/ios/Tests/...`, `apps/android/.../test`, `*.storekit` |
-| A6 | Spec + ADR + plan edits; the `AGENTS.md` network rule; store checklist (§ 7b M7.5) | S | `docs/spec/license.md`, `crates/futo-notes-license/AGENTS.md`, this plan |
+| A6 | Spec + ADR + plan edits; the `AGENTS.md` network rule; store checklist (§ 7b M7.5) | S | `docs/spec/license.md`, this plan |
 | A7 | M6 simplified to one proof kind (deferred, D28; own MR when picked up) | L | `crates/futo-notes-sync/...` |

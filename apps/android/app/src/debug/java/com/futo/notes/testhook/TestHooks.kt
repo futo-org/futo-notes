@@ -12,7 +12,7 @@ import androidx.core.content.ContextCompat
  * A named-command surface for driving the app from a shell — the Android
  * counterpart of the desktop `window.__testSync` hook, and for the same reason.
  * Driving a flow through the accessibility tree costs ~2s per UI dump and goes
- * stale under Compose frame throttling (AGENTS.md M21), so a test that taps its
+ * stale under Compose frame throttling (docs/rules.md M21), so a test that taps its
  * way through a multi-step flow is both slow and unreliable. Hooks call the app's
  * own entry points, leaving the code under test unchanged; what they replace is
  * the automation around it.

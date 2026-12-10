@@ -27,6 +27,24 @@ const BOUNDARIES = [
     reason: 'portable core crates must stay free of search/ML dependencies',
   },
   {
+    roots: ['futo-notes-merge', 'futo-notes-wikilinks', 'futo-notes-tags', 'futo-notes-image'],
+    forbidden: [
+      'futo-notes-core',
+      'futo-notes-store',
+      'futo-notes-search',
+      'futo-notes-sync',
+      'futo-notes-ffi',
+      'tauri',
+      'tokio',
+      'reqwest',
+      'tantivy',
+      'ort',
+      'ort-sys',
+    ],
+    reason:
+      'the pure rule crates compile natively and in WebAssembly, so they stay free of storage, shells and network services',
+  },
+  {
     roots: ['futo-notes-ffi'],
     forbidden: ['ort', 'ort-sys'],
     reason: 'the native FFI facade must stay free of ORT/SPLADE',
@@ -81,10 +99,14 @@ export function dependencyBoundaryViolations(metadata, boundaries = BOUNDARIES) 
 }
 
 function main() {
-  const result = spawnSync('cargo', ['metadata', '--locked', '--format-version=1'], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const result = spawnSync(
+    'cargo',
+    ['metadata', '--locked', '--all-features', '--format-version=1'],
+    {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
   if (result.status !== 0) {
     process.stderr.write(result.stderr);
     process.exit(result.status ?? 1);

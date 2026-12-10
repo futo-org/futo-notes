@@ -8,7 +8,7 @@
 > **Gap:** License sync — the license is entered per device. Carrying it in the
 > E2EE sync payload so one entry licenses every synced device is **deferred**
 > (plan M6, decision D28 2026-10-16), not canceled. It touches the sync payload
-> (AGENTS.md §11.6) and must be its own change. Until then a license reaches
+> (AGENTS.md, "Stop and ask first") and must be its own change. Until then a license reaches
 > another device by entering the key the card reveals (or the deep link) on that
 > device.
 

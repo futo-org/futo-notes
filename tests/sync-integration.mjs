@@ -56,7 +56,7 @@ async function stopEverything() {
 }
 
 // Terminate by the PID we started, never by process name: a pattern kill
-// reaches every checkout on this machine (AGENTS.md M25).
+// reaches every checkout on this machine (docs/rules.md M25).
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     void stopEverything().then(() => process.exit(130));

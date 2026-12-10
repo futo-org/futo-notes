@@ -1,5 +1,5 @@
 // The dependency vulnerability scan (Rust, npm, Android) run by hand (`node scripts/audit.mjs`)
-// and by CI's test:audit (docs/architecture-gates.md). Every step runs even after an earlier one
+// and by CI's test:audit. Every step runs even after an earlier one
 // fails.
 //
 // Staleness means "listed but not reported", so anything that makes a tool report less than
@@ -385,7 +385,7 @@ const npmRows = (() => {
     );
 })();
 
-// Android: Trivy over the release lockfile (apps/android/AGENTS.md). Everything in it ships,
+// Android: Trivy over the release lockfile. Everything in it ships,
 // so every finding gates. A scan that found no lockfile would read as clean, hence the check.
 const ANDROID_APP = path.join(ROOT, 'apps/android/app');
 const gradleResult = (json) => (json?.Results ?? []).find((result) => result?.Type === 'gradle');

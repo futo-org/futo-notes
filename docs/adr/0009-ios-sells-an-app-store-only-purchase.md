@@ -1,6 +1,6 @@
 # iOS sells an App Store-only purchase alongside the license key
 
-Decided by @justin on 2026-10-19. Plan: [`docs/plan/license-ios-app-store.md`](../plan/license-ios-app-store.md).
+Decided by @justin on 2026-10-19.
 Research (rules, sources, dates): [`docs/plan/license-ios-app-store/research-2026-10-19.md`](../plan/license-ios-app-store/research-2026-10-19.md).
 
 ## Context

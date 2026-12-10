@@ -40,7 +40,7 @@ diff/sync churn.
 - **Exactly one serializer, everywhere.** The churn is paid once only if every platform
   normalizes identically. Two serializers with different spelling preferences ping-pong
   rewrites through sync forever (device A saves `* item`, device B re-spells `- item`, repeat).
-  This is AGENTS.md M6 applied to the new model: single-source the schema and serializer — one
+  This is docs/rules.md M6 applied to the new model: single-source the schema and serializer — one
   shared editor bundle, or Rust-owned and projected — never per-shell copies.
 
 ## Consequences

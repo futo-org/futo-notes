@@ -1,6 +1,6 @@
 # Native iOS and Android shells: builds, tests, device stories, and release installs. Imported by the root justfile.
 
-# ── Native mobile shells (SwiftUI / Compose — the SHIPPING mobile apps; AGENTS.md M2) ──
+# ── Native mobile shells (SwiftUI / Compose — the SHIPPING mobile apps; there is no Tauri mobile shell) ──
 
 # Every shipped ABI by default; `device` builds only the connected device's, as
 # the dev recipes do. An ABIS env var overrides both.
@@ -45,7 +45,7 @@ build-ios-native configuration="Debug": _preflight-ios build-rust-ios
   esac
   cd apps/ios
   xcodegen generate
-  # Generic destination: links both arches; see justfile-notes.md.
+  # Generic destination: links both arches
   BUILD_LOG="$(mktemp)"
   trap 'rm -f "$BUILD_LOG"' EXIT
   if xcodebuild -project FutoNotesNative.xcodeproj \
@@ -63,7 +63,7 @@ build-ios-native configuration="Debug": _preflight-ios build-rust-ios
 # Refuse in ~2s — BEFORE the 10-25 minute Rust/FFI build — when this machine
 # cannot run Gradle: no JDK 21 discoverable for Gradle's daemon-JVM pin
 # (apps/android/gradle/gradle-daemon-jvm.properties — never fix this by
-# exporting JAVA_HOME, see apps/android/AGENTS.md) or no Android SDK ("SDK
+# exporting JAVA_HOME) or no Android SDK ("SDK
 # location not found", the gitignored apps/android/local.properties is absent
 # in a fresh worktree). Also writes local.properties from ANDROID_HOME/detected
 # SDK. apps/android/run.sh sources the same script.
@@ -148,7 +148,7 @@ _test-ios bundle *names: _preflight-ios build-rust-ios
     exit 1
   fi
   echo "==> Simulator: $SIM"
-  # UI tests switch accessibility off; the puppet listener needs it on. See justfile-notes.md.
+  # UI tests switch accessibility off; the puppet listener needs it on.
   trap 'xcrun simctl spawn "$SIM" defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true' EXIT
   cd apps/ios
   xcodegen generate
@@ -156,7 +156,7 @@ _test-ios bundle *names: _preflight-ios build-rust-ios
   # 27.1) has no usable local StoreKit: the StoreKit suites skip, visibly,
   # rather than fail or hang. CI does not set this, so there it stays a failure.
   export TEST_RUNNER_FUTO_STOREKIT_TESTS_OPTIONAL=1
-  # Concrete destination + ad-hoc sign: see justfile-notes.md.
+  # Concrete destination + ad-hoc sign.
   # Avoid the optional multi-minute simctl sysdiagnose after a local test failure.
   # Ordinary test output, failure status and result bundles remain available.
   xcodebuild test -project FutoNotesNative.xcodeproj \
@@ -261,7 +261,7 @@ test-ios-editor-stories *args:
 # Build a RELEASE-signed Android build of one flavor and install it (com.futo.notes).
 # Defaults to `direct` (GitLab/Obtainium/F-Droid); `just deploy-android play` installs
 # the Google Play flavor instead. Needs apps/android/keystore.properties (gitignored)
-# or Gradle signs nothing; see justfile-notes.md. NOTE: kept — asserted live by
+# or Gradle signs nothing. NOTE: kept — asserted live by
 # scripts/premerge-test-parity-mobile.test.mjs; do not remove as an unused recipe.
 deploy-android flavor="direct": android-env-check
   #!/usr/bin/env bash

@@ -3,7 +3,7 @@
 A handful of note rules legitimately exist twice: canonically in Rust
 (`futo-notes-model` / `futo-notes-core`) and, because the editor needs them
 synchronously on every keystroke, once more in TypeScript under
-`packages/editor/src/`. AGENTS.md M6/M7 allow
+`packages/editor/src/`. docs/rules.md M6/M7 allow
 that single duplication on one condition — **nothing may drift**. This directory is
 how that condition is enforced.
 
@@ -154,7 +154,7 @@ A differential that skips something quietly is worse than no differential (M11):
   fixture _is_ the lock. Growing it means also bumping the hard-coded case count in
   `SyncManagerDefaultsTest.kt` and re-running both native suites.
 - **`license.json`.** The license rules exist once, in `futo-notes-license`: nothing about
-  parsing, RSA verification, expiry, or the deep link is per-keystroke work, so AGENTS.md M6
+  parsing, RSA verification, expiry, or the deep link is per-keystroke work, so docs/rules.md M6
   forbids a TypeScript, Swift, or Kotlin copy and there is no second implementation to
   differentiate against. The shells reach the rules through Tauri and UniFFI. The fixture carries a
   test-only RSA key pair, so the v2 FUTOpay activation contract is provable before lib-polar ships

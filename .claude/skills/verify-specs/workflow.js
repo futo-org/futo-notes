@@ -180,7 +180,7 @@ flush-and-read the note file, a logcat/os_log line, a puppet read or MCP-bridge 
 and cite that as the evidence. Take screenshots only for FAIL candidates and
 for stories on the \`settings-visual\` surface (or any story whose spec line is
 inherently visual). Assertions are cheaper AND stronger: screenshots lie on an
-unfocused emulator (AGENTS.md M21); a file read never does.
+unfocused emulator (docs/rules.md M21); a file read never does.
 
 **Durability — this is the safety net against a session-limit death:** append
 each story's verdict row to the ledger the MOMENT you decide it:
@@ -209,7 +209,7 @@ Rules:
 - Same worktree (${leg.worktree}) and same device (${leg.device || 'desktop'}); export ${leg.deviceEnv || '(none)'} in device blocks.
 - Repro from a CLEAN state (fresh note / relaunch / minimal counter-probe). Consider
   an alternative reading of the spec line and hidden affordances (context menu,
-  long-press, swipe \`custom_actions\`, overflow, keyboard) per docs/spec/AGENTS.md —
+  long-press, swipe \`custom_actions\`, overflow, keyboard) —
   a "missing" feature is often just hidden. Cross-check editor claims against the
   web dev server + browser eval; rule claims against a unit-level probe.
 - The sweep's evidence + ledger are at: ${leg.ledger}

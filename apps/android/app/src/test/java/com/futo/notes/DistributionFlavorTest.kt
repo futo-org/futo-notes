@@ -5,8 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Locks the `direct` / `play` distribution flavors' contract (apps/android/AGENTS.md,
- * "Distribution flavors"). Runs under BOTH flavors — `:app:testDirectDebugUnitTest`
+ * Locks the `direct` / `play` distribution flavors' contract. Runs under BOTH flavors — `:app:testDirectDebugUnitTest`
  * and `:app:testPlayDebugUnitTest` — which is what makes it a lock rather than a
  * sample: every assertion is evaluated once with `IS_PLAY_BUILD` false and once
  * with it true.

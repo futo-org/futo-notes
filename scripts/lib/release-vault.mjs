@@ -1,6 +1,6 @@
 // The release vault (`futo-notes` in the Documents folder, the release app's default root, or
 // the folder it was pointed at: apps/tauri/src-tauri/src/vault_location.rs) holds a person's
-// real notes, and nothing a dev launch or a story harness does may reach it (AGENTS.md M3). A
+// real notes, and nothing a dev launch or a story harness does may reach it (docs/rules.md M3). A
 // path is compared by what it names on disk, not by its spelling: a symlink, a `..`, a doubled
 // slash or another letter case on a case-insensitive disk all name the same folder, and a
 // string comparison let each one through. Used by scripts/tauri-dev.mjs, scripts/qa-target.mjs

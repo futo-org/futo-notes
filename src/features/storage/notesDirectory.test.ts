@@ -13,7 +13,7 @@ vi.mock('$app/puppet/puppetConfirm', () => ({ throughConfirmation: confirmed }))
 import { chooseNotesDirectoryVerb } from './notesDirectory';
 
 // Which paths are refused is Rust's rule, tested in apps/tauri/src-tauri/src/puppet_notes_dir.rs.
-describe('SetNotesDirectory asks Rust before it opens the confirmation (AGENTS.md M3)', () => {
+describe('SetNotesDirectory asks Rust before it opens the confirmation (docs/rules.md M3)', () => {
   beforeEach(() => confirmed.mockClear());
 
   it('refuses with Rust’s reason and never reaches the confirmation', async () => {

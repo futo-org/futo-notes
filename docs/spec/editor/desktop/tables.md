@@ -132,6 +132,3 @@ table rule of its own. → src/features/editor/desktop/tableLines.ts
   of the hovered cell when that cell survives; after deleting its row, at the start of the cell
   below (above, for the last row); after deleting its column, in the cell to its right (left,
   for the last column). → portable-core/tables.md, editorTables.test.ts
-
-> **Gap:** the grips have no keyboard path: they are reached and used with the mouse only, on
-> hover.

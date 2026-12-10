@@ -199,7 +199,7 @@ test.describe('Folder support', () => {
     await expect(renameInput).toHaveValue('Groceries');
     await renameInput.fill('grocery list');
     await page.keyboard.press('Enter');
-    // The filename IS the title (AGENTS.md M2) — no case or dash prettifying.
+    // The filename IS the title (docs/rules.md M2) — no case or dash prettifying.
     await expect(page.locator('.note-row[data-note-id="grocery list"]').first()).toBeVisible();
 
     // F2 mirrors the folder row, and an illegal name is reported, not swallowed.

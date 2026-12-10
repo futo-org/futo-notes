@@ -12,19 +12,11 @@ Sketches: `docs/plan/license-cosmetics/*.png` (exported from the reviewed design
 <https://claude.ai/code/artifact/e6bb4266-b1e4-42a8-b8ff-12e38cd1b417>; the doc stays the
 editable original, the PNGs are what this plan was written against).
 
-Written for an implementing agent. Read root `AGENTS.md`, `crates/futo-notes-license/AGENTS.md`,
-`crates/futo-notes-ffi/AGENTS.md`, `apps/ios/AGENTS.md`, `apps/android/AGENTS.md`,
-`crates/futo-notes-sync/AGENTS.md` (M6 only) and `docs/spec/AGENTS.md` before touching their
+Written for an implementing agent. Read root `AGENTS.md` before touching their
 layers. Every milestone ends with its verification and a commit in `type(scope): imperative
 summary` form with a `Verified:` line.
 
 - [0. Decisions (locked — do not reopen without @justin)](license-cosmetics/0-decisions.md)
-- [1. The picker when the license does not include icons (M2, M3)](license-cosmetics/1-picker-without-icons.md)
-- [2. M1 — the Rust rule and its projections](license-cosmetics/2-m1-rust-rule.md)
-- [3. M2 iOS, M3 Android — the picker](license-cosmetics/3-m2-m3-picker.md)
-- [4. M4 — attribution on the Buy URL](license-cosmetics/4-m4-buy-url-attribution.md)
-- [5. M5 — land on the reward after activation](license-cosmetics/5-m5-land-on-the-reward.md)
-- [6. Catalog entries](license-cosmetics/6-catalog-entries.md)
 - [7. M6 — the license follows the vault (DEFERRED by D28; ask-first; own MR)](license-cosmetics/7-m6-license-follows-the-vault.md)
 - [7b. M7 — Buy everywhere: website where allowed, store purchase where not (does not wait for M6, D28; own MRs)](license-cosmetics/7b-m7-buy-everywhere.md)
 - [7c. M8 — store purchases are redeemed for a FUTOpay key (ADOPTED, D29; lib-polar MR + client)](license-cosmetics/7c-m8-store-purchases-redeemed.md)

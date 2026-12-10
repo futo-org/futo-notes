@@ -94,7 +94,7 @@ export function slotOf(root) {
  * The bundle identifier `just tauri-dev` gives this worktree's instance.
  *
  * The `.dev` suffix has to stay LAST. It IS the dev/prod split the license
- * crate reads off the bundle id (AGENTS.md M3, `Environment::for_bundle_id`),
+ * crate reads off the bundle id (docs/rules.md M3, `Environment::for_bundle_id`),
  * and an id that merely CONTAINS `.dev` resolves to PRODUCTION — the
  * fail-closed direction there, but the wrong answer for a dev build. This was
  * `com.futo.notes.dev.wt<slot>`, so every worktree dev build verified against

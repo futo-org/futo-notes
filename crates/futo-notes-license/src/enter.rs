@@ -76,7 +76,7 @@ pub struct AcceptedLicense {
 
 /// Recognize, activate if the input was a bare key, verify, and hand back the
 /// pair to store — one call, so no shell has to sequence these steps and get
-/// the order wrong (AGENTS.md §4.6).
+/// the order wrong (docs/rules.md §4.6).
 ///
 /// The network is touched **only** on the bare-key path, exactly once, with no
 /// retry. Shapes 2 and 3 — and any input that is not a well-formed key — never

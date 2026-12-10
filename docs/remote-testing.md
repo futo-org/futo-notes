@@ -20,8 +20,7 @@ node scripts/remote-test.mjs --rsync test-unit   # ...against your dirty working
 
 The mechanism is `scripts/remote-test.mjs`, called directly for everything except cross-platform
 sync — `just remote-sync` is the one wrapper kept as a `just` recipe (removed 2026-09: `remote`,
-`remote-doctor`, `remote-check`, `remote-rust`, `remote-android` — zero invocations in 30 days; see
-`docs/agents/justfile-notes.md` "Removed recipes"). `node scripts/remote-test.mjs --help` prints the
+`remote-doctor`, `remote-check`, `remote-rust`, `remote-android` — zero invocations in 30 days). `node scripts/remote-test.mjs --help` prints the
 full flag list.
 
 ## The default box

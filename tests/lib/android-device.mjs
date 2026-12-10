@@ -6,7 +6,7 @@
  * Every wait is on an observable device condition, never a fixed sleep, and
  * every tap is anchored to a label read from the accessibility tree: Compose
  * coordinates move between builds, and a screenshot can show a stale frame on
- * an unfocused emulator (AGENTS.md M21).
+ * an unfocused emulator (docs/rules.md M21).
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -31,7 +31,7 @@ export const DEBUG_PACKAGE = 'com.futo.notes.dev';
 const MAIN_ACTIVITY = `${DEBUG_PACKAGE}/com.futo.notes.MainActivity`;
 
 /** Debug-build vault roots, keyed by the `storage_mode` preference. The dev/prod
- *  split (AGENTS.md M3) makes these "FUTO Notes Dev" / the `.dev` app id. */
+ *  split (docs/rules.md M3) makes these "FUTO Notes Dev" / the `.dev` app id. */
 const APP_STORAGE_VAULT = `/sdcard/Android/data/${DEBUG_PACKAGE}/files/futo-notes`;
 const DEVICE_STORAGE_VAULT = '/sdcard/Documents/FUTO Notes Dev';
 const PREFS_FILE = `/data/data/${DEBUG_PACKAGE}/shared_prefs/futo_prefs.xml`;

@@ -135,5 +135,3 @@ submissions. v2 semantics are unchanged whenever a v2 activation arrives.
 > check is the only thing that separates two products under one key pair. That
 > is the second reason the v2 path stays: dropping v1 must remain a client change
 > that is already written, not one that has to be written under pressure.
-> Mirrored in `crates/futo-notes-license/AGENTS.md`, which is what a change to
-> the verifier makes someone read.

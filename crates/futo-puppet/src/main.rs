@@ -32,7 +32,7 @@
 //! `desktop` (default), `ios` or `android`; `FUTO_PUPPET_PORT` pins a phone listener's port,
 //! otherwise the worktree slot decides (`scripts/lib/slot.mjs`). A desktop port is accepted
 //! only after `scripts/qa-target.mjs` verifies it belongs to a debug build of this
-//! worktree (AGENTS.md M24); that yes is remembered for the one process it named, in
+//! worktree (docs/rules.md M24); that yes is remembered for the one process it named, in
 //! `.puppet/verified-desktop-app.json`.
 //!
 //! Design record: docs/research/agent-native-app-design.md.

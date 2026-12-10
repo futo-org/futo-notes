@@ -10,7 +10,6 @@ just ios-remote test-ios-native-ui AppLaunchTests/testShellRendersWithoutWaiting
 just ios-remote test-ios-native-full
 ```
 
-Recipes, selectors and prerequisites: [iOS manual](../apps/ios/AGENTS.md).
 `just ios-remote --help` lists supported recipes, host/user/repository defaults and overrides.
 The Mac needs noninteractive SSH and the checkout's pinned Node and pnpm (a Homebrew pnpm of
 another version rewrites `pnpm-lock.yaml`: see CONTRIBUTING.md); the runner adds its fnm or nvm,

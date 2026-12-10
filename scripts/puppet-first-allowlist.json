@@ -1,23 +1,17 @@
 {
-  "_comment": "Exact lines that name a retired UI driver WITHOUT teaching it \u2014 a ban that cannot name what it bans is unenforceable, and a learning rewritten to mention a tool it never used is a falsified record. A pin whose line disappears fails the gate, so this file cannot rot. See scripts/check-puppet-first.mjs.",
+  "_comment": "Exact lines that name a retired UI driver WITHOUT teaching it — a ban that cannot name what it bans is unenforceable, and a learning rewritten to mention a tool it never used is a falsified record. A pin whose line disappears fails the gate, so this file cannot rot. See scripts/check-puppet-first.mjs.",
   "entries": [
-    {
-      "file": "docs/agents/platform-traps.md",
-      "rule": "axe-input",
-      "text": "`axe gesture`/`axe tap` report success while doing nothing. Suspect the tool before the app,",
-      "reason": "M21 names these tools in order to warn that they report success while doing nothing. Naming a trap is how the trap gets avoided."
-    },
     {
       "file": "docs/spec/nav.md",
       "rule": "axe-input",
       "text": "2026-07-27: `axe describe-ui` reports each as a `Button` carrying both its",
-      "reason": "Runtime provenance for a spec claim \u2014 the evidence line records which tool observed the behaviour and when, which is what makes the claim checkable."
+      "reason": "Runtime provenance for a spec claim — the evidence line records which tool observed the behaviour and when, which is what makes the claim checkable."
     },
     {
       "file": "docs/spec/nav.md",
       "rule": "axe-input",
       "text": "label and its identifier, `axe tap --id nav-settings --element-type Button`",
-      "reason": "Runtime provenance for a spec claim \u2014 the evidence line records which tool observed the behaviour and when, which is what makes the claim checkable."
+      "reason": "Runtime provenance for a spec claim — the evidence line records which tool observed the behaviour and when, which is what makes the claim checkable."
     },
     {
       "file": ".claude/skills/puppet/SKILL.md",
@@ -54,6 +48,12 @@
       "rule": "legacy-ui-reader",
       "text": "export AXE_BIN=/tmp/axe/axe              # scripts/describe-ios-ui.mjs honors this",
       "reason": "Toolchain install step; names the env var the legacy reader honours so an existing checkout keeps working. Not a driving instruction."
+    },
+    {
+      "file": "docs/rules.md",
+      "rule": "axe-input",
+      "text": "`axe gesture`/`axe tap` report success while doing nothing. Suspect the tool before the app,",
+      "reason": "M21 names these tools in order to warn that they report success while doing nothing. Naming a trap is how the trap gets avoided."
     }
   ]
 }

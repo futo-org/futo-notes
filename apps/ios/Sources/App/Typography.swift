@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// Every text size, weight and size-linked metric of the native app comes from here, so Dynamic
-/// Type and Bold Text have one owner (docs/plan/ios-dynamic-type.md). Each style keeps the size
+/// Type and Bold Text have one owner. Each style keeps the size
 /// the app has always drawn at the default text size (L) and names the Apple text style whose
 /// growth curve it follows from there, so nothing changes at L and the rest scales.
 ///

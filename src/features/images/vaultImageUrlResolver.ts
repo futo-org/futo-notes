@@ -19,7 +19,7 @@ import { setVaultImageUrlResolver } from './vaultImageSrc';
  * left every vault image of the session missing.
  *
  * The decision lives here rather than in the editor component because
- * components never branch on platform (src/AGENTS.md).
+ * components never branch on platform.
  */
 export function installVaultImageUrlResolver(): void {
   setVaultImageUrlResolver(async (reference) =>

@@ -78,7 +78,7 @@ check-qa-input-safety:
 check-theme-single-pace:
   node scripts/check-theme-single-pace.mjs
 
-# Fail on a UI handler with no puppet verb, or a control no verb claims; see justfile-notes.md.
+# Fail on a UI handler with no puppet verb, or a control no verb claims
 check-puppet-verbs:
   node scripts/check-puppet-verbs.mjs
 
@@ -95,7 +95,7 @@ check-agent-docs:
 arch-gate:
   pnpm run check:arch-gate
 
-# Validate the store release notes (all files, or one tag's); see justfile-notes.md.
+# Validate the store release notes (all files, or one tag's)
 #   just release-notes-check            # every committed file
 #   just release-notes-check v1.7.2     # one tag
 release-notes-check tag="":

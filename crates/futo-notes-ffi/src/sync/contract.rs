@@ -47,7 +47,7 @@ pub struct SyncSummary {
 /// Why the server would not take this cycle's writes — a `402`, named
 /// (`futo_notes_sync::WriteRefusal`). A shell renders the banner and its
 /// action; it never reads a status code out of `failures` to decide which
-/// (root AGENTS.md M6).
+/// (docs/rules.md M6).
 #[derive(uniffi::Enum)]
 pub enum WriteRefusal {
     SubscriptionRequired,

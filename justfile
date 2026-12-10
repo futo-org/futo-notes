@@ -1,5 +1,5 @@
 # `*args` is re-split by the shell unless quoted; recipes forwarding user text
-# (a label, a pattern, a path) use "$@" instead — see docs/agents/justfile-notes.md.
+# (a label, a pattern, a path) use "$@" instead.
 set positional-arguments
 
 default:

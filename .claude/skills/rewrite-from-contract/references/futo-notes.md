@@ -1,6 +1,6 @@
 # futo-notes: suites, isolation, and consumers per scope
 
-Repo-specific mechanics for the contract-rewrite phases. AGENTS.md §7 "Quality bar per deliverable" and §8
+Repo-specific mechanics for the contract-rewrite phases. docs/rules.md §7 "Quality bar per deliverable" and §8
 "Testing map" are the authoritative testing map; this file organizes it by rewrite concern.
 
 ## Acceptance suites by layer (the contract gate)
@@ -63,19 +63,19 @@ before judging native shells (M9). Whole umbrella before merge: `just check`.
 
 ## Repo-specific contract constraints
 
-- **Conformance-locked pairs (AGENTS.md "Drift watchlist")**: note rules exist in TS
+- **Conformance-locked pairs (docs/rules.md §12 "Drift watchlist")**: note rules exist in TS
   (`packages/editor`) AND Rust. A rewrite of either side must keep `tests/conformance/*` green
-  bit-for-bit or change both sides plus the reviewed goldens (AGENTS.md §7.3,
+  bit-for-bit or change both sides plus the reviewed goldens (docs/rules.md §7.3,
   Note rule). The fixtures ARE part of the contract; `just test-rust` also differentially compares
   a broad title corpus without deriving expected behavior from either implementation.
 - **Drift registry** (`just check-drift` via arch-gate): registered multi-copy concepts
   (path safety, notes-root split, image extensions, sort order, bridge handling) — a rewrite
   that touches one copy touches all, and the registry must stay consistent.
-- **CRITICAL invariant sources for Phase 1**: `docs/spec/<area>.md` (behavior), AGENTS.md
+- **CRITICAL invariant sources for Phase 1**: `docs/spec/<area>.md` (behavior), docs/rules.md
   "Named mistakes" M1–M5 (data/render safety), and for sync specifically the invariant list in
   `docs/learnings/sync-rewrite.md` (push-first, cursor caps, collection identity,
   ancestry demotion, tombstone safety, path triage, one cycle gate).
 - **Watcher suppression**: any rewritten code that mutates the note tree registers filenames
   in the suppression map before writing.
-- Stop-and-ask list (AGENTS.md "When uncertain") still applies mid-rewrite: hash/crypto functions,
+- Stop-and-ask list (AGENTS.md "Stop and ask first") still applies mid-rewrite: hash/crypto functions,
   dev/prod root split, push-first ordering, `release:gate` needs, protocol shapes.

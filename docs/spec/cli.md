@@ -133,7 +133,7 @@ Global options, accepted before or after the command: `--vault <path>` and `--js
 
 ## Where the code lives
 
-- `apps/cli` is a thin shell: parse arguments, load configuration, take the lock, call the store or `SyncSession`, print the result. It has its own `AGENTS.md`.
+- `apps/cli` is a thin shell: parse arguments, load configuration, take the lock, call the store or `SyncSession`, print the result.
 - Note operations go through `LocalNoteStore`. The only engine change the first version needs is `LocalNoteStore::append`; append is never a CLI-side read followed by a write.
 - Sync goes through `SyncSession`. The CLI keeps no sync state of its own.
 - Building the CLI does not build Tauri, the editor bundle, or the mobile bindings.

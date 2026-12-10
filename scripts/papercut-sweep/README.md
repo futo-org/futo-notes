@@ -5,8 +5,7 @@ repository's friction log (`.papercuts.jsonl`), fixes up to five that are
 tooling-, docs-, or recipe-shaped in a dedicated worktree, marks them resolved,
 and opens **one draft MR**. Nothing is ever merged by it.
 
-This is the "papercuts get a weekly owner" half of the papercuts loop.
-The filing half is `docs/agents/papercuts.md`.
+It gives papercuts a weekly owner.
 
 ## Files
 
@@ -33,7 +32,7 @@ be trusted with, in the same shape as `scripts/issue-triage/runTriage.mjs`:
 4. Spawns `claude -p <task> --append-system-prompt-file sweep-prompt.md --model
 opus --dangerously-skip-permissions`, cwd = the worktree, with a 90-minute
    timebox. `FUTO_NOTES_DATA_DIR` points inside the worktree so no real vault is
-   reachable (AGENTS.md M3). The repo's own hooks (`scripts/hooks/`) apply.
+   reachable (docs/rules.md M3). The repo's own hooks (`scripts/hooks/`) apply.
 5. Reads the agent's JSON result (`mrUrl`, `resolved`, `skipped`, `summary`),
    validates it, removes the worktree (keeps the branch only when an MR was
    filed), and writes `last-run.json`.

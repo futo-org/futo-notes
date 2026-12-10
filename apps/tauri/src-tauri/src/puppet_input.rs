@@ -17,7 +17,7 @@
 //!
 //! Nothing is posted to the window server, the compositor or the OS input queue,
 //! so the event can only ever reach the process the debug bridge already vetted
-//! (AGENTS.md M24) — never a focused release app on the user's real vault — and
+//! (docs/rules.md M24) — never a focused release app on the user's real vault — and
 //! the window is never activated, so the human keeps focus.
 //!
 //! Debug builds only: the mcp bridge that carries the call is debug-only, and

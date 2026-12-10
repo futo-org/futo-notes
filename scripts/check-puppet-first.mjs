@@ -48,7 +48,7 @@ const IOS_INSTEAD =
 export const RULES = [
   {
     id: 'axe-input',
-    why: 'axe drives the simulator from outside the app, so nothing it does runs through a handler and nothing reports what changed. `axe gesture`/`axe tap` also report success while doing nothing (AGENTS.md M21).',
+    why: 'axe drives the simulator from outside the app, so nothing it does runs through a handler and nothing reports what changed. `axe gesture`/`axe tap` also report success while doing nothing (docs/rules.md M21).',
     instead: IOS_INSTEAD,
     match: (line) => /\baxe\s+(tap|type|swipe|gesture|describe-ui|button|key)\b/.test(line),
   },
@@ -67,7 +67,7 @@ export const RULES = [
   },
   {
     id: 'os-input',
-    why: 'OS-level input goes to whatever window has focus, which is the person at the machine, not the app (AGENTS.md M24), and nothing it does is traced.',
+    why: 'OS-level input goes to whatever window has focus, which is the person at the machine, not the app (docs/rules.md M24), and nothing it does is traced.',
     instead:
       '`just puppet click|type|press`, which the app delivers to its own window in-process and answers with the diff.',
     // In command position, so prose naming a tool to forbid it stays writable; cliclick is

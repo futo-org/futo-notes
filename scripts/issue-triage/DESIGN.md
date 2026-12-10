@@ -88,7 +88,7 @@ Per bug:
      **reproduced**, **attempted-not-reproduced** (steps ran, behavior
      correct), or **not attemptable here** (needs hardware/vendor state we
      don't have — e.g. an OEM dark-mode variant on a physical device).
-3. **If reproduced:** fix it per AGENTS.md section 7.9 — failing regression test first, root
+3. **If reproduced:** fix it per docs/rules.md §7.9 — failing regression test first, root
    cause named, minimal fix, sibling-occurrence grep (M17), the layer's
    verification chain from AGENTS.md's "Testing & quality bar". Branch `fix/gh-<number>-<slug>`, MR on GitLab titled
    `fix(<scope>): <summary> (github#<number>)` with the full issue URL in the

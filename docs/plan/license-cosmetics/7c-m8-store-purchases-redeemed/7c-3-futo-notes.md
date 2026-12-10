@@ -11,7 +11,7 @@ no `LicenseProof` enum, no `evaluate` change. What is left:
 - The transport trait is GET-only today (`ActivationTransport::get`); add `post_json` (or a
   sibling trait) and `Pay2Transport::post_json` in `futo-notes-ffi/src/license/transport.rs`
   (same timeouts, no redirects, no retry). The "exactly one GET" rule in
-  `crates/futo-notes-license/AGENTS.md` and license.md becomes "at most one request per
+  license.md becomes "at most one request per
   explicit action".
 - FFI: `license_redeem_apple(jws, bundle_id)` in `contract.rs` mirroring `license_enter_key`;
   Tauri gets nothing (desktop never purchases).

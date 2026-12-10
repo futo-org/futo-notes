@@ -3,12 +3,6 @@
 - *(desktop)* Clicking an external link opens the system browser. Scrolling or dragging from a link does not open it; separate rapid clicks each open the URL. → src/features/editor/desktop/linkPress.ts, linkTarget.ts, tests/desktop-editor-link-stories.mjs
 - *(mobile)* Native link taps ask the Rust engine for the destination and use a scheme-guarded OS open (`UIApplication.open` / `ACTION_VIEW`); they never navigate an editor web page. → crates/futo-notes-ffi/src/editor/links.rs, apps/ios/Sources/Editor/TextFirst/TextFirstEditorController+Links.swift, apps/android/app/src/main/java/com/futo/notes/ui/ExternalLinks.kt
 
-  > **Gap:** _(Android, desktop)_ the iOS guard (`TextFirstEditorController.externalLinkURL`, also used by the
-  > native text-first editor's link taps) opens `sms:` links, matching the engine's link rule
-  > (`http`, `https`, `mailto`, `tel`, `sms`); Android's `openExternalUrl` in
-  > `ExternalLinks.kt` and the desktop host's openers (`open_url_behind.rs`) still deny `sms:`.
-  > The set is pinned on iOS in `TextFirstLinkTests.swift`.
-
 - Only the link's own glyphs open it: the hit is the anchor element under the
   pointer, so clicking the blank space past the end of a link — including a link
   that wraps onto several visual lines — places the caret instead of opening the

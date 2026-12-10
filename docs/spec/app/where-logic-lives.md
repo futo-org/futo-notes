@@ -4,7 +4,7 @@
   (`crates/futo-notes-*`), exposed **once** via the `futo-notes-ffi` UniFFI
   facade (iOS/Android) and `#[tauri::command]`s (desktop). Svelte / Compose /
   SwiftUI are thin shells that call in and render. →
-  AGENTS.md → "Where Logic Lives"
+  `docs/rules.md` §4 "Where logic lives"
 - Deterministic editor rules (filename/tag parsing) may keep a synchronous TS
   copy in `packages/editor` to avoid a per-keystroke IPC/FFI hop, but it is
   conformance-locked bit-for-bit against the Rust impl. → tests/conformance

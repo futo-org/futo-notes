@@ -30,7 +30,7 @@ qa-gc:
 qa-clone-target dest:
   @node scripts/worktree.mjs clone-target "$1"
 
-# Start this worktree's isolated sync server; --standin for hosted test mode — see justfile-notes.md.
+# Start this worktree's isolated sync server; --standin for hosted test mode.
 qa-server *flags:
   @node scripts/qa.mjs server-start "$@"
 
@@ -154,7 +154,7 @@ emu-logs:
 android-drive *args:
   @node scripts/android-drive.mjs "$@"
 
-# Screenshot this worktree's desktop QA window WITHOUT activating it; see justfile-notes.md.
+# Screenshot this worktree's desktop QA window WITHOUT activating it
 #   just qa-shot list | pid <pid> | port <port> [--out <path>]
 qa-shot *args:
   @node scripts/qa-shot.mjs "$@"
@@ -163,7 +163,7 @@ qa-shot *args:
 physical-fixture-lease operation manifest:
   bash scripts/dev-env.sh node scripts/qa/physical-fixture-lease.mjs "$1" --manifest "$2"
 
-# Drive and read the running debug app (crates/futo-puppet); see justfile-notes.md.
+# Drive and read the running debug app (crates/futo-puppet)
 #   just puppet   with no arguments, every command and its arguments
 #   FUTO_PUPPET_TARGET=desktop (default) | ios | android
 [unix]

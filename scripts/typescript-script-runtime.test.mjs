@@ -120,7 +120,7 @@ describe('main-guard is safe to import from node -e', () => {
   // false when the script is reached through a symlink (macOS /var is one), so
   // the script exited 0 having run nothing. import.meta.main compares the real path.
   // The release-path scripts keep the old guard until a release pipeline can
-  // exercise the change (AGENTS.md M13).
+  // exercise the change (docs/rules.md M13).
   const RAW_ARGV_GUARD_KEPT = [
     'scripts/build-updater-manifest.mjs',
     'scripts/patch-appimage.mjs',

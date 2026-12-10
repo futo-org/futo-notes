@@ -18,7 +18,7 @@ pub extern "system" fn Java_com_futo_notes_PlatformTrust_initialize<'l>(
         })
     });
     // A panic is a failed binding too: the app stays usable offline and only
-    // sync refuses (apps/android/AGENTS.md), never a crash at launch.
+    // sync refuses, never a crash at launch.
     match bound.into_outcome() {
         jni::Outcome::Ok(bound) => bound,
         _ => JNI_FALSE,

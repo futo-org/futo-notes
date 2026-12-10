@@ -27,7 +27,7 @@ pub fn license_handle_deep_link(url: String, bundle_id: String) -> LicenseLinkOu
 
 /// Recognize the input, activate it if the user typed a bare key, verify, and
 /// hand back the pair to store — one call, so no shell sequences
-/// activate-then-verify (AGENTS.md §4.6).
+/// activate-then-verify (docs/rules.md §4.6).
 ///
 /// The network is touched only on the bare-key path, exactly once, with no
 /// retry. Async because that one request must never block a UI thread; the

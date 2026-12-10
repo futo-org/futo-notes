@@ -124,7 +124,7 @@ export function createImagePasteHandler(
  * The sink for whichever host this editor is running in, or null when none can
  * capture an image (a plain browser: Playwright without a fake host, the
  * factory judge, `pnpm run dev`). The decision lives here rather than in the
- * editor component because components never branch on platform (src/AGENTS.md).
+ * editor component because components never branch on platform.
  */
 export function resolveImagePasteSink(): ImagePasteSink | null {
   const fs = resolveVaultImageFs();

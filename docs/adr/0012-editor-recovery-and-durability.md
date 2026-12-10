@@ -59,9 +59,7 @@ A parked copy of that session would only be the stale baseline.
 Legacy `flush_draft` and the portable worker's automatic saves retain their existing contract until
 the renderer opts into authoritative adoption. Portable/WASM callers can explicitly adopt a merged
 result through `adopt_merged_source` and mirror its normal Append request, preserving page-owned
-history without changing the acknowledgement schema. Consumption details:
-`docs/architecture/editor-merge-consumption.md`.
-
+history without changing the acknowledgement schema.
 ## Amendment: independent words within a paragraph (2026-11-03, #323)
 
 The same shared merge owner now retries line-level conflicts at Unicode word boundaries using

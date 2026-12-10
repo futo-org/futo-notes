@@ -7,7 +7,7 @@
 //! it lives in the app data directory, never inside a note vault (it must not
 //! sync and must not pollute notes), and is never uploaded anywhere.
 //!
-//! Recording never blocks the caller (AGENTS.md M5). Events cross a bounded
+//! Recording never blocks the caller (docs/rules.md M5). Events cross a bounded
 //! queue to a background writer thread; a full queue drops the event and counts
 //! it, and the writer reports the count as a `journal_drops` event as soon as it
 //! can write again. Losing diagnostics under pressure is always preferable to

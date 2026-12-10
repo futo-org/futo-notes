@@ -2,7 +2,7 @@
 
 - Dev/debug builds must never overwrite the production app or notes: a distinct
   bundle id (`com.futo.notes.dev`) and a distinct notes root
-  (`~/Documents/fake-notes` on desktop). → AGENTS.md M3,
+  (`~/Documents/fake-notes` on desktop). → docs/rules.md M3,
   `apps/tauri/src-tauri/src/vault_location.rs`
 - Production native mobile builds use the production package/bundle id
   `com.futo.notes`; native debug builds use `com.futo.notes.dev` so local

@@ -2,17 +2,15 @@
 name: justin
 description: Turn the thing under discussion into a GitLab work item assigned to Justin Fowler. Use when the user says "/justin", "assign this to me" (when the user is Justin), "assign this to justin", "open an item for justin", or wants a request captured on Justin's plate rather than acted on now.
 allowed-tools: Bash, Read, Grep, Glob
+disable-model-invocation: true
 ---
 
 # /justin — file a work item for Justin
 
 Assignee: **`justin`** (Justin Fowler) · Zulip user_id **`1557`**.
 
-Follow `docs/agents/issue-tracker.md` → "Assigning a work item to a person" for the whole
-procedure: duplicate search, reading the upstream GitHub issue, writing the description, creating
-with `--assignee justin`, and verifying the assignee landed.
-
-What this skill adds on top of that doc:
+Assign the work item to a person with `--assignee justin`.
+Additionally:
 
 - **Skip the Zulip DM when Justin is the one running the session** — check the git user
   (`git config user.email`) rather than assuming. A self-DM is noise. If someone else is driving,

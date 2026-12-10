@@ -393,7 +393,7 @@ impl LocalNoteStore {
     /// responsibility; once called, this removes every vault entry, including
     /// images and hidden app-data, and reconciles search from the empty tree.
     /// Every editor attachment ends first, under the same gate hold, its draft
-    /// discarded: no later save or close can write a note back (AGENTS.md M4).
+    /// discarded: no later save or close can write a note back (docs/rules.md M4).
     pub fn reset(&self) -> Result<(), String> {
         let _gate = self.lock_gate()?;
         let _vault_mutation = vault_mutation_guard()?;

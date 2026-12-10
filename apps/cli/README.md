@@ -117,4 +117,4 @@ From a checkout of this repository with Rust installed: `just build-cli` builds
 binary that runs on any distribution (needs `musl-tools`).
 
 The full behavior is specified in [docs/spec/cli.md](../../docs/spec/cli.md). Contributors start
-at [AGENTS.md](AGENTS.md).
+at [AGENTS.md](../../AGENTS.md).

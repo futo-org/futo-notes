@@ -18,12 +18,6 @@ against the window's drop guard) is not among them.
   `example.com` becomes `https://example.com` unless it names a note. A bare email address is an
   ordinary paste, while an explicit `mailto:` address links the selection. → input.ts `paste`
 
-> **Gap:** Rich paste (Mod+V reads HTML that holds formatting as its Markdown, Shift+Mod+V the
-> plain text; Mason 2026-11-05) needs the engine's HTML paste,
-> which went with the old engine (#423) and has no Linedown replacement yet:
-> `paste_clipboard(revision, start, end, text, html)` beside `paste_markdown`
-> (portable-core/clipboard.md, #303).
-
 - A paste carrying an image file is an image paste, also with text beside it: the file is
   saved into the vault under a generated name and `![](image-…ext)` is written at the caret,
   or in place of the selection, one Undo step, on a line of its own where the engine's insertion

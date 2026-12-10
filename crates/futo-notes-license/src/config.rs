@@ -136,7 +136,7 @@ pub const LICENSE_ENV_OVERRIDE: Option<Environment> = match option_env!("FUTO_LI
 /// Which FUTOpay org this build talks to and verifies against.
 ///
 /// A dev build can never verify or fetch a production license, and vice versa
-/// (AGENTS.md M3). The two halves are independent on purpose.
+/// (docs/rules.md M3). The two halves are independent on purpose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Environment {
     /// Release builds: `com.futo.notes`, the production org key, pay2.futo.org.

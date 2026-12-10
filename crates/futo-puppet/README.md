@@ -9,7 +9,7 @@ engine in `src/app/puppet/` (its own Vitest tests); the shells' debug listeners 
 `apps/tauri/src-tauri/src/puppet_input.rs`, `apps/ios/Sources/App/PuppetServer.swift` and
 `apps/android/app/src/debug/java/com/futo/notes/puppet/PuppetServer.kt`. A new user action is
 a verb in that engine, not a special case here. A desktop target is accepted only through
-`scripts/qa-target.mjs` (AGENTS.md M24); never resolve one another way.
+`scripts/qa-target.mjs` (docs/rules.md M24); never resolve one another way.
 
 Receipts are the product: keep them short and ordered most important first. Unit tests live
 in `src/tests/` and `tests/`; they need no app or device. Windows has its own process lookup

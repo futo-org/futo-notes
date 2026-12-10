@@ -2,7 +2,7 @@
 
 - The UI shell renders immediately. **Never gate first render on filesystem
   I/O.** Theme, prefs, notes, and the search index load in the background and
-  apply reactively. → AGENTS.md M1 (gated render); `App.svelte` flips
+  apply reactively. → docs/rules.md M1 (gated render); `App.svelte` flips
   `initialized` synchronously. Native Android likewise reaches its first
   composition before reading theme/storage preferences or the migration
   journal; startup recovery then runs on `Dispatchers.IO` and applies
