@@ -4,6 +4,8 @@
 build: check-node-version _require-node-modules
   #!/usr/bin/env bash
   set -euo pipefail
+  # tsc type-checks against the gitignored rules-wasm bindings: generate them first.
+  node scripts/build-editor-wasm.mjs
   pnpm exec tsc --noEmit | head -30
   pnpm run build | tail -20
 

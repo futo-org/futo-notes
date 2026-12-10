@@ -15,6 +15,7 @@ verify-run +args:
 
 # Lint the TypeScript/Svelte sources with ESLint.
 lint:
+  node scripts/build-editor-wasm.mjs
   pnpm run lint
 
 # Format the TypeScript/Svelte/JSON sources with Prettier.

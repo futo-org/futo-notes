@@ -60,6 +60,14 @@ if (import.meta.main) {
     if (info.error) throw info.error;
     if (info.status !== 0 || info.stdout.trim() !== 'true')
       throw new Error(`Rootless Podman is required: ${info.stderr.trim() || info.stdout.trim()}`);
+    // The page's Rust as wasm is gitignored and the image has no cargo: build it on the
+    // host, where the container's mount of the checkout will find it.
+    const wasm = spawnSync(process.execPath, ['scripts/build-editor-wasm.mjs'], {
+      cwd: root,
+      stdio: 'inherit',
+    });
+    if (wasm.error) throw wasm.error;
+    if (wasm.status !== 0) throw new Error('Building the page wasm failed');
     const evidenceRoot = path.join(root, 'verification-runs');
     fs.mkdirSync(evidenceRoot, { recursive: true });
     const runDir = fs.mkdtempSync(path.join(evidenceRoot, 'browser-container-'));

@@ -103,6 +103,7 @@ node-eval code *args: check-node-version
 
 # Check Svelte components with the same warning policy as just check.
 check-svelte: check-node-version _require-node-modules
+  node scripts/build-editor-wasm.mjs
   pnpm run check:svelte
 
 # Read-only catalog/call/quoted-source inventory for localization review (JSON).

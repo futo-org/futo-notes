@@ -5,6 +5,11 @@
 // It is instantiated synchronously while this module loads: about 250 KB, well under the
 // 8 MB Chromium (WebView2) allows a main-thread compile, and well under a millisecond to
 // compile, so every caller below stays synchronous and nothing waits on I/O (AGENTS.md M1).
+//
+// A compile the webview refuses (a CSP without 'wasm-unsafe-eval' support, as WebKit
+// before Safari 16) must not stop the shell from mounting: the failure is kept in
+// `rulesLoadError` for main.ts to report, the constants read as empty, and each rule
+// throws a named error when called.
 import bytes from './rules-wasm/bytes.js';
 import * as rust from './rules-wasm/futo_notes_rules_wasm.js';
 
@@ -15,7 +20,26 @@ function decode(base64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-rust.initSync({ module: decode(bytes) });
+/** Why the rules module failed to compile, or null when it loaded. */
+export let rulesLoadError: unknown = null;
+try {
+  rust.initSync({ module: decode(bytes) });
+} catch (error) {
+  rulesLoadError = error;
+  console.error('[rules] the note-rules wasm failed to load', error);
+}
+
+/** The rules module, or a named error when it failed to load. */
+function loaded(): typeof rust {
+  if (rulesLoadError !== null) {
+    throw new Error(
+      `the note rules are unavailable: their wasm module failed to load (${String(rulesLoadError)})`,
+    );
+  }
+  return rust;
+}
+/** A value read once from the rules, or `empty` when they failed to load. */
+const constant = <T>(read: () => T, empty: T): T => (rulesLoadError === null ? read() : empty);
 
 export type FilenameIssueKind =
   | 'forbidden_chars'
@@ -32,33 +56,35 @@ export interface FilenameIssue {
 }
 
 /** Maximum title length (UTF-16 units, before `.md`). */
-export const MAX_TITLE_LENGTH = rust.maxTitleLength();
+export const MAX_TITLE_LENGTH = constant(() => rust.maxTitleLength(), 0);
 /** Maximum folder nesting depth from the notes root. */
-export const MAX_FOLDER_DEPTH = rust.maxFolderDepth();
+export const MAX_FOLDER_DEPTH = constant(() => rust.maxFolderDepth(), 0);
 /** The title an empty or all-invalid title becomes. */
-export const FALLBACK_TITLE = rust.fallbackTitle();
+export const FALLBACK_TITLE = constant(() => rust.fallbackTitle(), '');
 /** Lowercase image extensions the vault accepts. */
-export const IMAGE_EXTENSIONS: readonly string[] = Object.freeze(rust.imageExtensions());
+export const IMAGE_EXTENSIONS: readonly string[] = Object.freeze(
+  constant(() => rust.imageExtensions(), [] as string[]),
+);
 
 export const validateTitle = (title: string): FilenameIssue[] =>
-  JSON.parse(rust.validateTitle(title)) as FilenameIssue[];
+  JSON.parse(loaded().validateTitle(title)) as FilenameIssue[];
 export const validateFolderName = (name: string): FilenameIssue[] =>
-  JSON.parse(rust.validateFolderName(name)) as FilenameIssue[];
+  JSON.parse(loaded().validateFolderName(name)) as FilenameIssue[];
 /** A typed title as a filename leaf: the store's own sanitizer. */
-export const sanitizeFilename = (title: string): string => rust.sanitizeTitle(title);
+export const sanitizeFilename = (title: string): string => loaded().sanitizeTitle(title);
 /** `title` with only the characters a title can never hold removed. */
 export const stripForbiddenTitleCharacters = (title: string): string =>
-  rust.stripForbiddenTitleCharacters(title);
+  loaded().stripForbiddenTitleCharacters(title);
 /** The key two names collide under on disk (case- and normalization-folded). */
-export const collisionKey = (name: string): string => rust.collisionKey(name);
+export const collisionKey = (name: string): string => loaded().collisionKey(name);
 export const hasCaseInsensitiveSiblingCollision = (
   name: string,
   siblings: Iterable<string>,
-): boolean => rust.hasCaseInsensitiveSiblingCollision(name, [...siblings]);
-export const isValidTagName = (name: string): boolean => rust.isValidTagName(name);
-export const normalizeTagName = (name: string): string => rust.normalizeTagName(name);
+): boolean => loaded().hasCaseInsensitiveSiblingCollision(name, [...siblings]);
+export const isValidTagName = (name: string): boolean => loaded().isValidTagName(name);
+export const normalizeTagName = (name: string): string => loaded().normalizeTagName(name);
 /** A note's tag names, lowercase and without `#`: the store's own list. */
-export const noteTags = (content: string): string[] => rust.noteTags(content);
+export const noteTags = (content: string): string[] => loaded().noteTags(content);
 /** The note list's plain-text preview of `content`. */
-export const makePreview = (content: string): string => rust.makePreview(content);
-export const isImageFilename = (filename: string): boolean => rust.isImageFilename(filename);
+export const makePreview = (content: string): string => loaded().makePreview(content);
+export const isImageFilename = (filename: string): boolean => loaded().isImageFilename(filename);
