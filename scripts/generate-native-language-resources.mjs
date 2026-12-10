@@ -168,6 +168,7 @@ export function iosInfoPlistStrings(catalog, englishCatalog, debug = false) {
   const entries = [
     ['CFBundleDisplayName', debug ? 'app.ios.debugDisplayName' : 'app.ios.displayName'],
     ['NSCameraUsageDescription', 'permissions.ios.cameraUsageDescription'],
+    ['NSMicrophoneUsageDescription', 'permissions.ios.microphoneUsageDescription'],
     ['NSPhotoLibraryUsageDescription', 'permissions.ios.photoLibraryUsageDescription'],
   ];
   return `${entries

@@ -106,6 +106,7 @@ targets:
         # for App Store review hygiene; the camera path genuinely prompts.
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: 'Attach photos from your library to notes.'
         INFOPLIST_KEY_NSCameraUsageDescription: 'Take a photo to attach to a note, and scan a pairing code when you set up sync on another device.'
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: 'FUTO Notes uses the microphone only when you tap the mic in Chat with notes, to turn your speech into text on this device.'
         INFOPLIST_KEY_UISupportedInterfaceOrientations: 'UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight'
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: 'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight'
         GENERATE_INFOPLIST_FILE: 'YES'

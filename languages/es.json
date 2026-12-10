@@ -1223,6 +1223,7 @@
     "permissions": {
       "ios": {
         "cameraUsageDescription": "Toma una foto para adjuntarla a una nota y escanea un código de emparejamiento al configurar la sincronización en otro dispositivo.",
+        "microphoneUsageDescription": "FUTO Notes usa el micrófono solo cuando tocas el micrófono en Chatear con notas, para convertir tu voz en texto en este dispositivo.",
         "photoLibraryUsageDescription": "Adjunta fotos de tu fototeca a tus notas."
       }
     },
