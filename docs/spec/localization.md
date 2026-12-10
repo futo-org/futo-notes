@@ -272,7 +272,7 @@ editor resolve from the catalogs on desktop, Android, and iOS.
   reconfigures editor labels without reloading the note or changing its content.
 - FUTO editor text resolves through the same shared catalog and language matcher.
 - The shared toolbar manifest carries a localization path instead of an English
-  label. Generated Swift and Kotlin toolbar specifications carry that path, while
+  label. The Swift and Kotlin toolbars read that path from the Rust manifest, while
   command identity, order, visibility, icons, and behavior remain unchanged.
 - iOS plural selection is a narrow synchronous ICU4X operation exposed through
   the existing Rust FFI. It does not create another Rust crate or a second UI

@@ -38,7 +38,7 @@
   apps/android/app/src/main/java/com/futo/notes/textfirst/TextFirstLinkDialog.kt
 - The toolbar SURFACE — items, order, grouping, accessibility labels,
   per-platform icons, visibility rules — is defined once in the
-  `@futo-notes/editor` manifest, and the editing BEHAVIOR behind every button is
+  Rust toolbar manifest, and the editing BEHAVIOR behind every button is
   the Rust editor session's. Toolbars are dumb dispatchers: no
   platform restates the item list or reimplements a command. →
   crates/futo-notes-editor/src/host/toolbar_manifest.rs, crates/futo-notes-editor

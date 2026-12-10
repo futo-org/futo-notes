@@ -43,7 +43,11 @@
   // From the Rust manifest; loaded at mount, before any selection can show the toolbar.
   let blockItemList = $state<readonly ToolbarItem[]>([]);
   $effect(() => {
-    void toolbarManifest().then((manifest) => (blockItemList = blockItems(manifest)));
+    void toolbarManifest().then(
+      (manifest) => (blockItemList = blockItems(manifest)),
+      // Only a stale engine build lacks it; the inline buttons still work.
+      (error: unknown) => console.error('the toolbar manifest did not load:', error),
+    );
   });
 
   // The toolbar is always laid out (hidden, not removed), so its size is known before it shows.
