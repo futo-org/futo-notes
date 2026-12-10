@@ -60,7 +60,7 @@
   linux/futo-notes-tauri.desktop, tauri.conf.json, linux-packaging.test.mjs
 - The AppImage's launch hook moves `XDG_ACTIVATION_TOKEN` into `DESKTOP_STARTUP_ID`
   when that is unset, and unsets the token, so a window under XWayland
-  (`GDK_BACKEND=x11`; the default through 2.0.6 with no NVIDIA GPU) ends the
+  (`GDK_BACKEND=x11`; the default through 2.0.5 with no NVIDIA GPU) ends the
   desktop's launch and the dock shows it with its icon at once; an in-app restart
   inherits no spent id, except the one that updates from 2.0.5 or earlier. GNOME
   sets both to the same value, AppImageLauncher drops `DESKTOP_STARTUP_ID` before
