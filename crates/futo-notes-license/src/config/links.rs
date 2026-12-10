@@ -75,7 +75,7 @@ pub fn license_link_out(
 ///
 /// It is built from [`LicenseConfig::pay2_base_url`] rather than a single
 /// constant so that it is environment-split like the verification key and the
-/// activation host (AGENTS.md M3): a `.dev` build reaches staging checkout and
+/// activation host (docs/rules.md M3): a `.dev` build reaches staging checkout and
 /// a release build reaches production. A single constant meant a dev build's
 /// Buy button could only ever open production.
 ///

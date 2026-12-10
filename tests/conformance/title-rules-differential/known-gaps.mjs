@@ -30,12 +30,12 @@ export const FIXTURES_OUTSIDE_THE_DIFFERENTIAL = {
   'license.json':
     'The license rules exist ONCE, in the futo-notes-license crate: parsing, RSA ' +
     'verification, expiry and deep-link handling are not per-keystroke work, so ' +
-    'AGENTS.md M6 forbids a TypeScript (or Swift/Kotlin) copy to differentiate ' +
+    'docs/rules.md M6 forbids a TypeScript (or Swift/Kotlin) copy to differentiate ' +
     'against. Shells reach them through Tauri and UniFFI. Locked by this fixture ' +
     'plus crates/futo-notes-license/tests/conformance.rs.',
   'vault-image-references.json':
     'vault_image_path exists ONCE, in futo-notes-image: it runs at image load time, ' +
-    'never per keystroke, so AGENTS.md M6 forbids a TypeScript copy to differentiate ' +
+    'never per keystroke, so docs/rules.md M6 forbids a TypeScript copy to differentiate ' +
     'against; desktop reaches it through Tauri (fs_image_path / fs_read_image) and iOS ' +
     'and Android through UniFFI. Locked by this fixture plus futo-notes-image, ' +
     'futo-notes-tauri image_commands, futo-notes-ffi note_contract, and the iOS and ' +

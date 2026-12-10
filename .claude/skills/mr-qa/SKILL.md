@@ -15,7 +15,7 @@ Provisioning, safety, evidence, ledgers and teardown: `.claude/skills/verify/ref
 **One `app-qa` leg per (non-draft MR x platform), all launched concurrently.** A pass over nine MRs
 that spawned two agents failed even if its verdicts were right: nothing fresh looked at the rest.
 Only drafts and static-only MRs (docs, CI config, no runtime code) are exempt; those get
-`just check` in their worktree plus a review against AGENTS.md M11-M16, no device legs. A merge
+`just check` in their worktree plus a review against docs/rules.md M11-M16, no device legs. A merge
 request pipeline runs only the short checks, so most of a CI change first runs on main: confirm
 there that its job ran and passed.
 
@@ -101,7 +101,7 @@ SHIP requires all of:
 - `just check` passes in its worktree on that head sha (an MR pipeline runs only the short
   checks).
 
-**The only permitted holds** are AGENTS.md §11's stop-and-ask list (keys, trust boundary, CRITICAL
+**The only permitted holds** are AGENTS.md's stop-and-ask list (keys, trust boundary, CRITICAL
 guards, publishing, sync payload or `AppState` schema). Report those as **SHIP (needs your merge)**
 and leave them open. Nothing else is a hold: not an unrelated incident, an unfinished sibling leg
 on another MR, or general caution. Ask whether it bears on whether this MR behaves correctly. (An MR
@@ -125,7 +125,7 @@ into the report, report a broken gate as its own finding, and never loosen it to
 
 At the end of every pass remove every `mr-*` worktree, including earlier passes' and
 `mr-<iid>-main` comparison ones (stale passes once left 110 GB and filled the disk), and their
-local `qa/mr-*` branches, following AGENTS.md §5 (`just qa-release`, `git worktree remove`; `just wt
+local `qa/mr-*` branches, following docs/rules.md §5 (`just qa-release`, `git worktree remove`; `just wt
 list` shows what exists). First rescue work that exists nowhere else: uncommitted tracked changes
 (`git -C <wt> status --porcelain -uno`) and commits on no remote (`git -C <wt> log HEAD --not
 --remotes`; rebased branches carry the same commits under new SHAs, so compare with `git cherry`).

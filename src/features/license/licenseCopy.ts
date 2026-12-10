@@ -3,7 +3,7 @@
 // This is presentation only — which catalog entry a state selects, which
 // timestamps it formats, and how the stored key is masked. Whether a license
 // *is* licensed, expired or invalid is decided in Rust (`futo-notes-license`)
-// and arrives already judged, so nothing here re-derives it (AGENTS.md M6).
+// and arrives already judged, so nothing here re-derives it (docs/rules.md M6).
 
 import type { LicenseStateName, LicenseView } from '$lib/platform/license';
 import { localizedAbsoluteDate, localizedText } from '$shared/localization';

@@ -42,7 +42,7 @@ fn record_launch(journal: &Journal, version: &str, identifier: &str) {
 /// The journal directory for this build. It is derived from the app data dir —
 /// `~/.local/share/com.futo.notes(.dev)/journal` on Linux — so the dev/release
 /// split comes from the bundle identifier for free and no fourth copy of the
-/// notes-root rule is introduced (AGENTS.md M3). `FUTO_NOTES_DATA_DIR` wins, so
+/// notes-root rule is introduced (docs/rules.md M3). `FUTO_NOTES_DATA_DIR` wins, so
 /// a worktree dev run journals into its own sandbox.
 ///
 /// It is deliberately NOT under the vault: journal files must never sync and

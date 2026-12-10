@@ -67,7 +67,7 @@ export async function renameSidebarFolder(
 
 /**
  * Rename a note in place — that is, rename its file. The typed text becomes the
- * filename verbatim (AGENTS.md M2: the filename IS the title), so an illegal
+ * filename verbatim (docs/rules.md M2: the filename IS the title), so an illegal
  * name is REJECTED rather than quietly sanitized into something else, and the
  * move itself goes through the Rust-backed store so backlinks and the note
  * cache are projected from one committed mutation.

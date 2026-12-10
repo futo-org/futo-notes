@@ -1,6 +1,6 @@
 # Hosted vaults have no password
 
-> **Status: Proposed.** It changes the hosted key material and crypto (root `AGENTS.md` §11). The
+> **Status: Proposed.** It changes the hosted key material and crypto (root `AGENTS.md`, "Stop and ask first"). The
 > product owner signed off on exactly this change on 2026-12-07: drop the hosted vault password,
 > store the recovery-key wrapping in the primary key-material fields, and make new recovery keys
 > 256 bits. Nothing else about crypto or payloads is signed off. It amends decisions 4, 5, 6, 7

@@ -71,7 +71,7 @@ design problem and you agree after looking, say "restructure or abandon".
 
 ## 5. Fix, re-verify, report
 
-Minimal change per fix, no neighborhood cleanup, a regression test (AGENTS.md §7), a commit per fix
+Minimal change per fix, no neighborhood cleanup, a regression test (docs/rules.md §7), a commit per fix
 or severity tier. A pre-existing bug the PR did not introduce is a side-quest the user opts into.
 Run the owning layer's chain; after substantial changes rerun B with `--base` at the commit before
 your fixes. Report: findings by severity (fixed / dropped as false positive / deferred), fixes with

@@ -156,7 +156,7 @@ fn an_over_long_field_is_refused() {
 
 /// The name a device reports is user-visible data, so it is carried
 /// through exactly as it arrived — emoji, spaces, other scripts and all
-/// (root AGENTS.md M2).
+/// (docs/rules.md M2).
 #[test]
 fn a_device_name_crosses_the_code_verbatim() {
     let name = "Justin's  MacBook Pro 🖥 (работа)";

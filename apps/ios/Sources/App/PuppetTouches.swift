@@ -3,7 +3,7 @@
     import UIKit.UIGestureRecognizerSubclass
 
     /// The touches the app itself received, so `futo-puppet` can tell a tap the app never got
-    /// from one it got and ignored: `axe` exits 0 either way (AGENTS.md M21), and DeviceHub
+    /// from one it got and ignored: `axe` exits 0 either way (docs/rules.md M21), and DeviceHub
     /// takes every booted simulator's touches while it runs. A touch is recorded as it begins,
     /// on every window of the scene, by a recognizer that fails at once, so it never takes
     /// part in a gesture. The listener's `touches` query; debug builds only.

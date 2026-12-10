@@ -3,7 +3,7 @@
 // returns first, the assertion runs (or is dropped) after teardown, and the
 // spec is green whatever the page did. `expect(await locator).toHaveText(...)`
 // is the same bug in a subtler shape - the inner await resolves the locator,
-// the assertion itself still floats (RC-34, AGENTS.md M11).
+// the assertion itself still floats (RC-34, docs/rules.md M11).
 //
 // The tests/ tree has no tsconfig, so `@typescript-eslint/no-floating-promises`
 // cannot type-check it; this walks the syntax tree instead.

@@ -121,7 +121,7 @@ export class AndroidNativeAppClient {
 
     await this.requestNative('do/ConnectSync', { url, password });
     // Connected == the session buttons replaced the connect form. The status
-    // line is user-facing copy, so it is never the assertion (AGENTS.md M15).
+    // line is user-facing copy, so it is never the assertion (docs/rules.md M15).
     // The emulator's route to the host intermittently drops connections for a
     // spell (measured with plain `nc` from the device shell, no app involved),
     // and a dropped connect leaves the form showing with no retry of its own. So
@@ -158,7 +158,7 @@ export class AndroidNativeAppClient {
 
   /** Tap "Sync now". The caller waits on the sync's OUTCOME (a file on disk, a
    *  row in the list) rather than on a status string, which is user-facing copy
-   *  a cross-platform test must not assert (AGENTS.md M15). */
+   *  a cross-platform test must not assert (docs/rules.md M15). */
   async syncNow() {
     await this.openSyncScreen();
     await this.device.tap('Sync now', { scroll: false });

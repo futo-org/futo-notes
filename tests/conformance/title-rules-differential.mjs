@@ -185,7 +185,7 @@ if (mismatches.length > 0) {
       (mismatches.length > shown.length
         ? `\n... and ${mismatches.length - shown.length} more (re-run with --all).\n`
         : '') +
-      '\nRust is canonical (AGENTS.md M6/M7). Fix the TypeScript copy under\n' +
+      '\nRust is canonical (docs/rules.md M6/M7). Fix the TypeScript copy under\n' +
       'packages/editor/src/ unless the Rust rule is\n' +
       'the one that is wrong - then change BOTH, update the reviewed goldens in\n' +
       'tests/conformance/*.json, and record the behavior change in docs/spec/.\n' +

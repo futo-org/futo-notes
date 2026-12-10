@@ -77,7 +77,7 @@ Every cut you looked at appears in exactly one of the two lists.
 
 - Prefer deleting a stale instruction over adding a new one.
 - If a fix would add a `just` recipe, it also gets a one-line comment above it
-  and, if agents must know about it, a pointer in the nearest `AGENTS.md`.
+  and, if agents must know about it, a pointer in `AGENTS.md`.
 - When the right fix is bigger than this sweep (a new tool, a Mac, a design
   call), skip it with a reason that names the missing piece, so the human can
   decide.

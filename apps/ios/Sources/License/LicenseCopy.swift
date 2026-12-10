@@ -32,7 +32,7 @@ struct LicenseCardModel: Equatable {
 /// formats, and how the stored key is masked. Whether a license *is* licensed,
 /// expired or invalid is decided in Rust (`futo-notes-license`, via
 /// `licenseEvaluate`) and arrives already judged, so nothing here re-derives it
-/// (AGENTS.md M6). Mirrors the desktop projection's
+/// (docs/rules.md M6). Mirrors the desktop projection's
 /// `src/features/license/licenseCopy.ts` and Android's `LicenseCopy.kt`.
 func licenseCardModel(_ view: LicenseView, _ localization: Localization) -> LicenseCardModel {
     switch view.status {

@@ -1,6 +1,6 @@
 // Where a `just tauri-dev` instance keeps its app data and its log. Both sit inside the
 // checkout, so two worktrees never share them and nothing reaches the release app's data dir
-// (AGENTS.md M3), and beside the worktree vault (`notes/`), never in it: a file there syncs and
+// (docs/rules.md M3), and beside the worktree vault (`notes/`), never in it: a file there syncs and
 // shows up as a note.
 import path from 'node:path';
 

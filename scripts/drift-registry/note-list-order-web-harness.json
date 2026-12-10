@@ -22,5 +22,5 @@
       "kind": "test"
     }
   ],
-  "note": "Partial: both sides pin the same surrogate-range tiebreak fixture (U+FDFD before U+1F600) and the same case-insensitive Name ordering, but no shared fixture file drives both. The harness is not a shipping shell; a shipping shell must never grow a comparator (AGENTS.md §12)."
+  "note": "Partial: both sides pin the same surrogate-range tiebreak fixture (U+FDFD before U+1F600) and the same case-insensitive Name ordering, but no shared fixture file drives both. The harness is not a shipping shell; a shipping shell must never grow a comparator (docs/rules.md §12)."
 }

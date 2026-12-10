@@ -180,7 +180,7 @@ flush-and-read the note file, a logcat/os_log line, a puppet read or MCP-bridge 
 and cite that as the evidence. Take screenshots only for FAIL candidates and
 for stories on the \`settings-visual\` surface (or any story whose spec line is
 inherently visual). Assertions are cheaper AND stronger: screenshots lie on an
-unfocused emulator (AGENTS.md M21); a file read never does.
+unfocused emulator (docs/rules.md M21); a file read never does.
 
 **Durability — this is the safety net against a session-limit death:** append
 each story's verdict row to the ledger the MOMENT you decide it:

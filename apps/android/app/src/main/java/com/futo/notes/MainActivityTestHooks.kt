@@ -17,7 +17,7 @@ import com.futo.notes.testhook.TestHooks
 internal fun MainActivity.testHooks(): Map<String, (Intent) -> Map<String, Any?>?> = mapOf(
     // Every field here replaces an accessibility-tree read, which costs ~2s and
     // reports whatever Compose last managed to render rather than app state
-    // (AGENTS.md M21).
+    // (docs/rules.md M21).
     "state" to {
         mapOf(
             "storageMode" to currentMode().name,

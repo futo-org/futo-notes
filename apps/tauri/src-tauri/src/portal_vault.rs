@@ -244,7 +244,7 @@ pub(crate) const REQUIRE_PORTAL_ENV: &str = "FUTO_TEST_REQUIRE_PORTAL";
 
 /// The one gate every live-portal test goes through: `problem` is why this
 /// machine's portal cannot give the test a meaningful answer. A skip is printed
-/// rather than passed quietly (AGENTS.md M11), and is a panic when `required`.
+/// rather than passed quietly (docs/rules.md M11), and is a panic when `required`.
 #[cfg(all(test, target_os = "linux"))]
 #[allow(clippy::print_stderr)] // Only unit-test builds get here.
 pub(crate) fn live_portal_ready(problem: Option<String>, required: bool) -> bool {

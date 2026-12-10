@@ -1,5 +1,5 @@
 //! May this CLI drive the desktop app listening on a port? `scripts/qa-target.mjs` decides
-//! (AGENTS.md M24), and a yes is remembered in `.puppet/verified-desktop-app.json` for the one
+//! (docs/rules.md M24), and a yes is remembered in `.puppet/verified-desktop-app.json` for the one
 //! process it named.
 
 use super::*;

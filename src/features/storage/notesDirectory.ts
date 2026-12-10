@@ -52,7 +52,7 @@ export async function chooseNotesDirectory(chosen?: string): Promise<void> {
 
 /**
  * SetNotesDirectory's run: `path` is the folder the OS picker would return. A dev build
- * must never be pointed at another vault (AGENTS.md M3), and the agent never gets the
+ * must never be pointed at another vault (docs/rules.md M3), and the agent never gets the
  * picker's implicit "the user chose this", so Rust refuses any path that does not resolve
  * inside this checkout's data folder.
  */

@@ -42,7 +42,7 @@ Keyboard keys listed off-screen with no software keyboard means the boot-attache
 keyboard is back. `just qa-claim ios` detaches it after each boot; a device you rebooted yourself
 needs a re-claim. If keys stay off-screen, `just qa-claim ios --erase` resets the claimed
 simulator: **it removes every app, vault, preference and keychain item on it**, so use it only on
-state this task created (AGENTS.md §11). Then reinstall and confirm a visible key renders text
+state this task created (AGENTS.md, "Stop and ask first"). Then reinstall and confirm a visible key renders text
 before resuming; tap success alone proves nothing.
 
 ## Screenshots and logs

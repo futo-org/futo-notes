@@ -7,7 +7,7 @@ description: Run the right verification chain for recent changes (build, tests, 
 
 **Change verification** ("verify", "does it work" after edits): `just orient --json` gives the
 diff (`changes.all`; `--base <ref>` for another base), and `just check` runs the checks those
-paths need and prints its plan. Read each changed owner's nearest `AGENTS.md` for its chain;
+paths need and prints its plan. `docs/rules.md` §7 maps each layer to its chain;
 `just prepush` for broad or risky work. **Feature verification** ("verify wikilinks work"): pick
 the suites covering the feature and check it by hand in the app.
 

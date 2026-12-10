@@ -47,7 +47,7 @@ data class LicenseCardModel(
  * formats, and how the stored key is masked. Whether a license *is* licensed,
  * expired or invalid is decided in Rust (`futo-notes-license`, via
  * `licenseEvaluate`) and arrives already judged, so nothing here re-derives it
- * (AGENTS.md M6). Mirrors iOS `LicenseCopy.swift` and desktop `licenseCopy.ts`.
+ * (docs/rules.md M6). Mirrors iOS `LicenseCopy.swift` and desktop `licenseCopy.ts`.
  */
 fun licenseCardModel(view: LicenseView, localization: Localization): LicenseCardModel =
     when (view.status) {

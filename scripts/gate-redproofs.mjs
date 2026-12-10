@@ -16,7 +16,7 @@
 // repo has added later needed a red-proof it did not originally have. This
 // harness remains available for gate changes, but is deliberately outside the
 // routine `just check`/`prepush` path so unchanged conclusions are not re-proved
-// on every commit (AGENTS.md M11: no silent green).
+// on every commit (docs/rules.md M11: no silent green).
 //
 // WHAT IT PROVES. For each covered gate, both directions:
 //   GREEN — the gate exits 0 on a pristine checkout (otherwise a red-proof is

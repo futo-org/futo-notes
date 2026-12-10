@@ -9,7 +9,7 @@ disable-model-invocation: true
 # Release
 
 The flow, gates and failure handling are `docs/release/shipping.md`: follow it, do not restate it.
-A small non-release change is just pushed (AGENTS.md §5); this skill is for a release.
+A small non-release change is just pushed (docs/rules.md §5); this skill is for a release.
 
 Setup: `glab` authenticated; clipboard via `wl-copy` or `pbcopy`; Zulip bot credentials
 `ZULIP_RELEASE_BOT_EMAIL` / `ZULIP_RELEASE_BOT_KEY` in `~/.zshrc`.

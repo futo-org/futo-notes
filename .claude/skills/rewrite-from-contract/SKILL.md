@@ -141,6 +141,6 @@ a short `docs/learnings/` note only for durable lessons; extend an existing one.
 
 No executable external contract; a product decision missing from specs/tests (in pruning mode make it
 a triage row); a safety-critical failure mode that cannot be observed or injected; missing
-infrastructure or credentials; scope drifting to a different system; anything on AGENTS.md §11's
+infrastructure or credentials; scope drifting to a different system; anything on AGENTS.md's stop-and-ask list
 stop-and-ask list. Do not stop merely because it is large: add coverage, narrow the boundary, or
 iterate while the external contract stays authoritative.

@@ -36,5 +36,5 @@ network drops mid-operation, silent failure.
 ## Rules
 
 - Ephemeral tests only: do not commit generated test files.
-- A real bug gets a permanent regression test that fails before the fix (AGENTS.md §7).
+- A real bug gets a permanent regression test that fails before the fix (docs/rules.md §7).
 - Screenshots are evidence for any UI scenario. Prefer a scenario that could find a new bug over finishing quickly.

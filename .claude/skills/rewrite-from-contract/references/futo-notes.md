@@ -1,6 +1,6 @@
 # futo-notes: suites, isolation, and consumers per scope
 
-Repo-specific mechanics for the contract-rewrite phases. AGENTS.md §7 "Quality bar per deliverable" and §8
+Repo-specific mechanics for the contract-rewrite phases. docs/rules.md §7 "Quality bar per deliverable" and §8
 "Testing map" are the authoritative testing map; this file organizes it by rewrite concern.
 
 ## Acceptance suites by layer (the contract gate)
@@ -65,7 +65,7 @@ before judging native shells (M9). Whole umbrella before merge: `just check`.
 
 - **Conformance-locked pairs (AGENTS.md "Drift watchlist")**: note rules exist in TS
   (`packages/editor`) AND Rust. A rewrite of either side must keep `tests/conformance/*` green
-  bit-for-bit or change both sides plus the reviewed goldens (AGENTS.md §7.3,
+  bit-for-bit or change both sides plus the reviewed goldens (docs/rules.md §7.3,
   Note rule). The fixtures ARE part of the contract; `just test-rust` also differentially compares
   a broad title corpus without deriving expected behavior from either implementation.
 - **Drift registry** (`just check-drift` via arch-gate): registered multi-copy concepts

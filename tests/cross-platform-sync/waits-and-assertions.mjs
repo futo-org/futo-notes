@@ -70,7 +70,7 @@ export async function waitForSaveIdle(client, timeoutMs = 5_000) {
  * during sync'; the app's wording was later shortened to 'Note was deleted' and
  * the scenario then failed for the one reason it was not testing, while the
  * behavior it WAS testing (the session closing) had worked all along — which is
- * why a cross-platform test must not assert user-facing strings (AGENTS.md M15).
+ * why a cross-platform test must not assert user-facing strings (docs/rules.md M15).
  */
 export async function waitForOpenNoteState(client, description, predicate, timeoutMs = 10_000) {
   const start = Date.now();

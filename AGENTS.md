@@ -3,6 +3,8 @@
 Offline-first markdown notes app: Svelte 5 UI in `src/`, Rust core in `crates/`, Tauri desktop in
 `apps/tauri`, native iOS and Android apps in `apps/ios` and `apps/android`. Use `just` from the repo
 root (`just --list`), and run `just check` before you finish. Behavioral spec: `docs/spec/`.
+Comments cite rules as M1–M27 and §4–§12; `docs/rules.md` defines them and holds the longer rules
+(where logic lives, conventions, the check chain per layer), read on demand.
 
 ## CRITICAL (never weaken one to make a test, build or pipeline pass)
 

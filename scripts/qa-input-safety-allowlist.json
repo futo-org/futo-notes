@@ -17,7 +17,7 @@
       {
         "rule": "app-process-name-lookup",
         "line": "pkill -f futo-notes-tauri 2>/dev/null && echo \"Stopped running instance.\" && sleep 1 || true",
-        "reason": "`deploy-deb`: a single-checkout install step has to stop the running app before overwriting /usr/bin, and the shared binary name is all it has to go on. Deliberately NOT a template for QA cleanup — see the comment above the line, and AGENTS.md M25."
+        "reason": "`deploy-deb`: a single-checkout install step has to stop the running app before overwriting /usr/bin, and the shared binary name is all it has to go on. Deliberately NOT a template for QA cleanup — see the comment above the line, and docs/rules.md M25."
       },
       {
         "rule": "app-process-name-lookup",

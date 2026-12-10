@@ -22,7 +22,7 @@
 - **Rust owns the rule.** Parsing, verification, expiry, deep-link parsing, and
   the single activation network call live in one Rust crate,
   `futo-notes-license`, projected through Tauri and UniFFI. Shells own only UI,
-  URL-scheme registration, and preference storage (AGENTS.md §4.1, §4.6). No
+  URL-scheme registration, and preference storage (docs/rules.md §4.1, §4.6). No
   Swift, Kotlin, or TypeScript copy of any license rule.
 - **Zero background network.** The license module contacts the network only on
   an explicit user action (entering a bare key). It never validates on launch,

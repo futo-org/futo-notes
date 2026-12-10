@@ -10,7 +10,7 @@ private let sanitizeFallbackTitle = sanitizeTitle(title: "")
 ///
 /// The authority is the shared Rust rule set reached over FFI (`validateTitle`
 /// / `sanitizeTitle`) — never a Swift copy of the forbidden-character list
-/// (AGENTS.md M6). Desktop maps the same issue kinds onto the same catalog
+/// (docs/rules.md M6). Desktop maps the same issue kinds onto the same catalog
 /// keys in `src/features/folders/folderOperations.ts`; the shared rules are
 /// worded for a note title, so the surface supplies the folder noun.
 enum FolderNameProblem: Equatable {

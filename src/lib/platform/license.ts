@@ -4,7 +4,7 @@
 // projected by `apps/tauri/src-tauri/src/license.rs`. Nothing here parses a
 // key, verifies an activation, judges expiry, or decides a message — this file
 // only moves typed results across the IPC boundary, so no rule gets a second
-// implementation in TypeScript (AGENTS.md M6).
+// implementation in TypeScript (docs/rules.md M6).
 //
 // Off Tauri — the web dev server — there is no desktop license surface, so
 // every call answers "Unlicensed" rather than making each caller branch on

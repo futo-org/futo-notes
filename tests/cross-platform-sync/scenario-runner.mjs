@@ -148,7 +148,7 @@ export async function runScenarios(list, clientA, clientB) {
  * state, so it skips — but never quietly: the banner says the mesh ran
  * desktop-only and every skipped scenario carries its reason into the report.
  * A device that IS available and then fails to start is a red failure, not a
- * skip (AGENTS.md M11).
+ * skip (docs/rules.md M11).
  *
  * Under `--android-only` the device is the entire point of the run (the
  * dedicated CI job boots an emulator for it), so an unusable device fails red

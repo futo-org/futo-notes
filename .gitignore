@@ -161,7 +161,7 @@ build.env
 target/
 /cli-dist/
 # proptest writes a failing seed here; the failure output already prints it, and
-# a stray generated dir must never land in a commit (AGENTS.md M16).
+# a stray generated dir must never land in a commit (docs/rules.md M16).
 proptest-regressions/
 
 # MCP config (local)

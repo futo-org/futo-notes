@@ -15,7 +15,7 @@
 //                           `ship` job: a newer one holds newer code.
 //
 // Publishing cannot be undone. An agent asks before running `just ship`
-// (AGENTS.md §11); `just release-build` publishes nothing.
+// (AGENTS.md, "Stop and ask first"); `just release-build` publishes nothing.
 //
 // Uses $GITLAB_TOKEN or the glab credential (api scope), like ci-wait.mjs.
 import { API, PROJECT, listJobs, makeApi, resolveToken } from './ci-wait.mjs';

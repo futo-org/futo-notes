@@ -5,7 +5,7 @@
 //! where the two strings are stored, the clock, the one HTTP request, and the
 //! `futonotes://` URL scheme. No rule is re-decided here — in particular the
 //! shell never sequences activate-then-verify, because `enter_license_key` is
-//! one atomic call (AGENTS.md §4.6).
+//! one atomic call (docs/rules.md §4.6).
 //!
 //! Copy is not here either. Commands return a typed *outcome*; the strings live
 //! in `languages/en.json` under `license.` and are resolved by the frontend.
@@ -262,7 +262,7 @@ fn accept_input(app: &AppHandle, raw: &str) -> Result<LicenseActionResult, Strin
 ///
 /// Everything after that is the same question the key field asks, so it is the
 /// same call: a `futonotes://` URL is one of the three shapes `enter_license_key`
-/// accepts, and it owns verify-then-store as one step (AGENTS.md §4.6). Deciding
+/// accepts, and it owns verify-then-store as one step (docs/rules.md §4.6). Deciding
 /// the ordering again here is how the link path and the field path drift apart —
 /// and a valid link replacing an existing license, an invalid one changing
 /// nothing, are both already that workflow's behavior.

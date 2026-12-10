@@ -3,7 +3,7 @@
  *
  * Anchoring on a node's own text is what keeps a layout change from silently
  * tapping the wrong control, which coordinates copied from a screenshot cannot
- * (AGENTS.md M21). Parsing is pure and separate from the dump so it can be tested
+ * (docs/rules.md M21). Parsing is pure and separate from the dump so it can be tested
  * against captured XML without a device.
  */
 

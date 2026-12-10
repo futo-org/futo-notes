@@ -1,7 +1,7 @@
 # Hosted sync signs in with OIDC and syncs through the account's region
 
 > **Status: Proposed — needs maintainer approval.** It changes specified intent and the hosted
-> sync payload (root `AGENTS.md` §11, items 5 and 6). Once approved it replaces
+> sync payload (root `AGENTS.md`, "Stop and ask first": changing specified intent, sync payload). Once approved it replaces
 > [ADR 0003](0003-hosted-sync-client-flow.md).
 >
 > **Amended by [ADR 0015](0015-hosted-vaults-have-no-password.md)**: decisions 5, 7 and 11 no

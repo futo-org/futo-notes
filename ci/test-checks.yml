@@ -159,7 +159,7 @@ test:audit:
     - !reference [.release-rules, rules]
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-# Every en.json message needs a translation in every catalog (AGENTS.md §5). Blocking, and in
+# Every en.json message needs a translation in every catalog (docs/rules.md §5). Blocking, and in
 # release:gate.needs.
 test:localization-audit:
   stage: test

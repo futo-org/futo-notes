@@ -8,7 +8,7 @@ machine ready.
 
 Node + pnpm (version pinned in `.nvmrc`; `npx`/`npm` are not used), Rust, [just](https://github.com/casey/just)
 (`just` lists recipes), the Tauri/WebKitGTK system deps on Linux, and for mobile Xcode or the Android
-SDK/NDK/`cargo-ndk` (see the nested mobile `AGENTS.md` files). `just setup` checks them.
+SDK/NDK/`cargo-ndk`. `just setup` checks them.
 
 ## 2. First build
 
@@ -21,8 +21,9 @@ just verify-run check
 ```
 
 `--clone-target` (cloning the Rust cache) is opt-in because even reflinks walk the cache and can stall
-the workstation. If a fresh SSH shell cannot find Node/just, see
-worktree setup and verification.
+the workstation. If a fresh worktree or SSH shell cannot find Node/just, start
+with `bash scripts/dev-env.sh --install just setup` and wrap later SSH commands with
+`bash scripts/dev-env.sh`.
 
 ## 3. Environment variables
 

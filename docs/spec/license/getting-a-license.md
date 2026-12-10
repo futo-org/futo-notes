@@ -18,7 +18,7 @@
   `the_checkout_slug_is_not_the_activation_payloads_product`
 - **Checkout availability follows the distribution and storefront.** Desktop links out as before. _(ios)_ Only the US StoreKit storefront offers Buy or Renew, opened by `openURL` in the default browser; another or unknown storefront has the key field and deep link, with no checkout link. _(android)_ `direct` offers Buy or Renew worldwide in a Custom Tab (falling back to `ACTION_VIEW` when no provider exists); `play` has no Buy or Renew and names the website as plain text instead (§ States and copy), with the key field and deep link. No shell renders checkout in a WebView. The return path is the `futonotes://license/{key}/{activation}` deep link. Which of the three surfaces (link out, name the website, key only) a build gets is Rust's answer from its distribution and storefront. → `license_purchase_surface`, `license_link_out` (iOS), `license_surface_row_actions`, `license_row_actions` (iOS), `LicenseStorefront.swift`, `browser/CustomTabs.kt`, `license/LicenseLinkActivity.kt`
 - The Buy destination is **per environment**, like the verification key and the
-  activation host (AGENTS.md M3): `{pay2}` is `https://pay2.futo.org` for
+  activation host (docs/rules.md M3): `{pay2}` is `https://pay2.futo.org` for
   `com.futo.notes` and `https://staging-pay2.futo.org` for `com.futo.notes.dev`,
   so a dev build buys in the same org it verifies against and can never open
   production checkout. It was a single constant, which meant the opposite. →

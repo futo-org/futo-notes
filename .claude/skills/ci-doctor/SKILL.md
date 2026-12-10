@@ -38,7 +38,7 @@ the commit that broke it (`git log --oneline -5 -- .gitlab-ci.yml ci/`).
 
 ## Step 2 — Classify against the known failure taxonomy
 
-Match the symptom before inventing a novel diagnosis. Fixes follow AGENTS.md M11-M16.
+Match the symptom before inventing a novel diagnosis. Fixes follow docs/rules.md M11-M16.
 
 - **First-contact release job**: a publish job fails on its first real run; secrets not propagated into a nested VM, cold cache timeout, wrong artifact lookup path.
 - **CWD/path assumption**: step "succeeds" but its effect did not happen; `cd` persists across script lines, `-f`/`|| true` masked it.

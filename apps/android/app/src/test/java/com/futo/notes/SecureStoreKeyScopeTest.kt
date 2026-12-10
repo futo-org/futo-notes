@@ -35,7 +35,7 @@ class SecureStoreKeyScopeTest {
 
     @Test
     fun `two vaults on one device do not share a key`() {
-        // The dev/prod data split (root AGENTS.md M3) applied to the new secrets.
+        // The dev/prod data split (docs/rules.md M3) applied to the new secrets.
         val dev = "/storage/emulated/0/Documents/FUTO Notes Dev"
         val prod = "/storage/emulated/0/Documents/FUTO Notes"
         assertNotEquals(

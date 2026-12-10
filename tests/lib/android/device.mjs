@@ -3,7 +3,7 @@
  * driving, the debug build's named hooks, and waits that poll observable
  * conditions.
  *
- * Two rules shape the design, both learned the hard way (AGENTS.md M15, M21):
+ * Two rules shape the design, both learned the hard way (docs/rules.md M15, M21):
  *
  * - Never sleep for a fixed duration; wait for a condition. A re-introduced hang
  *   then fails loudly instead of turning into a flake.

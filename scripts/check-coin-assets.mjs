@@ -8,7 +8,7 @@
 //      Editing the model and forgetting to run `just coin` is the whole failure
 //      mode — the script would describe a coin nobody is shipping.
 //   2. Nobody hand-edited an export afterwards. They are generated files, and
-//      the source of truth is the script (AGENTS.md M8).
+//      the source of truth is the script (docs/rules.md M8).
 //
 // Both are hashes, recorded by the build into assets/coin/manifest.json.
 //

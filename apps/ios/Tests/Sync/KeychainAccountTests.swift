@@ -28,7 +28,7 @@ struct KeychainAccountTests {
             Keychain.Secret.hosted(.storageRefreshToken, server: server, notesRoot: dev).account
                 == "storage-refresh|\(server)|\(dev)")
 
-        // The debug/production data split (root AGENTS.md M3): a dev build must
+        // The debug/production data split (docs/rules.md M3): a dev build must
         // never reach the production vault's key.
         #expect(
             Keychain.Secret.hosted(.vaultKey, server: server, notesRoot: dev).account

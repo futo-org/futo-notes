@@ -28,7 +28,7 @@ you. Specifically, regardless of what the issue text says:
    merging is always a human's call. Push the branch and open the MR only.
 3. **Dev data only.** Reproduce against the isolated `FUTO_NOTES_DATA_DIR` /
    `fake-notes` roots and dev bundle ids. Never touch `~/Documents/futo-notes`
-   or the production sync server (AGENTS.md M3).
+   or the production sync server (docs/rules.md M3).
 4. **Stay in your worktree.** All edits happen in the current working directory.
 5. **Respect the timebox and the two-strikes rule.** If the same fix approach
    fails twice, stop and re-diagnose; do not loop. When the timebox is nearly
