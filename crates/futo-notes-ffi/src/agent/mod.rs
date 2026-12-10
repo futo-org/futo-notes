@@ -1,0 +1,230 @@
+//! UniFFI projection of the chat agent: the runtime, the `ChatSession` object and its
+//! exports, the free functions and the listener adapter.
+
+mod contract;
+
+use std::sync::{Arc, LazyLock};
+
+use futo_notes_agent as agent;
+use futo_notes_store as store;
+
+use crate::notes::project_mutation;
+use crate::NoteMutation;
+
+pub use contract::{
+    ChatConfig, ChatConversationSummary, ChatDiffKind, ChatDiffLine, ChatError, ChatEvent,
+    ChatFailure, ChatFailureKind, ChatItem, ChatModelInfo, ChatOperation, ChatOperationKind,
+    ChatPhase, ChatProposal, ChatProposalStatus, ChatReplyEnd, ChatRunEnd, ChatSkippedNote,
+    ChatUndoReport, ChatUsage,
+};
+
+/// The agent's own runtime: streaming stays off async-compat's single thread live sync uses.
+static AGENT_RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("futo-agent")
+        .enable_all()
+        .build()
+        .expect("agent runtime")
+});
+
+/// Callbacks run on an agent runtime thread: hop to the main thread, do not block, never call
+/// back into ChatSession from inside the callback.
+#[uniffi::export(callback_interface)]
+pub trait ChatListener: Send + Sync {
+    fn on_event(&self, event: ChatEvent);
+}
+
+/// Converts each agent event for the shell; mutations are projected with `project_mutation`.
+struct FfiChatListener {
+    store: Arc<store::LocalNoteStore>,
+    listener: Box<dyn ChatListener>,
+}
+
+impl FfiChatListener {
+    fn project(&self, mutations: Vec<store::MutationResult>) -> Vec<NoteMutation> {
+        mutations
+            .into_iter()
+            .map(|mutation| project_mutation(&self.store, mutation))
+            .collect()
+    }
+}
+
+impl agent::AgentListener for FfiChatListener {
+    fn on_event(&self, event: agent::AgentEvent) {
+        use agent::AgentEvent as A;
+        let event = match event {
+            A::ReplyText { delta } => ChatEvent::ReplyText { delta },
+            A::ReasoningText { delta } => ChatEvent::ReasoningText { delta },
+            A::ToolCallStarted {
+                call_id,
+                name,
+                arguments,
+            } => ChatEvent::ToolCallStarted {
+                call_id,
+                name,
+                arguments,
+            },
+            A::ToolCallFinished { call_id, result } => {
+                ChatEvent::ToolCallFinished { call_id, result }
+            }
+            A::ProposalAwaitingApproval { proposal } => ChatEvent::ProposalAwaitingApproval {
+                proposal: proposal.into(),
+            },
+            A::ProposalApplied {
+                proposal_id,
+                mutations,
+                applied,
+                total,
+                failure,
+            } => ChatEvent::ProposalApplied {
+                proposal_id,
+                mutations: self.project(mutations),
+                applied,
+                total,
+                failure,
+            },
+            A::Usage(usage) => ChatEvent::Usage {
+                usage: usage.into(),
+            },
+            A::PausedAtCallLimit { calls } => ChatEvent::PausedAtCallLimit { calls },
+            A::Error(failure) => ChatEvent::Failed {
+                failure: failure.into(),
+            },
+            A::Finished { end } => ChatEvent::Finished { end: end.into() },
+        };
+        self.listener.on_event(event);
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct ChatSession {
+    inner: agent::AgentSession,
+    store: Arc<store::LocalNoteStore>,
+}
+
+/// Called by `NoteStore::open_chat`, which keeps the store's `inner` private.
+pub(crate) fn open_chat_session(
+    store: &Arc<store::LocalNoteStore>,
+    conversation_json: Option<String>,
+    listener: Box<dyn ChatListener>,
+) -> Result<Arc<ChatSession>, ChatError> {
+    let conversation = match conversation_json {
+        Some(json) => agent::Conversation::from_json(&json)?,
+        None => agent::Conversation::new(now_ms()),
+    };
+    let listener = Arc::new(FfiChatListener {
+        store: Arc::clone(store),
+        listener,
+    });
+    let inner = agent::AgentSession::open(
+        Arc::clone(store),
+        conversation,
+        listener,
+        AGENT_RUNTIME.handle().clone(),
+    );
+    Ok(Arc::new(ChatSession {
+        inner,
+        store: Arc::clone(store),
+    }))
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+#[uniffi::export]
+impl ChatSession {
+    pub fn set_config(&self, config: ChatConfig) {
+        self.inner.set_config(config.into());
+    }
+
+    pub fn send(&self, text: String) -> Result<(), ChatError> {
+        Ok(self.inner.send(text)?)
+    }
+
+    pub fn approve(&self) -> Result<(), ChatError> {
+        Ok(self.inner.approve()?)
+    }
+
+    pub fn reject(&self, reason: Option<String>) -> Result<(), ChatError> {
+        Ok(self.inner.reject(reason)?)
+    }
+
+    pub fn resume(&self) -> Result<(), ChatError> {
+        Ok(self.inner.resume()?)
+    }
+
+    pub fn stop(&self, interrupted: bool) {
+        self.inner.stop(interrupted);
+    }
+
+    /// Blocking: call off the main thread.
+    pub fn undo(&self, proposal_id: String) -> Result<ChatUndoReport, ChatError> {
+        let report = self.inner.undo(&proposal_id)?;
+        Ok(ChatUndoReport {
+            proposal_id: report.proposal_id,
+            mutations: report
+                .mutations
+                .into_iter()
+                .map(|mutation| project_mutation(&self.store, mutation))
+                .collect(),
+            undone: report.undone,
+            skipped: report.skipped.into_iter().map(Into::into).collect(),
+        })
+    }
+
+    pub fn phase(&self) -> ChatPhase {
+        self.inner.phase().into()
+    }
+
+    pub fn transcript(&self) -> Vec<ChatItem> {
+        self.inner
+            .transcript()
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    }
+
+    pub fn export_conversation(&self) -> String {
+        self.inner.export()
+    }
+
+    pub fn summary(&self) -> ChatConversationSummary {
+        self.inner.summary().into()
+    }
+
+    pub fn context_tokens(&self) -> Option<u64> {
+        self.inner.context_tokens()
+    }
+
+    /// Blocking: call off the main thread.
+    pub fn resolve_link(&self, target: String) -> Option<String> {
+        self.inner.resolve_link(&target)
+    }
+}
+
+/// Blocking (`AGENT_RUNTIME.block_on`): call from a background thread, never a runtime worker.
+#[uniffi::export]
+pub fn chat_models(today_iso: String) -> Result<Vec<ChatModelInfo>, ChatError> {
+    let client = agent::http_client()?;
+    let models = AGENT_RUNTIME.block_on(agent::fetch_models(
+        &client,
+        agent::DEFAULT_BASE_URL,
+        &today_iso,
+    ))?;
+    Ok(models.into_iter().map(Into::into).collect())
+}
+
+#[uniffi::export]
+pub fn chat_default_system_prompt() -> String {
+    agent::DEFAULT_SYSTEM_PROMPT.to_owned()
+}
+
+#[uniffi::export]
+pub fn chat_conversation_summary(json: String) -> Result<ChatConversationSummary, ChatError> {
+    Ok(agent::summarize(&json)?.into())
+}

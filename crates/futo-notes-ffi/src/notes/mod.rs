@@ -11,4 +11,5 @@ pub use rules::{
     extract_tags, extract_wikilinks, image_extensions, make_id, make_preview, make_rich_preview,
     sanitize_title, split_id, validate_title, vault_image_path, NoteIdParts, TitleIssue,
 };
+pub(crate) use store::project_mutation;
 pub use store::NoteStore;

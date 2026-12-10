@@ -2171,6 +2171,7 @@ dependencies = [
 name = "futo-notes-ffi"
 version = "0.1.0"
 dependencies = [
+ "futo-notes-agent",
  "futo-notes-core",
  "futo-notes-editor",
  "futo-notes-license",

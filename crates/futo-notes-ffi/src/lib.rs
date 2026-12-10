@@ -21,11 +21,19 @@ pub use editor::{
     EditorTableAlignment, EditorTableCell, EditorTableCommand, EditorTableControls,
     EditorTableDescription, EditorTableFocus, EditorTableKey, EditorTableOutcome,
 };
+mod agent;
 mod license;
 mod localization;
 mod notes;
 mod sync;
 
+pub use agent::{
+    chat_conversation_summary, chat_default_system_prompt, chat_models, ChatConfig,
+    ChatConversationSummary, ChatDiffKind, ChatDiffLine, ChatError, ChatEvent, ChatFailure,
+    ChatFailureKind, ChatItem, ChatListener, ChatModelInfo, ChatOperation, ChatOperationKind,
+    ChatPhase, ChatProposal, ChatProposalStatus, ChatReplyEnd, ChatRunEnd, ChatSession,
+    ChatSkippedNote, ChatUndoReport, ChatUsage,
+};
 pub use license::{
     license_app_icons_every_install_has, license_app_store_product_id, license_deep_link_scheme,
     license_enter_key, license_evaluate, license_evidence_includes, license_evidence_row_actions,
