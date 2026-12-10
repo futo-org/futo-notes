@@ -18,8 +18,9 @@ final class SpeechModelStore: ObservableObject {
     @Published private(set) var state: State
     private var progress = SpeechDownloadProgress()
 
-    /// The last path component must be the model's repo folder name (FluidAudio derives paths from it).
-    nonisolated static var modelDirectory: URL { root.appendingPathComponent("parakeet-tdt-0.6b-v3-coreml", isDirectory: true) }
+    /// FluidAudio keeps the files in a sibling of this URL named for the repo (`parakeet-tdt-0.6b-v3`), so the
+    /// last component must be exactly that or `sizeOnDisk` looks in the wrong folder.
+    nonisolated static var modelDirectory: URL { root.appendingPathComponent("parakeet-tdt-0.6b-v3", isDirectory: true) }
     nonisolated private static var root: URL {
         URL.applicationSupportDirectory.appendingPathComponent("speech", isDirectory: true)
     }
