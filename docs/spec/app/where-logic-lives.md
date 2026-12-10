@@ -8,8 +8,10 @@
 - Deterministic note rules the page needs synchronously (title validation and
   sanitizing, tag names, image extensions) run as the same Rust compiled to a small wasm module
   (`crates/futo-notes-rules-wasm`), compiled synchronously when `src/lib/rules.ts`
-  loads, so no keystroke waits on an IPC hop and no TS copy exists.
-  → src/lib/rules.ts, tests/conformance
+  loads, so no keystroke waits on an IPC hop and no TS copy exists. A webview
+  that refuses to compile it still mounts the shell: the failure is filed as a
+  caught error and each rule then throws a named "unavailable" error.
+  → src/lib/rules.ts, src/main.ts, tests/conformance
 - The Tauri desktop Rust shell is a named adapter, not another domain layer.
   Its final module names, ownership boundaries, stable command/event surface,
   compatibility commands, watcher suppression, and inline-test convention are
