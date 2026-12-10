@@ -37,6 +37,7 @@ satisfy it yet — that's what makes gaps visible.
 | File | Surface |
 |---|---|
 | [app.md](app.md) | Cross-cutting: render lifecycle, data safety, where logic lives |
+| [chat-with-notes.md](chat-with-notes.md) | Chat with notes (experimental, iOS): gate, Settings section, chat screen, proposals, conversations |
 | [cli.md](cli.md) | `futo-notes` terminal client: headless Linux, self-hosted password-mode sync |
 | [desktop-rust.md](desktop-rust.md) | Desktop Rust adapter architecture, naming, IPC/event stability, and compatibility rules |
 | [editor.md](editor.md) | The Markdown editor (engine-backed desktop editor; native iOS/Android editors) |

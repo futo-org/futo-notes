@@ -39,6 +39,7 @@ Some source files aren't cited by basename (e.g. `searchPopupShortcuts.ts`,
 | `crates/futo-notes-license`, `src/features/license/**`                                   | license                                                       |
 | `languages/*.json`                                                                       | localization                                                  |
 | `apps/tauri/src-tauri/**`                                                                | desktop-rust                                                  |
+| `crates/futo-notes-agent/**`, `crates/futo-notes-ffi/src/agent/**`, `apps/ios/Sources/Chat/**` | chat-with-notes (iOS only)                              |
 | `src/App.svelte`, startup/scan/`initialized` paths, `src/features/notes/notes.svelte.ts` | app                                                           |
 
 When a change is broad shared infra (`src/lib/rules.ts`, `packages/editor`,

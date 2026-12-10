@@ -16,6 +16,8 @@
             // sheets — the same names the desktop shell registers for the same acts.
             "OpenSettings": ["settings.heading"],
             "OpenSync": ["sync.heading"],
+            // The experimental chat button; its label is hardcoded English, so no catalog key.
+            "OpenChat": [],
             "OpenFeedback": ["settings.issueReporting.sendFeedback"],
             // The pages shell's own search field and its clear button; the phone's is
             // `.searchable`'s, which SwiftUI draws.
@@ -91,14 +93,17 @@
             // title field, the find bar) through PuppetVerbs. Offered here regardless, they
             // answered 503 on contact and cost a driver two seconds each.
             if path.last?.editorNote != nil { return [back] }
+            // The chat is a screen of its own too: its controls are the verbs ChatView and its
+            // cards register.
+            if path.last == .chat { return [back] }
             // A row's tap. The rows' context menus and swipe actions are the system's, reached
             // by real touch; New note and New folder are the list screen's own verbs.
             var actions = [verb("OpenNote", ["noteId"]), verb("OpenFolder", ["path"])]
             if path.isEmpty {
                 // The root list's nav-bar buttons and search field.
                 actions += [
-                    verb("OpenSettings"), verb("OpenSync"), verb("SetSearchQuery", ["query"]),
-                    verb("ClearSearchQuery"),
+                    verb("OpenSettings"), verb("OpenSync"), verb("OpenChat"),
+                    verb("SetSearchQuery", ["query"]), verb("ClearSearchQuery"),
                 ]
             } else {
                 actions.append(back)
@@ -112,6 +117,9 @@
             let listNames = nativeActions(path: []).compactMap { $0["name"] as? String }
             if path.last?.editorNote != nil, listNames.contains(name) {
                 return "\(name) is on the note list, and the editor is its own screen: GoBack first"
+            }
+            if path.last == .chat, listNames.contains(name) {
+                return "\(name) is on the note list, and the chat is its own screen: GoBack first"
             }
             return "no such verb on this screen: \(name)"
         }

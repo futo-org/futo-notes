@@ -13,8 +13,8 @@
       "why": "the destructive button, labelled by the catalog key its caller passes (Delete note, Delete folder), which ConfirmDialog claims"
     },
     "apps/ios/Sources/Notes/List/NoteListView.swift": {
-      "count": 1,
-      "why": "the search results, labelled by their note's name (OpenNote, by note=)"
+      "count": 2,
+      "why": "the search results, labelled by their note's name (OpenNote, by note=), and the chat button, labelled in hardcoded English (OpenChat)"
     },
     "apps/ios/Sources/Notes/List/FolderContentsView+List.swift": {
       "count": 4,
@@ -71,6 +71,30 @@
     "apps/ios/Sources/Notes/List/DuoPagesView.swift": {
       "count": 2,
       "why": "the pages shell's search hits, labelled by their notes' names (OpenNote, by note=), and the title menu's folder rows, a system Menu reached by real touch"
+    },
+    "apps/ios/Sources/Chat/ChatView.swift": {
+      "count": 8,
+      "why": "the chat screen's header, toolbar and composer buttons and field; experimental screen, hardcoded English per its spec page"
+    },
+    "apps/ios/Sources/Chat/ChatTranscriptRows.swift": {
+      "count": 5,
+      "why": "the Reasoning and tool-call disclosures and the Retry and Continue buttons (RetryChat); experimental screen, hardcoded English per its spec page"
+    },
+    "apps/ios/Sources/Chat/ProposalCard.swift": {
+      "count": 5,
+      "why": "the proposal card's Approve all, Reject, Send rejection and Undo buttons and reason field; experimental screen, hardcoded English per its spec page"
+    },
+    "apps/ios/Sources/Chat/ModelPicker.swift": {
+      "count": 4,
+      "why": "the picker's Done, Retry, Show all models and model rows; experimental screen, hardcoded English per its spec page"
+    },
+    "apps/ios/Sources/Chat/ConversationList.swift": {
+      "count": 4,
+      "why": "the list's rows, Delete swipe, New chat and Done; experimental screen, hardcoded English per its spec page"
+    },
+    "apps/ios/Sources/Chat/ExperimentalSettingsSection.swift": {
+      "count": 6,
+      "why": "the section's toggle, key field and buttons; the key has no verb on purpose, so it never reaches a puppet log; experimental screen, hardcoded English per its spec page"
     }
   },
   "noControl": {
@@ -101,7 +125,22 @@
     "ios:CloseNativeInputRecorder": "DEBUG-only teardown of the opt-in plain UIKit fixture; no shipping catalog control",
     "ios:ChooseRegion": "a region row, labelled by the server's region name (counted under computed); picks it for the permanent-choice confirmation",
     "ios:DebugSignIn": "debug builds only: finishes a sign-in through the test stack's mock identity provider, which stands in for the system auth sheet Puppet cannot reach; no control exists",
-    "ios:OpenAgent": "an agent row in Devices & access, labelled by the agent's own name (data); the row's second line is unclaimed sync.access.agentRead/agentWrite"
+    "ios:OpenAgent": "an agent row in Devices & access, labelled by the agent's own name (data); the row's second line is unclaimed sync.access.agentRead/agentWrite",
+    "ios:OpenChat": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:NewChat": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:OpenConversations": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:OpenModelPicker": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:SendChatMessage": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:StopChat": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:RetryChat": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:UndoProposal": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:ApproveProposal": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:RejectProposal": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:ChooseChatModel": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:SetShowAllModels": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:RetryModels": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:OpenConversation": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:SetChatEnabled": "experimental screen, hardcoded English per its spec page; no catalog key"
   },
   "unclaimed": {
     "ios:notes.actions.share": "hands the note to the OS share sheet; the app does nothing more",
