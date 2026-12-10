@@ -1,9 +1,13 @@
 import Foundation
 
 /// Receives the agent's callbacks on a runtime thread and yields them, in order, into one stream.
-final class ChatEventFunnel: ChatListener {
+/// Also writes the save the core asks for before an apply, which must not wait for the UI.
+/// `@unchecked`: `discarded` is only read or written under `lock`.
+final class ChatEventFunnel: ChatListener, @unchecked Sendable {
     let stream: AsyncStream<ChatEvent>
     private let continuation: AsyncStream<ChatEvent>.Continuation
+    private let lock = NSLock()
+    private var discarded = false
 
     init() {
         var captured: AsyncStream<ChatEvent>.Continuation!
@@ -13,6 +17,23 @@ final class ChatEventFunnel: ChatListener {
 
     func onEvent(event: ChatEvent) {
         continuation.yield(event)
+    }
+
+    /// On the apply's own thread, before the vault changes: the file is written when this
+    /// returns, so a kill mid-apply reopens a conversation that knows what it was applying.
+    func saveBeforeApply(conversationId: String, conversationJson: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !discarded else { return }
+        ChatConversationFiles.write(json: conversationJson, id: conversationId)
+    }
+
+    /// The conversation was deleted: a later save must not write it back. Waits for a save
+    /// in progress, so the caller's delete comes after it.
+    func discard() {
+        lock.lock()
+        discarded = true
+        lock.unlock()
     }
 
     /// Ends the stream, so the consuming task finishes.

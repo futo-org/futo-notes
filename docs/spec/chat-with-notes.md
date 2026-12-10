@@ -149,6 +149,17 @@ see them. → [localization.md](localization.md)
 - The state is saved after a send, a finished run, a failure, a pause, a proposal
   awaiting approval or applied, an undo, when the app goes to the background and
   when the conversation closes. An empty chat writes no file.
+- An approved proposal changes no note until the conversation has been saved as
+  applying. The core asks for that save on its own thread, so it does not depend
+  on the chat screen still being open. → `ChatEventFunnel.swift`
+- Reopening a conversation saved while a proposal was applying (the app was
+  killed or crashed mid-apply) checks each operation against the vault by exact
+  text, and nothing is applied again. Operations that landed read as applied and
+  keep **Undo**: the card reads "Applied", or "Applied 1 of 3 — failed: applying
+  was cut off. Not applied: …", and a notice lists what was applied. A note that
+  holds neither the approved text nor the proposal's is listed as "Changed since,
+  not undoable" and Undo leaves it. If nothing had landed, the card waits for
+  approval again. The settled conversation is saved straight away.
 - Launch reopens the last conversation (`futo.experimental.chatConversation`). A
   file the core refuses (a newer version, a corrupt file) opens as a new chat.
 - **Conversations** is a sheet listing saved chats, newest first, each with its

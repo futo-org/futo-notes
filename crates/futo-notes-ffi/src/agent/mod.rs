@@ -28,11 +28,17 @@ static AGENT_RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
         .expect("agent runtime")
 });
 
-/// Callbacks run on an agent runtime thread: hop to the main thread, do not block, never call
-/// back into ChatSession from inside the callback.
+/// Callbacks run off the main thread. Never call back into ChatSession from inside one.
 #[uniffi::export(callback_interface)]
 pub trait ChatListener: Send + Sync {
+    /// On an agent runtime thread: hop to the main thread, do not block.
     fn on_event(&self, event: ChatEvent);
+
+    /// Called once on a background thread before an approved proposal changes the vault.
+    /// Write `conversation_json` as conversation `conversation_id`'s file and return only once
+    /// it is written: reopening it after a kill mid-apply finds what landed and keeps its undo.
+    /// Unlike `on_event`, this blocks the apply on purpose; do not hop to the main thread.
+    fn save_before_apply(&self, conversation_id: String, conversation_json: String);
 }
 
 /// Converts each agent event for the shell; mutations are projected with `project_mutation`.
@@ -94,6 +100,11 @@ impl agent::AgentListener for FfiChatListener {
             A::Finished { end } => ChatEvent::Finished { end: end.into() },
         };
         self.listener.on_event(event);
+    }
+
+    fn save_before_apply(&self, conversation_id: String, conversation_json: String) {
+        self.listener
+            .save_before_apply(conversation_id, conversation_json);
     }
 }
 

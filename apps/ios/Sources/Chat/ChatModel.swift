@@ -125,6 +125,8 @@ final class ChatModel: ObservableObject {
                         id: makeId(), text: "", reasoning: "", usage: nil, end: .interrupted)))
         }
         lastContextTokens = session.contextTokens()
+        // Opening may have settled an apply the app did not outlive: keep that verdict on disk.
+        if conversationJson != nil { save() }
         let stream = funnel.stream
         // Strong on purpose: a closed model must still handle the late events of a run the core
         // cannot cancel (an apply), so its undo record is saved. close() ends the stream.
@@ -250,6 +252,7 @@ final class ChatModel: ObservableObject {
     /// The state at the moment of closing is saved first, unless the conversation is deleted.
     func close(discarding: Bool = false) {
         discarded = discarding
+        if discarding { funnel.discard() }
         closed = true
         session.stop(interrupted: false)
         save()
