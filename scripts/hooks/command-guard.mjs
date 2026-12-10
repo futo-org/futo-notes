@@ -73,10 +73,17 @@ export function simpleCommands(command) {
 }
 
 const PREFIXES = new Set(['sudo', 'env', 'exec', 'time', 'command', 'nohup']);
+// Shell keywords that precede the command they run: `if git stash; then pkill …; fi`.
+const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
 
 function commandWords(words) {
   let i = 0;
-  while (i < words.length && (PREFIXES.has(words[i]) || /^[A-Za-z_]\w*=/.test(words[i]))) i++;
+  while (
+    i < words.length &&
+    (PREFIXES.has(words[i]) || KEYWORDS.has(words[i]) || /^[A-Za-z_]\w*=/.test(words[i]))
+  )
+    i++;
   return words.slice(i);
 }
 
@@ -107,6 +114,8 @@ function forcePushProblem(args) {
   return null;
 }
 
+const kills = (w) => w[0] === 'kill' || (w[0] === 'xargs' && w.includes('kill'));
+
 export const GUARDS = [
   {
     id: 'cargo-tauri',
@@ -118,16 +127,21 @@ export const GUARDS = [
     id: 'stash-in-worktree',
     test: (w, cwd) => {
       const git = gitInvocation(w, cwd);
-      return git?.sub === 'stash' && isLinkedWorktree(git.dir);
+      const readOnly = ['list', 'show'].includes(git?.args[0]);
+      return git?.sub === 'stash' && !readOnly && isLinkedWorktree(git.dir);
     },
     reason:
       "Do not `git stash` in a linked worktree: refs/stash is shared by every worktree of this repo, so a pop can restore a parallel lane's work over yours. Commit to your branch (a WIP commit is fine) instead.",
   },
   {
     id: 'kill-by-name',
-    test: (w) => w[0] === 'pkill' || w[0] === 'killall',
+    test: (w, _cwd, all) =>
+      w[0] === 'pkill' ||
+      w[0] === 'killall' ||
+      // `kill $(pgrep -f vite)`, `pgrep vite | xargs kill`: a name lookup feeding a kill.
+      (kills(w) && all.flat().some((word) => /^`?(pgrep|pidof)$/.test(word))),
     reason:
-      'Do not kill processes by name: `pkill -f vite` / `killall` reach every checkout on this machine. Terminate by identity: `just qa-target kill`, the PID or process group you started, or a port from `just ports`.',
+      'Do not kill processes by name or by a name lookup: `pkill -f vite`, `killall`, `kill $(pgrep …)` reach every checkout on this machine. Terminate by identity: `just qa-target kill`, the PID or process group you started, or a port from `just ports`.',
   },
   {
     id: 'force-push',
@@ -142,13 +156,22 @@ export const GUARDS = [
 
 export function verdict(command, cwd) {
   let dir = cwd;
-  for (const raw of simpleCommands(command)) {
-    const words = commandWords(raw);
+  const all = simpleCommands(command)
+    .map(commandWords)
+    .filter((w) => w.length);
+  for (const words of all) {
+    // `bash -c '…'` / `sh -lc '…'` runs its argument: judge that too.
+    const script =
+      SHELLS.has(words[0]) && /^-[a-z]*c[a-z]*$/.test(words[1] ?? '') ? words[2] : null;
+    if (script) {
+      const inner = verdict(script, dir);
+      if (inner) return inner;
+    }
     if (words[0] === 'cd' && words[1]) {
       dir = path.resolve(dir, words[1].replace(/^~(?=\/|$)/, process.env.HOME ?? '~'));
       continue;
     }
-    const hit = GUARDS.find((g) => g.test(words, dir));
+    const hit = GUARDS.find((g) => g.test(words, dir, all));
     if (hit) return { id: hit.id, reason: hit.reason };
   }
   return null;

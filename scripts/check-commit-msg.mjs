@@ -31,12 +31,17 @@ const NEEDS_VERIFIED = /^(fix|feat|perf|refactor)\b/;
 const VERIFIED_THRESHOLD = 20;
 const NOT_CODE = /(\.md|\.json|\.jsonl|\.lock|\.ya?ml|\.png|\.svg)$/;
 
+const numstatRow = (line) => {
+  const [added, removed, ...file] = line.split('\t');
+  return [added, removed, file.join('\t')];
+};
+
 /** Changed code lines in a `git diff --numstat` listing, ignoring docs, data and lockfiles. */
 export function codeLinesChanged(numstat) {
   return numstat
     .split('\n')
-    .map((line) => line.split('\t'))
-    .filter(([added, removed, file]) => file && !NOT_CODE.test(file) && added !== '-')
+    .map(numstatRow)
+    .filter(([added, , file]) => file && !NOT_CODE.test(file) && added !== '-')
     .reduce((sum, [added, removed]) => sum + Number(added) + Number(removed), 0);
 }
 
@@ -56,7 +61,7 @@ const TEST_FILE = /(\.test\.|_test\.|\/tests?\/|Tests?\/)/;
 export function specFacts(numstat) {
   let productLines = 0;
   let specTouched = false;
-  for (const [added, removed, file] of numstat.split('\n').map((line) => line.split('\t'))) {
+  for (const [added, removed, file] of numstat.split('\n').map(numstatRow)) {
     if (!file || added === '-') continue;
     if (file.startsWith('docs/spec/')) specTouched = true;
     else if (PRODUCT_CODE.test(file) && !TEST_FILE.test(file))
@@ -73,13 +78,52 @@ export function specProblem(message, { productLines, specTouched }) {
   return `This ${subject.split(/[(:]/)[0]} commit changes ${productLines} lines of product code but no docs/spec/ file. Record the behavior in its docs/spec/<area>.md line, or add a \`Spec:\` line saying why the spec already covers it (for example \`Spec: unchanged — restores sync.md's push-first line\`).`;
 }
 
+/** True when the `git commit` that ran this hook rewrites HEAD (`--amend`, also a rebase reword). */
+export function isAmend(commitArgs) {
+  return /(^|\s)--am(e(nd?)?)?(\s|$)/.test(commitArgs);
+}
+
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/**
+ * The commit's whole change as numstat lines. An amend replaces HEAD, so it is measured
+ * against HEAD's parent, not HEAD. Renames are split into delete + add so a docs file
+ * moved into src/ counts as product code; -z keeps non-ASCII and tab paths unquoted.
+ */
+function commitNumstat() {
+  let parentArgs = '';
+  try {
+    parentArgs = execFileSync('ps', ['-o', 'args=', '-p', String(process.ppid)], {
+      encoding: 'utf8',
+    });
+  } catch {
+    // No ps: judge the staged change only.
+  }
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
+  let base = [];
+  if (isAmend(parentArgs)) {
+    try {
+      base = [git('rev-parse', '--verify', '-q', 'HEAD^').trim()];
+    } catch {
+      base = [EMPTY_TREE];
+    }
+  }
+  return git('diff', '--cached', '--numstat', '--no-renames', '-z', ...base)
+    .split('\0')
+    .filter(Boolean)
+    .join('\n');
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const message = fs.readFileSync(process.argv[2], 'utf8');
-  let numstat = '';
+  let numstat;
   try {
-    numstat = execFileSync('git', ['diff', '--cached', '--numstat'], { encoding: 'utf8' });
-  } catch {
-    numstat = '';
+    numstat = commitNumstat();
+  } catch (error) {
+    console.error(
+      `check-commit-msg: could not read the commit's diff, so it cannot check the Verified/Spec lines: ${error.message}`,
+    );
+    process.exit(1);
   }
   const problem =
     subjectProblem(message) ??

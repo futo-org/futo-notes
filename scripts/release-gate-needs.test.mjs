@@ -25,6 +25,24 @@ function jobBlocks() {
   return blocks;
 }
 
+// allow_failure on a needed job (its own or inherited through `extends`) lets a red job
+// satisfy the gate, which is the same as leaving it out of the needs. A rule-level
+// allow_failure (a manual run on main) does not apply to the release pipeline's rule.
+function allowsFailure(blocks, job, seen = new Set()) {
+  const block = blocks.get(job);
+  if (!block || seen.has(job)) return false;
+  seen.add(job);
+  const own = /^ {2}allow_failure:\s*(\S.*)?$/m.exec(block); // job level, not a rule's
+  if (own) return own[1]?.trim() !== 'false';
+  const ext = /^\s+extends:\s*(?:\[([^\]]*)\]|["']?([\w:.-]+)["']?)\s*$/m.exec(block);
+  const parents = ext
+    ? (ext[1] ?? ext[2]).split(',').map((name) => name.trim().replace(/["']/g, ''))
+    : [...block.matchAll(/^\s+extends:\s*\n((?:\s+- .*\n?)+)/gm)].flatMap((m) =>
+        [...m[1].matchAll(/- ["']?([\w:.-]+)/g)].map((x) => x[1]),
+      );
+  return parents.some((parent) => allowsFailure(blocks, parent, seen));
+}
+
 describe('release:gate', () => {
   it('needs every test job that runs in release pipelines', () => {
     const blocks = jobBlocks();
@@ -41,5 +59,36 @@ describe('release:gate', () => {
         !needs.has(job),
     );
     expect(missing, 'add these to release:gate.needs in ci/publish.yml').toEqual([]);
+  });
+
+  it('needs no job that is allowed to fail', () => {
+    const blocks = jobBlocks();
+    const needs = [
+      ...blocks.get('release:gate').matchAll(/^\s+- (?:job: )?["']?([\w:.-]+)["']?\s*$/gm),
+    ].map((m) => m[1]);
+    expect(
+      needs.filter((job) => allowsFailure(blocks, job)),
+      'a needed job with allow_failure cannot block publication',
+    ).toEqual([]);
+  });
+
+  it('sees allow_failure on the job and through extends', () => {
+    const blocks = new Map([
+      ['.soft', '  allow_failure: true\n'],
+      ['test:a', '  extends: .soft\n  script: [x]\n'],
+      ['test:b', '  extends: [.base, .soft]\n'],
+      ['test:c', '  extends: .soft\n  allow_failure: false\n'],
+      ['test:d', '  allow_failure:\n    exit_codes: [3]\n'],
+      ['test:e', '  script: [x]\n'],
+      [
+        'test:f',
+        '  rules:\n    - if: $CI_COMMIT_TAG\n    - when: manual\n      allow_failure: true\n',
+      ],
+    ]);
+    expect(
+      ['test:a', 'test:b', 'test:c', 'test:d', 'test:e', 'test:f'].filter((j) =>
+        allowsFailure(blocks, j),
+      ),
+    ).toEqual(['test:a', 'test:b', 'test:d']);
   });
 });

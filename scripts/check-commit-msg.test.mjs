@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   codeLinesChanged,
+  isAmend,
   specFacts,
   specProblem,
   subjectProblem,
@@ -60,5 +67,78 @@ describe('check-commit-msg', () => {
     ).toBeNull();
     expect(specProblem('refactor(sync): x', facts)).toBeNull();
     expect(specProblem('fix(ci): x', specFacts('90\t1\tscripts/a.mjs'))).toBeNull();
+  });
+
+  it('reads a path that contains a tab', () => {
+    expect(specFacts('30\t0\tsrc/a\tb.ts')).toEqual({ productLines: 30, specTouched: false });
+  });
+
+  it('recognises an amend from the git commit command line', () => {
+    expect(isAmend('git commit -q --amend -m x')).toBe(true);
+    expect(isAmend('/usr/libexec/git-core/git commit --amend --no-gpg-sign -e --allow-empty')).toBe(
+      true,
+    );
+    expect(isAmend('git commit -qam x')).toBe(false);
+  });
+});
+
+describe('check-commit-msg as the commit-msg hook', () => {
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-commit-msg.mjs');
+  let repo;
+  const git = (...args) =>
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+      cwd: repo,
+      encoding: 'utf8',
+    });
+  const write = (file, lines) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(
+      path.join(repo, file),
+      Array.from({ length: lines }, (_, i) => `line ${i}`).join('\n') + '\n',
+    );
+  };
+
+  beforeEach(() => {
+    repo = fs.mkdtempSync(path.join(os.tmpdir(), 'commit-msg-'));
+    execFileSync('git', ['init', '-q'], { cwd: repo });
+    fs.mkdirSync(path.join(repo, 'hooks'));
+    fs.writeFileSync(
+      path.join(repo, 'hooks', 'commit-msg'),
+      `#!/bin/sh\nexec node ${JSON.stringify(script)} "$1"\n`,
+      { mode: 0o755 },
+    );
+    execFileSync('git', ['config', 'core.hooksPath', 'hooks'], { cwd: repo });
+    write('README.md', 1);
+    git('add', '-A');
+    expect(git('commit', '-qm', 'docs: start').status).toBe(0);
+  });
+  afterEach(() => fs.rmSync(repo, { recursive: true, force: true }));
+
+  it('checks an amend against the parent, so it cannot drop the trailers', () => {
+    write('src/a.ts', 30);
+    git('add', '-A');
+    expect(git('commit', '-qm', 'fix(x): y\n\nVerified: ok\nSpec: unchanged').status).toBe(0);
+    const amended = git('commit', '-q', '--amend', '-m', 'fix(x): y');
+    expect(amended.status).toBe(1);
+    expect(amended.stderr).toContain('Verified:');
+  });
+
+  it('counts a docs file renamed into product code', () => {
+    write('docs/notes.txt', 30);
+    git('add', '-A');
+    git('commit', '-qm', 'docs: notes');
+    fs.mkdirSync(path.join(repo, 'src'));
+    expect(git('mv', 'docs/notes.txt', 'src/notes.ts').status).toBe(0);
+    const moved = git('commit', '-qm', 'fix(x): y\n\nVerified: ok');
+    expect(moved.status).toBe(1);
+    expect(moved.stderr).toContain('docs/spec/');
+  });
+
+  it('counts product code at a non-ASCII path', () => {
+    write('src/café.ts', 30);
+    git('add', '-A');
+    const result = git('commit', '-qm', 'fix(x): y\n\nVerified: ok');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('docs/spec/');
   });
 });
