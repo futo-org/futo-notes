@@ -1,4 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, extname, join, normalize } from 'node:path';
 
@@ -112,5 +114,46 @@ describe('main-guard is safe to import from node -e', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  // pc_41c6dfcf815e: comparing import.meta.url with the raw argv[1] path is
+  // false when the script is reached through a symlink (macOS /var is one), so
+  // the script exited 0 having run nothing. import.meta.main compares the real path.
+  // The release-path scripts keep the old guard until a release pipeline can
+  // exercise the change (docs/rules.md M13).
+  const RAW_ARGV_GUARD_KEPT = [
+    'scripts/build-updater-manifest.mjs',
+    'scripts/patch-appimage.mjs',
+    'scripts/release-build.mjs',
+    'scripts/release-version.mjs',
+    'scripts/verify-updater-signature.mjs',
+  ];
+
+  it('entry guards use import.meta.main, not a raw argv[1] path comparison', () => {
+    const rawGuard =
+      /^if \(.*process\.argv\[1\].*import\.meta\.url|^if \(.*import\.meta\.url.*process\.argv\[1\]/m;
+    const offenders = [
+      ...scriptFiles(join(ROOT, 'scripts')),
+      ...scriptFiles(join(ROOT, 'tests/lib')),
+    ]
+      .map((file) => file.slice(ROOT.length + 1))
+      .filter((file) => rawGuard.test(readFileSync(join(ROOT, file), 'utf8')))
+      .filter((file) => !RAW_ARGV_GUARD_KEPT.includes(file));
+    expect(offenders).toEqual([]);
+  });
+
+  it('runs a script reached through a symlinked path', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'entry-guard-'));
+    try {
+      const link = join(dir, 'hook.mjs');
+      symlinkSync(join(ROOT, 'scripts/puppet-receipt-hook.mjs'), link);
+      const result = spawnSync(process.execPath, [link], {
+        input: JSON.stringify({ tool_input: { command: 'just puppet tap Save | head' } }),
+        encoding: 'utf8',
+      });
+      expect(result.status, result.stderr).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

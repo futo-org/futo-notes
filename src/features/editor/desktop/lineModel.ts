@@ -223,8 +223,10 @@ const width = (line: Line) => line.text.length + (line.cr ? 1 : 0);
 export class LineModel {
   private constructor(readonly lines: Line[]) {}
 
-  static from(slice: ProjectionSlice): LineModel {
-    const model = new LineModel(splitLines(slice.text, 0, 0));
+  /** The lines `slice` reads; one of part of the note (whole lines, from UTF-16 `start`) places
+   *  them where they are in it. */
+  static from(slice: ProjectionSlice, start = 0): LineModel {
+    const model = new LineModel(splitLines(slice.text, start, slice.range.start));
     fitBlockNeighbours(model.lines, model.applyBlocks(slice));
     return model;
   }

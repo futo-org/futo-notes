@@ -6,13 +6,15 @@ machine ready.
 
 ## 1. Prerequisites
 
-Node + pnpm (version pinned in `.nvmrc`; `npx`/`npm` are not used), Rust, [just](https://github.com/casey/just)
+Node + pnpm (version pinned in `.nvmrc`; `npx`/`npm` are not used; run pnpm through Corepack,
+`corepack enable`, as CI does: another pnpm version rewrites `pnpm-lock.yaml`), Rust, [just](https://github.com/casey/just)
 (`just` lists recipes), the Tauri/WebKitGTK system deps on Linux, and for mobile Xcode or the Android
 SDK/NDK/`cargo-ndk`. `just setup` checks them.
 
 ## 2. First build
 
-Fetch main, create a sibling worktree (`just wt new <name>`, which installs deps), then `just orient`.
+Fetch main, create a sibling worktree (`just wt new <name>`, which installs deps and refuses a name whose
+port slot another worktree holds), then `just orient`.
 
 ```bash
 just setup

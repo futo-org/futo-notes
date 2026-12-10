@@ -27,7 +27,12 @@ export PATH="/tmp/axe:$PATH"             # `just puppet` runs the axe on PATH
 `booted` is ambiguous), then `just ios-native`. `just sim-boot small` gives the 375 pt iPhone SE
 for text-size and layout checks. Do not bypass `apps/ios/run.sh` with raw `xcodebuild`: unsigned
 builds fail keychain reads with `errSecMissingEntitlement (-34018)`. If a build behaves strangely
-after a `project.yml` or Info.plist change, `rm -rf apps/ios/.build`.
+after a `project.yml` or Info.plist change, `rm -rf apps/ios/.build`. A connected iPhone (Debug,
+`com.futo.notes.dev`): `just ios-native-device [--device <name-or-udid>]`; `just
+build-ios-native-device` makes that signed build with no device. Builds refuse below 20 GiB free
+when the profile's simulator library is cold, 2 GiB otherwise; a positive `FUTO_IOS_MIN_FREE_GIB`
+replaces that, and a `target/` cloned with `just qa-clone-target` counts as warm even when cargo
+recompiles it.
 
 Relaunch with `FUTO_PUPPET_TARGET=ios just puppet relaunch`: a bare `simctl launch` starts the app
 without its puppet listener.
@@ -55,7 +60,7 @@ The app logs mostly via `print()`, which reaches only a console-attached launch:
 
 ```bash
 xcrun simctl terminate "$SIM" com.futo.notes.dev 2>/dev/null
-SIMCTL_CHILD_FUTO_PUPPET_PORT=$(node scripts/lib/slot.mjs puppet) \
+SIMCTL_CHILD_FUTO_PUPPET_PORT="${FUTO_PUPPET_PORT:-$(node scripts/lib/slot.mjs puppet)}" \
   xcrun simctl launch --console-pty "$SIM" com.futo.notes.dev   # blocks; run_in_background
 xcrun simctl spawn "$SIM" log show --last 2m --debug --predicate 'process == "FutoNotesNative"'
 ```
@@ -66,7 +71,14 @@ xcrun simctl spawn "$SIM" log show --last 2m --debug --predicate 'process == "Fu
 ## Known gotchas
 
 - **UI queries return a 0x0 root while `just sim-screenshot` works**: a windowing problem, not the
-  app. `open -a Simulator` does not fix it; `just qa-claim ios --reboot` does (M21).
+  app. `open -a Simulator` does not fix it; `just qa-claim ios --reboot` does (M21). The same repair
+  applies when `axe` queries and taps fail with `No translation object returned for simulator`
+  while screenshots work (a long-booted simulator).
+- **The iPad keyboard's hide key only shrinks it to the floating shortcut bar**: the boot-attached
+  hardware keyboard is connected; recover as above.
+- **Dictation does nothing on a simulator**: the tap reaches UIKit (`dictation tapAction` in the log)
+  and the keyboard daemon logs `Dictation Enablement Prompt already being presented` with no
+  prompt. It needs a physical iPhone and is no evidence about the editor.
 - **Taps report success but nothing happens on every simulator**: Xcode 27's DeviceHub is running
   and holds every simulator's touchscreen (device log: `already have a main display digitizer`).
   Quit it and reboot the simulator.

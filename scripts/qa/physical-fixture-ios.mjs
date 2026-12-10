@@ -6,7 +6,7 @@ import process from 'node:process';
 import console from 'node:console';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL, URL } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 import {
   assertPrivateTree,
   assertEvidenceAbsent,
@@ -350,7 +350,7 @@ export function createIOSFixtureExecutor(root, { runCommand = spawnSync } = {}) 
   };
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+if (import.meta.main) {
   if (
     process.argv.length !== 5 ||
     process.argv[2] !== '--identity' ||

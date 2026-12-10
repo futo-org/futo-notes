@@ -66,16 +66,18 @@ loss). One read: no re-review after fixes, never writes code; findings needing a
 ```bash
 model=$(codex debug models | jq -r '.models[].slug' | grep -E '^gpt-[0-9.]+-sol$' | sort -V | tail -1)
 cd <worktree>
-codex exec -m "$model" -c model_reasoning_effort=high -s read-only --ephemeral \
+timeout 1200 codex exec -m "$model" -c model_reasoning_effort=high -s read-only --ephemeral \
   -o "<scratchpad>/codex-mr-<iid>.md" \
   "Adversarially review this merge request: \`git diff origin/<target>...HEAD\`. \
 You are a reviewer only — do not edit files. Report only defects that would \
 break behavior, lose or corrupt user data, or open a security hole, each as \
 HIGH|MEDIUM | file:line | one-sentence failure scenario. No style, naming, \
-or nitpicks. If nothing qualifies, reply exactly: NO BLOCKERS" >/dev/null 2>&1
+or nitpicks. If nothing qualifies, reply exactly: NO BLOCKERS" </dev/null >/dev/null 2>&1
 ```
 
-Plain `exec` because `codex exec review --base` rejects a custom prompt. Run in the background and
+Plain `exec` because `codex exec review --base` rejects a custom prompt. Non-interactive `exec` has
+stalled forever after a successful command (last log line `collab: Wait`), so it is bounded: a run
+the timeout ends is a Codex that could not run (stock macOS: `gtimeout`). Run in the background and
 read only the `-o` file. Triage each finding once by reading the cited code: HIGH confirmed is a
 QA FAIL (fix, or NO SHIP); HIGH not real is dismissed with a one-line reason; MEDIUM is listed and
 mentioned in a NO SHIP's MR comment but does not gate. The report carries one line per MR:
@@ -90,6 +92,7 @@ MR is unfinished. Merge oldest first, one at a time, re-checking the next MR's m
 each (landing one has put a younger one into a content conflict the same afternoon).
 
 SHIP requires all of:
+
 - No unexplained FAIL: fixed on the branch and the fix re-driven, or shown pre-existing on main or
   a broken gate with evidence (tally below).
 - Every leg passed on the head sha being merged. A mid-QA fix voids earlier passes on every platform

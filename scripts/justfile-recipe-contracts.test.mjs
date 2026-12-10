@@ -88,6 +88,19 @@ describe('argument passing', () => {
   });
 });
 
+describe('Android benchmark opt-ins', () => {
+  // pc_af64b9830405: both benchmark classes assumeTrue on an opt-in runner
+  // argument, and a skipped class still counts as run, so without these the
+  // perf recipes passed green having measured nothing (M11).
+  it.each([
+    ['test-android-perf', ['textFirstBench', 'textFirstBenchSynthetic', 'textFirstCommandBench']],
+    ['test-android-perf-quick', ['textFirstBench', 'textFirstBenchSynthetic']],
+  ])('`%s` opts its benchmark classes in', (recipe, keys) => {
+    const recipeBody = body(recipe);
+    for (const key of keys) expect(recipeBody).toContain(`--arg ${key}=true`);
+  });
+});
+
 it('runs native iOS editor stories through the owning UI suites', () => {
   const recipe = body('test-ios-stories');
   expect(recipe).toContain('just test-ios-native-ui');

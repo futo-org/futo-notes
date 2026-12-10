@@ -58,6 +58,18 @@ fn doc_renders_lines_with_their_positions_kind_and_markdown() {
     );
 }
 
+/// A control character in a line shows as the escape `state` prints, not as nothing.
+#[test]
+fn doc_shows_control_characters_as_escapes() {
+    let body = json!({"docVersion": 1, "onScreen": {"first": 1, "last": 1}, "lines": [
+        {"line": 1, "at": 0, "end": 12, "kind": "paragraph", "text": "work\u{11}\u{11}\u{11}tance\tx"}]});
+    assert!(
+        render_doc(&body).contains("│work\\u0011\\u0011\\u0011tance\tx\n"),
+        "{}",
+        render_doc(&body)
+    );
+}
+
 #[test]
 fn doc_of_one_line_renders_its_runs_objects_and_tags() {
     let body = json!({"docVersion": 5, "line": 2, "at": 49, "end": 70, "kind": "paragraph",
@@ -75,6 +87,18 @@ fn doc_of_one_line_renders_its_runs_objects_and_tags() {
          \u{20}    57 \" \"\n\
          \u{20}    58 wikilink \"[[Lease plan]]\" target=\"Lease plan\"\n\
          \u{20} tag 60-64 #tag\n"
+    );
+}
+
+/// Codex round 4 #11: `doc {"line":N}` on a large desktop note says which lines it checked, as
+/// the whole-note `doc` does.
+#[test]
+fn doc_of_one_line_says_what_it_checked() {
+    let body = json!({"docVersion": 5, "line": 2, "at": 0, "end": 1, "kind": "paragraph",
+        "text": "a", "runs": [], "checked": "the note is over 512 KB: …"});
+    assert_eq!(
+        render_doc(&body),
+        "docVersion 5\nchecked: the note is over 512 KB: …\nL2   0-1│paragraph│a\n"
     );
 }
 
@@ -109,12 +133,16 @@ fn search_renders_ranked_ids() {
     ));
 }
 
-/// A note none of which shows says so, rather than printing nothing.
+/// A note none of which shows says so, rather than printing nothing; one whose lines were
+/// checked only in part says that too.
 #[test]
 fn doc_with_nothing_on_screen_says_so() {
-    let body = json!({"docVersion": 5, "onScreen": null, "more": null, "lines": []});
+    let mut body = json!({"docVersion": 5, "onScreen": null, "more": null, "lines": []});
+    let header = "docVersion 5 · no line on screen · line at-end│kind│text, md│ the saved markdown where it differs\n";
+    assert_eq!(render_doc(&body), header);
+    body["checked"] = json!("the note is over 512 KB: …");
     assert_eq!(
         render_doc(&body),
-        "docVersion 5 · no line on screen · line at-end│kind│text, md│ the saved markdown where it differs\n"
+        format!("{header}checked: the note is over 512 KB: …\n")
     );
 }

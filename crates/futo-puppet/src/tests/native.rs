@@ -1,4 +1,5 @@
 use crate::native::*;
+use crate::reads::whole_row;
 use serde_json::{json, Value};
 
 #[test]
@@ -54,6 +55,10 @@ fn ios_points_pass_through_and_edge_slivers_are_dropped() {
     let rows = Refs::default().rows(&tree.nodes);
     assert_eq!(rows[0]["note"], "welcome");
     assert!(rows[0]["text"].as_str().unwrap().ends_with('…'));
+    // `show {"ref"}` reads the whole text (pc_b5b4716cc6f7: a crash report was unreadable).
+    let whole = "welcome, 4 days ago, Welcome The quick brown fox jumps over the lazy dog.";
+    assert_eq!(whole_row(&rows[0])["text"], whole);
+    assert!(whole_row(&rows[0]).get("fullText").is_none());
 }
 
 #[test]
@@ -110,13 +115,15 @@ fn a_same_label_on_the_next_surface_is_a_new_element() {
 }
 
 /// `/tree`'s `controls` name each row's verb: its whole text, or a toggle row's title
-/// before its description, the longest label winning.
+/// before its description, the longest label winning; a field showing its placeholder or
+/// value, by the accessibility label sent beside it.
 #[test]
 fn a_row_reads_the_verb_whose_label_it_shows() {
     let body = json!({
         "screen": {"w": 360, "h": 800}, "scale": 1,
         "controls": {"Share crash reports": ["ToggleIssueReporting"], "Share": ["ShareNote"],
-                     "Delete": ["DeleteNote", "DeleteFolder"]},
+                     "Delete": ["DeleteNote", "DeleteFolder"],
+                     "Email (optional)": ["SetFeedbackEmail"]},
         "nodes": [
             {"role": "switch", "text": "Share crash reports Reports are saved locally first",
              "x": 0, "y": 0, "w": 360, "h": 60, "actions": ["tap"], "flags": []},
@@ -125,23 +132,56 @@ fn a_row_reads_the_verb_whose_label_it_shows() {
             {"role": "button", "text": "Sharepoint", "x": 0, "y": 100, "w": 360, "h": 40,
              "actions": ["tap"], "flags": []},
             {"role": "heading", "text": "Delete", "x": 0, "y": 140, "w": 360, "h": 40,
-             "actions": [], "flags": []}
+             "actions": [], "flags": []},
+            {"role": "button", "text": "Share crash reports", "id": "popup:Share crash reports",
+             "x": 0, "y": 180, "w": 360, "h": 40, "actions": ["tap"], "flags": []},
+            {"role": "field", "text": "So we can reply to you", "label": "Email (optional)",
+             "x": 0, "y": 180, "w": 360, "h": 40, "actions": ["tap"], "flags": []}
         ]
     });
     let tree = from_tree(&body);
     let verbs: Vec<_> = tree.nodes.iter().map(|node| node.verb.as_deref()).collect();
+    // A platform popup's button (Android's text menu) is never the app's verb.
     assert_eq!(
         verbs,
         [
             Some("ToggleIssueReporting"),
             Some("DeleteNote|DeleteFolder"),
             None,
-            None
+            None,
+            None,
+            Some("SetFeedbackEmail")
         ]
     );
     assert_eq!(
         Refs::default().rows(&tree.nodes)[1]["verb"],
         "DeleteNote|DeleteFolder"
+    );
+}
+
+/// A row the listener names a verb for is that verb's, whatever its label reads: a `[[`
+/// suggestion for a note titled "Close" sits beside the menu's own Close button, and the two
+/// read the same label for different verbs.
+#[test]
+fn a_row_the_listener_names_a_verb_for_keeps_it_beside_a_same_named_control() {
+    let tree = from_tree(&json!({
+        "screen": {"w": 360, "h": 800}, "scale": 1,
+        "controls": {"Close": ["DismissWikilinkCompletion"]},
+        "nodes": [
+            {"role": "row", "text": "Close", "id": "note:Close", "section": "menu",
+             "verb": "AcceptWikilinkCompletion",
+             "x": 0, "y": 409, "w": 293, "h": 41, "actions": ["tap"], "flags": []},
+            {"role": "button", "text": "Close", "section": "menu",
+             "x": 293, "y": 412, "w": 67, "h": 41, "actions": ["tap"], "flags": []}
+        ]
+    }));
+    let verbs: Vec<_> = tree.nodes.iter().map(|node| node.verb.as_deref()).collect();
+    assert_eq!(
+        verbs,
+        [
+            Some("AcceptWikilinkCompletion"),
+            Some("DismissWikilinkCompletion")
+        ]
     );
 }
 

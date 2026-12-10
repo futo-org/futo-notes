@@ -65,7 +65,6 @@ describe('owned Android virtual-scene camera poster', () => {
       'futo-qa-3',
       expect.objectContaining({
         emulatorArgs: [
-          '-no-snapshot-load',
           '-camera-back',
           'virtualscene',
           '-virtualscene-poster',

@@ -5,6 +5,8 @@ export function commandsFor(step, fsTests) {
   switch (step.id) {
     case 'arch-gate':
       return [pnpm('check:arch-gate:portable')];
+    case 'file-tokens':
+      return [['node', ['scripts/check-file-tokens.mjs', '--files', ...step.args]]];
     case 'sync-contract':
       return [pnpm('check:sync-contract')];
     case 'test-rust':

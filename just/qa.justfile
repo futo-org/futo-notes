@@ -26,7 +26,7 @@ qa-release *flags:
 qa-gc:
   @node scripts/qa.mjs gc
 
-# Seed a QA worktree with a warm cargo build (copy-on-write clone of target/: APFS or btrfs).
+# Seed a QA worktree with a warm cargo build: run from the warm checkout; clones its target/ into dest (APFS/btrfs).
 qa-clone-target dest:
   @node scripts/worktree.mjs clone-target "$1"
 

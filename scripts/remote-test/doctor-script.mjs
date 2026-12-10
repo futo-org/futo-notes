@@ -38,11 +38,12 @@ have rustup      'rustup'       'rustup --version'
 have just        'just'         'just --version'
 have git         'git'          'git --version'
 have rsync       'rsync'        'rsync --version'
+have flock       'flock'        'flock --version'
 if [ -n "\${JAVA_HOME:-}" ]; then
   emit 'gradle JDK' ok "$("$JAVA_HOME/bin/java" -version 2>&1 | head -1) — $JAVA_HOME"
 elif command -v java >/dev/null 2>&1; then
-  # Gradle 8.14 cannot run on Java 25+, and its error names neither.
-  emit 'gradle JDK' warn "only $(java -version 2>&1 | head -1) on PATH; the pinned Gradle needs 17 or 21"
+  # Gradle's daemon is pinned to JDK 21 to match CI.
+  emit 'gradle JDK' warn "only $(java -version 2>&1 | head -1) on PATH; Gradle's daemon is pinned to 21"
 else
   emit 'gradle JDK' missing 'no JDK at all'
 fi
@@ -153,7 +154,7 @@ emit 'cargo target cache' ok "${remoteDir}/target ($(du -sh "${remoteDir}/target
 export const SUDO_HINTS = {
   '/dev/kvm': 'sudo usermod -aG kvm $USER   # then log out and back in',
   'webkit2gtk-4.1': 'sudo dnf install -y webkit2gtk4.1-devel libsoup3-devel',
-  'gradle JDK': 'sudo dnf install -y java-21-openjdk-devel   # Gradle 8.14 cannot run on Java 25',
+  'gradle JDK': "sudo dnf install -y java-21-openjdk-devel   # Gradle's daemon is pinned to JDK 21",
   adb: 'sudo dnf install -y android-tools',
   ffmpeg: 'sudo dnf install -y ffmpeg',
   'sync server':

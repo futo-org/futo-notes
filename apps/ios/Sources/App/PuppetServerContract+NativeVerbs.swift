@@ -15,10 +15,12 @@
             // The root list's nav bar and search field, then the Settings and Sync
             // sheets — the same names the desktop shell registers for the same acts.
             "OpenSettings": ["settings.heading"],
-            "OpenSync": ["sync.heading", "settings.sync.label"],
+            "OpenSync": ["sync.heading"],
             "OpenFeedback": ["settings.issueReporting.sendFeedback"],
-            "SetSearchQuery": [],
-            "ClearSearchQuery": [],
+            // The pages shell's own search field and its clear button; the phone's is
+            // `.searchable`'s, which SwiftUI draws.
+            "SetSearchQuery": ["search.ios.placeholder"],
+            "ClearSearchQuery": ["search.clearAccessibilityLabel"],
             "SetTheme": ["settings.appearance.theme"],
             "ToggleIssueReporting": ["settings.issueReporting.shareCrashReports"],
             "ToggleAlwaysSendReports": ["settings.issueReporting.sendAutomatically"],

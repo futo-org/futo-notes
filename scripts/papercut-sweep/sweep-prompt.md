@@ -37,7 +37,9 @@ itself (AGENTS.md, the justfile, the scripts, the docs).
    device. Prefer majors, then the oldest. A cut that describes product
    behavior is not a papercut — skip it with
    reason "product behavior, belongs in the tracker". A cut that is already
-   fixed on main gets resolved with a note saying where.
+   fixed on main gets resolved with a note saying where. A cut no change in this
+   repository can fix (the agent harness or its sandbox, a user-level skill or hook, another
+   machine's setup) gets resolved with the note "not fixable here: <who owns it>".
 2. **Fix each one minimally**, matching surrounding style. A logic change gets a
    test (`scripts/*.test.mjs` for scripts; the layer's own suite otherwise). A
    doc fix must pass `node scripts/check-agent-docs.mjs` and

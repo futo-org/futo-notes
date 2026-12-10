@@ -12,7 +12,7 @@
   `scripts/patch-appimage.mjs`, `scripts/patch-appimage.test.mjs`, `scripts/tauri-dev.mjs`
 - On native Wayland at a fractional display scale text is slightly soft:
   WebKitGTK is GTK3, which on Wayland renders only at whole-number scales, so at
-  1.6× it draws at 2× and the compositor shrinks the window. 2.0.0–2.0.6 ran
+  1.6× it draws at 2× and the compositor shrinks the window. 2.0.0–2.0.5 ran
   X11 first for sharper text under XWayland on KDE (from 2.0.3, Wayland first
   with an NVIDIA GPU); that was reverted because XWayland broke other
   desktops: on NVIDIA the window stayed blank (GitHub #67, Kubuntu 24.04;
@@ -53,6 +53,33 @@
   2026-07-22 on CachyOS/niri via socket-peer inspection: the patched AppImage connected to
   `/run/user/1000/wayland-1` with no EGL abort. → `scripts/patch-appimage.mjs`,
   `apps/tauri/src-tauri/src/platform_integration.rs`
+- The AppImage carries the build host's FreeType (`libfreetype.so.6`, 2.11.1 from
+  ubuntu:22.04), with its package's licence files and the FreeType Project credit in
+  `usr/share/doc/libfreetype6/`, so its WebKit draws colour emoji from a COLRv1 font
+  (Fedora's default `Noto-COLRv1.ttf`) on hosts whose FreeType is 2.13 or newer. Through
+  2.0.6 it used the host's: FreeType 2.13 changed the layout of the colour-glyph structs
+  WebKit's Skia was compiled against, so there the web process aborted
+  (`colrv1_configure_skpaint ... Assertion '__n < this->size()' failed`) the first time a
+  note showed such an emoji, the window stayed blank, and every launch did the same. Host
+  fontconfig and harfbuzz load the bundled FreeType too: on Fedora 45, Arch, Ubuntu 22.04
+  and 24.04 every FreeType function their libraries import exists in 2.11.1. Host harfbuzz
+  and cairo carry COLRv1 paint code built for the 2.13 layout, which the render path
+  inspected does not reach (WebKit paints through Skia, the bundled Pango 1.50 only shapes,
+  the bundled cairo 1.16 has no COLRv1 code). Verified 2026-12-09 under sway, each time
+  with the 2.0.6 AppImage repacked by this script around the same 2.11.1 library. Final
+  repack: on Fedora 45 with `Noto-COLRv1.ttf`, 2.0.6 crashed and the repacked build drew
+  the emoji in colour; on Ubuntu 22.04 with the bitmap (CBDT) emoji font the repacked
+  build drew it. Earlier repacks of this change: on Arch and Ubuntu 24.04 with
+  `Noto-COLRv1.ttf`, 2.0.6 crashed and the repacked build drew the emoji in colour.
+  → `scripts/appimage-freetype.mjs`, `scripts/patch-appimage.mjs`
+  > **Gap:** fontconfig in the AppImage scans fonts with the bundled FreeType 2.11, which
+  > cannot read OpenType-SVG glyphs. On a cache miss (a font directory changed since its
+  > last scan) it may write the result to its configured shared cache,
+  > `$XDG_CACHE_HOME/fontconfig` (by default `~/.cache/fontconfig`), with an
+  > OpenType-SVG-only colour font cached without its colour flag. Another app that reuses
+  > that cache, when the cache is compatible with its fontconfig and its FreeType supports
+  > OpenType-SVG, may then treat that font as monochrome until `fc-cache -f` rebuilds the
+  > cache with the host's FreeType.
 - The AppImage's launcher points `LD_LIBRARY_PATH` into the AppImage. The app drops
   those entries at startup and keeps the user's own, so the programs it runs (the
   bundled `xdg-open` and `xdg-mime` and the host tools they call,

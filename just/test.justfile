@@ -18,7 +18,15 @@ node-deps:
 
 # Every vitest test (app, editor package, scripts); pass files, folders or -t <name> to run only those.
 test-unit *args: node-deps
-  node scripts/build-editor-wasm.mjs
+  #!/usr/bin/env bash
+  set -euo pipefail
+  # Only the editor's tests load the wasm engine; skip its (slow under load) build when every
+  # argument names a scripts/ test.
+  build_wasm=$(( $# == 0 ))
+  for arg in "$@"; do
+    case "$arg" in scripts/*|./scripts/*) ;; *) build_wasm=1 ;; esac
+  done
+  if (( build_wasm )); then node scripts/build-editor-wasm.mjs; fi
   node_modules/.bin/vitest run "$@"
 
 # Install browsers matching this worktree's Playwright lockfile (Chromium by default).
@@ -56,9 +64,20 @@ test-rust:
   cargo test -p futo-notes-license
   node --experimental-strip-types tests/conformance/title-rules-differential.mjs
 
-# Run a selected Cargo test target/filter; complete owner gates remain test-rust/test-rust-full.
+# Run a selected Cargo test target/filter (fails if it ran no test); owner gates remain test-rust/test-rust-full.
 test-rust-focused +args:
-  cargo test "$@"
+  #!/usr/bin/env bash
+  set -euo pipefail
+  log=$(mktemp)
+  trap 'rm -f "$log"' EXIT
+  cargo test "$@" | tee "$log"
+  # cargo exits 0 when a filter matches nothing, which reads as a pass for a test that never ran.
+  case " $* " in *" --no-run "*|*" --list "*) exit 0 ;; esac
+  passed=$(awk '/^test result:/ { for (i = 1; i < NF; i++) if ($(i + 1) ~ /^passed/) n += $i } END { print n + 0 }' "$log")
+  if [ "$passed" -eq 0 ]; then
+    echo "test-rust-focused: no test passed; the filter in '$*' matched none" >&2
+    exit 1
+  fi
 
 # The desktop editor's stories: real input via `just puppet` into this worktree's running `just tauri-dev`.
 test-desktop-editor-stories *filter:
@@ -104,10 +123,16 @@ build-cli-static:
   rustup target add x86_64-unknown-linux-musl
   cargo build --release --locked -p futo-notes-cli --target x86_64-unknown-linux-musl
 
-# Every CLI test, including sign-in and sync against the pinned sync server.
+# Every CLI test, including sign-in and sync against the pinned sync server (Linux only).
 test-cli:
   #!/usr/bin/env bash
   set -euo pipefail
+  # The CLI targets Linux only (docs/spec/cli.md): elsewhere its local tests fail on the missing
+  # per-user state directory, so refuse up front instead.
+  if [ "$(uname -s)" != Linux ]; then
+    echo "test-cli runs on Linux only (docs/spec/cli.md); this host is $(uname -s)" >&2
+    exit 2
+  fi
   FUTO_NOTES_E2EE_SERVER_BIN="${FUTO_NOTES_E2EE_SERVER_BIN:-$(node scripts/lib/sync-server.mjs path)}"
   export FUTO_NOTES_E2EE_SERVER_BIN
   cargo test -p futo-notes-cli -- --include-ignored

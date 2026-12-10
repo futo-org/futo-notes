@@ -22,11 +22,10 @@ export const DEFAULT_USER = 'justin';
 export const DEFAULT_REMOTE_DIR = '$HOME/ci/futo-main';
 export const DEFAULT_SOURCE_REPO = '$HOME/Developer/futo-notes';
 
-// Gradle 8.14.3 (apps/android/gradle/wrapper) cannot run on Java 25, and
-// Fedora's default JDK is 25 — gradle fails with a bare "What went wrong:
-// 25.0.4", which names neither Java nor the version constraint. The app targets
-// jvmTarget 17 and Gradle 8.14 fully supports 21, so pick a 21 (or 17) JDK
-// rather than whatever `java` resolves to. Override with $FUTO_REMOTE_JAVA_HOME.
+// Gradle's daemon is pinned to JDK 21 to match CI
+// (apps/android/gradle/gradle-daemon-jvm.properties), and Fedora's default JDK
+// is 25. The app targets jvmTarget 17, so pick a 21 (or 17) JDK rather than
+// whatever `java` resolves to. Override with $FUTO_REMOTE_JAVA_HOME.
 export const GRADLE_JDK_CANDIDATES = [
   '/usr/lib/jvm/java-21-openjdk',
   '/usr/lib/jvm/temurin-21-jdk',

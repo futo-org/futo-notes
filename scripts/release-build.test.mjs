@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   buildCommandEnvironment,
@@ -13,6 +14,8 @@ import {
 } from './release-build.mjs';
 import { KNOWN_PLATFORMS } from './build-updater-manifest.mjs';
 import { readGitlabCiSource } from './lib/gitlab-ci.mjs';
+import { portsFor } from './lib/slot.mjs';
+import { PROFILES, ROOT } from './release-build/profiles.mjs';
 
 describe('parseFlags', () => {
   it('parses --key value pairs', () => {
@@ -210,6 +213,28 @@ describe('AppImage artifact finalization', () => {
     expect(JSON.parse(configArguments.at(-1))).toEqual({
       bundle: { createUpdaterArtifacts: false },
     });
+  });
+});
+
+// The localdev overlay sits on the updater trust boundary (M23). A localdev build
+// may move only its endpoint's PORT onto the worktree slot; prod gets no patch.
+describe('localdev endpoint port', () => {
+  const target = hostTarget('linux', 'x64');
+
+  it('patches only the committed endpoint port, to this slot', () => {
+    const args = buildConfigArguments('localdev', target);
+    expect(args.slice(0, 2)).toEqual(['--config', PROFILES.localdev.overlay]);
+    const committed = new URL(
+      JSON.parse(readFileSync(PROFILES.localdev.overlay, 'utf8')).plugins.updater.endpoints[0],
+    );
+    committed.port = String(portsFor(ROOT).updaterLocaldev);
+    expect(JSON.parse(args[3])).toEqual({ plugins: { updater: { endpoints: [committed.href] } } });
+  });
+
+  it('gives the prod profile no endpoint patch', () => {
+    const args = buildConfigArguments('prod', target);
+    expect(args.slice(0, 2)).toEqual(['--config', PROFILES.prod.overlay]);
+    expect(args.filter((arg) => arg.includes('endpoints'))).toEqual([]);
   });
 });
 

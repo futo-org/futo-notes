@@ -91,25 +91,39 @@ export class AndroidNativeAppClient {
    *  and past the hosted wizard's "Use my own server" disclosure when a
    *  hosted build renders it, one dumped snapshot per step. */
   async openSyncScreen() {
-    await this.device.waitFor('the sync screen', UI_TIMEOUT_MS, () => {
-      const screen = this.device.screen();
-      if (screen.has('Disconnect') || screen.has('Connect & Sync')) return true;
-      // A tap aimed at a row would land on the keyboard while it is up.
-      if (this.device.isImeVisible()) {
-        this.device.pressBack();
+    let labels = [];
+    let step = 'none';
+    const describeState = () => `screen [${labels.slice(0, 30).join(' | ')}], last step: ${step}`;
+    await this.device.waitFor(
+      'the sync screen',
+      UI_TIMEOUT_MS,
+      () => {
+        const screen = this.device.screen();
+        labels = screen.nodes.map((node) => node.label);
+        if (screen.has('Disconnect') || screen.has('Connect & Sync')) return true;
+        // A tap aimed at a row would land on the keyboard while it is up.
+        if (this.device.isImeVisible()) {
+          step = 'back (keyboard up)';
+          this.device.pressBack();
+          return false;
+        }
+        const next =
+          screen.node(USE_MY_OWN_SERVER_LABEL) ??
+          (screen.has(SETTINGS_SYNC_SECTION_MARKER)
+            ? screen.node(SETTINGS_SYNC_ROW_LABEL)
+            : null) ??
+          (screen.has(NOTE_LIST_MARKER) ? screen.node('Settings') : null);
+        if (next) {
+          step = `tap "${next.label}"`;
+          this.device.tapPoint(next.x, next.y);
+        } else {
+          step = 'step toward the note list';
+          this.#stepTowardNoteList();
+        }
         return false;
-      }
-      const next =
-        screen.node(USE_MY_OWN_SERVER_LABEL) ??
-        (screen.has(SETTINGS_SYNC_SECTION_MARKER) ? screen.node(SETTINGS_SYNC_ROW_LABEL) : null) ??
-        (screen.has(NOTE_LIST_MARKER) ? screen.node('Settings') : null);
-      if (next) {
-        this.device.tapPoint(next.x, next.y);
-      } else {
-        this.#stepTowardNoteList();
-      }
-      return false;
-    });
+      },
+      { describeState },
+    );
   }
 
   // ── Sync session (Settings → Sync) ────────────────────────────

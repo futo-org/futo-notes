@@ -15,6 +15,7 @@
 #[allow(dead_code, unused_imports)]
 mod hosted_scenarios;
 
+#[allow(clippy::print_stderr)] // A test helper, not a #[test]: allow-print-in-tests misses it.
 fn stack_or_skip(test: &str) -> Option<String> {
     match std::env::var("HOSTED_STACK_API_URL") {
         Ok(api) if !api.trim().is_empty() => Some(api.trim().trim_end_matches('/').to_owned()),

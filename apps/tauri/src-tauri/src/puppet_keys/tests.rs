@@ -90,6 +90,22 @@ fn macos_reads_the_virtual_key_and_the_plain_character_under_a_shortcut() {
     assert_eq!(mac_key(&chord("Mod-Shift-z", true).unwrap()).1, "z");
     assert_eq!(mac_key(&chord("ArrowLeft", true).unwrap()).1, "\u{f702}");
     assert_eq!(mac_key(&chord("Mod--", true).unwrap()).0, 27);
+    // Under Control, AppKit's characters are the control character the layout gives.
+    for (chord_name, characters, unmodified) in [
+        ("Ctrl-a", "\u{1}", "a"),
+        ("Ctrl-Alt-q", "\u{11}", "q"),
+        ("Ctrl-Shift-z", "\u{1a}", "z"),
+        ("Ctrl-[", "\u{1b}", "["),
+        ("Ctrl--", "\u{1f}", "-"),
+        ("Ctrl-1", "1", "1"),
+    ] {
+        let (_, got, plain) = mac_key(&chord(chord_name, true).unwrap());
+        assert_eq!(
+            (got.as_str(), plain.as_str()),
+            (characters, unmodified),
+            "{chord_name}"
+        );
+    }
 }
 
 #[test]

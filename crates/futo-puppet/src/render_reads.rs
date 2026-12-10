@@ -237,9 +237,21 @@ pub(crate) fn render_search(body: &Value) -> String {
     out
 }
 
-/// A line's text or saved markdown as one line of output: a newline in it shows as `⏎`.
+/// A line's text or saved markdown as one line of output: a newline in it shows as `⏎`, and
+/// any other control character but a tab as its JSON escape (`\u0011`), which a terminal would
+/// otherwise swallow.
 fn one_line(text: &str) -> String {
-    text.replace('\n', "⏎")
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\n' => out.push('⏎'),
+            ch if ch.is_control() && ch != '\t' => {
+                out.push_str(&format!("\\u{:04x}", u32::from(ch)))
+            }
+            ch => out.push(ch),
+        }
+    }
+    out
 }
 
 /// One document line: `L{line} {at}-{end}│{kind}│{text}`, its saved markdown under it where
@@ -265,9 +277,18 @@ fn doc_line(line: &Value, width: usize) -> String {
     out
 }
 
+/// A large note's lines are checked against the engine only near the screen and selection: the
+/// `checked` line says so, for the whole note and for one line alike.
+fn checked(body: &Value) -> String {
+    body["checked"]
+        .as_str()
+        .map(|checked| format!("checked: {checked}\n"))
+        .unwrap_or_default()
+}
+
 pub(crate) fn render_doc(body: &Value) -> String {
     if let Some(runs) = body["runs"].as_array() {
-        let mut out = format!("docVersion {}\n", body["docVersion"]);
+        let mut out = format!("docVersion {}\n{}", body["docVersion"], checked(body));
         out.push_str(&doc_line(body, 0));
         for run in runs {
             let at = run["at"].to_string();
@@ -345,6 +366,7 @@ pub(crate) fn render_doc(body: &Value) -> String {
         "docVersion {} · {shows} · line at-end│kind│text, md│ the saved markdown where it differs\n",
         body["docVersion"],
     );
+    out.push_str(&checked(body));
     for line in &lines {
         out.push_str(&doc_line(line, width));
     }

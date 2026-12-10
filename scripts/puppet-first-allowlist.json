@@ -48,6 +48,12 @@
       "rule": "legacy-ui-reader",
       "text": "export AXE_BIN=/tmp/axe/axe              # scripts/describe-ios-ui.mjs honors this",
       "reason": "Toolchain install step; names the env var the legacy reader honours so an existing checkout keeps working. Not a driving instruction."
+    },
+    {
+      "file": "docs/rules.md",
+      "rule": "axe-input",
+      "text": "`axe gesture`/`axe tap` report success while doing nothing. Suspect the tool before the app,",
+      "reason": "M21 names these tools in order to warn that they report success while doing nothing. Naming a trap is how the trap gets avoided."
     }
   ]
 }

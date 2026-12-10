@@ -150,13 +150,15 @@ pub(crate) fn reach(
 /// `screen` is the phone's screen, None on desktop; `app` the app as the step found it.
 /// `ScrollToRow` passes when scrolling this list reaches its row. A note or folder the vault
 /// does not have passes, so the app answers for it in its own words (and `DeleteFolder` of
-/// one already gone is done).
+/// one already gone is done). On Android with the keyboard up, the refusal names system Back
+/// first: the keyboard covers the screen's lower rows, which no scrolling or going back reveals.
 pub(crate) fn row_refusal(
     app: &app::App,
     verb: &str,
     args: &Value,
     screen: Option<&str>,
     rows: &[Value],
+    android: bool,
 ) -> Option<Reply> {
     let (kind, id) = row_named(verb, args, screen.is_some())?;
     if native::row_for(rows, kind, &id).is_some() {
@@ -232,6 +234,16 @@ pub(crate) fn row_refusal(
             screen.unwrap_or("desktop")
         ),
     };
+    if android && !scrolls && state["keyboard"] == json!(true) {
+        return Some(Reply::refusal(
+            409,
+            format!(
+                "`{id}` has no row on screen, and the keyboard is up over the screen's lower \
+                 rows: `press {{\"key\":\"Back\"}}` (the system's Back) hides it and leaves \
+                 this screen as it is. Then, if its row is still not there: {error}"
+            ),
+        ));
+    }
     Some(Reply::refusal(409, error))
 }
 
@@ -319,6 +331,38 @@ mod tests {
             steps(&batch)[..2],
             [r#"["GoBack",{}]"#, r#"["ClearSearchQuery",{}]"#]
         );
+    }
+
+    #[test]
+    fn an_android_row_under_the_keyboard_is_refused_with_system_back_first() {
+        // Search hits under the keyboard (pc_014728c76db8): no scroll or GoBack reveals them.
+        let app = |keyboard: bool| app::App {
+            state: json!({"screen": "search", "stack": ["list", "search"], "keyboard": keyboard}),
+            vault: json!({"notes": ["seed 09"], "folders": []}),
+        };
+        let args = json!({"noteId": "seed 09"});
+        let refused = |keyboard: bool, android: bool| {
+            row_refusal(
+                &app(keyboard),
+                "OpenNote",
+                &args,
+                Some("search"),
+                &[],
+                android,
+            )
+            .map(|reply| reply.body["error"].as_str().unwrap_or_default().to_owned())
+        };
+        let up = refused(true, true).unwrap();
+        assert!(
+            up.starts_with("`seed 09` has no row on screen, and the keyboard is up"),
+            "{up}"
+        );
+        assert!(up.contains(r#"press {"key":"Back"}"#), "{up}");
+        assert!(!refused(false, true).unwrap().contains("keyboard"));
+        assert!(!refused(true, false).unwrap().contains("keyboard"));
+        // ScrollToRow is the app's to answer, keyboard or not.
+        let scroll = row_refusal(&app(true), "ScrollToRow", &args, Some("list"), &[], true);
+        assert!(scroll.is_none());
     }
 
     #[test]

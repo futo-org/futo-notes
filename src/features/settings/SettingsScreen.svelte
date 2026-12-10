@@ -152,6 +152,7 @@
       },
       { controls: ['settings.storage.resetToDefault'] },
     ),
+    puppetVerb('CopyAppVersion', {}, copyVersion),
   ];
 
   function copyPreferences(source: AppPreferences): AppPreferences {

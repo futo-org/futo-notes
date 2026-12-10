@@ -4,7 +4,8 @@ Read this before provisioning or driving an app in any QA workflow.
 
 ## Isolation
 
-- **One session per worktree.** Testing a different MR means a different worktree (`just wt new`).
+- **One session per worktree.** Testing a different MR means a different worktree (`just wt new`;
+  its `target/` starts cold, so run `just qa-clone-target <worktree>` from the warm checkout).
   The worktree path hashes to a slot that derives ports, the pooled device and the sync server;
   `just ports` prints the map. Shell variables do not persist between Bash calls, so re-derive
   them in each block: `eval "$(node scripts/lib/slot.mjs env)"`.

@@ -62,14 +62,19 @@
         export PATH="$CARGO_HOME/bin:$PATH"
       fi
     - |
+      # Must match rust-toolchain.toml; scripts/drift-registry/rust-toolchain-pin.json
+      # fails check-drift when one copy moves alone.
+      RUST_VERSION=1.100.1
       # No `grep -q`: under pipefail its early exit can SIGPIPE `rustup` (which
       # writes a line at a time) and read as "toolchain missing" (RC-65 shape).
-      if rustup toolchain list | grep '^1.100.0' >/dev/null; then
-        echo "Rust 1.100.0 already present in the image"
+      # awk reads the whole list and compares the version before the host triple
+      # literally, so 1.100.10 or 1x100x1 does not pass for 1.100.1.
+      if rustup toolchain list | awk -v want="$RUST_VERSION" '{ split($1, part, "-"); if (part[1] == want) found = 1 } END { exit !found }'; then
+        echo "Rust $RUST_VERSION already present in the image"
       else
-        rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+        rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt --component clippy
       fi
-      rustup default 1.100.0
+      rustup default "$RUST_VERSION"
     - |
       # Pinned, and the cached binary is checked by version: tauri-cli 2.12.3
       # changed the AppImage GTK hook patch-appimage.mjs rewrites (v1.9.0 tag).

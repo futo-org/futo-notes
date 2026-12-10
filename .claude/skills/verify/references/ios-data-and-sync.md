@@ -30,7 +30,8 @@ deliver nothing while reporting success. Use the verbs (`do Insert`, `do Replace
 
 **Keyboard toolbar:** every item is a verb (`Bold`, `Heading1`, `TaskList`, …; `actions` lists them
 while the editor is focused). On a 402 pt iPhone only the first eight items sit inside the bar,
-and a tap past its right edge does nothing: use the verb. An item off screen is not broken.
+and a tap past its right edge does nothing: use the verb, or `just puppet drag` right to left
+along the bar's row (its `y` from `elements`) to scroll it. An item off screen is not broken.
 
 ## Sync
 

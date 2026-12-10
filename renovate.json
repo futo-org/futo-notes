@@ -13,6 +13,12 @@
       "matchDatasources": ["maven"],
       "matchPackageNames": ["com.google.android.filament:**"],
       "enabled": false
+    },
+    {
+      "description": "The Compose BOM is held at 2026.09.00 (Compose 1.12): Compose 1.13 (BOM 2026.11.01 and 2026.12.00) fails TextFirstCaretEdgeScrollTest#aHoldDragSelectionHeldAtTheTopEdgeOverATallPhotoScrollsPastIt every run (36e48dd70; again in main pipeline 42259 after !770). Lift this when a Compose release passes that test.",
+      "matchDatasources": ["maven"],
+      "matchPackageNames": ["androidx.compose:compose-bom"],
+      "enabled": false
     }
   ]
 }

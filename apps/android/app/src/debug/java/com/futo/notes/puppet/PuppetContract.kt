@@ -69,7 +69,7 @@ internal object PuppetContract {
     /**
      * Queries about the open editor's document. Off the editor screen there is no
      * document to read, so they are refused there. `clipboard` is not one — it is the
-     * agent's own buffer, not the editor's, and survives navigation.
+     * device's clipboard (PuppetClipboard.kt), not the editor's, and survives navigation.
      */
     val pageQueries = setOf("elements", "doc", "at", "show", "events", "diff", "trace")
 

@@ -55,7 +55,7 @@ struct FeedbackView: View {
                 return ["message": draft]
             },
             PuppetVerbs.Verb(
-                "SetFeedbackEmail", required: ["email"], controls: ["feedback.emailPlaceholder"]
+                "SetFeedbackEmail", required: ["email"], controls: ["feedback.emailLabel"]
             ) { arguments in
                 email = (arguments["email"] as? String) ?? ""
                 return ["email": email]

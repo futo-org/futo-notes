@@ -43,6 +43,7 @@ import {
 import { classifyRecipe } from './remote-test/recipe-policy.mjs';
 import { ndkVersionFromGradle } from './remote-test/remote-env.mjs';
 import {
+  LOCKED_FETCH_FN,
   buildKillScript,
   buildLockScript,
   buildNodePreflightScript,
@@ -111,7 +112,7 @@ export function buildRsyncArgs({ target, remoteDir, root = ROOT }) {
 // A doctor run is only a hard failure when the box cannot run ANY suite.
 // Everything else (NDK, KVM, Postgres, browsers) gates a specific suite and is
 // reported as WARN/MISS with the command that fixes it.
-const DOCTOR_REQUIRED = ['fnm', 'node', 'pnpm', 'cargo', 'just', 'git', 'rsync'];
+const DOCTOR_REQUIRED = ['fnm', 'node', 'pnpm', 'cargo', 'just', 'git', 'rsync', 'flock'];
 
 /** `CHECK|name|status|detail` lines → rows, tolerating `|` inside detail. */
 function parseDoctorOutput(stdout) {
@@ -317,13 +318,14 @@ function main() {
       forceLock: opts.forceLock,
       waitSeconds: opts.waitSeconds,
       nonce,
+      requireExisting: opts.requireExisting,
     }),
     stdio: ['pipe', 'inherit', 'inherit'],
   });
   if (lock.status !== 0) {
     const lockStatus = lock.status ?? 1;
     console.log(
-      `\n[remote-test] ${lockStatus === EXIT_LOCKED ? 'BLOCKED' : 'FAIL'} — could not take the remote worktree lock, exit ${lockStatus}`,
+      `\n[remote-test] ${lockStatus === EXIT_LOCKED ? 'BLOCKED' : lockStatus === EXIT_REFUSED ? 'REFUSED' : 'FAIL'} — could not take the remote worktree lock, exit ${lockStatus}`,
     );
     return lockStatus;
   }
@@ -342,9 +344,10 @@ function main() {
     // creates the worktree, so seed it with a git-mode-shaped bootstrap first.
     const bootstrap = spawnSync('ssh', ['-T', target, 'bash -s'], {
       input: [
+        LOCKED_FETCH_FN,
         'set -e',
         `if [ ! -d "${opts.remoteDir}" ]; then`,
-        `  git -C "${opts.sourceRepo}" fetch --quiet origin`,
+        `  fetch_origin "${opts.sourceRepo}"`,
         `  git -C "${opts.sourceRepo}" worktree add --detach "${opts.remoteDir}" origin/main`,
         'fi',
         '',

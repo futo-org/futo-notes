@@ -66,7 +66,7 @@ sync-contract:
 check-drift:
   node scripts/drift-check.mjs
 
-# List every tracked agent-authored file over the 5,000-token pre-commit limit.
+# Audit every tracked file against the 5,000-token limit; exits 1 on existing ones too (only staged files block a commit).
 check-file-tokens:
   node scripts/check-file-tokens.mjs --all
 

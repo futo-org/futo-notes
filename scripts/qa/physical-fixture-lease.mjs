@@ -16,8 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { hostname } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 
 import {
@@ -231,7 +230,7 @@ export async function holdLease(template, options = {}) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [operation, flag, path, ...extra] = process.argv.slice(2);
   if (
     !['acquire', 'read', 'release'].includes(operation) ||

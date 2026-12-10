@@ -2,6 +2,8 @@
 
 FUTO Notes is an offline-first markdown notes app with optional E2EE sync. The app is built to be simple, performant, and intelligent. Your notes app shouldn't get in the way of what you actually want to accomplish. FUTO Notes isn't a place to garden, it's a place to think and remember.
 
+Follow [FUTO Notes on Harbor](https://harbor.social/a1a7b96b2d380ac84667201e63c4d2ee8a50eef371be4390500856db42645ae1).
+
 ## Sync Server
 
 The sync server lives in a separate repo:
@@ -44,8 +46,9 @@ GDK_BACKEND=x11 futo-notes-tauri
 ```
 
 Under XWayland the window can stay blank on NVIDIA GPUs, and some desktops (COSMIC) draw their own
-title bar above the app's. Versions 2.0.0 through 2.0.6 ran under XWayland by default; if the
-window is blank or stops updating on one of those, run it with `GDK_BACKEND=wayland` instead.
+title bar above the app's. Versions 2.0.0 through 2.0.5 ran under XWayland by default (from 2.0.3,
+not when they detected an NVIDIA GPU); if the window is blank or stops updating on one of those, run
+it with `GDK_BACKEND=wayland` instead.
 
 If a note's tab opens but its content never loads and the window stops responding, and the
 terminal shows `the web process ended (Crashed)`, check whether the CPU has AVX:
@@ -62,3 +65,9 @@ then start it with WebKit's JavaScript JIT off:
 ```bash
 JSC_useJIT=0 futo-notes-tauri
 ```
+
+If the AppImage's window goes blank as soon as a note with an emoji opens, and the terminal shows
+`colrv1_configure_skpaint`, you are running the 2.0.6 AppImage or an earlier one on a system
+whose colour-emoji font is COLRv1 (Fedora's default). Newer AppImages fix this; until you update,
+use the rpm or deb package: they use your system's WebKit and FreeType, which match, so they do
+not hit this crash.

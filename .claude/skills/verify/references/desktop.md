@@ -35,7 +35,15 @@ Behind a preview service that proxies a host IP, start `just web-diagnostic --ho
 
 `just tauri-dev` isolates the vault under the worktree's `.tauri-data/` and holds a machine-wide
 slot lease. After a hard kill, a stale-lease error names the file and prior PID: confirm that PID
-is gone before removing that one file.
+is gone before removing that one file. To serve a Tauri dev binary you launched yourself, pass
+`--host 127.0.0.1 --port <its port>`: Vite's default `localhost` listener can bind only IPv6 `::1`,
+which leaves the window blank. Keep a leg's scratch (a CLI vault, `XDG_*` or `TMPDIR`) outside the
+worktree: the dev server watches it and a write there can reload the webview, dropping the
+`window.__*` probes. Once a parent component (`NoteWorkspace.svelte`, `NotesShell.svelte`)
+hot-reloads, later edits under `src/features/editor/desktop/` stop reaching the running editor, and
+after such a reload `state.editor` can read `{"ready":false}` with editor verbs refused: reload the
+page (touching `src/main.ts` forces one) or reopen the note (`GoHome`, then `OpenNote`) before
+trusting a dev-loop check.
 
 ### Launch (or reuse a running instance)
 

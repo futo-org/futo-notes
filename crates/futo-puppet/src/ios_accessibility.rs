@@ -33,11 +33,17 @@ pub(crate) fn enabled(device: &str) -> Result<bool, String> {
     match String::from_utf8_lossy(&output.stdout).trim() {
         "1" if output.status.success() => Ok(true),
         "0" if output.status.success() => Ok(false),
-        _ => Err("could not read simulator accessibility preference as a boolean".into()),
+        _ => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            Err(match stderr.trim() {
+                "" => "could not read simulator accessibility preference as a boolean".into(),
+                stderr => format!("could not read simulator accessibility preference: {stderr}"),
+            })
+        }
     }
 }
 
-fn set_enabled(device: &str, value: bool) -> Result<(), String> {
+pub(crate) fn set_enabled(device: &str, value: bool) -> Result<(), String> {
     let output = Command::new("xcrun")
         .args([
             "simctl",

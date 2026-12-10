@@ -232,7 +232,7 @@ class PuppetContractTreeTest {
                 // Its buttons scroll inside it; the bar, not the scroller, is what they are in.
                 node(IntRect(0, 913, 720, 1002), semantics = { set(PuppetSection, "keyboard toolbar") }) {
                     scroller(IntRect(0, 914, 596, 1002), range = {
-                        set(SemanticsProperties.HorizontalScrollAxisRange, range(0f, 410f))
+                        set(SemanticsProperties.HorizontalScrollAxisRange, range(120.4f, 410f))
                     }) { button("Bold", IntRect(16, 914, 104, 1002)) }
                     button("Dismiss keyboard", IntRect(632, 914, 720, 1002))
                 }
@@ -250,9 +250,11 @@ class PuppetContractTreeTest {
             sections(tree),
         )
         val scroll = tree.getJSONArray("scroll").objects().single()
+        // Scrolled 120 px of 410: more both ways, and the offset says how far, so a swipe that
+        // moves one long text (whose clipped rect stays put) still shows in a receipt.
         assertEquals(
-            listOf("keyboard toolbar", false, false, false, true),
-            listOf("section", "up", "down", "left", "right").map(scroll::get),
+            listOf("keyboard toolbar", false, false, true, true, 120),
+            listOf("section", "up", "down", "left", "right", "offset").map(scroll::get),
         )
         assertFalse("rows are counted only in a list of rows", scroll.has("total"))
     }
@@ -295,6 +297,47 @@ class PuppetContractTreeTest {
         )
     }
 
+    /** The text-selection callout is a PopupWindow of Views; its buttons are a menu over the field. */
+    @Test
+    fun aViewPopupsButtonIsATapInAMenuOverTheFieldUnderIt() {
+        val seen = walk {
+            node(IntRect(0, 250, 720, 914), semantics = {
+                set(SemanticsProperties.EditableText, AnnotatedString("body of seed 10"))
+                set(SemanticsActions.OnClick, tap)
+            })
+        }
+        seen += PuppetContract.SeenNode(PuppetContract.popupControl("Copy"), IntRect(274, 166, 456, 262), 1)
+            .also { it.end = seen.size + 1 }
+        val found = PuppetContract.tree(2f, IntSize(720, 1600), seen).getJSONArray("nodes").objects()
+        val copy = found.single { it.getString("text") == "Copy" }
+        assertEquals(listOf("button", "menu"), listOf(copy.getString("role"), copy.getString("section")))
+        assertEquals(listOf("tap"), strings(copy, "actions"))
+    }
+
+    /** The editor's `[[` suggestions scroll, but they are its menu: the field above is no top bar. */
+    @Test
+    fun aMarkedMenusScrollerIsNotTheScreensList() {
+        val tree = PuppetContract.tree(
+            2f,
+            IntSize(720, 1600),
+            walk {
+                node(IntRect(0, 250, 720, 626), semantics = {
+                    set(SemanticsProperties.EditableText, AnnotatedString("body [[se]]"))
+                    set(SemanticsActions.OnClick, tap)
+                })
+                node(IntRect(0, 626, 720, 914), semantics = { set(PuppetSection, "menu") }) {
+                    scroller(IntRect(0, 626, 586, 914), range = {
+                        set(SemanticsProperties.VerticalScrollAxisRange, range(0f, 100f))
+                    }) { row("note:seed 10", 626, height = 82) }
+                    button("Close", IntRect(586, 632, 720, 714))
+                }
+            },
+        )
+        val sections = sections(tree)
+        assertEquals("content", sections["body [[se]]"])
+        assertEquals(listOf("menu", "menu"), listOf(sections["note:seed 10"], sections["Close"]))
+    }
+
     /** A row's menu says which row its items act on (`puppetMenuFor`). */
     @Test
     fun aRowsMenuNamesTheRowItIsOpenFor() {
@@ -310,5 +353,17 @@ class PuppetContractTreeTest {
             },
         )
         assertEquals("menu · note \"Welcome\"", sections(tree)["Delete"])
+    }
+
+    /** A note titled like the menu's own button keeps its row's verb off that button's label. */
+    @Test
+    fun aCompletionRowIsNamedItsVerbWithoutTakingTheCloseButtonsLabel() {
+        val row = JSONObject().put("section", "menu").put("id", "note:Close").put("text", "Close")
+        val button = JSONObject().put("section", "menu").put("id", JSONObject.NULL).put("text", "Close")
+        val listed = JSONObject().put("section", "list").put("id", "note:Close").put("text", "Close")
+        nameCompletionRows(JSONArray().put(row).put(button).put(listed))
+        assertEquals("AcceptWikilinkCompletion", row.getString("verb"))
+        assertFalse(button.has("verb"))
+        assertFalse(listed.has("verb"))
     }
 }

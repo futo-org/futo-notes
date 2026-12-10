@@ -12,7 +12,7 @@ const GESTURE_ARGUMENTS: [(&str, &[&str]); 7] = [
         "click",
         &["x", "y", "ref", "text", "hold", "button", "count", "shift"],
     ),
-    ("tap", &["x", "y", "ref", "text", "hold"]),
+    ("tap", &["x", "y", "ref", "text", "hold", "count"]),
     (
         "drag",
         &[
@@ -117,6 +117,17 @@ pub(crate) fn axe_arguments(
     let s = |v: f64| format!("{v:.1}");
     let mut out: Vec<String> = match gesture {
         "tap" => {
+            if tap_count(args)? > 1 {
+                // Measured on iOS 27.2 with AXe 1.8.0: even inside one `axe batch` every touch
+                // step re-bootstraps accessibility and probes the orientation, 0.4-0.7 s apart,
+                // past UIKit's double-tap interval (pc_13eab06fbf3f).
+                return Err(
+                    "iOS's tap is one touch: axe lands taps 0.4 s or more apart, two single \
+                     taps, so a double or triple tap (\"count\") is Android's. On iOS a double \
+                     tap needs a UI test (XCUITest `doubleTap()`); `do Select` sets a selection"
+                        .into(),
+                );
+            }
             let (x, y) = point("x", "y")?;
             // A person's tap lasts about a tenth of a second. `axe tap` lasts none, and
             // SwiftUI's Toggle ignores that: axe exits 0 and the switch stays as it was
@@ -165,6 +176,28 @@ pub(crate) fn axe_arguments(
             ])
         }
         "press" => {
+            if let Some((_, modifier, key)) = IOS_CHORDS
+                .iter()
+                .find(|(name, ..)| args["key"].as_str() == Some(*name))
+            {
+                // `key-combo` holds the modifier, presses the key and releases both.
+                let combo = [
+                    "key-combo",
+                    "--modifiers",
+                    &modifier.to_string(),
+                    "--key",
+                    &key.to_string(),
+                ]
+                .map(String::from);
+                let mut v = match key_count(args)? {
+                    1 => combo.to_vec(),
+                    count => std::iter::once("batch".to_string())
+                        .chain((0..count).flat_map(|_| ["--step".to_string(), combo.join(" ")]))
+                        .collect(),
+                };
+                v.extend(["--udid".into(), udid.into()]);
+                return Ok(v);
+            }
             let code = key_code(args, NativePlatform::Ios)?.to_string();
             match key_count(args)? {
                 1 => vec!["key".into(), code],
@@ -181,157 +214,17 @@ pub(crate) fn axe_arguments(
     Ok(out)
 }
 
-/// The keys `press` sends, by the names the editor's `Press` verb takes: the HID usage `axe
-/// key` sends on iOS and the keycode `input keyevent` sends on Android. iOS takes only the keys
-/// its editor handles (TextFirstTextView.pressesBegan takes Tab and forward Delete; Enter,
-/// Backspace and the arrows are UIKit's text input): the rest do nothing in the app, so a press
-/// of one would read as a bug that is not there. `Back` is Android's system Back.
-const KEYS: [(&str, Option<u16>, u16); 15] = [
-    ("Enter", Some(40), 66),
-    ("Backspace", Some(42), 67),
-    ("Delete", Some(76), 112),
-    ("Tab", Some(43), 61),
-    ("Escape", None, 111),
-    ("Home", None, 122),
-    ("End", None, 123),
-    ("PageUp", None, 92),
-    ("PageDown", None, 93),
-    ("ArrowUp", Some(82), 19),
-    ("ArrowDown", Some(81), 20),
-    ("ArrowLeft", Some(80), 21),
-    ("ArrowRight", Some(79), 22),
-    ("Back", None, 4),
-    ("Camera", None, 27),
-];
-
-/// Explicit modifier presses use AXe's ordinary down/up key action. They are
-/// never inserted automatically around typing or advertised on Android.
-const IOS_MODIFIERS: [(&str, u16); 1] = [("Shift", 225)];
-
-/// The keys `press` takes on `platform`, as a refusal lists them.
-fn key_names(platform: NativePlatform) -> Vec<&'static str> {
-    match platform {
-        NativePlatform::Ios => KEYS
-            .iter()
-            .filter(|(_, ios, _)| ios.is_some())
-            .map(|(key, ..)| *key)
-            .chain(IOS_MODIFIERS.iter().map(|(key, _)| *key))
-            .collect(),
-        NativePlatform::Android => KEYS.iter().map(|(key, ..)| *key).collect(),
-    }
-}
-
-fn key_code(args: &Value, platform: NativePlatform) -> Result<u16, String> {
-    let name = args["key"]
-        .as_str()
-        .ok_or("press needs {\"key\":\"Enter\"}")?;
-    if platform == NativePlatform::Ios {
-        if let Some((_, code)) = IOS_MODIFIERS.iter().find(|(key, _)| *key == name) {
-            return Ok(*code);
-        }
-    }
-    let Some((_, ios, android)) = KEYS.iter().find(|(key, ..)| *key == name) else {
-        let names = key_names(platform);
-        let character = if matches!(name.as_bytes(), [b' '..=b'~']) {
-            format!(
-                " A character is typed: type {}.",
-                shell_json(&json!({ "text": name }))
-            )
-        } else {
-            String::new()
-        };
-        return Err(format!(
-            "no key named {name:?}; press knows {}.{character} In the editor: {}",
-            names.join(", "),
-            editor_call_on(platform, "press", args)
-        ));
-    };
-    match platform {
-        NativePlatform::Ios => ios.ok_or_else(|| {
-            if name == "Back" {
-                "iOS has no system Back key. The app's own Back is `do GoBack`: its top bar's back \
-                 button, which the edge swipe also triggers"
-                    .to_string()
-            } else if name == "Camera" {
-                format!("{name} is an Android-only key.")
-            } else {
-                format!(
-                    "the iOS app handles no {name} key: press there takes {}",
-                    key_names(platform).join(", ")
-                )
-            }
-        }),
-        NativePlatform::Android => Ok(*android),
-    }
-}
-
-/// `type`'s `delay`: the milliseconds from one key press to the next, as a person types, to
-/// reproduce what only shows at human speed. None sends the text at once.
-pub(crate) fn key_delay(args: &Value) -> Result<Option<Duration>, String> {
-    match &args["delay"] {
-        Value::Null => Ok(None),
-        delay => delay
-            .as_u64()
-            .filter(|ms| (1..=1000).contains(ms))
-            .map(|ms| Some(Duration::from_millis(ms)))
-            .ok_or_else(|| {
-                format!(
-                    "type's \"delay\" is the milliseconds between key presses, a whole number \
-                     from 1 to 1000, not {delay}"
-                )
-            }),
-    }
-}
-
-/// How many times `press` sends its key: `count`, once without one. One command sends them
-/// all, so a run of Backspaces is one action with one receipt.
-pub(crate) fn key_count(args: &Value) -> Result<usize, String> {
+/// How many taps `tap` sends: `count`, 1 to 3 (a double tap selects a word, a triple the
+/// line in the editor), once without one.
+pub(crate) fn tap_count(args: &Value) -> Result<usize, String> {
     match &args["count"] {
         Value::Null => Ok(1),
         count => count
             .as_u64()
-            .filter(|count| *count >= 1)
+            .filter(|count| (1..=3).contains(count))
             .map(|count| count as usize)
-            .ok_or_else(|| {
-                format!("press's \"count\" is how many times, a whole number from 1, not {count}")
-            }),
+            .ok_or_else(|| format!("tap's \"count\" is 1, 2 or 3 taps in one place, not {count}")),
     }
-}
-
-/// `type`'s text: any but the empty string.
-pub(crate) fn text_arg(args: &Value) -> Result<&str, String> {
-    args["text"]
-        .as_str()
-        .filter(|text| !text.is_empty())
-        .ok_or_else(|| "type needs {\"text\":\"…\"}".to_string())
-}
-
-/// The text `type` sends as key presses. `axe` and `adb input` type what a US keyboard has
-/// and nothing else, so anything outside printable ASCII is refused rather than dropped.
-fn typed_text(args: &Value, platform: NativePlatform) -> Result<String, String> {
-    let text = text_arg(args)?;
-    if let Some(other) = text.chars().find(|c| !(' '..='~').contains(c)) {
-        let editor = editor_call_on(platform, "type", args);
-        return Err(if other == '\n' {
-            format!(
-                "type sends real key presses, and a line break is the Enter key: \
-                 press '{{\"key\":\"Enter\"}}' between the lines, or in the editor {editor}"
-            )
-        } else {
-            format!(
-                "type sends real key presses, and the simulator's and emulator's keyboards type \
-                 only US-keyboard characters, not {other:?}. In the editor: {editor}; another \
-                 field has its own verb in `actions`"
-            )
-        });
-    }
-    Ok(text.to_string())
-}
-
-/// `input text` runs in the device's shell, which splits on spaces: quoted whole, a space
-/// spelled `%s` the way `input` reads it.
-fn adb_text(text: &str) -> String {
-    format!("'{}'", text.replace(' ', "%s").replace('\'', r"'\''"))
 }
 
 /// The `adb` invocation for one gesture. `input` aims in device pixels and takes
@@ -349,9 +242,25 @@ pub(crate) fn adb_arguments(
     match gesture {
         "tap" => {
             let (x, y) = point("x", "y")?;
-            match args["hold"].as_f64() {
-                Some(hold) => out.extend(["swipe".into(), s(x), s(y), s(x), s(y), ms(hold)]),
-                None => out.extend(["tap".into(), s(x), s(y)]),
+            match (args["hold"].as_f64(), tap_count(args)?) {
+                (Some(_), count) if count > 1 => {
+                    return Err("a held tap is one touch: give \"hold\" or \"count\"".into())
+                }
+                (Some(hold), _) => out.extend(["swipe".into(), s(x), s(y), s(x), s(y), ms(hold)]),
+                (None, count) => {
+                    out.extend(["tap".into(), s(x), s(y)]);
+                    // One shell runs them all, so the taps come 50 ms plus one `input` apart
+                    // (~50 ms on an API 36 emulator): inside the platform's 300 ms double-tap
+                    // window and past its 40 ms minimum.
+                    for _ in 1..count {
+                        out.extend(
+                            [";", "sleep", "0.05", ";", "input", "tap"]
+                                .map(String::from)
+                                .into_iter()
+                                .chain([s(x), s(y)]),
+                        );
+                    }
+                }
             }
         }
         "drag" => {
@@ -380,9 +289,24 @@ pub(crate) fn adb_arguments(
             out.extend(["text".into(), adb_text(&text)]);
         }
         "press" => {
-            let code = key_code(args, NativePlatform::Android)?.to_string();
-            out.push("keyevent".into());
-            out.extend(vec![code; key_count(args)?]);
+            let count = key_count(args)?;
+            match android_chord(args)? {
+                None => {
+                    let code = key_code(args, NativePlatform::Android)?.to_string();
+                    out.push("keyevent".into());
+                    out.extend(vec![code; count]);
+                }
+                // One shell presses the chord `count` times.
+                Some(codes) => {
+                    for index in 0..count {
+                        if index > 0 {
+                            out.extend([";".into(), "input".into()]);
+                        }
+                        out.push("keycombination".into());
+                        out.extend(codes.iter().map(u16::to_string));
+                    }
+                }
+            }
         }
         other => return Err(format!("no such gesture: {other}")),
     }

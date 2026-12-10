@@ -1,5 +1,6 @@
 package com.futo.notes.puppet
 
+import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.SemanticsActions
@@ -7,11 +8,13 @@ import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import com.futo.notes.puppet.PuppetContract.SeenNode
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 private fun PuppetContract.size(width: Int, height: Int) = JSONObject().put("w", width).put("h", height)
 
@@ -70,8 +73,12 @@ private fun PuppetContract.sections(seen: List<SeenNode>, reach: List<IntRect?>)
     val scrollers = seen.indices.filter { isScroller(seen[it].config) }
     val windows = seen.indices.groupBy { seen[it].window }
     val surfaces = windows.mapValues { (_, members) -> surface(members.map { seen[it].config }) }
+    // A marked region's scroller (the editor's `[[` suggestions) is never the screen's list.
     val mainLists = windows.mapValues { (_, members) ->
-        members.filter { it in scrollers && SemanticsProperties.VerticalScrollAxisRange in seen[it].config }
+        members.filter { index ->
+            index in scrollers && SemanticsProperties.VerticalScrollAxisRange in seen[index].config &&
+                marked.none { inside(it, index) }
+        }
             .maxByOrNull { seen[it].rect.width.toLong() * seen[it].rect.height }
     }
     fun region(index: Int): String {
@@ -101,6 +108,20 @@ private fun PuppetContract.sections(seen: List<SeenNode>, reach: List<IntRect?>)
     }
 }
 
+/**
+ * A View-based popup's button (the text-selection callout's Copy, a PopupMenu's row) as the
+ * semantics a Compose one has: its label, a tap that runs [click], and the popup it is in, so
+ * its window is a `menu`. Tagged `popup:`: the platform's own control, never one of the app's
+ * verbs (futo-puppet's verb_for).
+ */
+internal fun PuppetContract.popupControl(label: String, click: () -> Boolean = { false }) = SemanticsConfiguration().apply {
+    set(SemanticsProperties.Text, listOf(AnnotatedString(label)))
+    set(SemanticsProperties.Role, Role.Button)
+    set(SemanticsProperties.IsPopup, Unit)
+    set(SemanticsActions.OnClick, AccessibilityAction(null, click))
+    set(SemanticsProperties.TestTag, "popup:$label")
+}
+
 /** The surface a window's nodes are: null for the screen itself. */
 private fun PuppetContract.surface(configs: List<SemanticsConfiguration>): String? = when {
     configs.none { SemanticsProperties.IsDialog in it || SemanticsProperties.IsPopup in it } -> null
@@ -110,7 +131,7 @@ private fun PuppetContract.surface(configs: List<SemanticsConfiguration>): Strin
 }
 
 /**
- * `/tree`'s `scroll`: one `{section, up, down, left, right}` per scrolling container holding
+ * `/tree`'s `scroll`: one `{section, up, down, left, right, offset}` per scrolling container holding
  * a [listed] node, saying which ways more content lies, plus `first`, `last` (1-based) and
  * `total` when some of those nodes are [rows]: the positions of the first and last row on
  * screen, and how many rows the list has. A menu's are left out, as iOS leaves them.
@@ -126,10 +147,15 @@ private fun PuppetContract.scrolls(
         if (!isScroller(node.config) || sections[container] == "menu") continue
         val held = listed.filter { it in container until node.end }
         if (held.isEmpty()) continue
-        val (up, down) = ways(node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange))
-        val (left, right) = ways(node.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange))
+        val vertical = node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+        val horizontal = node.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange)
+        val (up, down) = ways(vertical)
+        val (left, right) = ways(horizontal)
         val entry = JSONObject().put("section", sections[container])
             .put("up", up).put("down", down).put("left", left).put("right", right)
+        // How far it has scrolled, in pixels: a swipe that moves one long text inside a box
+        // leaves every row's rect as it was, so only this says the box moved.
+        (vertical ?: horizontal)?.let { entry.put("offset", it.value().roundToInt()) }
         val positions = held.mapNotNull { index ->
             seen[index].config.getOrNull(SemanticsProperties.TestTag)?.let(rows::indexOf)?.takeIf { it >= 0 }
         }

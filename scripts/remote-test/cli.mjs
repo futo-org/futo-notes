@@ -19,6 +19,7 @@ export function parseCliArgs(argv) {
     remoteDir: process.env.FUTO_REMOTE_DIR || DEFAULT_REMOTE_DIR,
     sourceRepo: process.env.FUTO_REMOTE_REPO || DEFAULT_SOURCE_REPO,
     forceLock: false,
+    requireExisting: false,
     waitSeconds: 0,
     help: false,
     recipe: null,
@@ -44,6 +45,9 @@ export function parseCliArgs(argv) {
         break;
       case '--force-lock':
         opts.forceLock = true;
+        break;
+      case '--require-existing':
+        opts.requireExisting = true;
         break;
       case '--kill':
         opts.kill = true;
@@ -149,7 +153,11 @@ Options (must precede the recipe name):
   --doctor, --setup  report what is present/missing on the remote and exit
   --host H           default $FUTO_REMOTE_HOST or '${DEFAULT_HOST}' (falls back to ${FALLBACK_HOSTS[0]})
   --user U           default $FUTO_REMOTE_USER or '${DEFAULT_USER}'
-  --dir PATH         remote worktree, default $FUTO_REMOTE_DIR or '${DEFAULT_REMOTE_DIR}'
+  --dir PATH         remote worktree, default $FUTO_REMOTE_DIR or '${DEFAULT_REMOTE_DIR}';
+                     created from the box's source repo when absent
+  --require-existing
+                     refuse (exit ${EXIT_REFUSED}) instead of creating a missing --dir, so a
+                     mistyped warm-lane path cannot start a cold install and compile
   --wait[=SECONDS]   queue behind a run in progress instead of failing (default 1800s)
   --android-env K=V  pass an explicit ABIS, release-ffi profile, claimed serial or QA AVD
                      to the recipe; fixed GRADLE_OPTS editorRequire32Bit assertion also supported

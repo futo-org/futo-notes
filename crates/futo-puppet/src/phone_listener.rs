@@ -79,9 +79,10 @@ fn request(
     // reached for it again in the rest of its run.
     if raw.is_empty() {
         return Err(format!(
-            "127.0.0.1:{port} accepted the connection but the app answered nothing. \
-             The debug app is not running, or is a build without the listener \
-             (release builds carry none). Launch it with `{}`.",
+            "127.0.0.1:{port} accepted the connection but the app answered nothing: the debug \
+             app is not running on {device}, as after a device that was off or had vanished is \
+             booted again. `just puppet relaunch` opens the installed app; if none is installed, \
+             or a build without the listener (release builds carry none), launch it with `{}`.",
             platform.launch_command(device)
         ));
     }
@@ -192,6 +193,8 @@ mod transport_tests {
             "{error}"
         );
         assert!(!error.contains("malformed"), "{error}");
+        // The device answered: an app that is not running is opened again, not rebuilt.
+        assert!(error.contains("`just puppet relaunch`"), "{error}");
     }
 
     /// An iOS app this worktree launched onto another worktree's simulator (`just ios-native`

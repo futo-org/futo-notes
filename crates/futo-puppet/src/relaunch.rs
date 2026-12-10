@@ -11,6 +11,47 @@ const ANDROID_ACTIVITY: &str = "com.futo.notes.dev/com.futo.notes.MainActivity";
 /// How long a relaunched app has to answer again.
 const RELAUNCH_CEILING: Duration = Duration::from_secs(30);
 
+/// One device-tool command, and what it printed when it failed: `adb shell` tools such as `am`
+/// report on stdout, so a failure with nothing on stderr says what stdout did.
+fn run(command: &mut Command) -> Result<(), String> {
+    let output = command.output().map_err(|e| e.to_string())?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(failure_text(&output.stdout, &output.stderr))
+}
+
+pub(crate) fn failure_text(stdout: &[u8], stderr: &[u8]) -> String {
+    let stderr = String::from_utf8_lossy(stderr).trim().to_string();
+    if !stderr.is_empty() {
+        return stderr;
+    }
+    String::from_utf8_lossy(stdout).trim().to_string()
+}
+
+/// `am start` of the debug app failed. An instrumentation run (`connectedDebugAndroidTest`)
+/// uninstalls the app when it ends, and `am` then names an Activity class that does not exist.
+pub(crate) fn am_start_failed(device: &str, error: &str) -> String {
+    if error.contains("does not exist") {
+        return format!(
+            "adb am start: {error}\n{PHONE_BUNDLE} is not installed on {device} (an \
+             instrumentation run uninstalls it): install and launch it with `{}`",
+            NativePlatform::Android.launch_command(device)
+        );
+    }
+    format!("adb am start: {error}")
+}
+
+/// The `am start` extra that points a debug app's hosted sync at `FUTO_HOSTED_SERVER`, as
+/// `apps/android/run.sh` passes it: an Android app inherits no environment, so a launch
+/// without it goes back to the built-in server (DebugHostedServer.kt).
+pub(crate) fn hosted_server_extra(server: Option<String>) -> Vec<String> {
+    match server.filter(|url| !url.trim().is_empty()) {
+        Some(url) => vec!["--es".into(), "futo_hosted_server".into(), url],
+        None => Vec::new(),
+    }
+}
+
 /// `relaunch`: close the app and open it again, as a person does, on this worktree's device,
 /// and answer once the new process has drawn its first screen, with `look`. A launch is a fresh
 /// state, so nothing is compared with the app that was closed.
@@ -22,14 +63,6 @@ pub(crate) fn relaunch(target: &Target) -> Result<String, String> {
         );
     };
     let started = Instant::now();
-    let run = |command: &mut Command| -> Result<(), String> {
-        let output = command.output().map_err(|e| e.to_string())?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
-        }
-    };
     match platform {
         NativePlatform::Android => {
             run(Command::new("adb").args([
@@ -41,17 +74,21 @@ pub(crate) fn relaunch(target: &Target) -> Result<String, String> {
                 PHONE_BUNDLE,
             ]))
             .map_err(|e| format!("adb am force-stop: {e}"))?;
-            run(Command::new("adb").args([
-                "-s",
-                device,
-                "shell",
-                "am",
-                "start",
-                "-W",
-                "-n",
-                ANDROID_ACTIVITY,
-            ]))
-            .map_err(|e| format!("adb am start: {e}"))?;
+            run(Command::new("adb")
+                .args([
+                    "-s",
+                    device,
+                    "shell",
+                    "am",
+                    "start",
+                    "-W",
+                    "-n",
+                    ANDROID_ACTIVITY,
+                ])
+                .args(hosted_server_extra(
+                    std::env::var("FUTO_HOSTED_SERVER").ok(),
+                )))
+            .map_err(|e| am_start_failed(device, &e))?;
         }
         NativePlatform::Ios => {
             // An app that is not running has nothing to close.
@@ -163,14 +200,6 @@ pub(crate) fn background(target: &Target, args: &Value) -> Result<String, String
     };
     let away = background_duration(args)?;
     let started = Instant::now();
-    let run = |command: &mut Command| -> Result<(), String> {
-        let output = command.output().map_err(|e| e.to_string())?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
-        }
-    };
     let before = phone_pid(*platform, device)
         .ok_or("the app is not running: launch it first (or `relaunch`)")?;
     match platform {
@@ -190,23 +219,28 @@ pub(crate) fn background(target: &Target, args: &Value) -> Result<String, String
             .map_err(|e| format!("adb am start HOME: {e}"))?;
             std::thread::sleep(away);
             // What tapping the launcher icon sends: the app's existing task comes to the front.
-            run(Command::new("adb").args([
-                "-s",
-                device,
-                "shell",
-                "am",
-                "start",
-                "-W",
-                "-a",
-                "android.intent.action.MAIN",
-                "-c",
-                "android.intent.category.LAUNCHER",
-                "-f",
-                "0x10200000",
-                "-n",
-                ANDROID_ACTIVITY,
-            ]))
-            .map_err(|e| format!("adb am start: {e}"))?;
+            // An app the OS ended while away starts again here, and needs the extra too.
+            run(Command::new("adb")
+                .args([
+                    "-s",
+                    device,
+                    "shell",
+                    "am",
+                    "start",
+                    "-W",
+                    "-a",
+                    "android.intent.action.MAIN",
+                    "-c",
+                    "android.intent.category.LAUNCHER",
+                    "-f",
+                    "0x10200000",
+                    "-n",
+                    ANDROID_ACTIVITY,
+                ])
+                .args(hosted_server_extra(
+                    std::env::var("FUTO_HOSTED_SERVER").ok(),
+                )))
+            .map_err(|e| am_start_failed(device, &e))?;
         }
         NativePlatform::Ios => {
             // Opening another app is how a person leaves one on a phone.

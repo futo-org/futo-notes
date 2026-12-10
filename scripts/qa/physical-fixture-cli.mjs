@@ -6,7 +6,7 @@ import process from 'node:process';
 import console from 'node:console';
 import { join } from 'node:path';
 import { realpathSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL, URL } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 import { executePhysicalFixture } from './physical-fixture.mjs';
 import { createIOSFixtureExecutor } from './physical-fixture-ios.mjs';
 import { physicalFixtureHostPaths } from './physical-fixture-lease.mjs';
@@ -44,7 +44,7 @@ export async function runPhysicalFixtureCLI(args, runtimeOverrides = {}) {
   });
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+if (import.meta.main) {
   try {
     const receipt = await runPhysicalFixtureCLI(process.argv.slice(2));
     console.log(JSON.stringify({ ok: true, kind: 'physical-fixture', receipt }));

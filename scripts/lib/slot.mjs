@@ -38,6 +38,10 @@ export const PORT_BASES = {
   // Android ("cannot bind listener: Address already in use"), which in a
   // scenario harness is a dead run rather than a message anyone reads.
   puppetAndroid: 9480,
+  // The localdev updater server (scripts/release-build.mjs build --serve / e2e).
+  // Slot 0 keeps the 8787 the committed localdev overlay names; release-build
+  // patches only that endpoint's port to this one for a localdev build.
+  updaterLocaldev: 8787,
 };
 
 // The cross-platform sync harness is the one consumer that needs a RANGE, not a
@@ -197,6 +201,7 @@ export const ENV_NAMES = {
   crashlog: 'CRASHLOG_PORT',
   puppet: 'FUTO_PUPPET_PORT',
   puppetAndroid: 'FUTO_PUPPET_ANDROID_PORT',
+  updaterLocaldev: 'UPDATER_LOCALDEV_PORT',
 };
 
 export function envLines(root) {

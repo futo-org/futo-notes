@@ -1,10 +1,10 @@
 {
   "concept": "qa-claim-owner-lookup",
-  "description": "Which pool device a worktree owns for a platform: the first owner file in ~/.futo-notes-qa/devices, by name, whose worktree is this checkout. qa.mjs claims and records the device id there; the CLI reads it without starting node on every phone command.",
+  "description": "Which pool device a worktree owns for a platform: the owner file in ~/.futo-notes-qa/devices whose worktree is this checkout: the one $ANDROID_SERIAL or $ANDROID_AVD_NAME names (refused when the two name different claims of this checkout), else the first by name. qa.mjs claims and records the device id there; the CLI reads it without starting node on every phone command.",
   "lockStatus": "unlocked",
   "copies": [
     {
-      "location": "scripts/qa.mjs",
+      "location": "scripts/qa/my-devices.mjs",
       "pattern": "function myDevices"
     },
     {

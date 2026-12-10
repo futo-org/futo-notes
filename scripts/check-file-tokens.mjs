@@ -5,9 +5,12 @@
 //
 //   node scripts/check-file-tokens.mjs         staged files (the pre-commit hook)
 //   node scripts/check-file-tokens.mjs --all   every tracked file (audit only)
+//   node scripts/check-file-tokens.mjs --files <path>...   the named files as they
+//        are on disk (`just check` passes the branch's changed files, so a file
+//        the commit hook would reject fails before verification, not after it)
 //
-// It reads the STAGED blob (`git show :path`), not the working tree, so what is
-// measured is exactly what would be committed.
+// The default and --all modes read the STAGED blob (`git show :path`), not the
+// working tree, so what is measured is exactly what would be committed.
 //
 // The only automatic exemption is binary content. Everything else that may be
 // large — lockfiles, tool-written logs, exported art, the language catalogs —
@@ -20,6 +23,7 @@
 // grant itself the exception without an allowlist diff for review.
 
 import { execFileSync } from 'node:child_process';
+import { lstatSync, readFileSync } from 'node:fs';
 import { isUtf8 } from 'node:buffer';
 
 export const MAX_TOKENS = 5000;
@@ -123,12 +127,40 @@ function readStaged(file) {
   }
 }
 
+// Only regular files: git stores a symlink as its target path, not the target's bytes.
+function readWorktree(file) {
+  try {
+    return lstatSync(file).isFile() ? readFileSync(file) : null;
+  } catch {
+    return null;
+  }
+}
+
+// A named file to measure: its bytes, SKIP when there is nothing to measure (a path deleted
+// from the index too, a symlink, a directory), or null when it could not be read.
+const SKIP = Symbol('skip');
+function readNamed(file) {
+  let stat;
+  try {
+    stat = lstatSync(file);
+  } catch (error) {
+    const indexed = error.code === 'ENOENT' && listNames(['ls-files', '-z', '--', file]).length;
+    return error.code === 'ENOENT' && !indexed ? SKIP : null;
+  }
+  if (!stat.isFile()) return SKIP;
+  try {
+    return readFileSync(file);
+  } catch {
+    return null;
+  }
+}
+
 function listNames(args) {
   return git(args).toString('utf8').split('\0').filter(Boolean);
 }
 
-function loadAllowlist() {
-  const raw = readStaged(ALLOWLIST);
+function loadAllowlist(read) {
+  const raw = read(ALLOWLIST);
   if (raw === null) return new Set();
   const { entries } = JSON.parse(raw.toString('utf8'));
   for (const entry of entries) {
@@ -142,23 +174,49 @@ function loadAllowlist() {
 }
 
 function main() {
-  const all = process.argv.includes('--all');
-  const names = all
-    ? listNames(['ls-files', '-z'])
-    : listNames(['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR']);
-  const allowed = loadAllowlist();
+  const argv = process.argv.slice(2);
+  const all = argv.includes('--all');
+  const filesAt = argv.indexOf('--files');
+  const named = filesAt >= 0 ? argv.slice(filesAt + 1) : null;
+  const read = named ? readWorktree : readStaged;
+  const names =
+    named ??
+    (all
+      ? listNames(['ls-files', '-z'])
+      : listNames(['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR']));
+  const allowed = loadAllowlist(read);
+  const entries = names
+    .map((file) => ({ file, content: named ? readNamed(file) : readStaged(file) }))
+    .filter(({ content }) => content !== SKIP);
+  // A file the gate cannot read is a file it has not measured: that fails, never passes.
+  const unreadable = entries.filter(({ content }) => content === null).map(({ file }) => file);
   const oversized = findOversized(
-    names.map((file) => ({ file, content: readStaged(file) })),
+    entries.filter(({ content }) => content !== null),
     allowed,
   );
-  const stale = findStale(allowed, readStaged);
+  const stale = findStale(allowed, read);
   const messages = [];
+  if (unreadable.length > 0) {
+    messages.push(
+      [
+        `could not read ${unreadable.length} file(s) to measure:`,
+        ...unreadable.map((f) => `  ${f}`),
+      ].join('\n'),
+    );
+  }
   if (oversized.length > 0) {
     const message = formatFailure(oversized);
-    messages.push(all ? message.replace('staged file(s)', 'tracked file(s)') : message);
+    const kind = all ? 'tracked' : named ? 'changed' : 'staged';
+    messages.push(message.replace('staged file(s)', `${kind} file(s)`));
   }
   if (stale.length > 0) messages.push(formatStale(stale));
   if (messages.length === 0) return;
+  if (all) {
+    messages.unshift(
+      'Audit of every tracked file, including oversized ones already on main. Only staged\n' +
+        'files block a commit (the pre-commit hook runs without --all).',
+    );
+  }
   console.error(messages.join('\n\n'));
   process.exitCode = 1;
 }

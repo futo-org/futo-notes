@@ -29,7 +29,12 @@ OS-level input to raise a window (M24).
 
 On Linux, `just desktop-headless just tauri-dev` runs the owned stack under a private compositor.
 An existing app stays on its original compositor, so restart it inside the wrapper. Re-check
-`framesLive` there too; if no owned compositor delivers frames, the leg is BLOCKED.
+`framesLive` there too; if no owned compositor delivers frames, the leg is BLOCKED. The wrapper
+gives KWin its own config home and runs a rootful `Xwayland` whose `DISPLAY` it exports, because
+`just tauri-dev` runs the app on X11. Do not set `FUTO_DEV_WAYLAND=1` there for paint: on native
+Wayland the app gets no frames (puppet keys and clicks still arrive, so it serves an input
+question). Never shim `requestAnimationFrame` in-page to push an animation along: the shim
+advances state with nothing painted, so its result is not frame evidence.
 
 `__tabSwitchProbe.measure(7, 7, { frameless: true })` reports content timing only: it proves no
 animation, scrolling, visual stability or painted latency.

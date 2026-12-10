@@ -3,7 +3,6 @@
 // are always wrong for an agent, and says what to run instead. The reasons are
 // the documentation; AGENTS.md no longer restates them.
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 function isLinkedWorktree(cwd) {
@@ -218,5 +217,4 @@ async function main() {
   );
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]))
-  await main();
+if (import.meta.main) await main();

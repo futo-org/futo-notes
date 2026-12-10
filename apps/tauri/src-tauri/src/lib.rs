@@ -46,6 +46,7 @@ mod vault_location;
 mod window_controls;
 mod window_minimum;
 mod window_reveal;
+mod window_state;
 
 pub fn run() {
     application::run();

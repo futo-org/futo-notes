@@ -2,7 +2,7 @@
 
 Code comments, CI files and skills cite rules by name: M1–M27 and sections §4–§12. This file defines
 them. It is read on demand, not loaded into every session. `AGENTS.md` wins on any conflict; the
-section numbers match the AGENTS.md they were first written in, so existing citations resolve.
+section numbers match the AGENTS.md they were first written in, so existing citations resolve. Recurring tooling friction that no recipe or check can say is in `docs/tooling-traps.md`.
 
 ## 4. Where logic lives (decision procedure)
 

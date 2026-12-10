@@ -6,6 +6,14 @@ covered in `.claude/skills/puppet/references/commands/verb-map.md`.
 Keep a horizontal `drag` above y≈850: at y=852 it hits the home-indicator gesture and leaves the
 app (y=845 and y=838 are safe).
 
+### Compact width on an iPad simulator
+
+An iPadOS 26 simulator starts in Windowed Apps mode, so the app's window resizes like a
+person's: `just puppet drag` from the arc handle at the window's bottom-right corner toward its
+top-left narrows it to compact width (`just puppet screenshot` shows where the handle is). Start
+the drag on the handle itself. A drag that starts inside an open note in compact width is the
+interactive back-swipe instead, and what it leaves on screen looks like the note being cleared.
+
 ### Hold-then-drag: `drag` cannot express it
 
 `MoveBlock` is the block drag as a verb. When the gesture itself is under test (a long press that

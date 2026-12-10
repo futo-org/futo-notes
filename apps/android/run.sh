@@ -20,6 +20,10 @@ node scripts/qa.mjs android-target
 # scripts/android-env.sh.
 source scripts/android-env.sh
 
+# Refuse, also before the build, a device whose dev app another host's debug key signed:
+# the install at the end would fail INSTALL_FAILED_UPDATE_INCOMPATIBLE.
+node scripts/qa/android-signer.mjs
+
 # Distribution flavor (apps/android/app/build.gradle.kts). `direct` — what
 # GitLab/Obtainium/F-Droid users install — is the dev-loop default; `play`
 # builds the Google Play flavor from the same sources. Both carry the same

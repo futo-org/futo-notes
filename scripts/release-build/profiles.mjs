@@ -5,17 +5,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { portsFor } from '../lib/slot.mjs';
+
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const TAURI_DIR = join(ROOT, 'apps', 'tauri');
 export const SRC_TAURI = join(TAURI_DIR, 'src-tauri');
-// The localdev updater server's port. Deliberately NOT slot-derived like the
-// sync/dev/MCP ports: the app under test reads its endpoint from
-// tauri.updater-localdev.conf.json, which pins http://localhost:8787, so the
-// server and that baked-in endpoint must agree. Two worktrees on one machine
-// therefore collide here — serveDir explains that instead of serving the other
-// worktree's manifest (pc_ce0dda06ddf6). Moving this onto scripts/lib/slot.mjs
-// means generating that overlay too, not just changing the constant.
-export const DEFAULT_PORT = 8787;
+// The localdev updater server's port: slot-derived (8787 + slot), so two
+// worktrees can serve a localdev update at once (pc_ce0dda06ddf6). The committed
+// tauri.updater-localdev.conf.json names 8787; a localdev build patches only that
+// endpoint's port to this one (localdevEndpointPatch), so app and server agree.
+export const DEFAULT_PORT = portsFor(ROOT).updaterLocaldev;
 
 export const log = (m) => process.stdout.write(`[release-build] ${m}\n`);
 // Throw (not process.exit) so try/finally blocks — notably the version restore
@@ -52,6 +51,23 @@ export const PROFILES = {
     defaultOut: join(ROOT, 'target', 'updater-release'),
   },
 };
+
+/**
+ * The `--config` merge patch a localdev build adds after its committed overlay.
+ * It replaces the endpoint list with the committed endpoint, its PORT set to
+ * `port`, and nothing else: scheme, host, path, pubkey, insecure-transport flag
+ * and identifier all still come from the committed file. The prod profile never
+ * gets it (buildConfigArguments).
+ */
+export function localdevEndpointPatch(port) {
+  const overlay = PROFILES.localdev.overlay;
+  const { endpoints } = JSON.parse(readFileSync(overlay, 'utf8')).plugins.updater;
+  if (endpoints.length !== 1) die(`expected one localdev updater endpoint in ${overlay}`);
+  const url = new URL(endpoints[0]);
+  if (url.hostname !== 'localhost') die(`localdev updater endpoint is not localhost: ${url}`);
+  url.port = String(port);
+  return JSON.stringify({ plugins: { updater: { endpoints: [url.href] } } });
+}
 
 /** Build the env carrying the signing key for the chosen profile. The key has no
  *  password; the empty passphrase the minisign format requires is supplied inline

@@ -10,7 +10,11 @@ the verbs cannot reach, and the vault on disk.
 serial port can be reused by another AVD after a shutdown. Direct `adb` and Gradle calls bypass
 the owner guard, so run `just qa-android-target` right before them. Old-API fixtures:
 `just qa-claim android --avd futo-api28` (also `futo-api29`, `futo-api30`). If host-keyboard input
-turned `show_ime_with_hard_keyboard` off, re-run the claim before instrumentation QA.
+turned `show_ime_with_hard_keyboard` off, re-run the claim before instrumentation QA; an image that
+resets it on every boot (a fresh arm64 AVD, a headless swiftshader one) gets it set again for the
+current boot only. A claim that boots its AVD blocks for a cold boot: 15–45 s here, up to 3 min on a
+loaded host. The emulator runs detached, so a claim your tool timeout kills leaves it booting:
+re-run the claim and it waits for that boot.
 
 ## Build, install, launch
 
@@ -28,6 +32,19 @@ another ABI rerun `just android-native`. `am start -n` is the reliable launcher:
 `just android-native` once before a bare `gradlew` compiles (the bindings are generated).
 `INSTALL_FAILED_INSUFFICIENT_STORAGE`: `adb shell pm uninstall` stale `com.futo.notes*` builds.
 
+A direct Gradle call installs on every attached device, including emulators other worktrees
+claimed, unless the shell has `$ANDROID_SERIAL` from `eval "$(just qa-claim android)"`. Run one
+Android build or test recipe at a time per worktree: nothing locks `jniLibs/` or the APK outputs,
+and a second recipe's staging empties them under the first (`Could not find EOCD`, or an APK
+missing `libfuto_notes_ffi.so`). A dev install built on another host cannot be updated from this
+one (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`: debug builds sign with each host's
+`~/.android/debug.keystore`); `just android-native` checks first, and uninstalling deletes notes in
+app storage, so on a device whose data matters build on the host that signed it.
+
+`just check` treats `apps/android/` as data: it neither compiles nor tests Kotlin. Run
+`just build-android-native` and `just test-android-native`; there is no Kotlin formatter recipe.
+`just test-android-perf` records typing and command timings and asserts no budget.
+
 Instrumentation: put every class in ONE `just test-android-ui` call; it clears the dev app's data
 first, and runs on claimed emulators only, never a physical phone.
 
@@ -35,6 +52,12 @@ first, and runs on claimed emulators only, never a physical phone.
 resolutions Continue and Grant sit below the fold.
 
 ## What the verbs cannot reach
+
+The app's platform popups (the editor's Cut/Copy/Paste text menu, a table grip's PopupMenu) are a
+`menu` section in `elements`, so `tap {"text":"Paste"}` reaches them; the text menu's selection
+handles have no row, so `drag` from where a screenshot shows them. On an emulator every key, real
+taps and `type` alike, arrives as committed text and `state.editor.composition` stays `-1..-1`:
+composing-input behavior needs a physical phone, which agents do not drive.
 
 System UI (the share chooser, permission and settings screens) is invisible to `elements`:
 `just puppet screenshot` shows it, `press {"key":"Back"}` closes it. `just android-drive state`

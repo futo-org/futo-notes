@@ -227,6 +227,21 @@ await appleStory('Ctrl+O splits the line and leaves the caret before the break',
   }),
 );
 
+await story('Select All and Mod-a select the whole note', () =>
+  inNewNote(async () => {
+    act('type', { text: 'first\nsecond' });
+    act('do', 'PlaceCaret', { at: 2 });
+    act('do', 'SelectAll');
+    assert.equal(read('state').editor.selection.text, 'first\nsecond');
+    act('do', 'PlaceCaret', { at: 2 });
+    // macOS: a pressed Cmd+A never reaches the Edit menu, so only the verb selects there.
+    if (process.platform !== 'darwin') {
+      act('press', { key: 'Mod-a' });
+      assert.equal(read('state').editor.selection.text, 'first\nsecond');
+    }
+  }),
+);
+
 // Copied from a web page: the HTML form carries the formatting, the plain form only text.
 const copiedPage = {
   text: 'Title\nbold and plain',

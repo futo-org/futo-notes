@@ -42,6 +42,9 @@
 // hand an in-app restart a spent id. The app cannot do this: libgdk-3 reads the
 // variable as it loads, before main.
 //
+// 6. The AppImage carries the build host's FreeType, so the bundled WebKit's Skia
+// runs on the FreeType it was compiled against: see appimage-freetype.mjs.
+//
 // This only applies to Linux AppImages. .deb / .rpm link against the host
 // webkit2gtk + libwayland and never had the library problem.
 //
@@ -56,6 +59,8 @@ import { chmod, mkdir, open, readFile, readdir, rename, rm, writeFile } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+import { bundleFreetype, findBuildHostFreetype } from './appimage-freetype.mjs';
 
 const FORCED_GDK_BACKEND =
   'export GDK_BACKEND=x11 # Crash with Wayland backend on Wayland - We tested it without it and ended up with this: https://github.com/tauri-apps/tauri/issues/8541';
@@ -244,6 +249,7 @@ export async function patchAppImage(
     environment = process.env,
     ensureTool = ensureAppimagetool,
     execute = run,
+    findFreetype = findBuildHostFreetype,
     removePath = rm,
   } = {},
 ) {
@@ -296,7 +302,14 @@ export async function patchAppImage(
     log('put a library-path launcher in front of each WebKit helper');
   }
 
-  if (stripped.length === 0 && !hookChanged && !helpersChanged) {
+  const freetype = await bundleFreetype(extractDir, () =>
+    findFreetype(childEnvironment(environment)),
+  );
+  if (freetype) {
+    log(`bundled ${freetype.library}: ${freetype.package.name} ${freetype.package.version}`);
+  }
+
+  if (stripped.length === 0 && !hookChanged && !helpersChanged && !freetype) {
     log('AppImage already patched — leaving original in place');
     await removePath(extractDir, { recursive: true, force: true });
     return;

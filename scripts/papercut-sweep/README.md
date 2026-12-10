@@ -13,7 +13,6 @@ It gives papercuts a weekly owner.
 | ------------------------------------------- | ------------------------------------------------------------------------------ |
 | `sweep.mjs`                                 | Launcher: worktree off `origin/main`, `pnpm install`, timebox, result, cleanup |
 | `sweep-prompt.md`                           | The agent's guardrails and procedure (appended system prompt)                  |
-| `sweep.test.mjs`                            | Co-located unit tests (`node_modules/.bin/vitest run scripts/papercut-sweep/`) |
 | `env.example`                               | Credential template for the systemd `EnvironmentFile`                          |
 | `futo-notes-papercut-sweep.{service,timer}` | systemd user units (templated)                                                 |
 | `install-timer.sh`                          | Fill in node/repo/PATH, install + enable the timer                             |

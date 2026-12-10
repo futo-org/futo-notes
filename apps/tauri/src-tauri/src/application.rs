@@ -52,22 +52,11 @@ fn register_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
-    // Reopen where the user left the window. VISIBLE and DECORATIONS are
-    // deliberately excluded from the restored set: a persisted `visible: false`
-    // would relaunch the app invisible with no way back, and Linux builds its
-    // window undecorated (platform_integration::with_linux_windows) rather than
-    // from a stored value.
     #[cfg(desktop)]
-    let builder = builder.plugin(
-        tauri_plugin_window_state::Builder::new()
-            .with_state_flags(
-                tauri_plugin_window_state::StateFlags::SIZE
-                    | tauri_plugin_window_state::StateFlags::POSITION
-                    | tauri_plugin_window_state::StateFlags::MAXIMIZED
-                    | tauri_plugin_window_state::StateFlags::FULLSCREEN,
-            )
-            .build(),
-    );
+    let builder = match crate::window_state::plugin() {
+        Some(plugin) => builder.plugin(plugin),
+        None => builder,
+    };
 
     builder
 }

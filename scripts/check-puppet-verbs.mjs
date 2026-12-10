@@ -331,7 +331,7 @@ export function checkPuppetControls({ root = ROOT, allowlist } = {}) {
   return failures;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const failures = [...checkPuppetVerbs(), ...checkPuppetControls()];
   if (failures.length > 0) {
     console.error(`check-puppet-verbs: ${failures.length} problem(s)\n`);

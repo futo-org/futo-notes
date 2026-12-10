@@ -1,9 +1,10 @@
 # Pre-baked Android build image for CI.
 # Saves ~10 min per pipeline by pre-installing JDK, Android SDK/NDK, and Rust targets.
 #
-# Build and push:
-#   docker build -f ci/android.Dockerfile -t gitlab.futo.org:5050/futo-notes/futo-notes/ci/android:latest .
-#   docker push gitlab.futo.org:5050/futo-notes/futo-notes/ci/android:latest
+# A change here reaches no job until two steps after it lands on main: run the
+# manual `build:ci-android-image` job (ci/build-images.yml) in a web pipeline on
+# main, which pushes ci/android:latest, then re-pin IMAGE_ANDROID in
+# .gitlab-ci.yml to the new digest (jobs pull it by digest, never :latest).
 #
 # Runs as root by design: this is an ephemeral CI build image (not a deployed
 # service). Every layer needs root (apt, sdkmanager, /opt installs) and the
@@ -86,6 +87,16 @@ RUN apt-get update && \
       ca-certificates \
       curl && \
     rm -rf /var/lib/apt/lists/*
+
+# Inspection tools for agents working inside the image: rg, the repo's search
+# tool, and file(1), which reads an ELF's class and ABI off a built .so.
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ripgrep \
+      file && \
+    rm -rf /var/lib/apt/lists/* && \
+    rg --version && \
+    file --version
 
 # Docker CLI + compose v2 — tests/lib/sync-test-server.mjs runs
 # `docker compose up -d postgres` inside the futo-notes-server repo.

@@ -34,7 +34,9 @@ full flag list.
 | cargo target | `~/ci/futo-main/target` — repo-local and warm across runs; `CARGO_TARGET_DIR` is deliberately NOT set (see below) |
 
 Override with `$FUTO_REMOTE_HOST` / `$FUTO_REMOTE_USER` (or `--host` / `--user`), and
-`$FUTO_REMOTE_DIR` / `$FUTO_REMOTE_REPO` for the paths. `node scripts/remote-test.mjs --doctor` on a
+`$FUTO_REMOTE_DIR` / `$FUTO_REMOTE_REPO` (or `--dir`) for the paths. A missing remote dir is created
+as a fresh worktree, which means a cold `pnpm install` and compile; add `--require-existing` when you
+mean an existing warm lane, so a mistyped path is refused instead. `node scripts/remote-test.mjs --doctor` on a
 fresh box tells you what is missing and prints the exact commands for anything needing root, so a
 second Linux box is cheap to add.
 
@@ -78,9 +80,9 @@ Two environment variables are deliberately **cleared**, and both lessons cost a 
   and `--rsync` excludes it. Honoring what the repo assumes is cheaper than auditing every consumer
   of that variable.
 
-And one is pinned rather than cleared: **`JAVA_HOME`**. Fedora's default JDK is 25, which the pinned
-Gradle 8.14.3 cannot run on — and it says so only as `What went wrong: 25.0.4`, naming neither Java
-nor the constraint, _after_ the Rust `.so` and Kotlin bindings have built fine. `remote-test` picks
+And one is pinned rather than cleared: **`JAVA_HOME`**. Fedora's default JDK is 25, but Gradle's
+daemon is pinned to JDK 21 to match CI (`apps/android/gradle/gradle-daemon-jvm.properties`), and a
+missing JDK 21 fails Gradle only _after_ the Rust `.so` and Kotlin bindings have built. `remote-test` picks
 the first installed JDK 21 (then 17) from `GRADLE_JDK_CANDIDATES`; override with
 `$FUTO_REMOTE_JAVA_HOME`, and `node scripts/remote-test.mjs --doctor` reports the selection.
 
@@ -140,6 +142,10 @@ many changes will **not** be tested.
 **`--rsync` mode**, for iterating: the working tree is pushed as-is, excluding `node_modules`,
 `target`, `dist`, `.git`, `test-screenshots` and the other generated directories. Tracked-file edits
 land; a later git-mode run resets them, though untracked files you rsynced over stay until removed.
+`--delete` never removes excluded paths on the box, so a directory that no longer exists locally
+but still holds remote build output (`node_modules`, `target`, `.gradle`, ...) draws a
+`cannot delete non-empty directory` warning. It is harmless and the run continues; delete that
+directory on the box by hand to silence it.
 
 Either way the header and the PASS/FAIL footer print `host=`, `mode=` and `sha=`, because the failure
 this tool invites is trusting a stale remote checkout.
@@ -192,24 +198,33 @@ checkout, so it cannot dirty the tree or confuse a `git status` check.
 
 ## Suites that need a display (`test-cross-platform`, `remote-sync`, `prepush`)
 
-`test-cross-platform` boots real Tauri desktop clients (WebKitGTK), and its setup gate
-(`scripts/setup-worktree.mjs desktop`, run by `build-desktop-test`) refuses to start without
-`DISPLAY` or `WAYLAND_DISPLAY`. An `ssh host cmd` shell has neither, so the documented one-liner
+`test-cross-platform` boots real Tauri desktop clients (WebKitGTK), and the desktop launcher
+(`tests/lib/tauri-instance.mjs`) refuses to start one without `DISPLAY` or `WAYLAND_DISPLAY`
+(`build-desktop-test` itself only compiles and needs no display). An `ssh host cmd` shell has
+neither, so the documented one-liner
 
 ```bash
 node scripts/remote-test.mjs test-cross-platform   # or `just remote-sync`, or `prepush`
 ```
 
-is **not** a non-interactive-ssh-only workflow: on a bare shell it dies in about nine seconds with
-`no DISPLAY or WAYLAND_DISPLAY` and zero scenarios run (L1-004). It is a hard failure, not a
+is **not** a non-interactive-ssh-only workflow: on a bare shell it dies at the first client launch
+with `no DISPLAY or WAYLAND_DISPLAY` and zero scenarios run (L1-004). It is a hard failure, not a
 silent skip, so nothing is mis-reported green. `check`, `test-rust*`, `test-unit`, the Android
 build/JVM legs and the Playwright suites (`test-e2e*` — headless Chromium)
 do not need a display and work over plain ssh.
 
-The workaround the hardening lanes used is a private, headless Wayland compositor on the box.
-`kwin_wayland --virtual` is a real compositor (WebKitGTK renders through the same Wayland path as on
-a desktop session) with no monitor and nothing to look at, so unlike an Xvfb framebuffer it does not
-change the compositing the clients are exercised under:
+The fix is a private, headless Wayland compositor on the box. `kwin_wayland --virtual` is a real
+compositor (WebKitGTK renders through the same Wayland path as on a desktop session) with no monitor
+and nothing to look at, so unlike an Xvfb framebuffer it does not change the compositing the clients
+are exercised under. `just desktop-headless` (`scripts/run-under-virtual-kwin.sh`) wraps a command in
+one, on its own socket and D-Bus session, so wrap the suite in it:
+
+```bash
+node scripts/remote-test.mjs desktop-headless just test-cross-platform   # or: ... just prepush
+```
+
+The wrapper relays the command's output when it ends rather than streaming it. To drive the
+harness by hand instead, which is what the hardening lanes did:
 
 ```bash
 ssh jfedora
@@ -225,9 +240,8 @@ kill $KWIN
 
 - Give every run its **own** socket name and kill it by PID. A shared socket, or a kill by process name, takes
   down another lane's clients (and the box's own desktop session if it has one).
-- `remote-test.mjs` does not start a compositor for you; when driving through it, export
-  `WAYLAND_DISPLAY`/`XDG_RUNTIME_DIR` in the environment that runs it on the box (or run the
-  harness directly as above). `--no-android` skips the Android-only scenarios, which need an
+- `remote-test.mjs` does not start a compositor for you; wrap the suite in `desktop-headless` as
+  above, or run the harness directly. `--no-android` skips the Android-only scenarios, which need an
   emulator the box does not boot (see "Known gaps").
 - Heavy jobs go under `systemd-run --user --scope -p MemoryMax=24G` so a runaway build cannot take
   the box down for everyone else.

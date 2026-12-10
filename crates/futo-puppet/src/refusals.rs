@@ -151,6 +151,7 @@ pub(crate) fn row_check(
         args,
         view.map(|view| view.screen.as_str()),
         &rows,
+        matches!(target, Target::Native(NativePlatform::Android, ..)),
     ))
 }
 

@@ -38,6 +38,7 @@ behaviors a human cares about.
 - [Desktop editor: tags and front matter _(desktop)_](editor/desktop/tags.md)
 - [Desktop editor: a change to the open note from outside _(desktop)_](editor/desktop/outside-changes.md)
 - [Desktop editor: pasting and dropping _(desktop)_](editor/desktop/paste.md)
+- [Desktop editor: what Puppet drives and reads _(desktop)_](editor/desktop/puppet.md)
 - [Native mobile text-first editor _(iOS/Android)_](editor/mobile.md)
 - [Editor exits — every way an open note ends _(iOS/Android)_](editor/editor-exits.md)
 - [Android — IME](editor/android-ime.md)
