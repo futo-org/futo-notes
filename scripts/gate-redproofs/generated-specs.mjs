@@ -1,7 +1,7 @@
-// Gate red-proofs for the generated toolbar/title specs and Rust dependency boundaries; listed by ./proofs.mjs.
+// Gate red-proofs for the generated toolbar specs and Rust dependency boundaries; listed by ./proofs.mjs.
 import { spawnSync } from 'node:child_process';
 
-import { seed, TOOLBAR_SWIFT, TOOLBAR_KOTLIN, TITLE_SWIFT, TITLE_KOTLIN } from './seed.mjs';
+import { seed, TOOLBAR_SWIFT, TOOLBAR_KOTLIN } from './seed.mjs';
 
 export const GENERATED_SPECS_PROOFS = [
   {
@@ -14,46 +14,6 @@ export const GENERATED_SPECS_PROOFS = [
     absent: [`${TOOLBAR_KOTLIN} is STALE`],
     marker: 'claim',
     fix: 'scripts/gen-toolbar-spec.ts --check stopped comparing rendered output against the file on disk — M8 (edit sources, not generated files) is unenforced for the toolbar contract.',
-  },
-  {
-    gate: 'title-spec',
-    id: 'hand-edited-generated-file',
-    seeded: `appended a line to ${TITLE_SWIFT}`,
-    claim: 'a generated native title spec that drifts from the manifest must fail',
-    inject: (wt) => seed.append(wt, TITLE_SWIFT, '\n// redproof sentinel hand edit\n'),
-    expect: [`${TITLE_SWIFT} is STALE`],
-    absent: [`${TITLE_KOTLIN} is STALE`],
-    marker: 'claim',
-    fix: 'scripts/gen-title-spec.ts --check stopped comparing rendered output against the file on disk.',
-  },
-  {
-    gate: 'title-spec',
-    id: 'manifest-changed-without-regenerating',
-    seeded: 'changed MAX_TITLE_LENGTH in packages/editor/src/filename.ts without regenerating',
-    claim: 'a manifest change that is not propagated to BOTH native specs must fail',
-    inject: (wt) =>
-      seed.replace(
-        wt,
-        'packages/editor/src/filename.ts',
-        'export const MAX_TITLE_LENGTH = 200;',
-        'export const MAX_TITLE_LENGTH = 201;',
-      ),
-    // Both hosts must be reported — a gate that only noticed one would leave
-    // the other platform silently out of sync (M10).
-    expect: [`${TITLE_SWIFT} is STALE`, `${TITLE_KOTLIN} is STALE`],
-    marker: 'claim',
-    fix: 'the manifest → generated-spec direction is unguarded: a title-rule change can ship to one native host and not the other. Check the TARGETS loop in scripts/gen-title-spec.ts.',
-  },
-  {
-    gate: 'title-spec',
-    id: 'control-range-reaches-both-shells',
-    seeded: 'expanded the canonical title-control range',
-    claim: 'a canonical control-range change must regenerate both native title filters',
-    inject: (wt) =>
-      seed.replace(wt, 'packages/editor/src/filename.ts', '[0x007f, 0x009f],', '[0x007f, 0x00a0],'),
-    expect: [`${TITLE_SWIFT} is STALE`, `${TITLE_KOTLIN} is STALE`],
-    marker: 'claim',
-    fix: 'a native title filter no longer derives its control ranges from FORBIDDEN_TITLE_CONTROL_RANGES — check swiftControlRanges/kotlinRegexControlRanges in scripts/gen-title-spec.ts.',
   },
   {
     gate: 'rust-dependency-boundaries',

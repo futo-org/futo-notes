@@ -7,7 +7,6 @@
     "scripts/drift-registry/notes-root-triplet.json",
     "scripts/drift-registry/watcher-suppression-window.json",
     "scripts/drift-registry/path-safety-pair.json",
-    "scripts/drift-registry/title-validation-constants.json",
     "scripts/drift-registry/worktree-slot-derivation.json",
     "scripts/drift-registry/feedback-image-normalisation.json",
     "scripts/drift-registry/feedback-email-pattern.json",

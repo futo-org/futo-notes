@@ -41,14 +41,6 @@ toolbar-spec:
 toolbar-spec-check:
   pnpm exec tsx scripts/gen-toolbar-spec.ts --check
 
-# Regenerate the native title-validation constants from packages/editor/src/filename.ts.
-title-spec:
-  pnpm exec tsx scripts/gen-title-spec.ts --write
-
-# Fail if a generated native title spec has drifted from the manifest.
-title-spec-check:
-  pnpm exec tsx scripts/gen-title-spec.ts --check
-
 # Fail on an unreachable or unregistered Tauri command (see the script for the allowlist).
 check-command-reachability:
   node scripts/check-command-reachability.mjs

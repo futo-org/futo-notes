@@ -11,11 +11,17 @@ import org.junit.Test
  * so "/X:Y" typed between "abc" and "de" came out "abcdXeY".
  */
 class TitleInputFilterTest {
+    // The caret arithmetic under test is independent of WHICH characters are forbidden
+    // (the set comes from the Rust rules, which JVM tests do not load), so a stand-in
+    // set and cap keep these tests on the JVM.
+    private val forbidden = Regex("[/:]")
+    private val maxLength = 200
+
     /** Applies one edit the way the field does: the edit, then the title filter. */
     private fun TextFieldState.input(text: String, at: TextRange, selectionAfter: TextRange) = edit {
         replace(at.min, at.max, text)
         selection = selectionAfter
-        filterTitleInput()
+        filterTitleInput(forbidden, maxLength)
     }
 
     /** Types [keys] one at a time at the caret. */
@@ -41,11 +47,11 @@ class TitleInputFilterTest {
 
     @Test
     fun `a paste trimmed to the length cap puts the caret after what survived of it`() {
-        val title = TextFieldState("a" + "a".repeat(TitleSpec.maxLength - 3)).apply {
+        val title = TextFieldState("a" + "a".repeat(maxLength - 3)).apply {
             input("/xy/z", TextRange(1), TextRange(6))
         }
 
-        assertEquals("axyz" + "a".repeat(TitleSpec.maxLength - 4), title.text.toString())
+        assertEquals("axyz" + "a".repeat(maxLength - 4), title.text.toString())
         assertEquals(TextRange(4), title.selection)
     }
 }
