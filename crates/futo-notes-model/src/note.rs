@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use futo_notes_core::files::sanitize_title;
+use crate::title::sanitize_title;
 
 pub const WELCOME_NOTE_ID: &str = "Welcome";
 

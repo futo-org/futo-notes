@@ -1,12 +1,12 @@
 //! Folder-name and folder-path rules, layered on `core::files`'s title
 //! primitives. Ported bit-for-bit from `packages/editor/src/filename.ts`.
 
-use futo_notes_core::files::{validate_title, FilenameIssue, FilenameIssueKind, MAX_FOLDER_DEPTH};
+use crate::title::{validate_title, FilenameIssue, FilenameIssueKind, MAX_FOLDER_DEPTH};
 
 // The Windows-reserved-name predicate is canonical in `futo-notes-core::files`
 // (shared with the sync boundary's incoming-path validator); re-export it so
 // `model::is_windows_reserved_name` and folder validation resolve unchanged.
-pub use futo_notes_core::files::is_windows_reserved_name;
+pub use crate::title::is_windows_reserved_name;
 
 /// Validate a single folder name (one path component): the same
 /// character/length/dots rules as a title, plus Windows-reserved rejection.
@@ -36,10 +36,10 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    let key = futo_notes_core::files::collision_key(name);
+    let key = crate::title::collision_key(name);
     siblings
         .into_iter()
-        .any(|s| futo_notes_core::files::collision_key(s.as_ref()) == key)
+        .any(|s| crate::title::collision_key(s.as_ref()) == key)
 }
 
 /// Trim leading/trailing `/` runs (TS: `relPath.replace(/^\/+|\/+$/g, '')`).
