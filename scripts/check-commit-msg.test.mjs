@@ -79,6 +79,9 @@ describe('check-commit-msg', () => {
       true,
     );
     expect(isAmend('git commit -qam x')).toBe(false);
+    expect(isAmend(['git', 'commit', '-m', 'fix(x): document --amend usage'])).toBe(false);
+    expect(isAmend(['git', 'commit', '-qm', '--amend'])).toBe(false);
+    expect(isAmend(['git', 'commit', '-q', '--amend', '--no-edit'])).toBe(true);
   });
 });
 
@@ -132,6 +135,15 @@ describe('check-commit-msg as the commit-msg hook', () => {
     const moved = git('commit', '-qm', 'fix(x): y\n\nVerified: ok');
     expect(moved.status).toBe(1);
     expect(moved.stderr).toContain('docs/spec/');
+  });
+
+  it('does not take a message that mentions --amend for an amend', () => {
+    write('src/a.ts', 30);
+    git('add', '-A');
+    expect(git('commit', '-qm', 'fix(x): y\n\nVerified: ok\nSpec: unchanged').status).toBe(0);
+    // Read as an amend, this empty commit would be measured against HEAD^ (30 code lines).
+    const result = git('commit', '--allow-empty', '-qm', 'fix(x): document --amend usage');
+    expect(result.status).toBe(0);
   });
 
   it('counts product code at a non-ASCII path', () => {

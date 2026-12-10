@@ -65,7 +65,8 @@ export function simpleCommands(command) {
         word = (word ?? '') + ch;
       }
     }
-    if (!quote) flushCmd();
+    if (quote) word += '\n';
+    else flushCmd();
     if (hd) heredoc = hd[2];
   }
   flushCmd();
@@ -114,7 +115,10 @@ function forcePushProblem(args) {
   return null;
 }
 
-const kills = (w) => w[0] === 'kill' || (w[0] === 'xargs' && w.includes('kill'));
+const isKill = (word) => path.basename(word) === 'kill';
+// `kill -0 <pid>` only asks whether a process exists.
+const kills = (w) =>
+  (isKill(w[0]) && w[1] !== '-0') || (w[0] === 'xargs' && w.some((word) => isKill(word)));
 
 export const GUARDS = [
   {
@@ -125,10 +129,11 @@ export const GUARDS = [
   },
   {
     id: 'stash-in-worktree',
-    test: (w, cwd) => {
-      const git = gitInvocation(w, cwd);
-      const readOnly = ['list', 'show'].includes(git?.args[0]);
-      return git?.sub === 'stash' && !readOnly && isLinkedWorktree(git.dir);
+    test: (w, dirs) => {
+      const git = gitInvocation(w, dirs[0]);
+      if (git?.sub !== 'stash' || ['list', 'show', '-h', '--help'].includes(git.args[0]))
+        return false;
+      return dirs.some((dir) => isLinkedWorktree(gitInvocation(w, dir).dir));
     },
     reason:
       "Do not `git stash` in a linked worktree: refs/stash is shared by every worktree of this repo, so a pop can restore a parallel lane's work over yours. Commit to your branch (a WIP commit is fine) instead.",
@@ -139,14 +144,14 @@ export const GUARDS = [
       w[0] === 'pkill' ||
       w[0] === 'killall' ||
       // `kill $(pgrep -f vite)`, `pgrep vite | xargs kill`: a name lookup feeding a kill.
-      (kills(w) && all.flat().some((word) => /^`?(pgrep|pidof)$/.test(word))),
+      (kills(w) && all.flat().some((word) => /(^|[`(\s])(pgrep|pidof)(\s|`|\)|$)/.test(word))),
     reason:
       'Do not kill processes by name or by a name lookup: `pkill -f vite`, `killall`, `kill $(pgrep …)` reach every checkout on this machine. Terminate by identity: `just qa-target kill`, the PID or process group you started, or a port from `just ports`.',
   },
   {
     id: 'force-push',
-    test: (w, cwd) => {
-      const git = gitInvocation(w, cwd);
+    test: (w, dirs) => {
+      const git = gitInvocation(w, dirs[0]);
       return git?.sub === 'push' && forcePushProblem(git.args) !== null;
     },
     reason:
@@ -155,23 +160,35 @@ export const GUARDS = [
 ];
 
 export function verdict(command, cwd) {
-  let dir = cwd;
-  const all = simpleCommands(command)
-    .map(commandWords)
-    .filter((w) => w.length);
-  for (const words of all) {
-    // `bash -c '…'` / `sh -lc '…'` runs its argument: judge that too.
-    const script =
-      SHELLS.has(words[0]) && /^-[a-z]*c[a-z]*$/.test(words[1] ?? '') ? words[2] : null;
-    if (script) {
-      const inner = verdict(script, dir);
-      if (inner) return inner;
+  // Directories the next command may run in: a `cd` inside if/while/for may not happen.
+  let dirs = [cwd];
+  let depth = 0;
+  const raws = simpleCommands(command);
+  const all = raws.map(commandWords).filter((w) => w.length);
+  for (const raw of raws) {
+    if (['if', 'while', 'until', 'for', 'case'].includes(raw[0])) depth++;
+    if (['fi', 'done', 'esac'].includes(raw[0])) depth = Math.max(0, depth - 1);
+    const words = commandWords(raw);
+    if (!words.length) continue;
+    // `bash -c '…'` / `sh -e -lc '…'` runs its argument: judge that too.
+    if (SHELLS.has(words[0])) {
+      let i = 1;
+      while (i < words.length && words[i].startsWith('-') && !/^-[a-z]*c[a-z]*$/.test(words[i]))
+        i++;
+      const script = /^-[a-z]*c[a-z]*$/.test(words[i] ?? '') ? words[i + 1] : null;
+      for (const dir of script ? dirs : []) {
+        const inner = verdict(script, dir);
+        if (inner) return inner;
+      }
     }
     if (words[0] === 'cd' && words[1]) {
-      dir = path.resolve(dir, words[1].replace(/^~(?=\/|$)/, process.env.HOME ?? '~'));
+      const to = dirs.map((dir) =>
+        path.resolve(dir, words[1].replace(/^~(?=\/|$)/, process.env.HOME ?? '~')),
+      );
+      dirs = depth > 0 ? [...dirs, ...to] : to;
       continue;
     }
-    const hit = GUARDS.find((g) => g.test(words, dir, all));
+    const hit = GUARDS.find((g) => g.test(words, dirs, all));
     if (hit) return { id: hit.id, reason: hit.reason };
   }
   return null;

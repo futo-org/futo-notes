@@ -31,7 +31,11 @@ describe('command-guard', () => {
     expect(id('kill $(pgrep -f vite)')).toBe('kill-by-name');
     expect(id('pgrep -f vite | xargs kill')).toBe('kill-by-name');
     expect(id('kill -9 `pidof node`')).toBe('kill-by-name');
+    expect(id('kill "$(pgrep -n -f vite)"')).toBe('kill-by-name');
+    expect(id('kill "`pidof -s node`"')).toBe('kill-by-name');
+    expect(id('pgrep -f vite | xargs /bin/kill')).toBe('kill-by-name');
     expect(id('kill $(lsof -ti tcp:5218)')).toBeNull();
+    expect(id('pgrep -af vite; kill -0 "$server_pid"')).toBeNull();
   });
 
   it('sees through shell keywords and bash -c', () => {
@@ -40,6 +44,8 @@ describe('command-guard', () => {
     expect(id('while true; do git push --force origin x; done')).toBe('force-push');
     expect(id("bash -c 'pkill -f vite'")).toBe('kill-by-name');
     expect(id("sh -lc 'cd apps/tauri && cargo tauri build'")).toBe('cargo-tauri');
+    expect(id("bash -e -c 'cargo tauri build'")).toBe('cargo-tauri');
+    expect(id("bash -c 'set -e\ncargo tauri build'")).toBe('cargo-tauri');
     expect(id("bash -c 'echo ok'")).toBeNull();
   });
 
@@ -100,7 +106,9 @@ describe('command-guard', () => {
       expect(at('git stash')).toBe('stash-in-worktree');
       expect(at('git stash pop')).toBe('stash-in-worktree');
       expect(at('if git stash; then echo saved; fi')).toBe('stash-in-worktree');
+      expect(at('if false; then cd /tmp; fi; git stash pop')).toBe('stash-in-worktree');
       expect(at('git stash list')).toBeNull();
+      expect(at('git stash -h')).toBeNull();
       expect(at('git stash show -p stash@{0}')).toBeNull();
       expect(at(`git -C ${path.join(root, 'main')} stash`)).toBeNull();
     });

@@ -78,9 +78,48 @@ export function specProblem(message, { productLines, specTouched }) {
   return `This ${subject.split(/[(:]/)[0]} commit changes ${productLines} lines of product code but no docs/spec/ file. Record the behavior in its docs/spec/<area>.md line, or add a \`Spec:\` line saying why the spec already covers it (for example \`Spec: unchanged — restores sync.md's push-first line\`).`;
 }
 
-/** True when the `git commit` that ran this hook rewrites HEAD (`--amend`, also a rebase reword). */
+const TAKES_VALUE = new Set([
+  '-m',
+  '-F',
+  '-c',
+  '-C',
+  '-t',
+  '--message',
+  '--file',
+  '--reuse-message',
+  '--reedit-message',
+  '--template',
+  '--author',
+  '--date',
+  '--fixup',
+  '--squash',
+  '--trailer',
+  '--cleanup',
+]);
+
+/**
+ * True when the `git commit` that ran this hook rewrites HEAD (`--amend`, also a rebase
+ * reword). Takes the exact argv when it is known, so a message that mentions --amend is
+ * not mistaken for the flag; a flattened `ps` string is matched word by word.
+ */
 export function isAmend(commitArgs) {
-  return /(^|\s)--am(e(nd?)?)?(\s|$)/.test(commitArgs);
+  const argv = Array.isArray(commitArgs) ? commitArgs : commitArgs.split(/\s+/);
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--') return false;
+    if (/^--am(e(nd?)?)?$/.test(arg)) return true;
+    if (TAKES_VALUE.has(arg) || /^-[a-zA-Z]*[mFcCt]$/.test(arg)) i++;
+  }
+  return false;
+}
+
+/** The argv of the `git commit` process that ran this hook: /proc when present, else ps. */
+function parentArgv() {
+  try {
+    return fs.readFileSync(`/proc/${process.ppid}/cmdline`, 'utf8').split('\0').filter(Boolean);
+  } catch {
+    return execFileSync('ps', ['-o', 'args=', '-p', String(process.ppid)], { encoding: 'utf8' });
+  }
 }
 
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
@@ -91,13 +130,11 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
  * moved into src/ counts as product code; -z keeps non-ASCII and tab paths unquoted.
  */
 function commitNumstat() {
-  let parentArgs = '';
+  let parentArgs = [];
   try {
-    parentArgs = execFileSync('ps', ['-o', 'args=', '-p', String(process.ppid)], {
-      encoding: 'utf8',
-    });
+    parentArgs = parentArgv();
   } catch {
-    // No ps: judge the staged change only.
+    // Neither /proc nor ps (native Windows): an amend is judged by its staged change only.
   }
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
   let base = [];
@@ -111,6 +148,7 @@ function commitNumstat() {
   return git('diff', '--cached', '--numstat', '--no-renames', '-z', ...base)
     .split('\0')
     .filter(Boolean)
+    .map((record) => record.replaceAll('\n', '?'))
     .join('\n');
 }
 

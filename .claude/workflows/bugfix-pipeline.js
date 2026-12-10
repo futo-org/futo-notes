@@ -90,7 +90,7 @@ const VERIFY_SCHEMA = {
 const REPO_CTX =
   'This is the FUTO Notes monorepo. Read AGENTS.md, then docs/rules.md for the ' +
   '"Where logic lives" map (note domain = Rust; UI/state = TS; single-source rule), and ' +
-  '§7 "Quality bar per deliverable" and §8 "Testing map" for the per-layer verification chains and where tests live. ' +
+  '§7 "Quality bar per deliverable" and §8 "Testing map" for the per-layer verification chains. ' +
   'Use `just` recipes for builds/tests.';
 
 function cwdPreamble(cwd) {
@@ -116,7 +116,7 @@ ${bug.repro ? `\nREPORTED REPRO: ${bug.repro}` : ''}
 Do these in order:
 1. REPRODUCE the bug. Find the exact code path. If the report has a stack trace or error string, grep for it and read the source at the relevant lines. Confirm you can observe the wrong behavior.
 2. DIAGNOSE the ROOT CAUSE — not the symptom. Name the specific file(s)/function(s) responsible and explain WHY the bug happens.
-3. WRITE A FAILING TEST capturing the bug, in the correct location and framework per docs/rules.md §7-§8 (rust-unit, vitest-unit, playwright-e2e, shared-unit, conformance, or cross-platform — pick the layer where the bug actually lives). The test must FAIL NOW for the RIGHT reason (the bug), not a compile error or typo.
+3. WRITE A FAILING TEST capturing the bug, next to the code it covers, in the layer where the bug lives (tests are co-located; \`just check\` prints which suites cover a change), using that layer's framework (rust-unit, vitest-unit, playwright-e2e, shared-unit, conformance, or cross-platform — pick the layer where the bug actually lives). The test must FAIL NOW for the RIGHT reason (the bug), not a compile error or typo.
 4. RUN the test and confirm it fails. Capture the failure output.
 
 Do NOT fix the bug — only reproduce, diagnose, and lock in the red test.

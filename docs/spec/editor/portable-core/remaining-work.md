@@ -1,9 +1,7 @@
 # Remaining work and performance limits
 
 The shared engine implements the current [Linedown contract](linedown.md). Renderer
-integration and cutover are separate from that implementation; the
-[client adoption guide](../../../architecture/editor-engine-adoption.md) records each
-client's current status, projection changes and required binding rebuilds.
+integration and cutover are separate from that implementation.
 
 ## Deferred capabilities
 

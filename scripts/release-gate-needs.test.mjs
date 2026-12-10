@@ -19,7 +19,7 @@ function jobBlocks() {
   const blocks = new Map();
   for (const file of files) {
     const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    for (const m of text.matchAll(/^([A-Za-z0-9:._-]+):\n((?:[ \t#].*\n|\n)*)/gm))
+    for (const m of text.matchAll(/^([A-Za-z0-9:._-]+):[ \t]*(?:#.*)?\n((?:[ \t#].*\n|\n)*)/gm))
       blocks.set(m[1], m[2]);
   }
   return blocks;
@@ -32,8 +32,8 @@ function allowsFailure(blocks, job, seen = new Set()) {
   const block = blocks.get(job);
   if (!block || seen.has(job)) return false;
   seen.add(job);
-  const own = /^ {2}allow_failure:\s*(\S.*)?$/m.exec(block); // job level, not a rule's
-  if (own) return own[1]?.trim() !== 'false';
+  const own = /^ {2}allow_failure:[ \t]*([^#\n]*)/m.exec(block); // job level, not a rule's
+  if (own) return own[1].trim() !== 'false';
   const ext = /^\s+extends:\s*(?:\[([^\]]*)\]|["']?([\w:.-]+)["']?)\s*$/m.exec(block);
   const parents = ext
     ? (ext[1] ?? ext[2]).split(',').map((name) => name.trim().replace(/["']/g, ''))
@@ -47,9 +47,11 @@ describe('release:gate', () => {
   it('needs every test job that runs in release pipelines', () => {
     const blocks = jobBlocks();
     const needs = new Set(
-      [...blocks.get('release:gate').matchAll(/^\s+- (?:job: )?["']?([\w:.-]+)["']?\s*$/gm)].map(
-        (m) => m[1],
-      ),
+      [
+        ...blocks
+          .get('release:gate')
+          .matchAll(/^\s+- (?:job: )?["']?([\w:.-]+)["']?\s*(?:#.*)?$/gm),
+      ].map((m) => m[1]),
     );
     const missing = [...blocks.keys()].filter(
       (job) =>
@@ -64,7 +66,7 @@ describe('release:gate', () => {
   it('needs no job that is allowed to fail', () => {
     const blocks = jobBlocks();
     const needs = [
-      ...blocks.get('release:gate').matchAll(/^\s+- (?:job: )?["']?([\w:.-]+)["']?\s*$/gm),
+      ...blocks.get('release:gate').matchAll(/^\s+- (?:job: )?["']?([\w:.-]+)["']?\s*(?:#.*)?$/gm),
     ].map((m) => m[1]);
     expect(
       needs.filter((job) => allowsFailure(blocks, job)),

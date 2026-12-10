@@ -1,6 +1,6 @@
 # Native iOS and Android shells: builds, tests, device stories, and release installs. Imported by the root justfile.
 
-# ── Native mobile shells (SwiftUI / Compose — the SHIPPING mobile apps; docs/rules.md M2) ──
+# ── Native mobile shells (SwiftUI / Compose — the SHIPPING mobile apps; there is no Tauri mobile shell) ──
 
 # Every shipped ABI by default; `device` builds only the connected device's, as
 # the dev recipes do. An ABIS env var overrides both.
