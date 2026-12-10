@@ -65,3 +65,9 @@ then start it with WebKit's JavaScript JIT off:
 ```bash
 JSC_useJIT=0 futo-notes-tauri
 ```
+
+If the AppImage's window goes blank as soon as a note with an emoji opens, and the terminal shows
+`colrv1_configure_skpaint`, you are running the 2.0.6 AppImage or an earlier one on a system
+whose colour-emoji font is COLRv1 (Fedora's default). Newer AppImages fix this; until you update,
+use the rpm or deb package: they use your system's WebKit and FreeType, which match, so they do
+not hit this crash.
