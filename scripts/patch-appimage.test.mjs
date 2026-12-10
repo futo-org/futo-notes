@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -37,6 +46,23 @@ const TAURI_BUNDLER_GTK_HOOK =
 
 const UBUNTU_WEBKIT_HELPER_DIR = 'usr/lib/x86_64-linux-gnu/webkit2gtk-4.1';
 const REPORTING_WEBKIT_HELPER = '#!/bin/sh\nprintf "%s\\n" "$LD_LIBRARY_PATH" "$@"\n';
+
+// Stands in for the build host's FreeType and the package that installed it. The library is
+// reached through a symlink, as ldconfig's libfreetype.so.6 is.
+function buildHostFreetype(root) {
+  writeFileSync(join(root, 'libfreetype.so.6.18.1'), 'build host freetype 2.11.1');
+  symlinkSync('libfreetype.so.6.18.1', join(root, 'libfreetype.so.6'));
+  writeFileSync(join(root, 'copyright'), 'FreeType Project licence');
+  return () => ({
+    library: join(root, 'libfreetype.so.6'),
+    package: {
+      name: 'libfreetype6',
+      version: '2.11.1+dfsg-1ubuntu0.4',
+      licenses: [join(root, 'copyright')],
+    },
+    year: '2021',
+  });
+}
 
 // What the runtime's --appimage-extract leaves: every directory 0700.
 function writeExtractedAppImage(extractDir, helperDir = UBUNTU_WEBKIT_HELPER_DIR) {
@@ -222,6 +248,11 @@ describe('AppImage patch orchestration', () => {
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: 'production-password',
         },
         ensureTool: async () => '/pinned/appimagetool',
+        // The package probes are child processes too.
+        findFreetype(environment) {
+          childEnvironments.push(environment);
+          return buildHostFreetype(root)();
+        },
         execute(command, args, options) {
           childEnvironments.push(options.env);
           if (command === target) {
@@ -238,12 +269,23 @@ describe('AppImage patch orchestration', () => {
           expect(hook).toContain(APP_CHOOSES_GDK_BACKEND);
           expect(hook).not.toContain(FORCED_GDK_BACKEND);
           expect(existsSync(join(extractDir, 'usr/lib/libwayland-client.so.0'))).toBe(false);
+          // Skia in the bundled WebKit needs the FreeType it was compiled against (2.11
+          // on ubuntu:22.04), not the host's: 2.13 changed its COLRv1 struct layout.
+          const bundledFreetype = join(extractDir, 'usr/lib/libfreetype.so.6');
+          expect(lstatSync(bundledFreetype).isFile()).toBe(true);
+          expect(readFileSync(bundledFreetype, 'utf8')).toBe('build host freetype 2.11.1');
+          expect(
+            readFileSync(join(extractDir, 'usr/share/doc/libfreetype6/copyright'), 'utf8'),
+          ).toBe('FreeType Project licence');
+          expect(
+            existsSync(join(extractDir, 'usr/share/doc/libfreetype6/FreeType-credit.txt')),
+          ).toBe(true);
           writeFileSync(args[1], 'repacked');
         },
       });
 
       expect(readFileSync(target, 'utf8')).toBe('repacked');
-      expect(childEnvironments).toHaveLength(2);
+      expect(childEnvironments).toHaveLength(3);
       for (const environment of childEnvironments) {
         expect(environment.PATH).toBe('/usr/bin');
         expect(environment.TAURI_SIGNING_PRIVATE_KEY).toBeUndefined();
@@ -266,6 +308,7 @@ describe('AppImage patch orchestration', () => {
 
         await patchAppImage(target, {
           ensureTool: async () => '/pinned/appimagetool',
+          findFreetype: buildHostFreetype(root),
           execute(command, args) {
             if (command === target) {
               writeExtractedAppImage(extractDir, helperDir);
@@ -317,6 +360,7 @@ describe('AppImage patch orchestration', () => {
       await expect(
         patchAppImage(target, {
           ensureTool: async () => '/pinned/appimagetool',
+          findFreetype: buildHostFreetype(root),
           execute(command) {
             if (command !== target) throw new Error('repacked without a WebKit helper');
             writeExtractedAppImage(extractDir);
@@ -342,6 +386,7 @@ describe('AppImage patch orchestration', () => {
       await expect(
         patchAppImage(target, {
           ensureTool: async () => '/pinned/appimagetool',
+          findFreetype: buildHostFreetype(root),
           execute(command, args) {
             if (command === target) {
               writeExtractedAppImage(extractDir);
