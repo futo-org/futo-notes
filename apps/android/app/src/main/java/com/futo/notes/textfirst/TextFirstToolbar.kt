@@ -30,7 +30,7 @@ import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbScope
 import kotlinx.coroutines.launch
 import com.futo.notes.ui.EditorToolbar
-import com.futo.notes.ui.ToolbarItemAction
+import uniffi.futo_notes_ffi.ToolbarItemAction
 import com.futo.notes.ui.ToolbarSpec
 import uniffi.futo_notes_ffi.EditorBlockCommand
 import uniffi.futo_notes_ffi.EditorInlineFormat

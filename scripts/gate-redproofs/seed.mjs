@@ -3,9 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Generated-contract targets, for the gen-toolbar-spec and gen-title-spec proofs.
-export const TOOLBAR_SWIFT = 'apps/ios/Sources/Editor/GeneratedContracts/ToolbarSpec.swift';
-export const TOOLBAR_KOTLIN = 'apps/android/app/src/main/java/com/futo/notes/ui/ToolbarSpec.kt';
+// Generated-contract targets, for the gen-title-spec proofs.
 export const TITLE_SWIFT = 'apps/ios/Sources/Editor/GeneratedContracts/TitleSpec.swift';
 export const TITLE_KOTLIN = 'apps/android/app/src/main/java/com/futo/notes/ui/TitleSpec.kt';
 

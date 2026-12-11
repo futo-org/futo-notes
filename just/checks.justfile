@@ -33,14 +33,6 @@ coin-check:
 coin-tuner:
   @node scripts/coin-tuner.mjs
 
-# Regenerate the native toolbar specs from packages/editor/src/toolbar.ts.
-toolbar-spec:
-  pnpm exec tsx scripts/gen-toolbar-spec.ts --write
-
-# Fail if a generated native toolbar spec has drifted from the manifest.
-toolbar-spec-check:
-  pnpm exec tsx scripts/gen-toolbar-spec.ts --check
-
 # Regenerate the native title-validation constants from packages/editor/src/filename.ts.
 title-spec:
   pnpm exec tsx scripts/gen-title-spec.ts --write
@@ -56,6 +48,10 @@ check-command-reachability:
 # Fail on a Tauri IPC import outside src/lib/platform/** (see the script for the allowlist).
 check-platform-discipline:
   node scripts/check-platform-discipline.mjs
+
+# Regenerate the desktop editor's WASM payload types (packages/editor/src/wasmPayloads.d.ts) from the Rust types.
+editor-payload-types:
+  FUTO_UPDATE_EDITOR_PAYLOAD_TYPES=1 cargo test -p futo-notes-editor --lib wasm_payload_types_are_current
 
 # Generate TypeScript records from the Rust-owned Tauri sync IPC contract.
 sync-contract:

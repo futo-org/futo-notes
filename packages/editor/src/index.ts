@@ -1,8 +1,3 @@
-// The mobile markdown-toolbar manifest (items/order/icons/visibility) —
-// codegen'd into the native shells (scripts/gen-toolbar-spec.ts); the desktop
-// selection toolbar takes its block buttons from it.
-export * from './toolbar';
-
 // The canonical TypeScript copy of the deterministic note rules
 // (filename/title + tags). These are the SAME rules implemented in Rust
 // (`futo-notes-model`); the conformance harness (tests/conformance/*.json,

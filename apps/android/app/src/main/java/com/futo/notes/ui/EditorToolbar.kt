@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.futo.notes.puppet.puppetSection
 import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.ui.theme.FutoTheme
+import uniffi.futo_notes_ffi.ToolbarItemSpec
 
 /** Toolbar button tap target / nominal icon-slot width — matches iOS. */
 private val BUTTON_SIZE = 44.dp
@@ -71,9 +72,9 @@ private val BUTTON_SIZE = 44.dp
 private val FADE_WIDTH = 10.dp
 
 /**
- * Native Compose rendering of the shared toolbar manifest (ToolbarSpec.kt —
- * GENERATED from packages/editor/src/toolbar.ts, the single source of truth
- * for items/order/labels/visibility across all three apps). The Android
+ * Native Compose rendering of the shared toolbar manifest (ToolbarSpec.kt, read
+ * from Rust's toolbar_manifest.rs, the single source of truth for
+ * items/order/labels/visibility across all three apps). The Android
  * counterpart of iOS's EditorToolbarView: a 44 dp bar of horizontally
  * scrollable button groups with hairline separators, plus a fixed dismiss
  * chevron at the right edge. Docked above the soft keyboard by the editor
@@ -299,9 +300,10 @@ private fun ToolbarButton(
                 .alpha(dim),
             contentAlignment = Alignment.Center,
         ) {
-            if (item.text != null) {
+            val text = item.text
+            if (text != null) {
                 Text(
-                    text = item.text,
+                    text = text,
                     color = if (active) accent else tint,
                     modifier = Modifier.semantics { contentDescription = label },
                 )

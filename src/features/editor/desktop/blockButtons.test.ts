@@ -2,8 +2,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { BlockCommand } from '@futo-notes/editor/wasm-payloads';
 
-import { BLOCK_ITEMS, blockButtons } from './blockButtons';
-import { Engine } from './engine';
+import { blockButtons, blockItems } from './blockButtons';
+import { Engine, toolbarManifest } from './engine';
 import { EditorView } from './view';
 import { loadEngineBuild } from './__test__/loadEngineBuild';
 
@@ -44,8 +44,9 @@ async function viewOn(
 
 const HEADING_2: BlockCommand = { ToggleHeading: 2 };
 
-it('offers Heading 1, 2 and 3 and Quote from the manifest, in its order, without Text', () => {
-  expect(BLOCK_ITEMS.map((item) => item.id)).toEqual([
+it('offers Heading 1, 2 and 3 and Quote from the manifest, in its order, without Text', async () => {
+  await loadEngineBuild();
+  expect(blockItems(await toolbarManifest()).map((item) => item.id)).toEqual([
     'heading-1',
     'heading-2',
     'heading-3',

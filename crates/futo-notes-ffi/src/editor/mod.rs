@@ -38,7 +38,10 @@ mod tags;
 mod toolbar;
 pub use contract::*;
 pub use find::{editor_find_scan, EditorFindReport, EditorFindScanRequest, EditorFindScanResult};
-pub use toolbar::{EditorToolbarCommand, EditorToolbarList, EditorToolbarSnapshot};
+pub use toolbar::{
+    toolbar_dismiss, toolbar_groups, EditorToolbarCommand, EditorToolbarList,
+    EditorToolbarSnapshot, ToolbarItemAction, ToolbarItemSpec,
+};
 mod tables;
 pub use tables::*;
 

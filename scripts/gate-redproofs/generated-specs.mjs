@@ -1,20 +1,9 @@
-// Gate red-proofs for the generated toolbar/title specs and Rust dependency boundaries; listed by ./proofs.mjs.
+// Gate red-proofs for the generated title specs and Rust dependency boundaries; listed by ./proofs.mjs.
 import { spawnSync } from 'node:child_process';
 
-import { seed, TOOLBAR_SWIFT, TOOLBAR_KOTLIN, TITLE_SWIFT, TITLE_KOTLIN } from './seed.mjs';
+import { seed, TITLE_SWIFT, TITLE_KOTLIN } from './seed.mjs';
 
 export const GENERATED_SPECS_PROOFS = [
-  {
-    gate: 'toolbar-spec',
-    id: 'hand-edited-generated-file',
-    seeded: `appended a line to ${TOOLBAR_SWIFT}`,
-    claim: 'a generated native toolbar spec that drifts from the manifest must fail',
-    inject: (wt) => seed.append(wt, TOOLBAR_SWIFT, '\n// redproof sentinel hand edit\n'),
-    expect: [`${TOOLBAR_SWIFT} is STALE`],
-    absent: [`${TOOLBAR_KOTLIN} is STALE`],
-    marker: 'claim',
-    fix: 'scripts/gen-toolbar-spec.ts --check stopped comparing rendered output against the file on disk — M8 (edit sources, not generated files) is unenforced for the toolbar contract.',
-  },
   {
     gate: 'title-spec',
     id: 'hand-edited-generated-file',

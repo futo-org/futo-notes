@@ -2,9 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Native SwiftUI rendering of the shared toolbar manifest
-/// (ToolbarSpec.swift — GENERATED from packages/editor/src/toolbar.ts, the
-/// single source of truth for items/order/labels/visibility across all three
-/// apps): horizontally scrollable button groups with hairline separators, plus
+/// (ToolbarSpec.swift, read from Rust's toolbar_manifest.rs, the single source
+/// of truth for items/order/labels/visibility across all three apps): horizontally scrollable button groups with hairline separators, plus
 /// a fixed dismiss chevron.
 ///
 /// This view owns NO editing behavior: every tap is handed to `perform`,

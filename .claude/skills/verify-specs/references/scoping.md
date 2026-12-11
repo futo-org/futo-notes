@@ -60,7 +60,8 @@ Shared code ships to all three apps; platform-specific dirs narrow it:
 - `src/**` changed → **desktop** (the phones are native apps and do not load
   `src/`).
 - Editor changes (`packages/editor`) → all three, because the note rules and
-  toolbar/title manifests are generated into both native shells.
+  title manifest are generated into both native shells. The toolbar manifest is
+  Rust's (`crates/futo-notes-editor`), read by all three.
 
 ## Sync mesh
 

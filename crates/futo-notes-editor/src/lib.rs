@@ -46,3 +46,5 @@ pub use portable::{
 
 #[cfg(target_arch = "wasm32")]
 mod wasm;
+#[cfg(test)]
+mod wasm_payload_types;
