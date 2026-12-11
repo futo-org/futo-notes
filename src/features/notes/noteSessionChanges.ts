@@ -32,7 +32,6 @@ const fileKeys = new Map<string, string>();
 function fileKey(id: string): string {
   let key = fileKeys.get(id);
   if (key === undefined) {
-    if (fileKeys.size >= 100_000) fileKeys.clear();
     key = collisionKey(id);
     fileKeys.set(id, key);
   }
@@ -49,5 +48,7 @@ export function hasDuplicateNoteTitle(
   const parentFolder = originalId ? idParent(originalId) : (pendingFolder ?? '');
   const checkId = parentFolder ? `${parentFolder}/${leaf}` : leaf;
   const checkKey = collisionKey(checkId);
+  // Forget ids that left the vault, never the ones this scan is about to reuse.
+  if (fileKeys.size > 2 * notes.length + 1000) fileKeys.clear();
   return notes.some((note) => fileKey(note.id) === checkKey && note.id !== originalId);
 }

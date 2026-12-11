@@ -1,4 +1,4 @@
-import { stripForbiddenTitleCharacters, validateTitle } from '$lib/rules';
+import { rulesLoadError, stripForbiddenTitleCharacters, validateTitle } from '$lib/rules';
 import { runWhenPointerIdle } from '$shared/dom/pointerGesture';
 import { resolveLocalizedMessage, type LocalizedMessage } from '$shared/localization';
 import { titleValidationMessage } from './titleValidationMessage';
@@ -48,7 +48,8 @@ export function createNoteTitleController(options: NoteTitleControllerOptions) {
   /** What typing `value` into the title field would do, for the agent's `SetTitle`. */
   function setTitle(value: string): boolean {
     const input = options.getTextarea();
-    if (!input) return false;
+    // Without the rules a title cannot be checked or saved; the field is read-only too.
+    if (!input || rulesLoadError !== null) return false;
     input.value = value;
     applyInput(input);
     return true;

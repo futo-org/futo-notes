@@ -67,6 +67,25 @@ describe('createNotePersistence', () => {
     }
   });
 
+  it('neither checks nor renames an untouched filename with surrounding spaces', async () => {
+    rules.down = true;
+    try {
+      const trip = { originalId: 'Trip ', savedTitle: 'Trip ', title: 'Trip ' };
+      const { save, saveBody, renameNote } = persistence(trip, {
+        hasDuplicateTitle: () => {
+          throw new Error('the note rules are unavailable');
+        },
+      });
+
+      await save();
+
+      expect(saveBody).toHaveBeenCalledOnce();
+      expect(renameNote).not.toHaveBeenCalled();
+    } finally {
+      rules.down = false;
+    }
+  });
+
   it('saves nothing while a note switch is opening the next note', async () => {
     const { save, saveBody, renameNote } = persistence(
       { ...original, title: 'Outgoing' },

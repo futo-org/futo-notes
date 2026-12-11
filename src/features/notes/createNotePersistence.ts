@@ -3,7 +3,7 @@ import { hasFileSystem } from '$lib/platform';
 import { validateTitle } from '$lib/rules';
 import type { LocalizedMessage } from '$shared/localization';
 
-import { normalizeTitleForPersistence } from './noteSessionChanges';
+import { normalizeTitleForPersistence, titleHasUnsavedEdit } from './noteSessionChanges';
 import { titleValidationMessage } from './titleValidationMessage';
 
 interface NotePersistenceState {
@@ -52,12 +52,13 @@ export function createNotePersistence(options: CreateNotePersistenceOptions) {
     if (state.originalId === null) return;
     /* A refused title never takes the body down with it (2026-10-20): the body
      * saves under the note's current name and the title waits, its warning up. */
-    const typed = normalizeTitleForPersistence(state.title);
-    // An unchanged title is not checked: the body saves even when the rules cannot run.
-    const refusal =
-      typed === state.savedTitle ? null : titleSaveRefusal(state.title, options.hasDuplicateTitle);
+    // An untouched title is not checked and not renamed (`Trip .md` stays as it is), so the
+    // body saves even when the rules cannot run.
+    const edited = titleHasUnsavedEdit(state.title, state.savedTitle);
+    const refusal = edited ? titleSaveRefusal(state.title, options.hasDuplicateTitle) : null;
     if (refusal) options.showTitleWarning(refusal);
-    const newTitle = refusal ? state.savedTitle : typed;
+    const newTitle =
+      edited && !refusal ? normalizeTitleForPersistence(state.title) : state.savedTitle;
 
     try {
       // The host names the note: `newTitle`, sanitized, in the folder it holds it in.
