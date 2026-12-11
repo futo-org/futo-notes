@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi, type Mock } from 'vitest';
 import type { Applied } from '@futo-notes/editor/wasm-payloads';
 import { CODE_LANGUAGE_CLASS } from './codeBlockChrome';
 import { EditorView } from './view';
@@ -50,6 +50,62 @@ it('shows the caret after a letter typed over itself, where the engine puts it',
   expect(engine.revision).toBe(0);
   expect(view.selection.range()).toEqual({ start: 2, end: 2 });
   expect(view.selection.ends()).toEqual({ anchor: 2, focus: 2 });
+  view.destroy();
+  engine.free();
+});
+
+async function caretInTte(): Promise<{ view: EditorView; engine: Engine; edited: Mock }> {
+  await loadEngineBuild();
+  const engine = await Engine.restore({ token: 1, source: 'tte', revision: 0, paused: false });
+  const edited = vi.fn();
+  const view = mountView(edited);
+  view.open(engine);
+  view.dom.tabIndex = 0;
+  view.focus();
+  view.selection.selectRange(1, 1);
+  return { view, engine, edited };
+}
+
+function fromComposition(view: EditorView, data: string): InputEvent {
+  const event = new InputEvent('beforeinput', {
+    inputType: 'insertFromComposition',
+    data,
+    isComposing: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  view.dom.dispatchEvent(event);
+  return event;
+}
+
+const compositionEvent = (type: string, data: string): CompositionEvent =>
+  new CompositionEvent(type, { data, bubbles: true });
+
+it('types a dead key’s letter committed with no composition begun, as WebKitGTK sends it', async () => {
+  const { view, engine, edited } = await caretInTte();
+  // Ubuntu 24.04, French AZERTY, IBus: ^ then e reaches the page as these two events alone,
+  // with no compositionstart before them (feedback #141).
+  const commit = fromComposition(view, 'ê');
+  view.dom.dispatchEvent(compositionEvent('compositionend', 'ê'));
+  // The engine typed it; the browser's own insertion was cancelled.
+  expect(commit.defaultPrevented).toBe(true);
+  expect(engine.draftText()).toBe('tête');
+  expect(edited).toHaveBeenCalledOnce();
+  expect(view.selection.ends()).toEqual({ anchor: 2, focus: 2 });
+  view.destroy();
+  engine.free();
+});
+
+it('commits a composition’s letter once, at its end, when it began with compositionstart', async () => {
+  const { view, engine, edited } = await caretInTte();
+  view.dom.dispatchEvent(compositionEvent('compositionstart', ''));
+  view.dom.dispatchEvent(compositionEvent('compositionupdate', '^'));
+  // Inside the composition the browser draws the letter; the engine takes it at the end.
+  expect(fromComposition(view, 'ê').defaultPrevented).toBe(false);
+  expect(edited).not.toHaveBeenCalled();
+  view.dom.dispatchEvent(compositionEvent('compositionend', 'ê'));
+  expect(engine.draftText()).toBe('tête');
+  expect(edited).toHaveBeenCalledOnce();
   view.destroy();
   engine.free();
 });

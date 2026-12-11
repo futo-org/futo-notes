@@ -29,6 +29,10 @@ export class EditorInput {
         return text ? replace(selection, text, 'PairedTyping') : undefined;
       case 'insertReplacementText':
         return replace(view.targetRange(event), text, 'Isolated');
+      // An input method's text committed with no composition begun: WebKitGTK sends a dead
+      // key's letter (^ then e) as this alone under IBus on Ubuntu, no compositionstart first.
+      case 'insertFromComposition':
+        return text ? replace(selection, text, 'CompositionCommit') : undefined;
       case 'insertParagraph':
         return view.run((engine) => engine.paragraphKey(selection, 'Enter'));
       case 'insertLineBreak':
