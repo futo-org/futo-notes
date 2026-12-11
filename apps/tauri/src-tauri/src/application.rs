@@ -250,7 +250,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 app_version: env!("CARGO_PKG_VERSION").to_owned(),
                 platform: "tauri-rust".to_owned(),
                 device_info: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
-                session_id: None,
+                // One id per process, like the JS reporter's per-launch
+                // `sessionId`; a resent report keeps it, so the collector
+                // stores it once.
+                session_id: Some(format!("{:032x}", rand::random::<u128>())),
             },
         );
     }
