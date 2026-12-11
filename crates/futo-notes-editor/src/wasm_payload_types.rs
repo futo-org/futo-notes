@@ -86,9 +86,9 @@ fn export(mut types: specta::TypeCollection) -> String {
 fn written_fields_are_required(ty: &mut specta::datatype::DataType) {
     use specta::datatype::{DataType, Field, Fields};
     fn field(field: &mut Field) {
-        let attributes = format!("{:?}", field.attributes());
-        let skipped_when_empty = attributes.contains("skip_serializing_if");
-        let skipped_when_none = attributes.contains("Option::is_none");
+        let skip = skip_serializing_if(field);
+        let skipped_when_empty = skip.is_some();
+        let skipped_when_none = skip == Some("Option::is_none");
         if field.optional() && !skipped_when_empty {
             field.set_optional(false);
         }
@@ -120,6 +120,28 @@ fn written_fields_are_required(ty: &mut specta::datatype::DataType) {
     }
 }
 
+/// The field's `#[serde(skip_serializing_if = "…")]` predicate, read from the attribute's
+/// structure (never its text, which also holds the doc comments).
+fn skip_serializing_if(field: &specta::datatype::Field) -> Option<&str> {
+    use specta::datatype::{RuntimeLiteral, RuntimeMeta, RuntimeNestedMeta, RuntimeValue};
+    field
+        .attributes()
+        .iter()
+        .filter(|attribute| attribute.path == "serde")
+        .filter_map(|attribute| match &attribute.kind {
+            RuntimeMeta::List(items) => Some(items),
+            _ => None,
+        })
+        .flatten()
+        .find_map(|item| match item {
+            RuntimeNestedMeta::Meta(RuntimeMeta::NameValue {
+                key,
+                value: RuntimeValue::Literal(RuntimeLiteral::Str(predicate)),
+            }) if key == "skip_serializing_if" => Some(predicate.as_str()),
+            _ => None,
+        })
+}
+
 fn path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packages/editor/src/wasmPayloads.d.ts")
 }
@@ -148,6 +170,7 @@ fn only_a_field_skipped_when_none_drops_null() {
     struct Probe {
         #[serde(skip_serializing_if = "Option::is_none")]
         absent_when_none: Option<String>,
+        /// Not `Option::is_none`: this one writes `null`.
         #[serde(skip_serializing_if = "Option::is_some")]
         null_when_none: Option<String>,
         #[serde(default)]
