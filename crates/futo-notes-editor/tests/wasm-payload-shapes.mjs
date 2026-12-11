@@ -8,7 +8,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import process from 'node:process';
 import console from 'node:console';
 import ts from 'typescript';
-const { WasmSession } = await import(pathToFileURL(process.argv[2]).href);
+const { WasmSession, toolbar_manifest } = await import(pathToFileURL(process.argv[2]).href);
 
 const dts = fileURLToPath(
   new URL('../../../packages/editor/src/wasmPayloads.d.ts', import.meta.url),
@@ -170,6 +170,10 @@ shape('Applied[]', words.move_markdown(0n, 4, 7, 13));
 assert.equal(words.draft_text(), 'one  three**two**');
 assert.equal(typeof session.image_claim(), 'bigint');
 
+// The desktop toolbar's Heading and Quote buttons come from this export alone.
+assert.equal(typeof toolbar_manifest, 'function', 'the engine exports toolbar_manifest');
+const manifest = shape('ToolbarManifest', toolbar_manifest());
+assert.ok(manifest.groups.flat().some((item) => item.id === 'heading-1'));
 const toolbar = new WasmSession(10n, '## a\n> b\n\n| x |\n| --- |', 0n);
 toolbar.select_with_affinity(0n, 0, 1, '"Forward"');
 assert.equal(shape('ToolbarState', toolbar.toolbar_state()).heading, 2);

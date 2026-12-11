@@ -267,7 +267,7 @@ export type HostAck = {
 	accepted: Revision,
 	paused: boolean,
 	error: HostError | null,
-	relink?: RelinkOffer | null,
+	relink?: RelinkOffer,
 };
 
 export type HostError = {

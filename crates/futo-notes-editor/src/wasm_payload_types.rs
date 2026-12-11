@@ -88,6 +88,12 @@ fn written_fields_are_required(ty: &mut specta::datatype::DataType) {
             field.set_optional(false);
         }
         if let Some(ty) = field.ty_mut() {
+            // Every skipped field is an `Option` skipped when `None`: absent, never `null`.
+            if skipped_when_empty {
+                if let DataType::Nullable(inner) = ty {
+                    *ty = (**inner).clone();
+                }
+            }
             written_fields_are_required(ty);
         }
     }
@@ -120,7 +126,10 @@ fn wasm_payload_types_are_current() {
         std::fs::write(path(), generated).expect("write wasmPayloads.d.ts");
         return;
     }
-    let current = std::fs::read_to_string(path()).unwrap_or_default();
+    // A Windows checkout may hold the file with CRLF endings.
+    let current = std::fs::read_to_string(path())
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
     assert!(
         current == generated,
         "{} is stale; run `just editor-payload-types`",
