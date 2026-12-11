@@ -10,9 +10,8 @@ const UPDATE_ENV: &str = "FUTO_UPDATE_EDITOR_PAYLOAD_TYPES";
 
 fn render() -> String {
     use specta::TypeCollection;
-    use specta_typescript::{BigIntExportBehavior, Typescript};
 
-    let mut types = TypeCollection::default()
+    let types = TypeCollection::default()
         .register::<Affinity>()
         .register::<Applied>()
         .register::<AtomDescription>()
@@ -56,6 +55,11 @@ fn render() -> String {
         .register::<ViewChange>()
         .register::<WikilinkCandidate>()
         .register::<WikilinkCompletion>();
+    export(types)
+}
+
+fn export(mut types: specta::TypeCollection) -> String {
+    use specta_typescript::{BigIntExportBehavior, Typescript};
 
     // Payloads leave Rust: describe what serializing them writes. specta-serde marks a
     // `#[serde(default)]` field optional (it may be absent when read back), but serializing
@@ -82,14 +86,15 @@ fn render() -> String {
 fn written_fields_are_required(ty: &mut specta::datatype::DataType) {
     use specta::datatype::{DataType, Field, Fields};
     fn field(field: &mut Field) {
-        let skipped_when_empty =
-            format!("{:?}", field.attributes()).contains("skip_serializing_if");
+        let attributes = format!("{:?}", field.attributes());
+        let skipped_when_empty = attributes.contains("skip_serializing_if");
+        let skipped_when_none = attributes.contains("Option::is_none");
         if field.optional() && !skipped_when_empty {
             field.set_optional(false);
         }
         if let Some(ty) = field.ty_mut() {
-            // Every skipped field is an `Option` skipped when `None`: absent, never `null`.
-            if skipped_when_empty {
+            // An `Option` skipped when `None` is absent, never `null`.
+            if skipped_when_none {
                 if let DataType::Nullable(inner) = ty {
                     *ty = (**inner).clone();
                 }
@@ -134,5 +139,31 @@ fn wasm_payload_types_are_current() {
         current == generated,
         "{} is stale; run `just editor-payload-types`",
         path().display()
+    );
+}
+
+#[test]
+fn only_a_field_skipped_when_none_drops_null() {
+    #[derive(serde::Serialize, specta::Type)]
+    struct Probe {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        absent_when_none: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_some")]
+        null_when_none: Option<String>,
+        #[serde(default)]
+        always_written: Option<String>,
+    }
+    let generated = export(specta::TypeCollection::default().register::<Probe>());
+    assert!(
+        generated.contains("absent_when_none?: string,"),
+        "{generated}"
+    );
+    assert!(
+        generated.contains("null_when_none?: string | null,"),
+        "{generated}"
+    );
+    assert!(
+        generated.contains("always_written: string | null,"),
+        "{generated}"
     );
 }
