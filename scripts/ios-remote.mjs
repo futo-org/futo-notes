@@ -8,6 +8,7 @@ import { tmpdir, userInfo } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shQuote } from './remote-test/remote-env.mjs';
+import { checkViewer, runPreview } from './ios-remote/preview.mjs';
 import { snapshotSource } from './ios-remote/snapshot.mjs';
 import {
   bootstrapScript,
@@ -36,9 +37,16 @@ Mac prerequisites: noninteractive SSH, Xcode/runtime, xcodegen, Python 3, Git, p
 Tests claim a pooled simulator for the dedicated worktree and release it after real process exit.
 `;
 
-export function parseIosRemoteArgs(args, env = process.env) {
+const PREVIEW_HELP = `just ios-preview [--host H] [--user U] [--repo PATH] [--headless]
+Build and open a preview of this checkout on a claimed Mac simulator.
+Set --host or FUTO_IOS_REMOTE_HOST to your Mac's SSH hostname.
+Use --headless to print the stream URL and Puppet command without opening a window.
+Stop with Ctrl+C or close the simulator window.
+`;
+
+export function parseIosRemoteArgs(args, env = process.env, preview = false) {
   const options = {
-    host: env.FUTO_IOS_REMOTE_HOST || 'justins-macbook-pro',
+    host: env.FUTO_IOS_REMOTE_HOST || (preview ? '' : 'justins-macbook-pro'),
     user: env.FUTO_IOS_REMOTE_USER || userInfo().username,
     repo: env.FUTO_IOS_REMOTE_REPO || '$HOME/Developer/futo-notes/futo-notes',
   };
@@ -46,6 +54,10 @@ export function parseIosRemoteArgs(args, env = process.env) {
   for (; index < args.length && args[index].startsWith('-'); index++) {
     const flag = args[index];
     if (flag === '--help' || flag === '-h') return { help: true };
+    if (preview && flag === '--headless') {
+      options.headless = true;
+      continue;
+    }
     if (
       !['--host', '--user', '--repo'].includes(flag) ||
       !args[index + 1] ||
@@ -54,9 +66,13 @@ export function parseIosRemoteArgs(args, env = process.env) {
       throw new Error(`Invalid option: ${flag}`);
     options[flag.slice(2)] = args[++index];
   }
-  options.recipe = args[index];
+  if (preview && !options.host)
+    throw new Error('Set FUTO_IOS_REMOTE_HOST or pass --host for your Mac');
+  if (preview && index !== args.length) throw new Error(PREVIEW_HELP);
+  options.recipe = preview ? 'ios-preview' : args[index];
   options.recipeArgs = args.slice(index + 1);
-  if (!ALLOWED.has(options.recipe)) throw new Error(`Choose a native iOS recipe. ${HELP}`);
+  if (!preview && !ALLOWED.has(options.recipe))
+    throw new Error(`Choose a native iOS recipe. ${HELP}`);
   if (
     !/^[a-zA-Z0-9][a-zA-Z0-9.:-]*$/.test(options.host) ||
     !/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(options.user)
@@ -76,17 +92,19 @@ function checked(command, args, options) {
   return result;
 }
 
-export function main(args = process.argv.slice(2)) {
+export async function main(args = process.argv.slice(2)) {
   let scratch;
   let remote;
   let sshArgs;
   let runStarted = false;
+  const preview = args[0] === '--preview';
   try {
-    const options = parseIosRemoteArgs(args);
+    const options = parseIosRemoteArgs(preview ? args.slice(1) : args, process.env, preview);
     if (options.help) {
-      console.log(HELP);
+      console.log(preview ? PREVIEW_HELP : HELP);
       return 0;
     }
+    if (preview && !options.headless) checkViewer();
     const pin = readFileSync(path.join(ROOT, '.nvmrc'), 'utf8').trim().replace(/^v/, '');
     sshArgs = [
       '-T',
@@ -149,27 +167,40 @@ export function main(args = process.argv.slice(2)) {
     console.log(
       `[ios-remote] host=${options.host} sha=${source.sha} snapshot=${source.digest} worktree=${remote.remoteDir} recipe=${options.recipe}`,
     );
-    const command = `bash -s -- ${[options.recipe, ...options.recipeArgs].map(shQuote).join(' ')}`;
-    runStarted = true;
-    const result = spawnSync('ssh', [...sshArgs, command], {
-      input: bootstrapScript({
-        ...options,
-        ...source,
-        ...remote,
+    const recipe = [options.recipe, ...options.recipeArgs].map(shQuote).join(' ');
+    const bootstrap = bootstrapScript({
+      ...options,
+      ...source,
+      ...remote,
+      pin,
+      minFreeGiB: process.env.FUTO_IOS_MIN_FREE_GIB || '2',
+      forwarded: Object.fromEntries(
+        [
+          'FUTO_IOS_FFI_PROFILE',
+          'FUTO_IOS_TEST_DIAGNOSTICS',
+          'IOS_STORY_FILTER',
+          'IOS_TEXT_INPUT',
+          'IOS_STORY_NO_RESTART',
+        ]
+          .filter((key) => process.env[key] !== undefined)
+          .map((key) => [key, process.env[key]]),
+      ),
+    });
+    if (preview)
+      return await runPreview({
+        root: ROOT,
+        sshArgs,
+        remote,
         pin,
-        minFreeGiB: process.env.FUTO_IOS_MIN_FREE_GIB || '2',
-        forwarded: Object.fromEntries(
-          [
-            'FUTO_IOS_FFI_PROFILE',
-            'FUTO_IOS_TEST_DIAGNOSTICS',
-            'IOS_STORY_FILTER',
-            'IOS_TEXT_INPUT',
-            'IOS_STORY_NO_RESTART',
-          ]
-            .filter((key) => process.env[key] !== undefined)
-            .map((key) => [key, process.env[key]]),
-        ),
-      }),
+        headless: options.headless,
+        onStarted: () => {
+          runStarted = true;
+        },
+        command: `bash -c ${shQuote(bootstrap)} bash ${recipe}`,
+      });
+    runStarted = true;
+    const result = spawnSync('ssh', [...sshArgs, `bash -s -- ${recipe}`], {
+      input: bootstrap,
       stdio: ['pipe', 'inherit', 'inherit'],
     });
     const code = result.status ?? 1;
@@ -178,7 +209,7 @@ export function main(args = process.argv.slice(2)) {
     );
     return code;
   } catch (error) {
-    console.error(`ios-remote: ${error.message}`);
+    console.error(`${preview ? 'ios-preview' : 'ios-remote'}: ${error.message}`);
     return error.exitCode ?? 2;
   } finally {
     if (remote && !runStarted) {
@@ -191,4 +222,4 @@ export function main(args = process.argv.slice(2)) {
     if (scratch) rmSync(scratch, { recursive: true, force: true });
   }
 }
-if (import.meta.main) process.exitCode = main();
+if (import.meta.main) process.exitCode = await main();

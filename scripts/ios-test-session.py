@@ -16,10 +16,13 @@ import subprocess
 import sys
 import time
 
-USAGE = "ios-test-session.py -- <command> [args...] | --status | --clear-stale | --help"
+USAGE = "ios-test-session.py [--preview] -- <command> [args...] | --status | --clear-stale | --help"
 
 
 def main(args):
+    preview = args[:1] == ["--preview"]
+    if preview:
+        args = args[1:]
     option = args[0] if len(args) == 1 else None
     if option == "--help":
         print(USAGE)
@@ -128,7 +131,8 @@ def main(args):
             nonlocal stop_deadline
             forward(sig)
             if stop_deadline is None:
-                stop_deadline = time.monotonic() + 10
+                # Preview stop includes shutting down and releasing its claimed simulator.
+                stop_deadline = time.monotonic() + (45 if preview else 10)
 
         def force_stop_if_needed():
             if stop_deadline is not None and time.monotonic() >= stop_deadline:

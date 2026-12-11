@@ -1,4 +1,33 @@
-# Native iOS checks from Linux
+# Native iOS previews and checks from Linux
+
+## Live simulator window
+
+On the Mac, set up Xcode, an iOS simulator runtime, the repo dependencies, and SSH.
+Use its Tailscale hostname or any SSH hostname reachable from Linux. On Linux,
+the window uses Python with PySide6 Qt WebEngine. The Mac runs
+`serve-sim` from the workspace lockfile.
+
+```bash
+FUTO_IOS_REMOTE_HOST=my-macbook just ios-preview
+```
+
+`--host` also works. Set `FUTO_IOS_REMOTE_USER` or `FUTO_IOS_REMOTE_REPO` when
+your Mac username or checkout path differs from the defaults in `just ios-remote --help`.
+Preview startup requires an explicit host. Use `--headless` for a loopback stream URL
+without opening a Qt window.
+
+Once the app answers, the preview prints a `just puppet look` command with
+`FUTO_PUPPET_TARGET=ios` and `FUTO_PUPPET_SESSION`. Use those values with the normal
+Puppet commands from the same Linux checkout. Requests execute on the Mac's claimed
+simulator. `just puppet screenshot` returns a PNG path on Linux.
+
+The preview holds the Mac worktree lock and simulator claim. Close the window or
+press Ctrl+C in its terminal to close the tunnel, shut down the simulator, and
+release the claim. To preview newer source, stop the session and start the command
+again. The remote checkout and build caches are reused. On Xcode 27, if Puppet
+can read the screen but physical taps fail, see [the DeviceHub note](../.claude/skills/verify/references/ios.md#known-gotchas).
+
+## Native checks
 
 Use `just ios-remote` to run current source on a Mac without manually creating a checkout,
 copying changed files, or constructing Xcode filters:

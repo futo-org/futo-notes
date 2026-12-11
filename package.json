@@ -86,6 +86,7 @@
     "prettier": "^3.10.0",
     "prettier-plugin-svelte": "^4.1.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "serve-sim": "0.1.49",
     "sharp": "^0.35.5",
     "svelte-check": "4.7.8",
     "tailwindcss": "^4.3.5",
