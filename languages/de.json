@@ -209,13 +209,11 @@
         "downloadingProgress": "Wird heruntergeladen… {percent} %",
         "restarting": "Wird neu gestartet…",
         "updateAndRestart": "Aktualisieren & neu starten",
-        "restartNow": "Jetzt neu starten, um abzuschließen",
         "retryVersion": "Update erneut versuchen – v{currentVersion} → v{newVersion}",
         "checkForUpdates": "Nach Updates suchen",
         "latestVersion": "Du verwendest die neueste Version (v{version}).",
         "versionTransition": "Von v{currentVersion} auf v{newVersion}",
         "pleaseWait": "Bitte warten – die App startet automatisch neu.",
-        "installedRestart": "Update installiert. Starte neu, um abzuschließen.",
         "currentVersion": "Aktuell läuft v{version}.",
         "failed": "Update fehlgeschlagen"
       },
