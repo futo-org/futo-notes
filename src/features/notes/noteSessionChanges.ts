@@ -25,8 +25,19 @@ export function editorHasUnseenChanges(params: {
 }
 
 /* Ids compared as the file system and the store's `collision_key` do: a case
- * or Unicode-normalization variant names the same file on macOS and Windows. */
-const fileKey = collisionKey;
+ * or Unicode-normalization variant names the same file on macOS and Windows.
+ * The title field checks every keystroke against the whole vault, so each note's
+ * key is computed once and remembered. */
+const fileKeys = new Map<string, string>();
+function fileKey(id: string): string {
+  let key = fileKeys.get(id);
+  if (key === undefined) {
+    if (fileKeys.size >= 100_000) fileKeys.clear();
+    key = collisionKey(id);
+    fileKeys.set(id, key);
+  }
+  return key;
+}
 
 export function hasDuplicateNoteTitle(
   checkTitle: string,
@@ -37,6 +48,6 @@ export function hasDuplicateNoteTitle(
   const leaf = sanitizeFilename(normalizeTitleForPersistence(checkTitle));
   const parentFolder = originalId ? idParent(originalId) : (pendingFolder ?? '');
   const checkId = parentFolder ? `${parentFolder}/${leaf}` : leaf;
-  const checkKey = fileKey(checkId);
+  const checkKey = collisionKey(checkId);
   return notes.some((note) => fileKey(note.id) === checkKey && note.id !== originalId);
 }

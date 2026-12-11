@@ -52,9 +52,12 @@ export function createNotePersistence(options: CreateNotePersistenceOptions) {
     if (state.originalId === null) return;
     /* A refused title never takes the body down with it (2026-10-20): the body
      * saves under the note's current name and the title waits, its warning up. */
-    const refusal = titleSaveRefusal(state.title, options.hasDuplicateTitle);
+    const typed = normalizeTitleForPersistence(state.title);
+    // An unchanged title is not checked: the body saves even when the rules cannot run.
+    const refusal =
+      typed === state.savedTitle ? null : titleSaveRefusal(state.title, options.hasDuplicateTitle);
     if (refusal) options.showTitleWarning(refusal);
-    const newTitle = refusal ? state.savedTitle : normalizeTitleForPersistence(state.title);
+    const newTitle = refusal ? state.savedTitle : typed;
 
     try {
       // The host names the note: `newTitle`, sanitized, in the folder it holds it in.

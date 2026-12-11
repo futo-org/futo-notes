@@ -12,7 +12,7 @@
     "dev": "node scripts/build-editor-wasm.mjs && vite",
     "build": "node scripts/build-editor-wasm.mjs && tsc && vite build",
     "lint": "eslint src packages/editor/src tests",
-    "check:svelte": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "check:svelte": "node scripts/build-editor-wasm.mjs && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "format": "node scripts/format.mjs --write",
     "format:check": "node scripts/format.mjs",
     "lint:platform": "! git grep -n -E \"platform/(electron|capacitor)|isElectron|isCapacitor\" -- src ':(exclude)src/lib/platform/**' ':(exclude)src/**/__mocks__/**' ':(exclude)src/**/*.test.ts'",

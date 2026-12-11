@@ -49,6 +49,10 @@
       "fn": "isValidTagName",
       "cases": [
         {
+          "input": "\ufeffwork",
+          "expected": false
+        },
+        {
           "input": "recipes",
           "expected": true
         },
@@ -101,6 +105,14 @@
         {
           "input": "Whale",
           "expected": "whale"
+        },
+        {
+          "input": "\ufeff#work",
+          "expected": "\ufeff#work"
+        },
+        {
+          "input": "foo\u0085bar",
+          "expected": "foo_bar"
         },
         {
           "input": "dog problems",
