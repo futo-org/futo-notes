@@ -67,6 +67,16 @@ describe('createNotePersistence', () => {
     }
   });
 
+  it('renames a name of only spaces to the fallback title typed over it', async () => {
+    const blank = { originalId: ' ', savedTitle: ' ', title: 'Untitled' };
+    const { save, saveBody, renameNote } = persistence(blank);
+
+    await save();
+
+    expect(renameNote).toHaveBeenCalledExactlyOnceWith('Untitled');
+    expect(saveBody).not.toHaveBeenCalled();
+  });
+
   it('neither checks nor renames an untouched filename with surrounding spaces', async () => {
     rules.down = true;
     try {

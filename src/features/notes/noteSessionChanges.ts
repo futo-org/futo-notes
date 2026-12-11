@@ -8,6 +8,9 @@ export function normalizeTitleForPersistence(title: string): string {
 
 /** Whether `title` holds an edit `savedTitle` lacks; whitespace a save trims is not one. */
 export function titleHasUnsavedEdit(title: string, savedTitle: string): boolean {
+  // A name of only spaces (` .md`) is kept as it is, so any typed title edits it, even the
+  // fallback's own name: comparing both through the fallback would call them equal.
+  if (savedTitle.trim() === '') return title.trim() !== '';
   return normalizeTitleForPersistence(title) !== normalizeTitleForPersistence(savedTitle);
 }
 
