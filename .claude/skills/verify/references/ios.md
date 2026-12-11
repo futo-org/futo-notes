@@ -29,7 +29,8 @@ for text-size and layout checks. Do not bypass `apps/ios/run.sh` with raw `xcode
 builds fail keychain reads with `errSecMissingEntitlement (-34018)`. If a build behaves strangely
 after a `project.yml` or Info.plist change, `rm -rf apps/ios/.build`. A connected iPhone (Debug,
 `com.futo.notes.dev`): `just ios-native-device [--device <name-or-udid>]`; `just
-build-ios-native-device` makes that signed build with no device. Builds refuse below 20 GiB free
+build-ios-native-device` makes that signed build with no device. Over SSH they sign only on a Mac with the
+signing keychain set up (`apps/ios/README.md`); otherwise codesign fails `errSecInternalComponent`. Builds refuse below 20 GiB free
 when the profile's simulator library is cold, 2 GiB otherwise; a positive `FUTO_IOS_MIN_FREE_GIB`
 replaces that, and a `target/` cloned with `just qa-clone-target` counts as warm even when cargo
 recompiles it.

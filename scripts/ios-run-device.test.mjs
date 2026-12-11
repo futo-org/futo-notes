@@ -35,6 +35,10 @@ describe('apps/ios/run-device.sh', () => {
     fs.mkdirSync(path.join(root, 'scripts'));
     fs.mkdirSync(path.join(root, 'bin'));
     fs.copyFileSync(SCRIPT, path.join(root, 'apps/ios/run-device.sh'));
+    fs.copyFileSync(
+      path.join(path.dirname(SCRIPT), 'signing-keychain.sh'),
+      path.join(root, 'apps/ios/signing-keychain.sh'),
+    );
     const fake = (body) => `#!/bin/bash\necho "$(basename "$0") $*" >> "$LOG"\n${body}\n`;
     fs.writeFileSync(path.join(root, 'scripts/build-rust-ios.sh'), fake(''));
     const tools = {
@@ -43,6 +47,7 @@ describe('apps/ios/run-device.sh', () => {
       xcodebuild: `mkdir -p ${APP} && printf '%s' '${PLIST}' > ${APP}/Info.plist`,
       xcodegen: '',
       xcrun: '',
+      security: '',
     };
     for (const [tool, body] of Object.entries(tools))
       fs.writeFileSync(path.join(root, 'bin', tool), fake(body), { mode: 0o755 });
@@ -54,6 +59,7 @@ describe('apps/ios/run-device.sh', () => {
       encoding: 'utf8',
       env: {
         PATH: `${path.join(root, 'bin')}:${process.env.PATH}`,
+        HOME: root,
         LOG: log,
         ...env,
       },
@@ -74,6 +80,38 @@ describe('apps/ios/run-device.sh', () => {
       `xcrun devicectl device install app --device UDID-auto ${APP}`,
       'xcrun devicectl device process launch --device UDID-auto com.futo.notes.dev',
     ]);
+  });
+
+  it('signs from the dedicated keychain when this Mac has one, so a build over SSH can sign', () => {
+    const keychain = path.join(root, 'Library/Keychains/futo-dev-signing.keychain-db');
+    fs.mkdirSync(path.dirname(keychain), { recursive: true });
+    fs.writeFileSync(keychain, '');
+    fs.mkdirSync(path.join(root, '.config/futo-notes'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.config/futo-notes/dev-signing-keychain.pass'), 'PW\n');
+    const { status, stderr, commands } = run(['--build-only']);
+    expect(status, stderr).toBe(0);
+    expect(commands).toEqual([
+      'node scripts/ios-signing-team.mjs',
+      `security unlock-keychain -p PW ${keychain}`,
+      'build-rust-ios.sh ',
+      'xcodegen generate',
+      XCODEBUILD.replace(
+        ' -allowProvisioningUpdates',
+        ` OTHER_CODE_SIGN_FLAGS=--keychain "${keychain}" -allowProvisioningUpdates`,
+      ),
+    ]);
+  });
+
+  it.each([
+    ['Library/Keychains/futo-dev-signing.keychain-db'],
+    ['.config/futo-notes/dev-signing-keychain.pass'],
+  ])('signs from the login keychain as before when only %s exists', (only) => {
+    fs.mkdirSync(path.dirname(path.join(root, only)), { recursive: true });
+    fs.writeFileSync(path.join(root, only), '');
+    const { status, stderr, commands } = run(['--build-only']);
+    expect(status, stderr).toBe(0);
+    expect(commands).toContain(XCODEBUILD);
+    expect(commands.some((c) => c.startsWith('security'))).toBe(false);
   });
 
   it('--device names the install target, as FUTO_IOS_DEVICE does', () => {
