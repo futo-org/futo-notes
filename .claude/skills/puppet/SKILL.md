@@ -19,6 +19,10 @@ already running. A phone target claims this worktree's pooled device on its firs
 can take minutes). "The app answered nothing" means it is not running: launch it with the command
 that answer prints.
 
+For an iPhone preview on Linux, use the `just puppet look` command printed by the active
+`just ios-preview` session. Keep its `FUTO_PUPPET_SESSION` setting for every command in
+that session. See [remote iOS previews](../../../docs/remote-ios-testing.md#live-simulator-window).
+
 ## Use it the way a person does
 
 Every step must be one a person could take **from the screen as it is now**. Verbs that act on

@@ -41,6 +41,11 @@ What the verbs cannot reach (iOS's own menus, hold-then-drag, system sheets):
 [ios/native-chrome.md](ios/native-chrome.md). Seeding, saved content, preferences and sync:
 [ios-data-and-sync.md](ios-data-and-sync.md).
 
+## Preview from Linux
+
+Use [`just ios-preview`](../../../../docs/remote-ios-testing.md#live-simulator-window) to build
+on your Mac, open the simulator window locally, and get a Puppet command for that simulator.
+
 ## Recover a parked software keyboard
 
 Keyboard keys listed off-screen with no software keyboard means the boot-attached hardware
