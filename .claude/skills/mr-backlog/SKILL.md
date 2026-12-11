@@ -64,7 +64,7 @@ first (M21). One closing a gap needs evidence a tool exercised the thing.
 
 Own MRs: one worktree per MR (`just wt new`), small per-concern commits naming the finding, push
 `--force-with-lease`; bigger fix sets go to a fixer subagent. Generated files
-(`ToolbarSpec.*`, `TitleSpec.*`, bindings): take either side and regenerate, never hand-merge (M8).
+(`ToolbarSpec.*`, bindings): take either side and regenerate, never hand-merge (M8).
 AGENTS.md or spec prose: taking "ours" silently reverts corrections that landed while the branch
 sat; diff main since the merge base and hand-carry each change.
 
@@ -89,7 +89,7 @@ first. Stacked MRs only; against main it fires for every merely-behind MR.
 
 Per MR: re-check `detailed_merge_status` (it flips to `checking` briefly after main moves: poll);
 run the **whole** gate in its worktree on the current head, `just check` (a subset like
-`check:arch-gate:portable` omits `title-spec-check`; hand-picked gates are how
+`check:arch-gate:portable` omits `check:sync-contract`; hand-picked gates are how
 a branch is called green and then reddens main). An MR pipeline runs only the short checks (unit tests,
 and the Rust and catalog suites when touched), so this is the only check of everything else before
 merging. Merge, re-fetch main, re-verify the next. Finally `just check` on merged main and

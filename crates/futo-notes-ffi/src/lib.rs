@@ -38,11 +38,11 @@ pub use license::{
 };
 pub use localization::{localization_maximize_language_tag, localization_plural_category};
 pub use notes::{
-    extract_tags, extract_wikilinks, image_extensions, make_id, make_preview, make_rich_preview,
-    sanitize_title, split_id, validate_title, vault_image_path, FlushDisposition, FlushDraftResult,
-    MergedDraftResult, NoteBootstrap, NoteError, NoteIdParts, NoteMetadata, NoteMutation,
-    NoteSnapshot, NoteSortKey, NoteSortOrder, NoteStore, SearchHit, SortDirection, TitleIssue,
-    UpsertedNote,
+    extract_tags, extract_wikilinks, forbidden_title_characters, image_extensions, make_id,
+    make_preview, make_rich_preview, max_title_length, sanitize_title, split_id, validate_title,
+    vault_image_path, FlushDisposition, FlushDraftResult, MergedDraftResult, NoteBootstrap,
+    NoteError, NoteIdParts, NoteMetadata, NoteMutation, NoteSnapshot, NoteSortKey, NoteSortOrder,
+    NoteStore, SearchHit, SortDirection, TitleIssue, UpsertedNote,
 };
 pub use sync::{
     classify_open_note, hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri,

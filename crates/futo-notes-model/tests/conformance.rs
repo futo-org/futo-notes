@@ -1,19 +1,13 @@
-//! Rust side of the cross-language conformance harness.
+//! The note rules' hand-reviewed goldens.
 //!
-//! Reads the SAME hand-reviewed golden fixtures the TypeScript implementation
-//! is pinned to (`tests/conformance/{filename,tags,image,preview}.json`) and
-//! asserts `futo-notes-model` reproduces every expected output bit-for-bit. If
-//! a rule drifts in Rust this test goes red; if it drifts in TS, the Vitest test
-//! (`packages/editor/src/conformance.test.ts`) goes red. Rule drift therefore
-//! cannot land silently in either language.
-//!
-//! The goldens pin *reviewed examples*. The much larger generated corpus in
-//! `tests/conformance/title-rules-differential.mjs` asks both languages the same
-//! questions through the SAME op dispatcher this file uses (`tests/support/
-//! rule_ops.rs`) and fails on any disagreement. See `tests/conformance/README.md`.
+//! Reads the reviewed fixtures (`tests/conformance/{filename,tags,image,preview,
+//! wikilinks-*}.json`) and asserts `futo-notes-model` reproduces every expected
+//! output bit-for-bit. These rules exist once, in Rust: the desktop page runs
+//! them as wasm (`crates/futo-notes-rules-wasm`), the phones through UniFFI.
+//! See `tests/conformance/README.md`.
 
-// `run_op` + helpers, shared with examples/title_rule_oracle.rs. Also brings
-// `futo_notes_model as model` and `serde_json::Value` into scope.
+// `run_op` + helpers. Also brings `futo_notes_model as model` and
+// `serde_json::Value` into scope.
 include!("support/rule_ops.rs");
 
 fn load(name: &str) -> Value {

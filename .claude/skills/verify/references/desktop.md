@@ -23,7 +23,8 @@ a vault-safety check written that way reports a false all-clear. Use `touch -t <
 ## Web (CSS/markdown-only fast path)
 
 Only for changes that behave identically with platform stubs. `pnpm run dev -- --port N` does NOT
-work (pnpm hands vite the literal `--`); use `pnpm exec vite --port $WEB_VITE_PORT --strictPort`.
+work (pnpm hands vite the literal `--`); use `node scripts/build-editor-wasm.mjs && pnpm exec vite
+--port $WEB_VITE_PORT --strictPort` (bare vite skips generating the editor and note-rules wasm).
 `agent-browser` drives it (run it with no args for its commands).
 
 Behind a preview service that proxies a host IP, start `just web-diagnostic --host 0.0.0.0

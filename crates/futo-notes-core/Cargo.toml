@@ -36,8 +36,7 @@ hex = "0.4"
 base64 = "0.23"
 thiserror = "2"
 time = "0.3"
-unicode-normalization = "0.1.25"
-caseless = "0.2.2"
+futo-notes-model = { path = "../futo-notes-model" }
 # Parallel parked-backup recovery scan across sibling directories.
 rayon = "1"
 # Whether a case variant of a note name is the same file on this volume.
@@ -48,6 +47,7 @@ rustix = { version = "1", features = ["fs"] }
 
 [dev-dependencies]
 tempfile = "3"
+futo-notes-model = { path = "../futo-notes-model", features = ["test-strategies"] }
 # Only in-process properties are needed; keep fork/timeout support disabled.
 proptest = { version = "1.11.0", default-features = false, features = [
   "std",

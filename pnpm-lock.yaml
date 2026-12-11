@@ -361,10 +361,6 @@ importers:
         version: 2.13.0
 
   packages/editor:
-    dependencies:
-      unicode-case-folding:
-        specifier: 1.1.0
-        version: 1.1.0
     devDependencies:
       vitest:
         specifier: ^5.1.0
@@ -2060,9 +2056,6 @@ packages:
   undici@8.12.3:
     resolution: {integrity: sha512-+fdndUTwBP86cVjihTp21hZHo7d6oj1c/47XPA3lL8mM0XHs+C4EkcjmgRsFnFk2f/UONGDy9ItBItmXsLOQHw==}
     engines: {node: '>=22.19.0'}
-
-  unicode-case-folding@1.1.0:
-    resolution: {integrity: sha512-5a1CoA7c1kNrONiWezBUFqZxCpR8XOqWUe5NKLRFPYs9DiJTQZKo6awR+eQ3ie1S7hOfuao3jZhmQP9jCIw6mg==}
 
   uqr@0.1.3:
     resolution: {integrity: sha512-0rjE8iEJe4YmT9TOhwsZtqCMRLc5DXZUI2UEYUUg63ikBkqqE5EYWaI0etFe/5KUcmcYwLih2RND1kq+hrUJXA==}
@@ -3793,8 +3786,6 @@ snapshots:
     optional: true
 
   undici@8.12.3: {}
-
-  unicode-case-folding@1.1.0: {}
 
   uqr@0.1.3: {}
 

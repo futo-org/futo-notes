@@ -15,6 +15,7 @@ verify-run +args:
 
 # Lint the TypeScript/Svelte sources with ESLint.
 lint:
+  node scripts/build-editor-wasm.mjs
   pnpm run lint
 
 # Format the TypeScript/Svelte/JSON sources with Prettier.
@@ -65,7 +66,7 @@ lint-swift:
   echo "==> swift-format from $(xcrun swift --version 2>&1 | head -1): ${#files[@]} files"
   xcrun swift-format lint --strict --configuration apps/ios/.swift-format "${files[@]}"
 
-# Fail fast in a fresh worktree instead of dying deep inside title-spec-check.
+# Fail fast in a fresh worktree instead of dying deep inside a check.
 _require-node-modules:
   @[ -d node_modules ] || { echo "No node_modules in this worktree — run: just install" >&2; exit 1; }
 

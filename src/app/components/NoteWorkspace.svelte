@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rulesLoadError } from '$lib/rules';
   import { listenForFocusChange } from '$shared/dom/listenForFocusChange';
   import DesktopEditor from '$features/editor/desktop/DesktopEditor.svelte';
   import FindPanel from '$features/editor/desktop/FindPanel.svelte';
@@ -232,7 +233,7 @@
       rows="1"
       spellcheck="false"
       placeholder={localizedText('notes.untitledPlaceholder')}
-      readonly={vaultAvailability.unavailable}
+      readonly={vaultAvailability.unavailable || rulesLoadError !== null}
       oninput={session.handleTitleInput}
       onkeydown={session.handleTitleKeydown}
       {@attach (title) =>

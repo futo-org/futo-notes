@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { imageMimeForExtension } from './images';
-import { IMAGE_EXTENSIONS } from '@futo-notes/editor';
+import { IMAGE_EXTENSIONS } from '$lib/rules';
 
 describe('imageMimeForExtension', () => {
   const cases: Array<[string, string]> = [

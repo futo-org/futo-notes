@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { MAX_TITLE_LENGTH } from '@futo-notes/editor';
+import { MAX_TITLE_LENGTH } from '$lib/rules';
 import { SYNC_WRITE_TTL_MS } from '$lib/platform/writeSuppression';
 import {
   APP_DATA_FOLDER_REFUSED_OPENING,

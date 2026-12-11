@@ -120,13 +120,6 @@ export function appGlobs(root) {
   return out;
 }
 
-/** The differential's inputs must all resolve, or a skipped input could hide a rule change. */
-export function strictClosure(root, entry) {
-  const closure = importClosure(root, entry);
-  if (closure.includes(UNRESOLVED)) throw new Error(`${entry}: an import resolves to no file`);
-  return closure;
-}
-
 function* walk(dir, keep) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'target' || entry.name === 'node_modules') continue;

@@ -54,6 +54,22 @@ pub fn vault_image_path(reference: String) -> Option<String> {
     futo_notes_core::image::vault_image_path(&reference)
 }
 
+/// The longest title, in UTF-16 units: the cap the title fields enforce while typing.
+#[uniffi::export]
+pub fn max_title_length() -> u32 {
+    model::MAX_TITLE_LENGTH as u32
+}
+
+/// Every character a title can never hold, as code points: the set the title fields
+/// strip from typing and pastes, the same one `validate_title` rejects.
+#[uniffi::export]
+pub fn forbidden_title_characters() -> Vec<u32> {
+    model::forbidden_title_characters()
+        .into_iter()
+        .map(u32::from)
+        .collect()
+}
+
 #[uniffi::export]
 pub fn validate_title(title: String) -> Vec<TitleIssue> {
     model::validate_title(&title)

@@ -4,7 +4,7 @@
   not start with a digit, is within the max length, and is NOT inside inline
   code or a fenced block. A tag stays PLAIN TEXT in the document — it is neither
   a node nor a mark — and is decorated with color only, so typing inside one
-  never shifts the line. → packages/editor/src/tags.ts,
+  never shifts the line. → crates/futo-notes-tags/src/lib.rs,
   src/features/editor/desktop/lineTags.ts,
   src/features/editor/desktop/lineTags.test.ts
 - Tags dedup case-insensitively (`#Project` + `#project` → one `#project`).

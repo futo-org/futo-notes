@@ -12,6 +12,7 @@ function metadata(edges) {
     ['futo-notes-wikilinks', 'serde'],
     ['futo-notes-tags', 'memchr'],
     ['futo-notes-image', 'serde'],
+    ['futo-notes-rules-wasm', 'futo-notes-model'],
     ...edges,
   ];
   const names = new Set(edges.flatMap(([from, to]) => [from, to]));
@@ -69,6 +70,22 @@ describe('Rust dependency boundaries', () => {
     ]);
     expect(dependencyBoundaryViolations(graph)).toContainEqual(
       expect.objectContaining({ root: 'futo-notes-merge', dependency: 'tokio' }),
+    );
+  });
+
+  it('keeps the note model, which the page runs as wasm, off the native core', () => {
+    const graph = metadata([
+      ['futo-notes-core', 'futo-notes-model'],
+      ['futo-notes-model', 'futo-notes-core'],
+      ['futo-notes-sync', 'serde'],
+      ['futo-notes-license', 'serde'],
+      ['futo-notes-ffi', 'serde'],
+    ]);
+    expect(dependencyBoundaryViolations(graph)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ root: 'futo-notes-model', dependency: 'futo-notes-core' }),
+        expect.objectContaining({ root: 'futo-notes-rules-wasm', dependency: 'futo-notes-core' }),
+      ]),
     );
   });
 

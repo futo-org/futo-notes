@@ -1,4 +1,4 @@
-import { makePreview } from '@futo-notes/editor';
+import { makePreview } from '$lib/rules';
 import { noteTags } from '$features/notes/notesIndex';
 import { DEFAULT_NOTE_SORT_ORDER } from '../localNoteStore';
 import { idLeaf, idParent } from './pathSafety';

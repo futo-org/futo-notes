@@ -1,4 +1,4 @@
-//! Rust image extensions are conformance-locked to `packages/editor/src/images.ts`.
+//! The vault's image extensions, locked by `tests/conformance/image.json`.
 //! Moved out of `futo-notes-core` (which re-exports it as `image`) so the editor
 //! engine reuses the rules without depending on the filesystem crate.
 

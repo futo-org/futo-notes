@@ -33,13 +33,6 @@ coin-check:
 coin-tuner:
   @node scripts/coin-tuner.mjs
 
-# Regenerate the native title-validation constants from packages/editor/src/filename.ts.
-title-spec:
-  pnpm exec tsx scripts/gen-title-spec.ts --write
-
-# Fail if a generated native title spec has drifted from the manifest.
-title-spec-check:
-  pnpm exec tsx scripts/gen-title-spec.ts --check
 
 # Fail on an unreachable or unregistered Tauri command (see the script for the allowlist).
 check-command-reachability:
@@ -107,6 +100,7 @@ node-eval code *args: check-node-version
 
 # Check Svelte components with the same warning policy as just check.
 check-svelte: check-node-version _require-node-modules
+  node scripts/build-editor-wasm.mjs
   pnpm run check:svelte
 
 # Read-only catalog/call/quoted-source inventory for localization review (JSON).

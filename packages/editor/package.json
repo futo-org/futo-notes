@@ -3,16 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Shared editor rules (the TypeScript mirrors of the Rust note rules) and the title manifest the native iOS and Android hosts codegen from.",
+  "description": "The editor engine's WASM payload types and the well-formed-text guard.",
   "exports": {
     ".": "./src/index.ts",
     "./wasm-payloads": "./src/wasmPayloads.d.ts"
   },
   "scripts": {
     "test": "vitest run"
-  },
-  "dependencies": {
-    "unicode-case-folding": "1.1.0"
   },
   "devDependencies": {
     "vitest": "^5.1.0"

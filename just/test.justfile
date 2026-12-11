@@ -4,6 +4,8 @@
 build: check-node-version _require-node-modules
   #!/usr/bin/env bash
   set -euo pipefail
+  # tsc type-checks against the gitignored rules-wasm bindings: generate them first.
+  node scripts/build-editor-wasm.mjs
   pnpm exec tsc --noEmit | head -30
   pnpm run build | tail -20
 
@@ -57,12 +59,10 @@ test-cross-platform *args: node-deps
 test-sync-integration *args:
   node tests/sync-integration.mjs "$@"
 
-# Editor engine + store/core tests, Rust conformance goldens + the TS↔Rust rules differential.
+# Editor engine + store/core/model tests and the Rust conformance goldens.
 test-rust:
-  cargo test -p futo-notes-editor -p futo-notes-store -p futo-notes-core -p futo-notes-merge
-  cargo test -p futo-notes-model --test conformance
+  cargo test -p futo-notes-editor -p futo-notes-store -p futo-notes-core -p futo-notes-merge -p futo-notes-model
   cargo test -p futo-notes-license
-  node --experimental-strip-types tests/conformance/title-rules-differential.mjs
 
 # Run a selected Cargo test target/filter (fails if it ran no test); owner gates remain test-rust/test-rust-full.
 test-rust-focused +args:
@@ -103,11 +103,10 @@ test-sync-timeout-proof:
 test-conformance-relocation:
   node scripts/conformance-relocation-proof.mjs
 
-# The full Rust workspace + doctests + differential; sync uses bounded per-test processes.
+# The full Rust workspace + doctests; sync uses bounded per-test processes.
 test-rust-full:
   mkdir -p dist
   node scripts/rust-tests.mjs workspace
-  node --experimental-strip-types tests/conformance/title-rules-differential.mjs
 
 # Run the futo-notes CLI from source (a debug build: its own futo-notes-cli-dev settings).
 cli *args:
@@ -163,11 +162,11 @@ remote-sync *flags:
 
 # The normal pre-merge umbrella, scoped to what your branch changed vs origin/main (plan printed first).
 # Scope rules: scripts/check-scoped/plan-check.mjs. `--plan` prints the plan without running it.
-check *flags: check-node-modules check-node-version _require-node-modules title-spec-check coin-check lint-swift
+check *flags: check-node-modules check-node-version _require-node-modules coin-check lint-swift
   node scripts/check-scoped.mjs "$@"
 
 # Every check whatever changed: specs, arch gates, Rust conformance, lint, tests, build.
-check-full: check-node-modules check-node-version _require-node-modules title-spec-check coin-check lint-swift
+check-full: check-node-modules check-node-version _require-node-modules coin-check lint-swift
   node scripts/check-scoped.mjs --full
 
 # Maximal pre-push gate: `check-full` + full Rust workspace + full E2E + cross-platform sync.

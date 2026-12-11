@@ -38,9 +38,8 @@ import {
   changedFiles,
   fsReadingTests,
   rustExternalInputs,
-  strictClosure,
 } from './check-scoped/repo-inputs.mjs';
-import { commandsFor, DIFFERENTIAL } from './check-scoped/step-commands.mjs';
+import { commandsFor } from './check-scoped/step-commands.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -57,7 +56,6 @@ function main() {
   const plan = planCheck({
     changed: diff.changed ?? [],
     rust,
-    differentialInputs: strictClosure(ROOT, DIFFERENTIAL),
     globs: appGlobs(ROOT),
     full: forced ?? diff.error ?? null,
   });

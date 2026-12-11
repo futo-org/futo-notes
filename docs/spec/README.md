@@ -58,8 +58,8 @@ satisfy it yet — that's what makes gaps visible.
 - `desktop-rust.md` also fixes the desktop adapter's intentional organizational
   contract because its module names and ownership boundaries are part of this
   rewrite's acceptance criteria.
-- `tests/conformance/*.json` — hand-reviewed pure-rule behavior shared by TS
-  and Rust; the rule differential separately checks broad implementation parity.
+- `tests/conformance/*.json` — hand-reviewed pure-rule behavior, asserted
+  against the one Rust implementation every surface runs.
 - `tests/desktop-editor-*-stories.mjs` and `src/features/editor/desktop/*.test.ts` — the
   desktop editor's Puppet stories and unit tests.
 

@@ -2109,9 +2109,9 @@ dependencies = [
  "aes-gcm",
  "argon2",
  "base64 0.23.1",
- "caseless",
  "futo-notes-image",
  "futo-notes-merge",
+ "futo-notes-model",
  "hex",
  "hkdf 0.13.0",
  "hmac 0.13.0",
@@ -2128,7 +2128,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "time",
- "unicode-normalization",
  "x25519-dalek",
 ]
 
@@ -2204,12 +2203,24 @@ dependencies = [
 name = "futo-notes-model"
 version = "0.1.0"
 dependencies = [
- "futo-notes-core",
+ "caseless",
+ "futo-notes-image",
  "futo-notes-tags",
  "futo-notes-wikilinks",
  "memchr",
+ "proptest",
  "serde",
  "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "futo-notes-rules-wasm"
+version = "0.1.0"
+dependencies = [
+ "futo-notes-model",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

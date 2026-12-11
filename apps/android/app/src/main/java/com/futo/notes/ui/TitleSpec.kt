@@ -1,18 +1,19 @@
-// GENERATED FILE — DO NOT EDIT.
-// Source of truth: packages/editor/src/filename.ts (@futo-notes/editor).
-// Regenerate: `just title-spec`. `just title-spec-check` (part of
-// `just check`) fails when this file drifts from the manifest.
-
 package com.futo.notes.ui
 
+import uniffi.futo_notes_ffi.forbiddenTitleCharacters
+import uniffi.futo_notes_ffi.maxTitleLength
+
 /**
- * Characters stripped by the Android live title filter: `< > : " / \ | ? *`,
- * C0 control characters, DEL, and C1 controls, matching the shared rule. The
- * canonical Rust FFI validator supplies authoritative validation + messages.
+ * What the live title filter strips and caps while typing, read once from the Rust title
+ * rules (futo-notes-model, through UniFFI): the characters `validateTitle` rejects
+ * (`< > : " / \ | ? *` and the C0, DEL and C1 controls) and the length cap. Authoritative
+ * validation and its messages still come from `validateTitle`.
  */
 object TitleSpec {
-    val forbiddenChars = Regex("[<>:\"/\\\\|?*\\x00-\\x1F\\x7F-\\x9F]")
+    val forbiddenChars: Regex by lazy {
+        Regex(forbiddenTitleCharacters().joinToString("", "[", "]") { "\\x{%X}".format(it.toInt()) })
+    }
 
-    /** Max title length (chars) — matches the shared `MAX_TITLE_LENGTH`. */
-    const val maxLength = 200
+    /** Max title length (UTF-16 units). */
+    val maxLength: Int by lazy { maxTitleLength().toInt() }
 }

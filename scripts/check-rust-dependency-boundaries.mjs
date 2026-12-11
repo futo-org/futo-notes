@@ -27,7 +27,14 @@ const BOUNDARIES = [
     reason: 'portable core crates must stay free of search/ML dependencies',
   },
   {
-    roots: ['futo-notes-merge', 'futo-notes-wikilinks', 'futo-notes-tags', 'futo-notes-image'],
+    roots: [
+      'futo-notes-merge',
+      'futo-notes-wikilinks',
+      'futo-notes-tags',
+      'futo-notes-image',
+      'futo-notes-model',
+      'futo-notes-rules-wasm',
+    ],
     forbidden: [
       'futo-notes-core',
       'futo-notes-store',
@@ -42,7 +49,7 @@ const BOUNDARIES = [
       'ort-sys',
     ],
     reason:
-      'the pure rule crates compile natively and in WebAssembly, so they stay free of storage, shells and network services',
+      'the pure rule crates compile natively and in WebAssembly (the desktop page runs futo-notes-model through futo-notes-rules-wasm), so they stay free of storage, crypto, shells and network services',
   },
   {
     roots: ['futo-notes-ffi'],

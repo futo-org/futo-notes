@@ -4,10 +4,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rayon::prelude::*;
 
-use super::filenames::collision_key;
-use super::paths::MAX_FOLDER_DEPTH;
 use super::timestamps::{file_mtime_ms, now_ms};
 use super::vault_fs;
+use futo_notes_model::title::collision_key;
+use futo_notes_model::title::MAX_FOLDER_DEPTH;
 
 const BACKUP_PREFIX: &str = ".sf-bak-";
 const BACKUP_SIDECAR_SUFFIX: &str = ".path";

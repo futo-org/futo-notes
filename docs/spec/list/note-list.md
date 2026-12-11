@@ -161,9 +161,8 @@
   "🖼️ Meeting notes". A construct missing its `]` or `)` is not an image
   and stays verbatim, and a plain `[link](url)` is untouched. The rule is shared
   Rust (`futo_notes_model::IMAGE_PLACEHOLDER`, applied inside `make_preview` and
-  `make_rich_preview`), mirrored per-keystroke by `packages/editor/src/preview.ts`
-  and pinned bit-for-bit by tests/conformance/preview.json.
-  → crates/futo-notes-model/src/note.rs / packages/editor/src/preview.ts
+  `make_rich_preview`; no client holds another copy) and pinned bit-for-bit by
+  tests/conformance/preview.json. → crates/futo-notes-model/src/note.rs
 - A `<br>` tag reads as a single space in **every** preview, never as literal
   `<br />` text, and a line that is nothing but the tag contributes no preview
   line at all. Both kinds of `<br>` in a vault are covered: the one an older WYSIWYG
@@ -173,9 +172,8 @@
   previews as itself — because a rule that removes anything between angle
   brackets also removes `a <b` in prose. Shared Rust
   (`replace_line_break_tags`, applied inside `make_preview` and
-  `make_rich_preview`), mirrored per-keystroke by `packages/editor/src/preview.ts`
-  and pinned bit-for-bit by tests/conformance/preview.json.
-  → crates/futo-notes-model/src/note.rs / packages/editor/src/preview.ts
+  `make_rich_preview`; no client holds another copy) and pinned bit-for-bit by
+  tests/conformance/preview.json. → crates/futo-notes-model/src/note.rs
 - Preview text is never interactive: tapping anywhere on a note row — including
   preview text that looks like a URL — always opens the note, never a link.
   _(iOS native)_ `AttributedString(markdown:)` auto-attaches a `.link`

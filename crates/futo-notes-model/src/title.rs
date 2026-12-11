@@ -1,9 +1,16 @@
+//! Note-title rules: what a typed title may contain, how it becomes a filename, and the key
+//! two names collide under on disk. Pure and wasm-safe: the desktop page runs this exact code
+//! (`futo-notes-rules-wasm`), the phones reach it through `futo-notes-ffi`, and the store and
+//! path layer (`futo-notes-core`) through this crate.
+
 use caseless::Caseless;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
 pub const MAX_TITLE_LENGTH: usize = 200;
 pub const FALLBACK_TITLE: &str = "Untitled";
+/// Maximum folder nesting depth from the notes root.
+pub const MAX_FOLDER_DEPTH: usize = 10;
 
 const WINDOWS_RESERVED_NAMES: &[&str] = &[
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
@@ -50,11 +57,31 @@ pub fn collides_but_differs(left: &str, right: &str) -> bool {
     left != right && collision_key(left) == collision_key(right)
 }
 
-fn forbidden_title_character(character: char) -> bool {
+/// Whether `character` can never appear in a note title: `< > : " / \\ | ? *` and every
+/// control character (C0, DEL, C1).
+pub fn is_forbidden_title_character(character: char) -> bool {
     matches!(
         character,
         '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'
     ) || character.is_control()
+}
+
+/// Every forbidden title character, in code-point order. All of them sit at or below U+009F
+/// (the visible ones are ASCII and the controls end with C1), which the tests pin, so the
+/// native title fields can filter live input with a fixed set read once from here.
+pub fn forbidden_title_characters() -> Vec<char> {
+    ('\0'..='\u{9F}')
+        .filter(|character| is_forbidden_title_character(*character))
+        .collect()
+}
+
+/// `title` with every forbidden character removed and nothing else changed: what a title
+/// field keeps of a keystroke or a paste.
+pub fn strip_forbidden_title_characters(title: &str) -> String {
+    title
+        .chars()
+        .filter(|character| !is_forbidden_title_character(*character))
+        .collect()
 }
 
 // ECMAScript TrimString whitespace, kept explicit because Rust's
@@ -82,20 +109,13 @@ fn trim_title_whitespace(title: &str) -> &str {
     title.trim_matches(title_trim_character)
 }
 
-pub(super) fn forbidden_path_character(character: char) -> bool {
-    matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*') || character.is_control()
-}
-
 pub fn is_windows_reserved_name(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or(name).to_uppercase();
     WINDOWS_RESERVED_NAMES.contains(&stem.as_str())
 }
 
 pub fn sanitize_title(title: &str) -> String {
-    let filtered = title
-        .chars()
-        .filter(|character| !forbidden_title_character(*character))
-        .collect::<String>();
+    let filtered = strip_forbidden_title_characters(title);
     let mut stripped = trim_title_whitespace(&filtered);
     loop {
         let settled = trim_title_whitespace(stripped.trim_matches('.'));
@@ -125,7 +145,7 @@ pub fn validate_title(title: &str) -> Vec<FilenameIssue> {
     }
 
     let mut issues = Vec::new();
-    if title.chars().any(forbidden_title_character) {
+    if title.chars().any(is_forbidden_title_character) {
         issues.push(FilenameIssue {
             kind: FilenameIssueKind::ForbiddenChars,
             message: "That character can't be used in a note title".to_owned(),
@@ -204,6 +224,17 @@ mod tests {
     }
 
     #[test]
+    fn every_forbidden_title_character_is_listed() {
+        let listed = forbidden_title_characters();
+        assert_eq!(listed.len(), 9 + 32 + 1 + 32);
+        assert!((0..=0x10FFFF_u32)
+            .filter_map(char::from_u32)
+            .filter(|character| is_forbidden_title_character(*character))
+            .all(|character| listed.contains(&character)));
+        assert_eq!(strip_forbidden_title_characters("a/b\u{85}c:d"), "abcd");
+    }
+
+    #[test]
     fn collision_key_folds_case() {
         assert_eq!(collision_key("welcome.md"), collision_key("Welcome.md"));
         assert_eq!(collision_key("README"), collision_key("readme"));
@@ -227,14 +258,11 @@ mod tests {
     }
 }
 
-// Property-based tests. `sanitize_title` is the only thing between a typed title
-// and a filename, so its output has to be safe for every input, and re-applying
-// it must not keep changing the name.
-#[cfg(test)]
-pub(super) mod property_tests {
+/// Title generators for property tests, shared with `futo-notes-core`'s path-layer properties
+/// (its dev-dependency turns on the `test-strategies` feature) so both explore one title space.
+#[cfg(any(test, feature = "test-strategies"))]
+pub mod test_strategies {
     use proptest::prelude::*;
-
-    use super::*;
 
     /// Titles whose outer dots and spaces can expose another directory-reference
     /// shaped layer. Its own arm keeps the fixed-point behavior under pressure.
@@ -257,7 +285,7 @@ pub(super) mod property_tests {
 
     /// Titles a user could type or a peer could send, including the dot-and-space
     /// soup that stresses the dot-stripping passes. Shared with
-    /// `paths::property_tests` so both test modules explore the same title space.
+    /// `futo-notes-core`'s path properties so both explore the same title space.
     pub fn arbitrary_title() -> impl Strategy<Value = String> {
         prop_oneof![
             directory_reference_title(),
@@ -279,6 +307,17 @@ pub(super) mod property_tests {
             .prop_map(|parts| parts.concat()),
         ]
     }
+}
+
+// Property-based tests. `sanitize_title` is the only thing between a typed title
+// and a filename, so its output has to be safe for every input, and re-applying
+// it must not keep changing the name.
+#[cfg(test)]
+mod property_tests {
+    use proptest::prelude::*;
+
+    use super::test_strategies::arbitrary_title;
+    use super::*;
 
     proptest! {
         /// The path layer treats a sanitized title as a ready-to-use filename, so
@@ -289,7 +328,7 @@ pub(super) mod property_tests {
             let sanitized = sanitize_title(&title);
             prop_assert!(!sanitized.is_empty(), "sanitize_title({title:?}) was empty");
             prop_assert!(
-                !sanitized.chars().any(forbidden_title_character),
+                !sanitized.chars().any(is_forbidden_title_character),
                 "sanitize_title({:?}) kept a forbidden character: {:?}",
                 title,
                 sanitized,

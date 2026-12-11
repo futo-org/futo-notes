@@ -97,9 +97,12 @@ internal class TitleFieldState(title: String) {
  * selection end lands after the chars that survived before it, so the caret
  * stays where a stripped char was typed instead of moving right past it.
  */
-internal fun filteredTitleInput(typed: TextFieldValue): TextFieldValue {
-    fun filter(text: String) =
-        TitleSpec.forbiddenChars.replace(text.replace("\n", ""), "").take(TitleSpec.maxLength)
+internal fun filteredTitleInput(
+    typed: TextFieldValue,
+    forbidden: Regex = TitleSpec.forbiddenChars,
+    maxLength: Int = TitleSpec.maxLength,
+): TextFieldValue {
+    fun filter(text: String) = forbidden.replace(text.replace("\n", ""), "").take(maxLength)
     val filtered = filter(typed.text)
     if (filtered == typed.text) return typed
     fun kept(offset: Int) = filter(typed.text.take(offset)).length
@@ -111,9 +114,12 @@ internal fun filteredTitleInput(typed: TextFieldValue): TextFieldValue {
  * editing pipeline, so a stripped char never restarts the keyboard's input
  * connection; a restart dropped the next key typed right after one.
  */
-internal fun TextFieldBuffer.filterTitleInput() {
+internal fun TextFieldBuffer.filterTitleInput(
+    forbidden: Regex = TitleSpec.forbiddenChars,
+    maxLength: Int = TitleSpec.maxLength,
+) {
     val typed = TextFieldValue(toString(), selection)
-    val kept = filteredTitleInput(typed)
+    val kept = filteredTitleInput(typed, forbidden, maxLength)
     if (kept.text == typed.text) return
     replace(0, length, kept.text)
     selection = kept.selection

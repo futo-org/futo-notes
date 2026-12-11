@@ -1,4 +1,4 @@
-import { IMAGE_EXTENSIONS, isImageFilename } from '@futo-notes/editor';
+import { IMAGE_EXTENSIONS, isImageFilename } from '$lib/rules';
 
 const ALLOWED_IMAGE_EXTENSIONS = new Set<string>(IMAGE_EXTENSIONS);
 

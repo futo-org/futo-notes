@@ -30,16 +30,16 @@ const TEST_RUST_PACKAGES = [
   'futo-notes-store',
   'futo-notes-core',
   'futo-notes-merge',
+  'futo-notes-model',
 ];
 
 /**
  * Pure plan. `changed` is [{ path, deleted }]; `rust` is { packages: [{ name, dir,
- * deps }], inputs: { [pkgName]: [repoPath] } }; `differentialInputs` is the TS↔Rust
- * differential's import closure (repo paths); `globs` is [{ dir, module }] for each
+ * deps }], inputs: { [pkgName]: [repoPath] } }; `globs` is [{ dir, module }] for each
  * `import.meta.glob` in app code, so a file landing in `dir` reaches `module`'s tests.
  * @returns {{ full: string|null, steps: { id: string, run: boolean, why: string, args?: string[] }[] }}
  */
-export function planCheck({ changed, rust, differentialInputs = [], globs = [], full = null }) {
+export function planCheck({ changed, rust, globs = [], full = null }) {
   if (!full && changed.length === 0) full = 'nothing changed against the base';
   const byPath = new Map(rust.packages.map((p) => [p.dir, p]));
   const pkgDirs = [...byPath.keys()].sort((a, b) => b.length - a.length);
@@ -86,9 +86,9 @@ export function planCheck({ changed, rust, differentialInputs = [], globs = [], 
 
   const affected = full ? new Set(rust.packages.map((p) => p.name)) : dependents(rust, touched);
   const has = (name) => affected.has(name);
-  const differentialInput = changed.find(
-    (c) => differentialInputs.includes(c.path) || c.path.startsWith('tests/conformance/'),
-  );
+  // The desktop page runs the note rules as wasm (src/lib/rules.ts), so a Rust change that
+  // reaches them reruns the page's tests that use them.
+  if (has('futo-notes-rules-wasm')) moduleFiles.push('src/lib/rules.ts');
   const testRust = full
     ? TEST_RUST_PACKAGES
     : TEST_RUST_PACKAGES.filter((name) => affected.has(name));
@@ -110,13 +110,6 @@ export function planCheck({ changed, rust, differentialInputs = [], globs = [], 
     { id: 'test-rust', ...all(testRust.length > 0, rustWhy), args: testRust },
     { id: 'rust-conformance', ...all(has('futo-notes-model'), rustWhy) },
     { id: 'test-license', ...all(has('futo-notes-license'), rustWhy) },
-    {
-      id: 'differential',
-      ...all(
-        has('futo-notes-model') || Boolean(differentialInput),
-        differentialInput ? `it imports or reads ${differentialInput.path}` : rustWhy,
-      ),
-    },
     { id: 'rust-fmt', ...all(anyRs, anyRs ? '.rs changed' : 'no .rs change') },
     { id: 'clippy', ...all(affected.size > 0, rustWhy) },
     { id: 'eslint', ...all(lint, lint ? 'lintable source changed' : 'no lintable change') },

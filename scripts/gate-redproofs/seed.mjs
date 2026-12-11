@@ -3,10 +3,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Generated-contract targets, for the gen-title-spec proofs.
-export const TITLE_SWIFT = 'apps/ios/Sources/Editor/GeneratedContracts/TitleSpec.swift';
-export const TITLE_KOTLIN = 'apps/android/app/src/main/java/com/futo/notes/ui/TitleSpec.kt';
-
 // ---------------------------------------------------------------------------
 // Seeding helpers — every mutation goes through these so revert stays simple
 // ---------------------------------------------------------------------------
