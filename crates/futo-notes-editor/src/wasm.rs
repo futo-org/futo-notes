@@ -21,6 +21,13 @@ pub fn is_paired_typing_key(text: &str) -> bool {
     crate::is_paired_typing_key(text)
 }
 
+/// The toolbar manifest as JSON, `{ groups, dismiss }` (`host::TOOLBAR_GROUPS`,
+/// `host::TOOLBAR_DISMISS`): the one list every shell renders.
+#[wasm_bindgen]
+pub fn toolbar_manifest() -> Result<String, JsValue> {
+    json(&crate::host::ToolbarManifest::current())
+}
+
 fn error(error: impl std::fmt::Debug) -> JsValue {
     JsValue::from_str(&format!("{error:?}"))
 }

@@ -1,5 +1,6 @@
-// Drift check: real WASM JSON must match packages/editor/src/wasmPayloads.d.ts exactly
-// (no unknown keys, no missing required keys, literal unions respected).
+// Real WASM JSON must match packages/editor/src/wasmPayloads.d.ts exactly (no unknown keys,
+// no missing required keys, literal unions respected). The file is generated from the Rust
+// types, so this checks that Specta's reading of the serde attributes matches what serde writes.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
@@ -7,7 +8,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import process from 'node:process';
 import console from 'node:console';
 import ts from 'typescript';
-const { WasmSession } = await import(pathToFileURL(process.argv[2]).href);
+const { WasmSession, toolbar_manifest } = await import(pathToFileURL(process.argv[2]).href);
 
 const dts = fileURLToPath(
   new URL('../../../packages/editor/src/wasmPayloads.d.ts', import.meta.url),
@@ -137,8 +138,8 @@ shape(
 );
 shape('PortableStatus', session.status());
 shape('Composition | null', session.composition());
-shape('Range', session.display_to_utf16(0n, 0, 1));
-shape('Range', session.utf16_to_display(0n, 0, 1));
+shape('DisplayUtf16Range', session.display_to_utf16(0n, 0, 1));
+shape('DisplayRange', session.utf16_to_display(0n, 0, 1));
 shape('string[]', session.tags());
 shape('string[]', session.header_tags());
 const report = shape('FindReport', session.find_set_query(0n, 'b'));
@@ -155,8 +156,8 @@ assert.ok(table, 'table expected at the cell');
 const cell = table.rows[0][0].content;
 session.select_with_affinity(0n, cell.end, cell.end, '"Forward"');
 assert.ok(shape('TableDescription', session.inspect_table(0n, cell.end, cell.end)).focus);
-shape('TableOutcome | null', session.table_key(0n, 'Tab'));
-shape('TableOutcome | null', session.enter_table_cell_utf16(0n, slice.text.indexOf('c'), 0));
+shape('PortableTableStep | null', session.table_key(0n, 'Tab'));
+shape('PortableTableStep | null', session.enter_table_cell_utf16(0n, slice.text.indexOf('c'), 0));
 shape('string', JSON.stringify(session.copy_markdown(0n, 0, 4)));
 shape('[string, Applied | null]', session.cut_markdown(0n, 0, 0));
 
@@ -169,6 +170,10 @@ shape('Applied[]', words.move_markdown(0n, 4, 7, 13));
 assert.equal(words.draft_text(), 'one  three**two**');
 assert.equal(typeof session.image_claim(), 'bigint');
 
+// The desktop toolbar's Heading and Quote buttons come from this export alone.
+assert.equal(typeof toolbar_manifest, 'function', 'the engine exports toolbar_manifest');
+const manifest = shape('ToolbarManifest', toolbar_manifest());
+assert.ok(manifest.groups.flat().some((item) => item.id === 'heading-1'));
 const toolbar = new WasmSession(10n, '## a\n> b\n\n| x |\n| --- |', 0n);
 toolbar.select_with_affinity(0n, 0, 1, '"Forward"');
 assert.equal(shape('ToolbarState', toolbar.toolbar_state()).heading, 2);

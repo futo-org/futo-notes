@@ -1,6 +1,6 @@
 use crate::{InlineFormat, ToolbarCommand, ToolbarList, ToolbarState};
 
-/// The toolbar manifest ids (packages/editor/src/toolbar.ts) to light and to dim for one
+/// The toolbar manifest ids (`super::TOOLBAR_GROUPS`) to light and to dim for one
 /// engine selection state. A name map over engine facts: no rule lives here.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ToolbarHighlights {

@@ -21,3 +21,9 @@ pub use table_plan::table_window;
 
 mod toolbar_ids;
 pub use toolbar_ids::{toolbar_highlights, ToolbarHighlights};
+
+mod toolbar_manifest;
+pub use toolbar_manifest::{
+    toolbar_items, ImageSource, ToolbarAction, ToolbarItem, ToolbarManifest, TOOLBAR_DISMISS,
+    TOOLBAR_GROUPS,
+};

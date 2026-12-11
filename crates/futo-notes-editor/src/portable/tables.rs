@@ -5,7 +5,10 @@ use crate::{
 };
 
 /// A table key either moves the selection (nothing to append) or applies one
-/// edit and issues its request.
+/// edit and issues its request. On the WASM wire: `{ selected }` or `{ edited }`.
+#[derive(serde::Serialize)]
+#[cfg_attr(test, derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
 pub enum PortableTableStep {
     Selected(crate::SelectionChange),
     Edited(Box<Applied>),

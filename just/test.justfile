@@ -162,11 +162,11 @@ remote-sync *flags:
 
 # The normal pre-merge umbrella, scoped to what your branch changed vs origin/main (plan printed first).
 # Scope rules: scripts/check-scoped/plan-check.mjs. `--plan` prints the plan without running it.
-check *flags: check-node-modules check-node-version _require-node-modules toolbar-spec-check coin-check lint-swift
+check *flags: check-node-modules check-node-version _require-node-modules coin-check lint-swift
   node scripts/check-scoped.mjs "$@"
 
 # Every check whatever changed: specs, arch gates, Rust conformance, lint, tests, build.
-check-full: check-node-modules check-node-version _require-node-modules toolbar-spec-check coin-check lint-swift
+check-full: check-node-modules check-node-version _require-node-modules coin-check lint-swift
   node scripts/check-scoped.mjs --full
 
 # Maximal pre-push gate: `check-full` + full Rust workspace + full E2E + cross-platform sync.

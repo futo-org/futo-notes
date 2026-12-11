@@ -107,14 +107,14 @@ These are observed failures, not generic advice.
   goldens in the same commit, and test the consumers that call it (the page through `$lib/rules`,
   the phones through UniFFI); `tests/conformance/README.md` owns the procedure.
 - **M8 — Generated-file edit.** Edit the registered source of truth and regenerate; never hand-edit
-  `ToolbarSpec.*` or uniffi bindings/JNI libs. Regenerate with
-  `just toolbar-spec` / `scripts/build-rust-ios.sh` (and its
-  android sibling).
+  `packages/editor/src/wasmPayloads.d.ts` or uniffi bindings/JNI libs. Regenerate with
+  `just editor-payload-types` / `scripts/build-rust-ios.sh` (and its android sibling).
 - **M9 — Stale FFI bindings.** Rebuild Rust bindings (`just build-rust-ios` /
   `just build-rust-android`) before native testing. `just *-native` does; direct Xcode/Gradle
   does not.
-- **M10 — Toolbar contract drift.** `toolbar.ts` owns the shared item manifest. Mobile
-  dispatches through Rust editor sessions; desktop toolbar behavior belongs in the desktop
+- **M10 — Toolbar contract drift.** `crates/futo-notes-editor/src/host/toolbar_manifest.rs`
+  owns the shared item manifest; every shell reads it from Rust. Mobile dispatches through Rust
+  editor sessions; desktop toolbar behavior belongs in the desktop
   editor's `FormatToolbar.svelte`/`formats.ts` (engine commands), never a shell.
 
 ### C. CI and release (the single most-churned area of this repo)

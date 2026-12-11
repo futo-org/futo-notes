@@ -3,10 +3,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Generated-contract targets, for the gen-toolbar-spec proofs.
-export const TOOLBAR_SWIFT = 'apps/ios/Sources/Editor/GeneratedContracts/ToolbarSpec.swift';
-export const TOOLBAR_KOTLIN = 'apps/android/app/src/main/java/com/futo/notes/ui/ToolbarSpec.kt';
-
 // ---------------------------------------------------------------------------
 // Seeding helpers — every mutation goes through these so revert stays simple
 // ---------------------------------------------------------------------------

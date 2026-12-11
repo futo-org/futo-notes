@@ -1,6 +1,6 @@
 ### Native toolbar chrome
 
-- Mobile toolbar items come from the generated shared manifest; native renderers dispatch them to Rust session commands and consume native toolbar state. → packages/editor/src/toolbar.ts, apps/ios/Sources/Editor/TextFirst/TextFirstEditorController+Toolbar.swift, apps/android/app/src/main/java/com/futo/notes/textfirst/TextFirstToolbar.kt
+- Mobile toolbar items come from the shared manifest, read from Rust at startup; native renderers dispatch them to Rust session commands and consume native toolbar state. → crates/futo-notes-editor/src/host/toolbar_manifest.rs, apps/ios/Sources/Editor/TextFirst/TextFirstEditorController+Toolbar.swift, apps/android/app/src/main/java/com/futo/notes/textfirst/TextFirstToolbar.kt
 - iOS installs the toolbar as the text view's `inputAccessoryView`; UIKit owns its keyboard docking and animation. → apps/ios/Sources/Editor/Toolbar/EditorToolbarAccessory.swift, apps/ios/Sources/Editor/TextFirst/TextFirstTextView.swift
 
 - The toolbar band behind the buttons is the EDITOR's own background color, so
@@ -27,8 +27,8 @@
   where iOS deliberately draws none. Verified on the emulator (API 36)
   2026-09-23. → EditorToolbar.kt, TextFirstEditorScreen.kt `Scaffold`
   `containerColor`
-- Android native: the toolbar is a Compose bar (generated ToolbarSpec.kt
-  rendered by EditorToolbar.kt) docked above the soft keyboard via the editor
+- Android native: the toolbar is a Compose bar (the Rust manifest via
+  ToolbarSpec.kt, rendered by EditorToolbar.kt) docked above the soft keyboard via the editor
   screen's `imePadding`, shown while the native editor is focused and the IME is visible. Original controls verified end-to-end on the emulator
   2026-06-10 (exec commands mutate the doc and autosave; Indent/Outdent
   appear inside a list or quote; pickers open natively; chevron blurs,
