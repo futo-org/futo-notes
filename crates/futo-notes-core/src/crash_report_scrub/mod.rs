@@ -95,4 +95,6 @@ fn scrub_route(route: &str) -> String {
 }
 
 #[cfg(test)]
+mod spelling_tests;
+#[cfg(test)]
 mod tests;
