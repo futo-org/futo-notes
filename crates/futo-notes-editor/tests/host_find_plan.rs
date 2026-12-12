@@ -134,7 +134,11 @@ fn press(
     } else {
         session.find_report()
     };
-    landing.landing(plan, &report)
+    let range = landing.landing(plan, &report);
+    if let Some(range) = range {
+        session.select(rev, range).unwrap();
+    }
+    range
 }
 
 fn edit(session: &mut EditorSession, at: DisplayRange, text: &str) {
@@ -276,6 +280,58 @@ fn undoing_the_dropping_edit_then_rescanning_lands_on_the_restored_match() {
     assert_eq!((report.total, report.current), (4, 2));
     assert_eq!(press(&mut session, &mut landing, true), Some(range(5, 8)));
     assert_eq!(press(&mut session, &mut landing, true), Some(range(10, 13)));
+}
+
+#[test]
+fn undo_after_a_rescan_restores_the_last_matches_landing() {
+    let mut session = EditorSession::open("cat cat cat");
+    let rev = session.revision();
+    session.find_set_query(rev, "cat").unwrap();
+    let mut landing = FindLanding::default();
+    for _ in 0..3 {
+        press(&mut session, &mut landing, true);
+    }
+    assert_eq!(session.find_report().current_range, Some(range(8, 11)));
+    edit(&mut session, range(9, 9), "X");
+    // Native hosts echo the editing caret before and after the background scan.
+    select(&mut session, 10);
+    rescan(&mut session);
+    select(&mut session, 10);
+    let rev = session.revision();
+    session.undo(rev, &mut |_| Ok(())).unwrap().unwrap();
+    rescan(&mut session);
+    assert_eq!(press(&mut session, &mut landing, true), Some(range(8, 11)));
+}
+
+#[test]
+fn a_query_that_wraps_keeps_its_chosen_match_before_the_first_landing() {
+    let mut session = EditorSession::open("cat cat cat");
+    select(&mut session, 11);
+    let rev = session.revision();
+    let report = session.find_set_query(rev, "cat").unwrap();
+    assert_eq!(report.current_range, Some(range(0, 3)));
+    edit(&mut session, range(11, 11), " cat");
+    rescan(&mut session);
+    let mut landing = FindLanding::default();
+    assert_eq!(press(&mut session, &mut landing, true), Some(range(0, 3)));
+}
+
+#[test]
+fn accepting_a_rescans_fallback_keeps_it_current_when_undo_restores_the_old_match() {
+    let mut session = EditorSession::open("cat cat cat");
+    let rev = session.revision();
+    session.find_set_query(rev, "cat").unwrap();
+    let mut landing = FindLanding::default();
+    for _ in 0..3 {
+        press(&mut session, &mut landing, true);
+    }
+    edit(&mut session, range(9, 9), "X");
+    rescan(&mut session);
+    assert_eq!(press(&mut session, &mut landing, true), Some(range(0, 3)));
+    let rev = session.revision();
+    session.undo(rev, &mut |_| Ok(())).unwrap().unwrap();
+    rescan(&mut session);
+    assert_eq!(press(&mut session, &mut landing, true), Some(range(4, 7)));
 }
 
 fn select(session: &mut EditorSession, at: usize) {

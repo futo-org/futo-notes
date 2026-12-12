@@ -83,6 +83,9 @@ impl Engine {
         self.check_revision(expected)?;
         self.check_display_range(range)?;
         let range = self.outside_metadata(self.outside_crlf(range));
+        if self.composition.is_none() {
+            self.find.selected(range);
+        }
         if self.composition.is_none() && self.selection != range {
             self.block_selected = false;
         }
