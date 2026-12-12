@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@12.27.0",
   "engines": {
-    "node": ">=22.23.5 <23"
+    "node": ">=22.24.0 <23"
   },
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
@@ -58,15 +58,15 @@
     "@codemirror/legacy-modes": "^6.5.5",
     "@lezer/common": "1.5.7",
     "@lezer/highlight": "1.2.5",
-    "@lucide/svelte": "^1.72.0",
+    "@lucide/svelte": "^1.88.0",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
-    "@tauri-apps/plugin-dialog": "^2.8.4",
-    "@tauri-apps/plugin-fs": "^2.7.1",
+    "@tauri-apps/plugin-dialog": "2.8.4",
+    "@tauri-apps/plugin-fs": "2.7.1",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
-    "svelte": "^5.57.3",
+    "svelte": "^5.60.2",
     "three": "^0.186.1",
     "uqr": "^0.1.3"
   },
