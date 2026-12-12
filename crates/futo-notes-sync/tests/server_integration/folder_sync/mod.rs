@@ -23,6 +23,19 @@ struct Device {
 impl Device {
     async fn connect(server: &str) -> Self {
         let (state, vault) = fresh_client(server).await;
+        Self::around(server, state, vault)
+    }
+
+    /// A device whose vault is created inside `parent` (a different disk).
+    async fn connect_in(server: &str, parent: &Path) -> Self {
+        let vault = common::temp_vault_in(parent);
+        let (state, _info) = futo_notes_sync::connect(&vault, server, common::TEST_PASSWORD)
+            .await
+            .expect("connect");
+        Self::around(server, state, vault)
+    }
+
+    fn around(server: &str, state: ConnectedState, vault: PathBuf) -> Self {
         let store = LocalNoteStore::new(vault.clone());
         Self {
             server: server.to_owned(),
@@ -241,4 +254,5 @@ mod delete;
 mod disconnect;
 mod junk;
 mod rename;
+mod spelling;
 mod upgrade;

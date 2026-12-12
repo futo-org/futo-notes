@@ -115,6 +115,122 @@ pub(super) fn respelling_for(
         .filter(|spelling| spelling != folder)
 }
 
+/// Where `folder` goes when its remaining records name `spelling`: the leaf
+/// takes that spelling, the directories above it stay as this disk holds them.
+/// Their own records settle their spelling, and a respell of one takes
+/// everything below it along ([`rekey_below`]).
+fn respelled_leaf(folder: &str, spelling: &str) -> String {
+    let leaf = spelling.rsplit('/').next().unwrap_or(spelling);
+    match folder.rsplit_once('/') {
+        Some((parent, _)) => format!("{parent}/{leaf}"),
+        None => leaf.to_owned(),
+    }
+}
+
+/// `from` was respelled to `to` on disk, with everything inside it: every
+/// name this checkpoint holds under `from` follows, so the next scan finds
+/// each folder and note where the checkpoint says. A record whose own
+/// spelling is now the key it is filed under no longer differs from the disk.
+fn rekey_below(state: &mut ConnectedState, from: &str, to: &str) {
+    let moved = |name: &str| -> Option<String> {
+        if name == from {
+            Some(to.to_owned())
+        } else {
+            name.strip_prefix(from)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .map(|rest| format!("{to}/{rest}"))
+        }
+    };
+    let folders = &mut state.folders;
+    let keys: Vec<String> = folders
+        .records
+        .keys()
+        .filter(|key| moved(key).is_some())
+        .cloned()
+        .collect();
+    for key in keys {
+        let renamed = moved(&key).unwrap_or_else(|| key.clone());
+        let records = folders.records.remove(&key).unwrap_or_default();
+        for id in records.keys() {
+            if folders.spellings.get(id) == Some(&renamed) {
+                folders.spellings.remove(id);
+            }
+        }
+        folders.records.entry(renamed).or_default().extend(records);
+    }
+    let pending: Vec<String> = folders
+        .pending
+        .keys()
+        .filter(|key| moved(key).is_some())
+        .cloned()
+        .collect();
+    for key in pending {
+        if let (Some(renamed), Some(mutation)) = (moved(&key), folders.pending.remove(&key)) {
+            folders.pending.insert(renamed, mutation);
+        }
+    }
+    let prefix = format!("{from}/");
+    let notes: Vec<String> = state
+        .object_map
+        .keys()
+        .filter(|name| name.starts_with(&prefix))
+        .cloned()
+        .collect();
+    for name in notes {
+        if let (Some(renamed), Some(entry)) = (moved(&name), state.object_map.remove(&name)) {
+            state.object_map.insert(renamed, entry);
+        }
+    }
+    let skipped: Vec<String> = state
+        .oversize_skip
+        .keys()
+        .filter(|name| name.starts_with(&prefix))
+        .cloned()
+        .collect();
+    for name in skipped {
+        if let (Some(renamed), Some(entry)) = (moved(&name), state.oversize_skip.remove(&name)) {
+            state.oversize_skip.insert(renamed, entry);
+        }
+    }
+}
+
+/// Take the spelling the records still alive name for `folder`'s directory,
+/// once `leaving` is gone, and re-file everything that lived under it.
+fn respell_folder(
+    state: &mut ConnectedState,
+    root: &Path,
+    folder: &str,
+    leaving: &str,
+    spelling: &str,
+    pre_write: &PreWrite,
+    summary: &mut SyncSummary,
+) -> Result<(), String> {
+    let target = respelled_leaf(folder, spelling);
+    let changed = if target == folder {
+        false
+    } else {
+        respell(root, folder, &target, pre_write)?
+    };
+    if let Some(records) = state.folders.records.get_mut(folder) {
+        records.remove(leaving);
+    }
+    state.folders.spellings.remove(leaving);
+    if target != folder {
+        rekey_below(state, folder, &target);
+    }
+    if changed {
+        summary.local_writes_applied += 1;
+        summary.decide_with(
+            SyncPhase::Pull,
+            folder,
+            decision::FOLDER_RENAMED,
+            reason::REMOTE_RECORD_DELETED,
+            target,
+        );
+    }
+    Ok(())
+}
+
 /// Apply this pull's record deletions, deepest folder first so a removed
 /// child empties its parent. A folder still recorded by another live record,
 /// or by a create this device has in flight, stays. A removal that fails
@@ -133,38 +249,47 @@ pub(in crate::sync) fn apply_removals(
     });
     let mut failed = Vec::new();
     for removal in removals {
-        let folder = removal.folder.clone();
+        // An earlier removal may have respelled this folder's directory, which
+        // re-files its records: the record's current key is where it lives now.
+        let folder =
+            record_folder_of(state, &removal.object_id).unwrap_or_else(|| removal.folder.clone());
         let fail = |summary: &mut SyncSummary, failed: &mut Vec<u64>, error: String| {
             local_failure(summary, &folder, reason::REMOTE_RECORD_DELETED, error);
             failed.push(removal.change_seq);
         };
         let recorded = state.folders.records.get(&folder);
         if recorded.is_some_and(|records| !records.contains_key(&removal.object_id)) {
+            // A record this device never filed (known only from the ancestry a
+            // disconnect left): nothing of it to remove, but the live records
+            // that took its place may name another spelling of the directory.
+            if let Some(spelling) = respelling_for(state, &folder, &removal.object_id) {
+                if let Err(error) = respell_folder(
+                    state,
+                    root,
+                    &folder,
+                    &removal.object_id,
+                    &spelling,
+                    pre_write,
+                    summary,
+                ) {
+                    fail(summary, &mut failed, error);
+                }
+            }
             continue;
         }
         let others_live = recorded.is_some_and(|records| records.len() > 1);
         if others_live {
             if let Some(spelling) = respelling_for(state, &folder, &removal.object_id) {
-                match respell(root, &folder, &spelling, pre_write) {
-                    Ok(changed) => {
-                        let mut records = state.folders.records.remove(&folder).unwrap_or_default();
-                        records.remove(&removal.object_id);
-                        for id in records.keys() {
-                            state.folders.spellings.remove(id);
-                        }
-                        state.folders.records.insert(spelling.clone(), records);
-                        if changed {
-                            summary.local_writes_applied += 1;
-                            summary.decide_with(
-                                SyncPhase::Pull,
-                                &folder,
-                                decision::FOLDER_RENAMED,
-                                reason::REMOTE_RECORD_DELETED,
-                                spelling,
-                            );
-                        }
-                    }
-                    Err(error) => fail(summary, &mut failed, error),
+                if let Err(error) = respell_folder(
+                    state,
+                    root,
+                    &folder,
+                    &removal.object_id,
+                    &spelling,
+                    pre_write,
+                    summary,
+                ) {
+                    fail(summary, &mut failed, error);
                 }
                 continue;
             }

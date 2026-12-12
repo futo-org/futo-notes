@@ -108,6 +108,29 @@ pub(super) fn on_disk_spelling(root: &Path, folder: &str) -> Result<Option<Strin
     Ok(Some(spelled.join("/")))
 }
 
+/// Where a pulled note's name lands on this disk. A case-insensitive disk
+/// answers `ios-Plans/note.md` with the file in a directory it holds as
+/// `ios-plans`, so the note is filed under the directory's spelling: the
+/// checkpoint then names the file as the disk lists it, and the next push does
+/// not read the mismatch as a rename back to the old spelling (undoing the
+/// peer's). The folder's own record respells the directory
+/// (`apply_removals`), and that respell takes the notes' names along. A disk
+/// that tells the two spellings apart (Linux) keeps them as two folders.
+pub(in crate::sync) fn filed_under_disk_directory(root: &Path, name: &str) -> String {
+    let Some((directory, leaf)) = name.rsplit_once('/') else {
+        return name.to_owned();
+    };
+    let aliased = is_local_folder(root, directory).unwrap_or(false)
+        && !exact_folder_exists(root, directory).unwrap_or(true);
+    if !aliased {
+        return name.to_owned();
+    }
+    match on_disk_spelling(root, directory) {
+        Ok(Some(spelled)) => format!("{spelled}/{leaf}"),
+        _ => name.to_owned(),
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::sync) enum RemoveOutcome {
     Removed,

@@ -47,6 +47,7 @@ mod push;
 mod tests;
 
 pub(super) use adopt::adopt;
+pub(super) use disk::filed_under_disk_directory;
 pub(super) use disk::recover_interrupted_respells;
 #[cfg(test)]
 use disk::*;

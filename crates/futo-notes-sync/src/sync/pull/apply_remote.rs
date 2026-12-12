@@ -329,6 +329,7 @@ pub(in crate::sync) fn apply_remote(
     let Some(requested) = requested_path(remote, summary) else {
         return Ok(());
     };
+    let requested = crate::sync::folders::filed_under_disk_directory(root, &requested);
     let mut context = ApplyContext {
         state,
         root,

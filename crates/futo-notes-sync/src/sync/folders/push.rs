@@ -164,7 +164,7 @@ pub(in crate::sync) async fn push_folders(
         create_record(context, &folder, &mutation_id).await;
     }
 
-    let gone: Vec<String> = context
+    let mut gone: Vec<String> = context
         .state
         .folders
         .records
@@ -172,6 +172,10 @@ pub(in crate::sync) async fn push_folders(
         .filter(|folder| !local.contains(*folder))
         .cloned()
         .collect();
+    // Deepest first, so a peer that pulls between two of these deletes sees a
+    // child gone before its parent, never a parent gone while its child lives:
+    // that peer keeps the parent (content wins), then records it again.
+    gone.sort_by(|left, right| depth(right).cmp(&depth(left)).then_with(|| left.cmp(right)));
     for folder in gone {
         match still_missing(context.root, &folder) {
             Ok(true) => {}
