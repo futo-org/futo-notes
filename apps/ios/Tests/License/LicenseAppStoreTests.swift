@@ -140,34 +140,51 @@ struct LicenseAppStoreTests {
     /// A later Buy replaces where checkout started, whichever kind it is: an
     /// abandoned picker checkout must not survive an App Store purchase made
     /// from the card, or an unrelated link afterwards lands on the picker.
-    /// Pending (Ask to Buy) leaves the mark the Buy recorded, as an abandoned
-    /// web checkout does; a completed purchase spends it.
+    /// A Buy that does not complete (Ask to Buy pending, cancelled, failed:
+    /// `LicenseAppStore.buy()` answers false for all of them) leaves the mark
+    /// the Buy recorded, as an abandoned web checkout does; a completed
+    /// purchase spends it.
+    ///
+    /// The Buys that must not complete go to a store whose product never
+    /// loads, not to a real Ask to Buy. StoreKit's local test environment does
+    /// not hold an Ask to Buy purchase pending: with the CPUs saturated it
+    /// approves one while it is still outstanding or even inside `purchase()`
+    /// (a fresh purchase after `clearTransactions()` came back `.success` once
+    /// in 60), so the second Buy completed and spent the mark (CI jobs 304805
+    /// and 305100; 7 failures in 40 runs of this test alone). The real pending
+    /// answer is `pendingChangesNothing`'s.
     @Test("an App Store Buy replaces where an earlier checkout started")
     func appStoreBuyReplacesTheBuyOrigin() async throws {
-        let session = try await session()
+        _ = try await session()
         let defaults = InMemoryLicenseDefaults()
+        let storage = LicenseStorage(defaults: defaults)
+
+        let neverCompletes = LicenseAppStore(productID: "com.futo.notes.missing")
+        await neverCompletes.loadProduct()
+        let unfinished = LicenseModel(
+            storage: LicenseStorage(defaults: defaults),
+            bundleId: LicenseFixture.devBundleId, appStore: neverCompletes)
+        await unfinished.load()
+
+        // An abandoned picker checkout, then the card's App Store Buy (not completed).
+        unfinished.buyStarted(from: .appIconPicker)
+        await unfinished.buyInAppStore(from: .licenseCard)
+        #expect(!storage.buyStartedInIconPicker)
+
+        // The picker's own App Store Buy records the picker, completed or not.
+        await unfinished.buyInAppStore(from: .appIconPicker)
+        #expect(storage.buyStartedInIconPicker)
+        #expect(!unfinished.pendingLanding)
+
+        // Completing a purchase from the card replaces it and lands nowhere.
         let appStore = await loaded()
         let license = LicenseModel(
             storage: LicenseStorage(defaults: defaults),
             bundleId: LicenseFixture.devBundleId, appStore: appStore)
         await license.load()
-        let storage = LicenseStorage(defaults: defaults)
-
-        // An abandoned picker checkout, then the card's App Store Buy (pending).
-        session.askToBuyEnabled = true
         license.buyStarted(from: .appIconPicker)
         await license.buyInAppStore(from: .licenseCard)
-        #expect(!storage.buyStartedInIconPicker)
-
-        // The picker's own App Store Buy records the picker, pending or not.
-        await license.buyInAppStore(from: .appIconPicker)
-        #expect(storage.buyStartedInIconPicker)
-        #expect(!license.pendingLanding)
-
-        // Completing a purchase from the card replaces it and lands nowhere.
-        session.askToBuyEnabled = false
-        license.buyStarted(from: .appIconPicker)
-        await license.buyInAppStore(from: .licenseCard)
+        #expect(appStore.owned)
         #expect(!storage.buyStartedInIconPicker)
         #expect(!license.pendingLanding)
         license.handle(URL(string: LicenseFixture.deepLink)!)
