@@ -78,6 +78,95 @@ struct EditorToolbarLayoutTests {
         }
     }
 
+    /// The table picker's Cancel, "40 rows × 20 columns" and Add, in every catalog, at every
+    /// text size: none overlaps another, is squeezed below its own size, or leaves the picker
+    /// (text-size.md: at the accessibility sizes side-by-side rows stack and nothing is cut).
+    @Test(
+        "Table picker footer fits at every text size",
+        arguments: [
+            UIContentSizeCategory.large, .extraExtraLarge, .extraExtraExtraLarge,
+            .accessibilityMedium, .accessibilityLarge, .accessibilityExtraLarge,
+            .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge,
+        ])
+    func tablePickerFooterFits(category: UIContentSizeCategory) async throws {
+        let windowScene = try #require(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        )
+        let languages = Localization.system().availableLanguages
+        #expect(languages.count >= 6)
+        for language in languages {
+            let window = UIWindow(windowScene: windowScene)
+            window.frame = CGRect(x: 0, y: 0, width: 375, height: 800)
+            // Open at the default size, then change it, as a person does with the picker up.
+            window.traitOverrides.preferredContentSizeCategory = .large
+            let picker = TableSizePickerView(
+                localization: Localization.system(
+                    requestedLanguageTags: [language.tag], regionalLanguageTag: language.tag))
+            picker.translatesAutoresizingMaskIntoConstraints = false
+            window.addSubview(picker)
+            NSLayoutConstraint.activate([
+                picker.leadingAnchor.constraint(equalTo: window.leadingAnchor),
+                picker.topAnchor.constraint(equalTo: window.topAnchor),
+                picker.widthAnchor.constraint(equalTo: window.widthAnchor),
+            ])
+            window.isHidden = false
+            picker.setSize(
+                rows: TableSizePickerView.maxRows, columns: TableSizePickerView.maxColumns)
+            try await Task.sleep(for: .milliseconds(100))
+            window.layoutIfNeeded()
+            window.traitOverrides.preferredContentSizeCategory = category
+            // The label rolls to its new size: wait until the layout stops changing.
+            var layout: [CGRect] = []
+            var stable = 0
+            let deadline = ContinuousClock.now + .seconds(3)
+            while stable < 10 && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+                window.layoutIfNeeded()
+                let items = footerItems(in: picker)
+                let now =
+                    items.map { $0.convert($0.bounds, to: picker) }
+                    + items.map { CGRect(origin: .zero, size: $0.intrinsicContentSize) }
+                stable = now == layout ? stable + 1 : 0
+                layout = now
+            }
+            let items = footerItems(in: picker)
+            #expect(items.count == 3, "\(language.tag)")
+            let frames = items.map { $0.convert($0.bounds, to: picker) }
+            // A button's title on one line: its intrinsic size is the wrapped title once it is
+            // squeezed.
+            let unbounded = CGSize(
+                width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+            let sizes = items.map {
+                ($0 as? UIButton)?.sizeThatFits(unbounded) ?? $0.intrinsicContentSize
+            }
+            let context = "\(language.tag) at \(category.rawValue): \(frames) wanting \(sizes)"
+            for (wanted, frame) in zip(sizes, frames) {
+                #expect(
+                    frame.width >= wanted.width - 0.5 && frame.height >= wanted.height - 0.5,
+                    "\(context)")
+                #expect(picker.bounds.contains(frame.insetBy(dx: 0.5, dy: 0.5)), "\(context)")
+            }
+            for i in frames.indices {
+                for j in frames.indices where j > i {
+                    #expect(
+                        !frames[i].insetBy(dx: 0.5, dy: 0.5).intersects(frames[j]), "\(context)")
+                }
+            }
+            window.isHidden = true
+        }
+    }
+
+    /// The footer's controls: the visible views its stack views lay out.
+    private func footerItems(in picker: UIView) -> [UIView] {
+        picker.subviews.compactMap { $0 as? UIStackView }.flatMap(arranged)
+    }
+
+    private func arranged(_ stack: UIStackView) -> [UIView] {
+        stack.arrangedSubviews.filter { !$0.isHidden }.flatMap {
+            ($0 as? UIStackView).map(arranged) ?? [$0]
+        }
+    }
+
     private func findToolbarScrollView(in view: UIView) -> UIScrollView? {
         if let scrollView = view as? UIScrollView { return scrollView }
         return view.subviews.lazy.compactMap { findToolbarScrollView(in: $0) }.first

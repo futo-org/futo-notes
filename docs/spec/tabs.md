@@ -56,6 +56,9 @@ shells are single-document. → TabsStrip.svelte, tabsStore.svelte.ts
   as fallback; Cmd+Alt+Right/Left on macOS).
 - Ctrl/Cmd+1…9 — jump to tab N; 9 always jumps to the last tab. _(Linux)_ Alt+1…9
   does the same, as Firefox and Chrome bind it there.
+- On a layout whose digit row needs Shift (French AZERTY), those tab chords
+  count the digit key by its place, as browsers do; an AltGr chord on that key
+  still types its character (# { [). → registerNotesShellShortcuts.ts
 - Editor: Ctrl/Cmd+B bold, Ctrl/Cmd+I italic, Ctrl/Cmd+E inline code,
   Ctrl/Cmd+Alt+X strikethrough, Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z undo/redo,
   Tab/Shift+Tab indent/dedent, Ctrl/Cmd+Alt+1…6 headings and Ctrl/Cmd+Alt+0 body

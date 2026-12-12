@@ -35,7 +35,7 @@ export class SlashMenu {
   private dismissed: { engine: Engine; slash: number } | null = null;
   private readonly list = new CaretList({
     className: 'desktop-slash-menu',
-    name: localizedText('editor.slashMenu.heading'),
+    name: () => localizedText('editor.slashMenu.heading'),
     onPick: (index) => this.pick(index),
   });
   private readonly unregister: () => void;

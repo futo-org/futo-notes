@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
@@ -21,6 +23,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.platform.app.InstrumentationRegistry
 import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.localization.Localization
+import com.futo.notes.ui.components.ClearFocusOnImeDismiss
+import com.futo.notes.ui.components.imeTargetVisible
 import com.futo.notes.ui.theme.FutoNotesTheme
 import com.futo.notes.ui.theme.FutoTheme
 import java.io.File
@@ -62,14 +66,54 @@ class TextFirstToolbarSelectionTest {
         assertActive("orderedList")
     }
 
+    /** Hiding the keyboard for the picker drops the note's focus, which ends a range; every way back to the keyboard puts it back. */
+    @Test fun closingTheTablePickerWithoutAddingKeepsTheSelection() = exercise {
+        val closes = listOf<Pair<String, () -> Unit>>(
+            "Cancel" to { compose.onNodeWithText(localization.localizedText("common.actions.cancel")).performClick() },
+            "Table again" to { compose.onNodeWithContentDescription(label("table")).performClick() },
+            "Back" to { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() } },
+        )
+        for ((how, close) in closes) {
+            val (start, end) = selectInView("plain")
+            compose.waitUntil(5_000) { readSelection() == start to end }
+            compose.onNodeWithContentDescription(label("table")).performScrollTo().performClick()
+            compose.onNodeWithText(localization.localizedText("common.actions.cancel")).assertExists()
+            // The app's own focus drop, not a stand-in: without it this story is not the one users hit.
+            compose.waitUntil(10_000) { !controller.focused }
+            close()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(localization.localizedText("common.actions.cancel")).fetchSemanticsNodes().isEmpty() }
+            compose.waitUntil(10_000) { controller.focused }
+            compose.waitForIdle()
+            assertEquals("$how keeps the selection", start to end, readSelection())
+        }
+        // Add takes the same selection back, and its table replaces it.
+        selectInView("plain")
+        compose.onNodeWithContentDescription(label("table")).performScrollTo().performClick()
+        compose.waitUntil(10_000) { !controller.focused }
+        compose.onNodeWithText(localization.localizedText("editor.tablePicker.add")).performClick()
+        compose.waitUntil(10_000) {
+            var text = ""
+            compose.runOnUiThread { text = controller.view.editableText.toString() }
+            "plain" !in text && "|" in text
+        }
+    }
+
     private inner class Rig(val controller: TextFirstController, val localization: Localization, val accent: Color) {
         fun label(key: String) = localization.localizedText("editor.toolbar.$key")
-        fun selectInView(word: String) {
+        fun selectInView(word: String): Pair<Int, Int> {
+            var range = 0 to 0
             compose.runOnUiThread {
                 val start = controller.view.editableText.toString().indexOf(word).also { check(it >= 0) }
                 // Exercise the platform selection listener; hostSelect would bypass the reported path.
                 controller.view.setSelection(start, start + word.length)
+                range = start to start + word.length
             }
+            return range
+        }
+        fun readSelection(): Pair<Int, Int> {
+            var range = 0 to 0
+            compose.runOnUiThread { range = controller.view.selectionStart to controller.view.selectionEnd }
+            return range
         }
         fun reopenToolbar() {
             compose.onNodeWithContentDescription(label("dismissKeyboard")).performClick()
@@ -112,6 +156,8 @@ class TextFirstToolbarSelectionTest {
                 FutoNotesTheme(darkTheme = false) {
                     CompositionLocalProvider(LocalLocalization provides localization) {
                         accent = FutoTheme.colors.accent
+                        // As MainActivity: the keyboard hiding drops focus (the table picker hides it).
+                        ClearFocusOnImeDismiss(imeTargetVisible())
                         Scaffold(containerColor = FutoTheme.colors.surface) { padding ->
                             Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding()) {
                                 AndroidView(factory = { controller.view }, modifier = Modifier.weight(1f).fillMaxWidth())

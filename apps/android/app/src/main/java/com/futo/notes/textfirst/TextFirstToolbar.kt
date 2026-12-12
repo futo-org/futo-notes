@@ -61,7 +61,8 @@ internal fun TextFirstToolbarSlot(controller: TextFirstController, onPickImage: 
     val picker = remember(controller) { TableSizePickerState() }
     var keyboardWentAway by remember(controller) { mutableStateOf(false) }
     // The note's selection when the picker opened: hiding the keyboard drops focus, which ends a range at its end
-    // (endSelectionOnBlur), so Add puts it back and the table replaces it, as on iOS.
+    // (endSelectionOnBlur), so closing it back to the keyboard puts it back, as on iOS: Add's table replaces it,
+    // Cancel, Table again and Back leave it selected.
     var pickedFrom by remember(controller) { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     val imeVisible = WindowInsets.isImeVisible
     // The app drops focus whenever the keyboard hides (ClearFocusOnImeDismiss): the picker holds the bar up on its
@@ -73,7 +74,13 @@ internal fun TextFirstToolbarSlot(controller: TextFirstController, onPickImage: 
     LaunchedEffect(keyboardTarget) { if (keyboardTarget > keyboardHeight) keyboardHeight = keyboardTarget }
     fun closePicker(keyboard: Boolean) {
         picking = false
-        if (keyboard) controller.view.showKeyboard()
+        if (!keyboard) return
+        val view = controller.view
+        view.showKeyboard()
+        // Only into the text it was taken from: a sync that changed the note meanwhile drops it.
+        pickedFrom?.let { (start, end, length) ->
+            if (start in 0 until end && view.length() == length) view.setSelection(start, end)
+        }
     }
     fun openPicker() {
         val view = controller.view
@@ -157,11 +164,6 @@ internal fun TextFirstToolbarSlot(controller: TextFirstController, onPickImage: 
             height = with(density) { keyboardHeight.toDp() }.coerceAtLeast(260.dp),
             onAdd = { size ->
                 closePicker(keyboard = true)
-                val view = controller.view
-                // Only into the text it was taken from: a sync that changed the note meanwhile drops it.
-                pickedFrom?.let { (start, end, length) ->
-                    if (start in 0 until end && view.length() == length) view.setSelection(start, end)
-                }
                 if (controller.opened) controller.block(EditorBlockCommand.Table(size.rows.toUShort(), size.columns.toUShort()))
             },
             onCancel = { closePicker(keyboard = true) },

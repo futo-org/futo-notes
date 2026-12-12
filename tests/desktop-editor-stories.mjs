@@ -269,4 +269,47 @@ await story('Paste, and Paste and Match Style, paste the plain text read as Mark
   }),
 );
 
+/** The editor's own labels on screen: the task box's, the code block name field's placeholder
+ *  and the copy button's. */
+function editorLabels() {
+  const shown = read('elements').elements.filter(
+    (element) => element.component === 'DesktopEditor.svelte',
+  );
+  const label = (role) => shown.find((element) => element.role === role)?.text;
+  return { task: label('checkbox'), name: label('text'), copy: label('button') };
+}
+
+/** The UI language chosen in Settings, as a person picks it; null is the system's. */
+function chooseLanguage(tag) {
+  act('do', [['OpenSettings'], ['ToggleLanguageOptions', tag ? { tag } : {}]]);
+  if (!tag) act('do', 'SetLanguage', {});
+  act('do', 'CloseSettings');
+}
+
+await story('a language change relabels the open note in place: caret, history and text kept', () =>
+  inNewNote(async () => {
+    const empty = lines();
+    act('clipboard', { text: '- [ ] milk\n```\nlet a = 1\n```\nend' });
+    act('do', 'Paste');
+    const { selection: before } = read('state').editor;
+    const text = lines();
+    assert.deepEqual(editorLabels(), { task: 'Done', name: 'name', copy: 'Copy code' });
+    try {
+      chooseLanguage('fr');
+      assert.deepEqual(editorLabels(), { task: 'Terminé', name: 'nom', copy: 'Copier le code' });
+      chooseLanguage('es');
+      assert.deepEqual(editorLabels(), { task: 'Listo', name: 'nombre', copy: 'Copiar código' });
+      const editor = read('state').editor;
+      assert.equal(editor.error, undefined);
+      assert.deepEqual([editor.selection.from, editor.selection.to], [before.from, before.to]);
+      assert.deepEqual(lines(), text);
+      // The paste is still the one step to undo.
+      act('press', { key: 'Mod-z' });
+      assert.deepEqual(lines(), empty);
+    } finally {
+      chooseLanguage(null);
+    }
+  }),
+);
+
 finish('desktop editor stories');

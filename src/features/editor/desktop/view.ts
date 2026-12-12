@@ -22,7 +22,8 @@ import { EditorCaretSide } from './caretSide';
 import { EditorOverlays, type ToolbarState } from './overlays';
 import { EditorSelection } from './selection';
 import { EditorCodeHeader } from './codeBlockHeader';
-import { isCodeHeaderControl } from './codeBlockChrome';
+import { isCodeHeaderControl, relabelCodeChrome } from './codeBlockChrome';
+import { relabelTaskBoxes } from './atomElements';
 import { listenEdgeLabelReveal } from './codeBlockEdgeReveal';
 import { KeystrokeTimings } from './timings';
 import { EditorFind, type FindBarState } from './findInNote';
@@ -210,6 +211,14 @@ export class EditorView {
     this.codeHeader.followLanguageCaret();
     this.caret.restartBlink();
     this.codeColours.open();
+  }
+
+  /** The host's language changed (editor/localization.md): give what the editor drew from the
+   *  catalog the new one, in place, so the note, its caret and its history stay as they are. */
+  relabel(): void {
+    relabelCodeChrome(this.dom);
+    relabelTaskBoxes(this.dom);
+    this.find.relabel();
   }
 
   /** Draw the caret, its flag, the highlight and the toolbar again on the next frame. */

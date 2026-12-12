@@ -9,7 +9,12 @@
 import { localizedText } from '$shared/localization';
 import type { Line } from './lineModel';
 import { setDrawnAttribute } from './atomElements';
-import { buildEdgeLabel, drawEdgeBelow, isCodeEdgeBelow } from './codeBlockEdges';
+import {
+  buildEdgeLabel,
+  drawEdgeBelow,
+  isCodeEdgeBelow,
+  relabelEdgeLabels,
+} from './codeBlockEdges';
 
 const CODE_HEADER_CLASS = 'code-header';
 const CODE_NAME_CLASS = 'code-name';
@@ -78,7 +83,7 @@ export function drawnCodeChrome(chrome: Element): string {
 
 /** A field sized by an invisible copy of its value (`data-value`), so the box is its own text
  *  plus a collar however long the value grows. */
-function buildField(inputClass: string, fieldClass: string, placeholder: string): HTMLElement {
+function buildField(inputClass: string, fieldClass: string): HTMLElement {
   const input = document.createElement('input');
   input.className = inputClass;
   input.type = 'text';
@@ -88,7 +93,6 @@ function buildField(inputClass: string, fieldClass: string, placeholder: string)
   input.autocomplete = 'off';
   input.setAttribute('autocorrect', 'off');
   input.setAttribute('autocapitalize', 'off');
-  input.placeholder = placeholder;
   const field = document.createElement('span');
   field.className = `code-field ${fieldClass}`;
   field.append(input);
@@ -99,26 +103,38 @@ function buildCodeHeader(): HTMLElement {
   const header = document.createElement('span');
   header.className = CODE_HEADER_CLASS;
   header.setAttribute('contenteditable', 'false');
-  const name = buildField(
-    CODE_NAME_CLASS,
-    'code-name-field',
-    localizedText('editor.codeBlock.namePlaceholder'),
-  );
+  const name = buildField(CODE_NAME_CLASS, 'code-name-field');
   const space = document.createElement('span');
   space.className = 'code-header-space';
   space.append(buildEdgeLabel(false));
-  const language = buildField(
-    CODE_LANGUAGE_CLASS,
-    'code-language-field',
-    localizedText('editor.codeBlock.languagePlaceholder'),
-  );
+  const language = buildField(CODE_LANGUAGE_CLASS, 'code-language-field');
   const copy = document.createElement('button');
   copy.type = 'button';
   copy.tabIndex = -1;
   copy.className = CODE_COPY_CLASS;
-  copy.title = localizedText('editor.codeBlock.copyTitle');
   header.append(name, space, language, copy);
+  nameCodeHeaderControls(header);
   return header;
+}
+
+/** The catalog's text on a header's controls: its fields' placeholders, its button's title. */
+function nameCodeHeaderControls(header: HTMLElement): void {
+  const { name, language, copy } = codeHeaderControls(header);
+  name.placeholder = localizedText('editor.codeBlock.namePlaceholder');
+  language.placeholder = localizedText('editor.codeBlock.languagePlaceholder');
+  copy.title = localizedText('editor.codeBlock.copyTitle');
+}
+
+/** Give the code chrome drawn under `root` the language now shown, in place: each header's
+ *  controls (an empty field sized again to its new placeholder) and add-a-line labels. */
+export function relabelCodeChrome(root: HTMLElement): void {
+  for (const header of root.querySelectorAll<HTMLElement>(`.${CODE_HEADER_CLASS}`)) {
+    nameCodeHeaderControls(header);
+    const { name, language } = codeHeaderControls(header);
+    sizeCodeField(name);
+    sizeCodeField(language);
+  }
+  relabelEdgeLabels(root);
 }
 
 /** Size `input`'s field to its value, or its placeholder while empty. */

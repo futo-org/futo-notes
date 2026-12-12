@@ -5,6 +5,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.futo.notes.localization.Localization
 import org.junit.Assert.*
@@ -187,6 +188,58 @@ class TextFirstTableSceneTest {
         assertFalse("cell input replaces note input focus", view.isFocused)
         scene.assertPlacement("Name")
         assertEquals(before, readOnMainThread { view.text.toString() })
+    }
+
+    /**
+     * A typed `|`, Tab and Enter each move the open field to another cell while the keyboard keeps sending keys: none
+     * is lost. The field stays on one live connection; a restart there dropped the keys sent until the keyboard
+     * rebound (v2.0.5/v2.0.6 RC on Gboard: "Red | green apples" saved as `| Red | greeapples |`).
+     */
+    @Test
+    fun keysTypedRightAfterTheFieldMovesToAnotherCellAllLand() = TestKeyboard.use { keyboard ->
+        compose.withTextFirstScreen(
+            "| Name | Owner |\n| - | - |\n|  | two |\n\n" + "ordinary note text ".repeat(10) + "\n",
+            nativeTheme = tableSceneTheme,
+        ) { view, _ ->
+            val scene = TableCellScene(view, compose.activity) { action -> compose.runOnUiThread(action) }
+            compose.runOnUiThread { view.revealRange(0, 0) }
+            scene.tap(scene.pointAt("two", 0))
+            compose.waitUntil(10_000) { scene.field()?.let { it.isFocused && it.placementTarget(view)?.column == 0 } == true }
+            val (x, y, z) = listOf("x", "y", "z").map { it.repeat(60) }
+            // The first `|` leaves an empty cell for an empty one: the field's text and caret do not change.
+            keyboard.type("|Red |$x\t$y\n$z", android.view.inputmethod.EditorInfo.IME_ACTION_NONE)
+            fun rows() = readOnMainThread { view.text.toString() }.lines().filter { it.startsWith("|") }.drop(2)
+            val expected = listOf("| |Red |$x | two$y |", "|  |  |  | $z |")
+            runCatching { compose.waitUntil(10_000) { rows() == expected } }
+            assertEquals("every key typed across the cell moves lands", expected, rows())
+        }
+    }
+
+    /**
+     * A tap that moves the field to a cell with other text and the caret at the same offset still tells the keyboard,
+     * which then reads the new cell: its capitals and suggestions follow the cell the caret is in. Unreported, Gboard
+     * kept the old cell's word (`six` open, `twos` suggested after an `s`, and a picked suggestion never applied).
+     */
+    @Test
+    fun theKeyboardReadsTheCellATapMovesToAtTheSameCaretOffset() = TestKeyboard.use { keyboard ->
+        compose.withTextFirstScreen(
+            "| Name | Owner |\n| - | - |\n| two | six |\n\n" + "ordinary note text ".repeat(10) + "\n",
+            nativeTheme = tableSceneTheme,
+        ) { view, _ ->
+            val scene = TableCellScene(view, compose.activity) { action -> compose.runOnUiThread(action) }
+            compose.runOnUiThread { view.revealRange(0, 0) }
+            fun openAtEnd(word: String, column: Int) {
+                scene.tap(scene.pointAt(word, column))
+                compose.waitUntil(10_000) {
+                    scene.field()?.let { it.isFocused && it.text.toString() == word && it.selectionStart == word.length } == true
+                }
+            }
+            openAtEnd("two", 0)
+            compose.waitUntil(10_000) { keyboard.context() == "two" }
+            openAtEnd("six", 1)
+            runCatching { compose.waitUntil(5_000) { keyboard.context() == "six" } }
+            assertEquals("the keyboard reads the cell the tap opened", "six", keyboard.context())
+        }
     }
 
     @Test fun closingPlainNoteFindDismissesTheQueryKeyboard() = findCloseKeyboard(cell = false)

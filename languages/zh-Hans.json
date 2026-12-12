@@ -1351,8 +1351,7 @@
       "sending": "正在发送…",
       "sentThanks": "谢谢，我们会认真阅读。",
       "screenshotsTooLarge": "部分截图过大，无法发送。",
-      "attachFailed": "无法附加该图片：{reason}",
-      "sendFailed": "无法发送：{reason}",
+      "attachFailedTryAnother": "无法附加该图片。请换一张图片再试。",
       "sendFailedRetry": "无法发送。请检查网络连接后重试。",
       "stagingServer": "发送到预发布服务器"
     }

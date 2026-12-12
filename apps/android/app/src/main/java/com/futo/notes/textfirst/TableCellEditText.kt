@@ -7,6 +7,7 @@ import android.text.Selection
 import android.text.Spanned
 import android.text.style.UnderlineSpan
 import android.view.KeyEvent
+import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
@@ -96,6 +97,7 @@ internal class TableCellEditText(context: Context, private val editor: EditorEng
         val sameWindow = previous?.let { it.start == update.start && it.end == update.end && it.text == update.text } == true
         val sameText = text.toString() == update.text
         val moved = previous != null && (previous.rowStart != update.rowStart || previous.column != update.column)
+        val caretBefore = selectionStart to selectionEnd
         current = update
         if (!sameText) styleStale = true
         applying = true
@@ -115,8 +117,25 @@ internal class TableCellEditText(context: Context, private val editor: EditorEng
             if (!sameWindow || !sameText || minOf(selectionStart, selectionEnd) != minOf(start, end) ||
                 maxOf(selectionStart, selectionEnd) != maxOf(start, end)) Selection.setSelection(e, start, end)
         } finally { applying = false }
-        // The app moved the caret to another cell: the keyboard re-reads its context (capitalisation, suggestions).
-        if (moved) restartKeyboard()
+        // Moving to another cell (a typed `|`, Tab, Enter, Undo) keeps the keyboard's connection: it reads the open
+        // cell from the engine on every call, and the selection set above reaches the keyboard as a caret move, after
+        // which it re-reads its context (capitalisation, suggestions). A restart here dropped every key the keyboard
+        // sent before it rebound, since this update trails the keys the engine has already taken.
+        if (moved && caretBefore == (selectionStart to selectionEnd)) reportMoveWithSameCaret()
+    }
+
+    /**
+     * A move that leaves the caret at the same offset (an empty cell to an empty one, a tap from the end of `two` to the
+     * end of `six`) would tell the keyboard nothing: the framework sends it no text, and passes on only a selection that
+     * differs from the last it reported. It would keep the old cell's context: no capital at the new cell's start,
+     * suggestions for the old cell's word. An empty composing mark first, then the field's own state, reach it as two
+     * cursor updates, after which it reads the new cell.
+     */
+    private fun reportMoveWithSameCaret() {
+        val imm = context.getSystemService(InputMethodManager::class.java)
+        val e = editableText
+        imm.updateSelection(this, selectionStart, selectionEnd, selectionStart, selectionStart)
+        imm.updateSelection(this, selectionStart, selectionEnd, BaseInputConnection.getComposingSpanStart(e), BaseInputConnection.getComposingSpanEnd(e))
     }
 
     /** Rewrite only what differs, so the keyboard's spans, the composing mark and the caret outside it survive. */
