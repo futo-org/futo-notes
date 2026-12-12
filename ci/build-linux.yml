@@ -29,7 +29,7 @@ build:linux-packages:
     - sh "$CI_PROJECT_DIR/ci/install-fnm.sh"
     - cd "$CI_PROJECT_DIR" && eval "$(fnm env --shell bash)" && fnm use --install-if-missing
     - corepack enable
-    - corepack prepare pnpm@12.23.0 --activate
+    - corepack prepare pnpm@12.27.0 --activate
     - pnpm config set store-dir "$PNPM_STORE_DIR"
     - export PATH="$CARGO_HOME/bin:$PATH"
   cache:
