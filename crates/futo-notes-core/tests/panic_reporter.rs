@@ -80,9 +80,11 @@ fn a_recovered_panic_is_reported_once_per_location_and_chains_the_previous_hook(
         assert_eq!(report["app_version"], "1.2.3");
         assert_eq!(report["platform"], "ios-native");
         assert_eq!(report["session_id"], "session-1");
+        // Location::file() uses the host's separator (backslashes on Windows).
         assert!(report["error"]
             .as_str()
             .unwrap()
+            .replace('\\', "/")
             .contains("tests/panic_reporter.rs:"));
     }
 }
