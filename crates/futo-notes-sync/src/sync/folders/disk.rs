@@ -152,6 +152,95 @@ pub(in crate::sync) fn remove_if_only_junk(
     Ok(RemoveOutcome::Removed)
 }
 
+/// Names a respell's hop: a hidden directory beside the vault root that holds
+/// the folder between its two renames, and the sidecar that says where it
+/// belongs. Hidden names are invisible to the sync scan, so a hop nobody
+/// restores reads as a deleted folder and every note in it as a local delete.
+const HOP_PREFIX: &str = ".sf-fhop-";
+const HOP_SIDECAR_SUFFIX: &str = ".path";
+
+pub(super) fn hop_names(from: &str, to: &str) -> (String, String) {
+    let digest = futo_notes_core::hash::hash_sha256(&format!("{from}\0{to}"));
+    let hop = format!("{HOP_PREFIX}{digest}");
+    let sidecar = format!("{hop}{HOP_SIDECAR_SUFFIX}");
+    (hop, sidecar)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test seam: stop a respell right after its first rename, the way a
+    /// process death would, leaving the hop and its sidecar behind.
+    pub(super) static CRASH_AFTER_HOP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Put the folder held in `hop` back under a spelling nothing else holds:
+/// where it came from, else where it was going, else a visible name of its
+/// own, so its notes are never left hidden. Removes the sidecar once it has
+/// landed. Caller holds the vault guard.
+fn restore_hop(
+    root: &Path,
+    hop: &str,
+    sidecar: &str,
+    from: &str,
+    to: &str,
+    pre_write: &PreWrite,
+) -> Result<(), String> {
+    let stranded = format!("{from} (interrupted rename)");
+    for candidate in [from, to, stranded.as_str()] {
+        if vault_fs::exists(root, candidate)? {
+            continue;
+        }
+        pre_write(candidate);
+        if vault_fs::rename(root, hop, candidate)? {
+            vault_fs::remove(root, sidecar)?;
+            return Ok(());
+        }
+    }
+    Err(format!("no free name to restore the folder held in {hop}"))
+}
+
+/// Restore every folder a crashed respell left in a hop, before the scan can
+/// read it as deleted. The folder goes back to the spelling the checkpoint
+/// still records (a respell updates the checkpoint only after both renames),
+/// and the pull applies the rename again. Run at the start of a push and of a
+/// pull, beside the tombstone claims' recovery.
+pub(in crate::sync) fn recover_interrupted_respells(root: &Path, pre_write: &PreWrite) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    let sidecars: Vec<String> = entries
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with(HOP_PREFIX) && name.ends_with(HOP_SIDECAR_SUFFIX))
+        .collect();
+    for sidecar in sidecars {
+        let Ok(_vault_mutation) = vault_mutation_guard() else {
+            return;
+        };
+        let hop = sidecar.trim_end_matches(HOP_SIDECAR_SUFFIX);
+        match vault_fs::exists(root, hop) {
+            // The crash came before the first rename or after the second.
+            Ok(false) => {
+                let _ = vault_fs::remove(root, &sidecar);
+            }
+            Ok(true) => {
+                let intent = vault_fs::read(root, &sidecar)
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<(String, String)>(&bytes).ok());
+                if let Some((from, to)) = intent {
+                    let _ = restore_hop(root, hop, &sidecar, &from, &to, pre_write);
+                }
+            }
+            Err(_) => {}
+        }
+    }
+}
+
+/// Rename `from` to `to`, which differ only in case. The folder passes through
+/// a hop between the two renames, because a case-insensitive disk answers
+/// `to` with `from` until `from` has moved. The intent is written first and
+/// restored from on the next sync, so a crash between the renames leaves the
+/// folder under its old spelling, not hidden.
 pub(super) fn respell(
     root: &Path,
     from: &str,
@@ -162,8 +251,39 @@ pub(super) fn respell(
     if !exact_folder_exists(root, from)? || exact_folder_exists(root, to)? {
         return Ok(false);
     }
+    let (hop, sidecar) = hop_names(from, to);
+    if vault_fs::exists(root, &hop)? {
+        return Err(format!("an earlier rename of {from} is still unrecovered"));
+    }
+    let intent = serde_json::to_vec(&(from, to)).map_err(|error| error.to_string())?;
+    vault_fs::write_atomic(root, &sidecar, &intent)?;
     pre_write(from);
     pre_write(to);
-    vault_fs::rename_case(root, from, to)?;
-    Ok(true)
+    // An error here may still have moved the folder: the sidecar stays, and
+    // the next sync restores or discards it.
+    if !vault_fs::rename(root, from, &hop)? {
+        let _ = vault_fs::remove(root, &sidecar);
+        return Ok(false);
+    }
+    #[cfg(test)]
+    if CRASH_AFTER_HOP.with(|crash| crash.replace(false)) {
+        return Err("simulated crash between the renames".into());
+    }
+    let landed = if vault_fs::exists(root, to)? {
+        Ok(false)
+    } else {
+        vault_fs::rename(root, &hop, to)
+    };
+    match landed {
+        Ok(true) => {
+            let _ = vault_fs::remove(root, &sidecar);
+            Ok(true)
+        }
+        other => {
+            restore_hop(root, &hop, &sidecar, from, to, pre_write)?;
+            Err(other
+                .err()
+                .unwrap_or_else(|| format!("{to} appeared during the rename of {from}")))
+        }
+    }
 }

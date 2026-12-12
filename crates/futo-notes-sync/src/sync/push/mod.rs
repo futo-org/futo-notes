@@ -212,6 +212,7 @@ async fn push_files(
     held_back: &HashSet<String>,
 ) -> Result<(SyncSummary, ConnectedState), CycleFailure> {
     recover_stale_claims(root, pre_write);
+    super::folders::recover_interrupted_respells(root, pre_write);
     #[cfg(test)]
     scan_hook::around("before");
     let scan = local_scan(root).map_err(|error| CycleFailure {
