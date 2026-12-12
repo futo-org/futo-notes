@@ -118,6 +118,9 @@ fun SyncManager.resumeAfterStorageMigrationFailure() {
  *  to both; read its doc before changing the order here. → sync.md */
 fun SyncManager.restoreSession(notesRoot: String) {
     scope.launch {
+        // Restoration races the store's first core access. Install before either
+        // path calls Rust; a recovered startup panic still needs a report.
+        withContext(Dispatchers.IO) { CrashReporter.installRustPanicHook() }
         storageMigrationGate.runAccessIfAvailable {
             if (connected) return@runAccessIfAvailable
             val password = withContext(Dispatchers.IO) {

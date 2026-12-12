@@ -25,6 +25,7 @@ pub use editor::{
 mod license;
 mod localization;
 mod notes;
+mod panic_reporter;
 mod sync;
 
 pub use license::{
@@ -44,6 +45,7 @@ pub use notes::{
     NoteError, NoteIdParts, NoteMetadata, NoteMutation, NoteSnapshot, NoteSortKey, NoteSortOrder,
     NoteStore, SearchHit, SortDirection, TitleIssue, UpsertedNote,
 };
+pub use panic_reporter::install_rust_panic_reporter;
 pub use sync::{
     classify_open_note, hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri,
     hosted_return_uri, hosted_server_url, hosted_subscription_product_id, probe_sign_in_flow,

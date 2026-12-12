@@ -29,7 +29,6 @@ mod local_notes;
 #[cfg(target_os = "macos")]
 mod macos_terminate;
 mod open_url_behind;
-mod panic_reporter;
 mod pdf_export;
 mod platform_integration;
 mod portal_vault;

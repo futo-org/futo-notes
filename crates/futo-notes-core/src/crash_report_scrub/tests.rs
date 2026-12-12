@@ -443,3 +443,18 @@ fn a_known_folder_does_not_cut_a_percent_encoded_longer_name_short() {
         "fetch file://<vault>/<file>.png failed"
     );
 }
+
+/// Android's recorded-exit report: numbers and an empty stack, nothing to hide.
+#[test]
+fn a_reason_only_exit_report_passes_through_whole() {
+    let report = json!({
+        "type": "native_crash",
+        "exit_reason": "native crash",
+        "exit_status": 11,
+        "exit_importance": 100,
+        "error": "Android ended the app: native crash (status 11, importance 100)",
+        "stack": "",
+        "session_id": "session-1",
+    });
+    assert_eq!(scrub(report.clone(), &context()), report);
+}
