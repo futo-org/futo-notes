@@ -13,6 +13,17 @@ import Testing
 /// real verifier refuses it; what the stand-in answers decides whether the
 /// transaction is finished. One SKTestSession is global to the process, so
 /// the suite is serialized and every test starts from a cleared session.
+///
+/// **The stand-in answers only after StoreKit has settled the transaction.**
+/// The local test environment drops a `finish()` that arrives within a
+/// millisecond or two of the purchase (or of `AppStore.sync()`): its own
+/// bookkeeping for the new transaction lands after the finish and marks it
+/// unfinished again, for good (measured on iOS 27.2: 20 of 20 immediate
+/// finishes lost, 0 of 20 once `Transaction.unfinished` had been read in
+/// between). Production never finishes that fast, because the server's answer
+/// is a network round trip, so the stand-in's answer stands for that round
+/// trip: it reads `Transaction.unfinished` first, which both settles the
+/// transaction and proves it is still unfinished while the server holds it.
 @MainActor
 @Suite(
     "Hosted App Store subscription (StoreKit)", .serialized,
@@ -53,7 +64,7 @@ struct HostedAppStoreStoreKitTests {
     @Test("a purchase reaches the server with this account's token, then is finished")
     func purchaseReachesSubmit() async throws {
         _ = try await session()
-        let setup = StandInHostedSetupClient()
+        let setup = SettlingSetupClient()
 
         let outcome = try await purchase().purchase(setup: setup, storeAccountToken: token)
 
@@ -65,13 +76,15 @@ struct HostedAppStoreStoreKitTests {
         let payload = try Self.payload(submitted)
         #expect(payload["productId"] as? String == hostedSubscriptionProductId())
         #expect((payload["appAccountToken"] as? String)?.lowercased() == token)
+        // Unfinished while the server held it; finished once the server answered.
+        #expect(setup.unfinishedAtSubmit.map(\.count) == [1])
         #expect(await Self.unfinishedIDs().isEmpty)
     }
 
     @Test("a refused purchase stays unfinished, and Restore later hands it over and finishes it")
     func refusedStaysUnfinishedUntilRestore() async throws {
         _ = try await session()
-        let refusing = StandInHostedSetupClient()
+        let refusing = SettlingSetupClient()
         refusing.submitFailure = .StoreSubscriptionOwnedElsewhere
 
         await #expect(throws: HostedError.StoreSubscriptionOwnedElsewhere) {
@@ -80,10 +93,11 @@ struct HostedAppStoreStoreKitTests {
         #expect(refusing.submittedTransactions.count == 1)
         #expect(await Self.unfinishedIDs().count == 1)
 
-        let accepting = StandInHostedSetupClient()
+        let accepting = SettlingSetupClient()
         let status = try await purchase().restore(setup: accepting)
         #expect(status?.entitled == true)
         #expect(accepting.submittedTransactions.count == 1)
+        #expect(accepting.unfinishedAtSubmit.map(\.count) == [1])
         #expect(await Self.unfinishedIDs().isEmpty)
     }
 
@@ -98,12 +112,25 @@ struct HostedAppStoreStoreKitTests {
         return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
-    private static func unfinishedIDs() async -> [UInt64] {
+    fileprivate static func unfinishedIDs() async -> [UInt64] {
         var ids: [UInt64] = []
         for await result in Transaction.unfinished
         where result.unsafePayloadValue.productID == hostedSubscriptionProductId() {
             ids.append(result.unsafePayloadValue.id)
         }
         return ids
+    }
+}
+
+/// The server stand-in for the suite above: it reads what StoreKit holds
+/// unfinished as each transaction reaches it, then answers as its parent does.
+private final class SettlingSetupClient: StandInHostedSetupClient {
+    private(set) var unfinishedAtSubmit: [[UInt64]] = []
+
+    override func submitAppStoreTransaction(signedTransaction: String) async throws
+        -> BillingStatus
+    {
+        unfinishedAtSubmit.append(await HostedAppStoreStoreKitTests.unfinishedIDs())
+        return try await super.submitAppStoreTransaction(signedTransaction: signedTransaction)
     }
 }
