@@ -153,7 +153,9 @@ fn an_intent_without_a_hop_is_discarded() {
 /// other spelling, and when both are taken, a visible name of its own.
 #[test]
 fn a_taken_spelling_never_swallows_the_stranded_folder() {
-    let root = TempRoot::new();
+    let Some(root) = TempRoot::case_sensitive("a taken spelling never swallows the folder") else {
+        return;
+    };
     let (hop, sidecar) = hop_names("Proj", "proj");
     root.dir(&hop);
     root.file(&format!("{hop}/a.md"), "alpha");

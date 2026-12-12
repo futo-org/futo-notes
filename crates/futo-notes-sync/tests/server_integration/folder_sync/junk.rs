@@ -66,7 +66,7 @@ async fn a_folder_delete_survives_a_shell_that_missed_the_projection() {
     a.sync("A pushes the delete").await;
     b.sync_only("B pulls the delete; the app dies before projecting it")
         .await;
-    b.store = LocalNoteStore::new(b.vault.clone());
+    b.relaunch();
 
     finish(a, b, &top, &[], "after a missed projection and a relaunch").await;
 }

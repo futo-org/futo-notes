@@ -78,10 +78,26 @@ impl LocalNoteStore {
             }
         }
 
+        // A case-only rename on a disk that folds case (`Plans/a` -> `plans/a`)
+        // leaves the old id still opening the renamed file. It is gone all the
+        // same: listed, it would be a second row for one note.
+        let folded_away = |id: &str| {
+            renamed
+                .iter()
+                .filter(|pair| pair.from == id && pair.to != id)
+                .any(|pair| {
+                    vault_fs::same_file(&self.root, &note_filename(id), &note_filename(&pair.to))
+                })
+        };
         let mut notes = Vec::new();
         let mut removed = Vec::new();
         for id in affected_ids {
-            match vault::metadata(&self.root, id) {
+            let metadata = if folded_away(id) {
+                None
+            } else {
+                vault::metadata(&self.root, id)
+            };
+            match metadata {
                 Some(metadata) => {
                     self.search.notify(&FileChange::Changed(note_filename(id)));
                     notes.push(metadata);

@@ -1,6 +1,8 @@
 //! Applying pulled folder records and their deletions.
 
 use super::*;
+use crate::sync::outcome::note_id;
+use crate::sync::RenamePair;
 
 /// Honour one pulled record: make its folder here and remember the record,
 /// filed under the spelling this disk holds. An error leaves the record
@@ -34,15 +36,16 @@ pub(in crate::sync) fn apply_record(
     let placed = (|| {
         let _vault_mutation = vault_mutation_guard()?;
         let mut created = false;
-        if !is_local_folder(root, &folder)? {
-            if vault_fs::exists(root, &folder)? {
+        let target = disk_folder_for(root, &folder)?;
+        if !is_local_folder(root, &target)? {
+            if vault_fs::exists(root, &target)? {
                 return Err(format!("a file stands where folder {folder} belongs"));
             }
-            pre_write(&folder);
-            vault_fs::create_dir_all(root, &folder)?;
+            pre_write(&target);
+            vault_fs::create_dir_all(root, &target)?;
             created = true;
         }
-        let spelled = on_disk_spelling(root, &folder)?
+        let spelled = on_disk_spelling(root, &target)?
             .ok_or_else(|| format!("folder {folder} is not on disk after creating it"))?;
         Ok((created, spelled))
     })();
@@ -131,7 +134,9 @@ fn respelled_leaf(folder: &str, spelling: &str) -> String {
 /// name this checkpoint holds under `from` follows, so the next scan finds
 /// each folder and note where the checkpoint says. A record whose own
 /// spelling is now the key it is filed under no longer differs from the disk.
-fn rekey_below(state: &mut ConnectedState, from: &str, to: &str) {
+/// Each note is reported as renamed, so a shell's list and an open editor
+/// follow it: no content changed, so nothing else would tell them.
+fn rekey_below(state: &mut ConnectedState, from: &str, to: &str, summary: &mut SyncSummary) {
     let moved = |name: &str| -> Option<String> {
         if name == from {
             Some(to.to_owned())
@@ -178,6 +183,12 @@ fn rekey_below(state: &mut ConnectedState, from: &str, to: &str) {
         .collect();
     for name in notes {
         if let (Some(renamed), Some(entry)) = (moved(&name), state.object_map.remove(&name)) {
+            summary.deleted_ids.push(note_id(&name));
+            summary.peer_deleted_ids.push(note_id(&name));
+            summary.renamed.push(RenamePair {
+                from_id: note_id(&name),
+                to_id: note_id(&renamed),
+            });
             state.object_map.insert(renamed, entry);
         }
     }
@@ -216,7 +227,7 @@ fn respell_folder(
     }
     state.folders.spellings.remove(leaving);
     if target != folder {
-        rekey_below(state, folder, &target);
+        rekey_below(state, folder, &target, summary);
     }
     if changed {
         summary.local_writes_applied += 1;

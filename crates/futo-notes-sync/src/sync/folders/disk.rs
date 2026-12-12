@@ -120,15 +120,111 @@ pub(in crate::sync) fn filed_under_disk_directory(root: &Path, name: &str) -> St
     let Some((directory, leaf)) = name.rsplit_once('/') else {
         return name.to_owned();
     };
-    let aliased = is_local_folder(root, directory).unwrap_or(false)
-        && !exact_folder_exists(root, directory).unwrap_or(true);
-    if !aliased {
-        return name.to_owned();
+    match disk_folder_for(root, directory) {
+        Ok(spelled) => format!("{spelled}/{leaf}"),
+        Err(_) => name.to_owned(),
     }
-    match on_disk_spelling(root, directory) {
-        Ok(Some(spelled)) => format!("{spelled}/{leaf}"),
-        _ => name.to_owned(),
+}
+
+/// The path `folder` takes on this disk: each directory along it that the disk
+/// already holds under another spelling it cannot store beside it keeps that
+/// spelling; the rest is `folder` as named. On a disk that tells the spellings
+/// apart (Linux, an iOS device) this is `folder` itself, and a peer's
+/// `plans` becomes a second folder beside `Plans`.
+pub(super) fn disk_folder_for(root: &Path, folder: &str) -> Result<String, String> {
+    vault_fs::validate_path(root, folder)?;
+    let mut spelled: Vec<String> = Vec::new();
+    let mut components = folder.split('/');
+    for component in components.by_ref() {
+        let parent = spelled.join("/");
+        let mut equivalent = None;
+        let wanted = collision_key(component);
+        let entries = match std::fs::read_dir(root.join(&parent)) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                spelled.push(component.to_owned());
+                break;
+            }
+            Err(error) => return Err(error.to_string()),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|error| error.to_string())?;
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if !entry
+                .file_type()
+                .map_err(|error| error.to_string())?
+                .is_dir()
+            {
+                continue;
+            }
+            if name == component {
+                equivalent = Some(name);
+                break;
+            }
+            if equivalent.is_none() && collision_key(&name) == wanted {
+                equivalent = Some(name);
+            }
+        }
+        let wanted_path = if parent.is_empty() {
+            component.to_owned()
+        } else {
+            format!("{parent}/{component}")
+        };
+        match equivalent {
+            Some(name)
+                if name == component
+                    || is_local_folder(root, &wanted_path)?
+                    || folds_names(root, &parent) =>
+            {
+                spelled.push(name)
+            }
+            _ => {
+                spelled.push(component.to_owned());
+                break;
+            }
+        }
     }
+    spelled.extend(components.map(str::to_owned));
+    Ok(spelled.join("/"))
+}
+
+const FOLD_PROBE_PREFIX: &str = ".sf-fold-";
+
+/// Whether directory `parent` stores two names that differ only in case as
+/// one, asked by creating a hidden pair of them. A lookup cannot answer it
+/// everywhere: an iOS Simulator process looks names up case-sensitively on the
+/// Mac's case-insensitive volume, which still refuses the second spelling, so
+/// there `Plans` and `plans` are one directory that a lookup of the other
+/// spelling does not find.
+fn folds_names(root: &Path, parent: &str) -> bool {
+    static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let sequence = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = |case: &str| {
+        let probe = format!(
+            "{FOLD_PROBE_PREFIX}{}-{sequence}-{case}",
+            std::process::id()
+        );
+        if parent.is_empty() {
+            probe
+        } else {
+            format!("{parent}/{probe}")
+        }
+    };
+    let (lower, upper) = (name("a"), name("A"));
+    if vault_fs::create_dir(root, &lower).is_err() {
+        return false;
+    }
+    let folds = match vault_fs::create_dir(root, &upper) {
+        Ok(()) => {
+            let _ = vault_fs::remove_dir(root, &upper, false);
+            false
+        }
+        Err(_) => !exact_folder_exists(root, &upper).unwrap_or(true),
+    };
+    let _ = vault_fs::remove_dir(root, &lower, false);
+    folds
 }
 
 #[derive(Debug, PartialEq, Eq)]

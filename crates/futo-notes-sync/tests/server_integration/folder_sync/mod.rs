@@ -18,6 +18,10 @@ struct Device {
     state: ConnectedState,
     vault: PathBuf,
     store: LocalNoteStore,
+    /// The note list a native shell keeps: read from the store when the app
+    /// starts (here, at its first sync), then changed only by the mutations
+    /// its sync projections return, as Android's `applyMutation` does.
+    listed: Option<std::collections::BTreeSet<String>>,
 }
 
 impl Device {
@@ -42,7 +46,14 @@ impl Device {
             state,
             vault,
             store,
+            listed: None,
         }
+    }
+
+    /// The app starts again: a fresh store, and a note list read from it.
+    fn relaunch(&mut self) {
+        self.store = LocalNoteStore::new(self.vault.clone());
+        self.listed = None;
     }
 
     /// One sync cycle, without the shell's projection step.
@@ -63,6 +74,14 @@ impl Device {
     /// One sync cycle followed by the projection every shell runs on its
     /// summary (`localTreeChanged` on iOS, `refreshNotesAfterSync` on desktop).
     async fn sync(&mut self, label: &str) -> SyncSummary {
+        let listed = self.listed.take().unwrap_or_else(|| {
+            self.store
+                .snapshot()
+                .notes
+                .into_iter()
+                .map(|note| note.id)
+                .collect()
+        });
         let summary = self.sync_only(label).await;
         let renamed = summary
             .renamed
@@ -72,9 +91,16 @@ impl Device {
                 to: pair.to_id.clone(),
             })
             .collect::<Vec<_>>();
-        self.store
+        let mutation = self
+            .store
             .refresh_external_changes(&summary.updated_ids, &summary.deleted_ids, &renamed)
             .unwrap_or_else(|error| panic!("{label} projection: {error}"));
+        let mut listed = listed;
+        for id in &mutation.removed {
+            listed.remove(id);
+        }
+        listed.extend(mutation.upserted.into_iter().map(|entry| entry.note.id));
+        self.listed = Some(listed);
         summary
     }
 
@@ -99,7 +125,7 @@ impl Device {
             "the relaunch must keep the note mappings"
         );
         self.state = state;
-        self.store = LocalNoteStore::new(self.vault.clone());
+        self.relaunch();
     }
 
     /// Sign out of sync: the checkpoint is demoted to ancestry, as every

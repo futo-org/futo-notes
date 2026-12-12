@@ -163,7 +163,9 @@ fn a_folder_this_device_is_recording_stays() {
 /// made `notes` beside `Notes`, so the old spelling is removed as usual.
 #[test]
 fn a_case_only_rename_removes_the_old_spelling_beside_the_new_one() {
-    let root = TempRoot::new();
+    let Some(root) = TempRoot::case_sensitive("case-only rename beside the new spelling") else {
+        return;
+    };
     root.dir("Notes");
     root.dir("notes");
     let mut state = state(recorded(&[("Notes", "old"), ("notes", "new")]));

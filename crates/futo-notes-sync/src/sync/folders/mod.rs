@@ -52,8 +52,8 @@ pub(super) use disk::recover_interrupted_respells;
 #[cfg(test)]
 use disk::*;
 use disk::{
-    exact_folder_exists, is_local_folder, on_disk_spelling, remove_if_only_junk, respell,
-    RemoveOutcome,
+    disk_folder_for, exact_folder_exists, is_local_folder, on_disk_spelling, remove_if_only_junk,
+    respell, RemoveOutcome,
 };
 use names::record_name;
 pub(super) use names::{is_recordable, parse_record_name, RecordName};

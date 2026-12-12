@@ -24,6 +24,22 @@ impl TempRoot {
         Self(root)
     }
 
+    /// A root that keeps `Plans` and `plans` as two folders, for the rules of
+    /// a disk that tells spellings apart. None, with a loud skip, where the
+    /// temp dir folds case (macOS); the case-insensitive rules run there.
+    #[allow(clippy::print_stderr)] // A silent pass would prove nothing.
+    fn case_sensitive(test: &str) -> Option<Self> {
+        let root = Self::new();
+        root.dir("probe");
+        if std::fs::create_dir(root.0.join("PROBE")).is_err() {
+            eprintln!("[skip] {test}: the temp dir folds case");
+            return None;
+        }
+        std::fs::remove_dir(root.0.join("PROBE")).unwrap();
+        std::fs::remove_dir(root.0.join("probe")).unwrap();
+        Some(root)
+    }
+
     fn path(&self) -> &Path {
         &self.0
     }

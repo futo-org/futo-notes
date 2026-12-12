@@ -14,6 +14,9 @@
 use super::*;
 
 /// A directory on a case-insensitive filesystem, if this machine has one.
+/// Asked by creating a second spelling, not by looking one up: an iOS
+/// Simulator process looks names up case-sensitively on the Mac's
+/// case-insensitive volume, which still refuses a second spelling.
 #[allow(clippy::print_stderr)] // The skip must be loud: a silent pass proves nothing.
 fn case_insensitive_parent(test: &str) -> Option<PathBuf> {
     let parent = std::env::var_os("FUTO_TEST_CASEFOLD_DIR")
@@ -21,9 +24,14 @@ fn case_insensitive_parent(test: &str) -> Option<PathBuf> {
         .unwrap_or_else(std::env::temp_dir);
     let probe = parent.join(common::unique("casefold-probe"));
     std::fs::create_dir_all(&probe).expect("create the probe directory");
-    let insensitive = parent
-        .join(probe.file_name().unwrap().to_ascii_uppercase())
-        .is_dir();
+    let variant = parent.join(probe.file_name().unwrap().to_ascii_uppercase());
+    let insensitive = match std::fs::create_dir(&variant) {
+        Ok(()) => {
+            let _ = std::fs::remove_dir(&variant);
+            false
+        }
+        Err(error) => error.kind() == std::io::ErrorKind::AlreadyExists,
+    };
     let _ = std::fs::remove_dir_all(&probe);
     if !insensitive {
         eprintln!(
@@ -322,16 +330,16 @@ async fn a_rename_that_arrives_in_two_cycles_is_not_pushed_back_by_a_case_insens
     common::cleanup(&b.vault);
 }
 
-/// The note ids a device's shell lists for this test, as the store's index
-/// holds them (the list and search read it, not the disk).
+/// The note ids a device's shell lists for this test: the list it built from
+/// its sync projections (`Device::sync`), which a disk scan would not catch
+/// holding a ghost.
 fn listed_note_ids(device: &Device, stem: &str) -> Vec<String> {
     let mut ids: Vec<String> = device
-        .store
-        .snapshot()
-        .notes
-        .into_iter()
-        .map(|note| note.id)
+        .listed
+        .iter()
+        .flatten()
         .filter(|id| id.to_ascii_lowercase().contains(stem))
+        .cloned()
         .collect();
     ids.sort();
     ids
@@ -391,7 +399,7 @@ async fn a_case_insensitive_device_can_respell_a_folder_back_and_forth_with_its_
     let hop = b.vault.join(format!("tmp-{stem}"));
     std::fs::rename(b.vault.join(&second), &hop).expect("B moves aside");
     std::fs::rename(&hop, b.vault.join(&third)).expect("B takes the new spelling");
-    b.store = futo_notes_store::LocalNoteStore::new(b.vault.clone());
+    b.relaunch();
     for cycle in 1..=3 {
         b.sync(&format!("B pushes, cycle {cycle}")).await;
         a.sync(&format!("A cycle {cycle}")).await;

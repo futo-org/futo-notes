@@ -230,7 +230,9 @@ fn an_ancestry_only_removal_never_removes_a_live_folder() {
 /// beside an existing `Plans` goes to its own folder.
 #[test]
 fn a_pulled_note_keeps_its_own_directory_where_the_disk_tells_spellings_apart() {
-    let root = TempRoot::new();
+    let Some(root) = TempRoot::case_sensitive("a pulled note keeps its own directory") else {
+        return;
+    };
     root.dir("Plans");
     for name in ["plans/x.md", "Plans/x.md", "x.md", "nowhere/x.md"] {
         assert_eq!(
@@ -239,4 +241,11 @@ fn a_pulled_note_keeps_its_own_directory_where_the_disk_tells_spellings_apart() 
             "{name}"
         );
     }
+    let probes: Vec<String> = std::fs::read_dir(root.path())
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with(".sf-fold-"))
+        .collect();
+    assert!(probes.is_empty(), "left probes behind: {probes:?}");
 }
