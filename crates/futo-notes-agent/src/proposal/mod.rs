@@ -124,7 +124,10 @@ fn operation_view(op: &Operation) -> OperationView {
             view.kind = OperationKind::Edit;
             view.diff = diff::lines(before, after);
         }
-        Operation::Delete { .. } => view.kind = OperationKind::Delete,
+        Operation::Delete { before, .. } => {
+            view.kind = OperationKind::Delete;
+            view.content = Some(before.clone());
+        }
         Operation::Rename { to, .. } => {
             view.kind = OperationKind::Rename;
             view.new_title = Some(split_id(to).1);

@@ -154,7 +154,7 @@ pub struct OperationView {
     pub new_title: Option<String>,
     /// Move.
     pub new_folder: Option<String>,
-    /// Create: full text.
+    /// Create: the new note's text. Delete: the text being deleted.
     pub content: Option<String>,
     /// Edit only.
     pub diff: Vec<DiffLine>,

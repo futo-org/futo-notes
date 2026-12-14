@@ -44,6 +44,7 @@ struct ProposalCard: View {
                 if let banner = model.banner { throw PuppetVerbRefusal(409, banner) }
                 return [:]
             },
+            PuppetVerbs.Verb("DismissProposal") { model.stop() },
         ]
     }
 
@@ -94,6 +95,9 @@ struct ProposalCard: View {
                 Button("Reject") { rejecting = true }
                     .buttonStyle(.bordered)
                     .disabled(rejecting)
+                // Ends the run without an answer to the model, as Stop does while it streams.
+                Button("Dismiss") { model.stop() }
+                    .buttonStyle(.bordered)
             }
             .disabled(model.working)
             if rejecting {
@@ -122,14 +126,18 @@ private struct ProposalOperationView: View {
                     mono(content)
                 }
             case .edit:
-                Text("Edit \(Text(operation.title).bold())")
+                Text("Edit \(Text(operation.title).bold()) in \(folderName(operation.folder))")
                 diff
             case .delete:
-                Text("Delete \(Text(operation.title).bold())").foregroundStyle(Theme.danger)
+                Text("Delete \(Text(operation.title).bold()) in \(folderName(operation.folder))")
+                    .foregroundStyle(Theme.danger)
+                if let content = operation.content {
+                    mono(content.isEmpty ? "(empty note)" : content)
+                }
             case .rename:
                 let old = Text(operation.title).bold()
                 let new = Text(operation.newTitle ?? operation.title).bold()
-                Text("Rename \(old) → \(new)")
+                Text("Rename \(old) → \(new) in \(folderName(operation.folder))")
             case .move:
                 let title = Text(operation.title).bold()
                 let from = folderName(operation.folder)

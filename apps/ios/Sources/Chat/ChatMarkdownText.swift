@@ -121,6 +121,11 @@ struct ChatMarkdownText: View {
     }
 
     /// `[[target]]` and `[[target|alias]]` become markdown links to `futo-chat-note:`.
+    ///
+    /// PENDING (AGENTS.md, single source for note rules): the span, target and label rules
+    /// below are a Swift copy of Rust's. Replace this function with the Rust FFI
+    /// `chatReplyLinks(text:)` from branch chat-fix-core once it lands, and render its label as
+    /// literal text rather than splicing it into markdown.
     private static func linkWikilinks(_ line: String) -> String {
         guard line.contains("[["),
             let pattern = try? NSRegularExpression(

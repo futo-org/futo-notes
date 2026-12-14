@@ -1,85 +1,6 @@
 import Foundation
 import UIKit
 
-struct ChatUserRow: Equatable {
-    let id: String
-    var text: String
-}
-
-struct ChatReplyRow: Equatable {
-    let id: String
-    var text: String
-    var reasoning: String
-    var usage: ChatUsage?
-    var end: ChatReplyEnd
-}
-
-struct ChatToolRow: Equatable {
-    let id: String
-    let callId: String
-    let name: String
-    let arguments: String
-    var result: String?
-}
-
-struct ChatProposalRow: Equatable {
-    let id: String
-    let proposal: ChatProposal
-    var status: ChatProposalStatus
-}
-
-struct ChatFailureRow: Equatable {
-    let id: String
-    let failure: ChatFailure
-}
-
-struct ChatPausedRow: Equatable {
-    let id: String
-    let calls: UInt32
-}
-
-struct ChatNoticeRow: Equatable {
-    let id: String
-    let text: String
-}
-
-enum ChatRow: Equatable, Identifiable {
-    case user(ChatUserRow)
-    case reply(ChatReplyRow)
-    case tool(ChatToolRow)
-    case proposal(ChatProposalRow)
-    case failure(ChatFailureRow)
-    case paused(ChatPausedRow)
-    case notice(ChatNoticeRow)
-
-    var id: String {
-        switch self {
-        case .user(let row): return row.id
-        case .reply(let row): return row.id
-        case .tool(let row): return row.id
-        case .proposal(let row): return row.id
-        case .failure(let row): return row.id
-        case .paused(let row): return row.id
-        case .notice(let row): return row.id
-        }
-    }
-}
-
-/// The text to show for a chat error from the Rust side.
-func chatErrorText(_ error: Error) -> String {
-    guard let chatError = error as? ChatError else { return "\(error)" }
-    switch chatError {
-    case .InvalidConversation(let reason), .Store(let reason), .Network(let reason):
-        return reason
-    case .Busy: return "A run is still going."
-    case .NotConfigured: return "Choose a model and add your OpenRouter key first."
-    case .NotAwaitingApproval: return "No proposal is waiting for approval."
-    case .NotResumable: return "There is nothing to continue."
-    case .UnknownProposal: return "That proposal is not in this chat."
-    case .NotUndoable: return "That proposal cannot be undone."
-    }
-}
-
 /// The chat view model: the session, the rows and the phase.
 @MainActor
 final class ChatModel: ObservableObject {
@@ -102,7 +23,29 @@ final class ChatModel: ObservableObject {
     private var closed = false
     /// Set when the conversation was deleted, so a late event cannot save it back.
     private var discarded = false
+    /// Full reset is under way: no apply, undo or run is admitted.
+    private var retired = false
+    /// A run is going in the core: its last event (a proposal, the call-limit pause or
+    /// Finished) has not been handled yet.
+    private(set) var runInFlight = false
+    /// The reset epoch the apply in flight was admitted under, so its projection is dropped if
+    /// a Full reset came in between.
+    private var applyEpoch: UInt64?
+    /// Approve is waiting for editors to settle; it may still start an apply.
+    private var approving = false
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+    /// Called once the model has nothing in flight, so the hub can let a closed one go.
+    var onSettled: (() -> Void)?
+
+    /// The pause row that carries Continue: the latest one, while the session is still paused.
+    /// An Undo notice after it does not end the pause.
+    var continuableRowId: String? {
+        guard phase == .paused else { return nil }
+        return rows.last(where: \.isPaused)?.id
+    }
+
+    /// Whether the model may still write its conversation or the notes.
+    var isBusy: Bool { runInFlight || approving || !undoing.isEmpty }
 
     init(store: NotesStore, conversationJson: String?) {
         self.store = store
@@ -141,7 +84,7 @@ final class ChatModel: ObservableObject {
 
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !working else { return }
+        guard !text.isEmpty, !working, admits() else { return }
         if phase == .awaitingApproval {
             banner = "Approve or reject the proposal first."
             return
@@ -154,6 +97,7 @@ final class ChatModel: ObservableObject {
             banner = chatErrorText(error)
             return
         }
+        runInFlight = true
         rows.append(.user(ChatUserRow(id: makeId(), text: text)))
         draft = ""
         working = true
@@ -161,22 +105,38 @@ final class ChatModel: ObservableObject {
         save()
     }
 
+    /// Stops the run, or dismisses the proposal awaiting approval.
     func stop() {
+        // Dismissing ends the run that proposed it: a Finished event follows.
+        if session.phase() == .awaitingApproval { runInFlight = true }
         session.stop(interrupted: false)
     }
 
     func approve() async {
-        guard !working else { return }
+        guard !working, admits() else { return }
         banner = nil
         working = true
+        let epoch = store.resetEpoch
+        approving = true
+        defer {
+            approving = false
+            settled()
+        }
         if !(await waitForEditorsToSettle()) {
             working = false
             banner = "A note is still saving. Try again in a moment."
             return
         }
+        // Rechecked after the wait: a Full reset may have started, or even finished, during it.
+        guard admits(since: epoch) else {
+            working = false
+            return
+        }
         configure()
         do {
             try session.approve()
+            applyEpoch = epoch
+            runInFlight = true
             phase = .applying
         } catch {
             working = false
@@ -185,7 +145,7 @@ final class ChatModel: ObservableObject {
     }
 
     func reject(reason: String?) {
-        guard !working else { return }
+        guard !working, admits() else { return }
         banner = nil
         let trimmed = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
         let given = (trimmed?.isEmpty ?? true) ? nil : trimmed
@@ -197,12 +157,13 @@ final class ChatModel: ObservableObject {
             return
         }
         updateProposal(status: .rejected(reason: given)) { $0 == .pending }
+        runInFlight = true
         working = true
         phase = .running
     }
 
     func resume() {
-        guard !working else { return }
+        guard !working, admits() else { return }
         banner = nil
         configure()
         do {
@@ -211,23 +172,30 @@ final class ChatModel: ObservableObject {
             banner = chatErrorText(error)
             return
         }
+        runInFlight = true
         working = true
         phase = .running
     }
 
     func undo(proposalId: String) async {
-        guard !working, !undoing.contains(proposalId) else { return }
+        guard !working, !undoing.contains(proposalId), admits() else { return }
         banner = nil
+        // Busy from here, so Full reset waits for this undo rather than wiping under it.
         undoing.insert(proposalId)
-        defer { undoing.remove(proposalId) }
+        defer {
+            undoing.remove(proposalId)
+            settled()
+        }
+        let epoch = store.resetEpoch
         if !(await waitForEditorsToSettle()) {
             banner = "A note is still saving. Try again in a moment."
             return
         }
+        guard admits(since: epoch) else { return }
         let session = session
         do {
             let report = try await Task.detached { try session.undo(proposalId: proposalId) }.value
-            store.applyAgentMutations(report.mutations)
+            store.applyAgentMutations(report.mutations, epoch: epoch)
             updateProposal(id: proposalId, status: .undone(skipped: report.skipped)) { _ in true }
             var text =
                 "Undone: "
@@ -248,16 +216,42 @@ final class ChatModel: ObservableObject {
         return await Task.detached { session.resolveLink(target: target) }.value
     }
 
-    /// Stops the run and lets the event stream end once the run's last event is in.
-    /// The state at the moment of closing is saved first, unless the conversation is deleted.
+    /// The conversation is no longer on screen. A reply still streaming is stopped; a
+    /// proposal awaiting approval and a pause stay as they are for when it is reopened, and an
+    /// apply or undo in flight finishes (the hub keeps this model as the conversation's only
+    /// writer until then). The state is saved first, unless the conversation is deleted.
     func close(discarding: Bool = false) {
-        discarded = discarding
-        if discarding { funnel.discard() }
+        if discarding {
+            discarded = true
+            funnel.discard()
+        }
         closed = true
-        session.stop(interrupted: false)
+        if session.phase() == .running { session.stop(interrupted: false) }
         save()
-        endBackgroundTask()
-        if !working { funnel.finish() }
+        if !isBusy { endBackgroundTask() }
+        settled()
+    }
+
+    /// The hub reopens a closed model whose work was still in flight.
+    func reopen() {
+        guard !discarded else { return }
+        closed = false
+        ChatConversationFiles.currentId = conversationId
+    }
+
+    /// Full reset started: admit nothing more, and stop a streaming reply.
+    func retire() {
+        retired = true
+        if session.phase() == .running { session.stop(interrupted: false) }
+    }
+
+    func unretire() {
+        retired = false
+    }
+
+    /// Ends the event stream; the hub calls it once the model is closed and settled.
+    func endStream() {
+        funnel.finish()
     }
 
     // MARK: Saving and suspension
@@ -328,10 +322,13 @@ final class ChatModel: ObservableObject {
                         id: "proposal-\(proposal.id)", proposal: proposal, status: .pending)))
             phase = .awaitingApproval
             working = false
+            runInFlight = false
             endBackgroundTask()
             save()
+            settled()
         case .proposalApplied(let proposalId, let mutations, let applied, let total, let failure):
-            store.applyAgentMutations(mutations)
+            store.applyAgentMutations(mutations, epoch: applyEpoch ?? store.resetEpoch)
+            applyEpoch = nil
             updateProposal(
                 id: proposalId, status: .applied(applied: applied, total: total, failure: failure)
             ) { _ in true }
@@ -344,11 +341,19 @@ final class ChatModel: ObservableObject {
             rows.append(.paused(ChatPausedRow(id: makeId(), calls: calls)))
             phase = .paused
             working = false
+            runInFlight = false
             endBackgroundTask()
             save()
+            settled()
         case .failed(let failure):
             rows.append(.failure(ChatFailureRow(id: makeId(), failure: failure)))
             working = false
+            // A failure that leaves the proposal awaiting approval ends the run with no
+            // Finished; any other is followed by Finished.
+            if session.phase() == .awaitingApproval {
+                runInFlight = false
+                settled()
+            }
             endBackgroundTask()
             save()
         case .finished(let end):
@@ -358,6 +363,8 @@ final class ChatModel: ObservableObject {
 
     private func finish(_ end: ChatRunEnd) {
         working = false
+        runInFlight = false
+        applyEpoch = nil
         phase = .idle
         endBackgroundTask()
         if let index = rows.lastIndex(where: { $0.isReply }), case .reply(var reply) = rows[index],
@@ -381,7 +388,7 @@ final class ChatModel: ObservableObject {
             updateProposal(status: .dismissed) { $0 == .pending }
         }
         save()
-        if closed { funnel.finish() }
+        settled()
     }
 
     private func appendToReply(_ change: (inout ChatReplyRow) -> Void) {
@@ -422,6 +429,22 @@ final class ChatModel: ObservableObject {
     }
 
     // MARK: Helpers
+
+    /// Whether an action may start: not during a Full reset, not on a deleted conversation,
+    /// and, after a wait, not once a reset has happened since `epoch`.
+    private func admits(since epoch: UInt64? = nil) -> Bool {
+        if discarded || retired || store.resetting
+            || (epoch.map { $0 != store.resetEpoch } ?? false)
+        {
+            banner = discarded ? nil : "Full reset is in progress."
+            return false
+        }
+        return true
+    }
+
+    private func settled() {
+        if !isBusy { onSettled?() }
+    }
 
     private func makeId() -> String {
         nextRowId += 1
@@ -485,6 +508,11 @@ extension ChatRow {
 
     fileprivate var isReply: Bool {
         if case .reply = self { return true }
+        return false
+    }
+
+    fileprivate var isPaused: Bool {
+        if case .paused = self { return true }
         return false
     }
 }
