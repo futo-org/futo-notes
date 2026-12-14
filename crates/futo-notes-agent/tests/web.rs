@@ -28,7 +28,23 @@ fn web_session(
     searxng_url: &str,
     recorder: Arc<Recorder>,
 ) -> (tempfile::TempDir, AgentSession) {
-    let (dir, store) = vault(&[("Hello", "hi there")]);
+    web_session_with(
+        &[("Hello", "hi there")],
+        conversation,
+        stand,
+        searxng_url,
+        recorder,
+    )
+}
+
+fn web_session_with(
+    notes: &[(&str, &str)],
+    conversation: Conversation,
+    stand: &Stand,
+    searxng_url: &str,
+    recorder: Arc<Recorder>,
+) -> (tempfile::TempDir, AgentSession) {
+    let (dir, store) = vault(notes);
     let session = AgentSession::open(
         store,
         conversation,
@@ -182,6 +198,47 @@ async fn urls_from_user_messages_stay_allowed_after_reopening() {
         assert!(mine.contains(LOCAL), "{mine}");
         let other = tool_error(&events, "c2");
         assert!(other.contains(UNSEEN), "{other}");
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn fetch_page_opens_urls_only_from_the_part_of_a_note_it_read() {
+    within_20s(async {
+        // The first part of a long note is 12,000 characters; the second URL is past it.
+        let long = format!(
+            "See http://127.0.0.1:9/read-part for more. {}and http://127.0.0.1:9/unread-part",
+            "word ".repeat(3_000)
+        );
+        let model = stand(vec![
+            tool_call("c1", "read_note", &[r#"{"id":"Links"}"#]),
+            fetch_call("c2", "http://127.0.0.1:9/read-part"),
+            fetch_call("c3", "http://127.0.0.1:9/unread-part"),
+            fetch_call("c4", "http://127.0.0.1:9/read-part?notes=hi%20there"),
+            fetch_call("c5", "http://127.0.0.1:9/read-partfor"),
+            text_reply(&["done"]),
+        ])
+        .await;
+        let recorder = Arc::new(Recorder::default());
+        let (_dir, session) = web_session_with(
+            &[("Links", &long), ("Hello", "hi there")],
+            Conversation::new(1),
+            &model,
+            "http://127.0.0.1:9",
+            recorder.clone(),
+        );
+        session.send("open the link in Links".into()).unwrap();
+        recorder.wait_for(is_finished).await;
+
+        let events = recorder.all();
+        assert_eq!(tool_error(&events, "c1"), "");
+        // Allowed by the list, then refused by the address rule: no request left the machine.
+        let read = tool_error(&events, "c2");
+        assert!(read.contains(LOCAL), "{read}");
+        for call_id in ["c3", "c4", "c5"] {
+            let refused = tool_error(&events, call_id);
+            assert!(refused.contains(UNSEEN), "{call_id}: {refused}");
+        }
     })
     .await;
 }

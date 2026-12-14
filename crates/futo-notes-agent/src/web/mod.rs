@@ -2,9 +2,9 @@
 //! URLs this conversation has already seen.
 //!
 //! A page or a search result can tell the model to put the user's notes into a URL and
-//! fetch it. fetch_page therefore takes only a URL that appeared in a user message, in a
-//! web_search result or as a link on a page already fetched; the conversation keeps that
-//! list (`Conversation::seen_urls`).
+//! fetch it. fetch_page therefore takes only a URL that appeared in a user message, in
+//! the part of a note read_note delivered, in a web_search result or as a link on a page
+//! already fetched; the conversation keeps that list (`Conversation::seen_urls`).
 use std::collections::BTreeSet;
 
 use reqwest::Url;
@@ -105,7 +105,7 @@ pub(crate) fn fetch_request(
     };
     if !seen.contains(&url) {
         return Err(format!(
-            "{asked} has not appeared in this conversation. fetch_page only opens a URL exactly as it appeared in a user message, a web_search result or a link on a page already fetched. Do not build or change URLs; search for the page instead."
+            "{asked} has not appeared in this conversation. fetch_page only opens a URL exactly as it appeared in a user message, a note you read, a web_search result or a link on a page already fetched. Do not build or change URLs; search for the page instead."
         ));
     }
     let offset = args

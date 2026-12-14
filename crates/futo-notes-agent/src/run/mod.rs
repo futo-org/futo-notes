@@ -189,6 +189,7 @@ async fn run_batch(
         match outcome {
             Outcome::Text(result, seen) => {
                 if let Some(read) = seen {
+                    st.conv.seen_urls.extend(read.urls());
                     tools::record_read(&mut st.conv.seen, read);
                 }
                 finish_call(&mut st, &mut batch, slot, call.id, result);

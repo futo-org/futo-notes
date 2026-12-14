@@ -26,11 +26,14 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   number or reached through a name, and on every redirect. The core resolves the
   name itself and connects only to the addresses it checked. → `web/address.rs`
 - **The seen-URL rule.** `fetch_page` opens only a URL that has already appeared
-  in this conversation: in a user message, in a `web_search` result, or as a link
-  on a page already fetched (compared without the `#fragment`). Any other URL is
-  refused with an error that explains the rule. This stops a page or a result
-  from getting the model to send note text out inside a URL it makes up. The list
-  is saved in the conversation file, so it survives reopening.
+  in this conversation: in a user message, in the part of a note `read_note`
+  returned (a URL further on in a long note counts only once that part is read),
+  in a `web_search` result, or as a link on a page already fetched (compared
+  without the `#fragment`). Any other URL, including one made by adding text to
+  a seen URL, is refused with an error that explains the rule. This stops a page
+  or a result from getting the model to send note text out inside a URL it makes
+  up. The list is saved in the conversation file, so it survives reopening.
+  → `tools/mod.rs` `Delivered::urls`, `tests/web.rs`
 - Search queries go to the search server and the engines it asks; fetched pages
   go straight from the device to the site. Neither passes through OpenRouter, but
   what the tools return is sent to OpenRouter like any tool result.

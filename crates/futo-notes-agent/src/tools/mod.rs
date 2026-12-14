@@ -101,6 +101,15 @@ pub(crate) struct Delivered {
     pub end: usize,
 }
 
+impl Delivered {
+    /// The URLs written in the part delivered, which fetch_page may then open.
+    pub(crate) fn urls(&self) -> Vec<String> {
+        let len = self.end.saturating_sub(self.start);
+        let part: String = self.text.chars().skip(self.start).take(len).collect();
+        crate::web::urls_in(&part)
+    }
+}
+
 /// Records what a read_note call gave the model. A read of other text replaces what was
 /// known; an empty part of a non-empty note gives nothing.
 pub(crate) fn record_read(seen: &mut SeenTexts, read: Delivered) {
