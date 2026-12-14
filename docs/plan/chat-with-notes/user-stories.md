@@ -22,8 +22,8 @@
 12. As a user, I want to pick the model from a list, so that I can try different models.
 13. As a user whose key only allows zero-retention models, I want the list limited to models that have a strict zero-retention endpoint and support tool calls, so that every model in it can work for me.
 14. As a user, I want the list fetched live, so that it stays correct when models gain or lose zero-retention status.
-15. As a user, I want the list to default to models released in the last six months, newest first, so that it is short enough to scan.
-16. As a user, I want a "show all" switch and a search field, so that I can still reach an older model.
+15. As a user, I want the list limited to open-weight models and sorted by intelligence, tool-use or multilingual scores, or by date, with each model's scores and size shown, so that I can pick a capable model quickly.
+16. As a user, I want a search field, so that I can reach a model I know by name.
 17. As a user, I want my recently used models pinned at the top, so that switching back takes one tap.
 18. As a user, I want the current model's name in the chat header, so that I always know which model I am talking to.
 19. As a user, I want to switch model in the middle of a conversation, so that I can ask a second model the same follow-up.

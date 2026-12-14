@@ -69,6 +69,13 @@ see them. → [localization.md](localization.md)
 - A context meter pinned to the top shows "12k / 128k tokens" with a progress
   bar: the last call's prompt plus completion tokens against the chosen model's
   context length. It is hidden while either number is unknown. → `ChatContextMeter`
+- The same strip shows the conversation's total cost at its right, "Total
+  $0.0123": the sum of every finished reply's cost. When a reply produced output
+  but has no cost (its usage had none, or it was stopped before usage came) it
+  reads "Total $0.0123 (partial)", and "Total Cost unknown" when no reply has a
+  cost. Before any reply finishes there is no total. The total is worked out from
+  the saved replies, so a conversation saved before totals existed has one too.
+  → `conversation_cost`, `ChatCostText`
 
 ## What the agent does
 
@@ -78,7 +85,8 @@ see them. → [localization.md](localization.md)
   `propose_changes` (the only write tool). → `crates/futo-notes-agent`
 - Every request asks for zero data retention (`zdr`, `data_collection: deny`,
   `require_parameters`) and is never retried without it.
-- The model list is the models with a tool-capable zero-retention endpoint.
+- The model list is the open-weight models (`is_open_weight`) with a tool-capable
+  zero-retention endpoint.
 - The system message is the custom prompt or the default, then today's date and
   the folder list.
 - A run stops after 50 model calls with a "Paused after N model calls" row and a
@@ -163,7 +171,9 @@ see them. → [localization.md](localization.md)
 - Launch reopens the last conversation (`futo.experimental.chatConversation`). A
   file the core refuses (a newer version, a corrupt file) opens as a new chat.
 - **Conversations** is a sheet listing saved chats, newest first, each with its
-  title and last-updated time. Tapping a row opens it. A swipe deletes it. **New
+  title and last-updated time, followed by its total cost as the chat header
+  shows it ("· $0.0123", "· $0.0123 (partial)") once a reply has finished.
+  Tapping a row opens it. A swipe deletes it. **New
   chat** starts one. **Done** closes the sheet.
 - Deleting the open conversation starts a new one and cannot be written back by a
   late event.
@@ -182,16 +192,26 @@ see them. → [localization.md](localization.md)
 
 ## Model picker
 
-- A sheet listing models: name, id, the date listed, context in thousands and
-  dollars per million tokens in and out. The chosen model has a check. Choosing
-  one stores it and its context length, and closes the sheet.
+- A sheet listing every open-weight model: name, id, the date listed, context in
+  thousands and dollars per million tokens in and out, then a line
+  "27.8B · Intel 47 · Agentic — · Multi 63": the parameter count when known, and
+  the Artificial Analysis intelligence, agentic and multilingual indexes, "—"
+  where OpenRouter has none. The chosen model has a check. Choosing one stores it
+  and its context length, and closes the sheet.
 - A failed list shows the raw detail and **Retry**.
-- By default only models listed in the last 183 days show, newest first, and
-  **Show all models** removes that limit.
-- The search field matches name or id, ignoring case. While it is non-empty it
-  looks through every model, so an old model is still found.
+- A segmented **Intelligence / Agentic / Multilingual / Newest** control sorts the
+  list, Intelligence until another is chosen; the choice is remembered. A score
+  sort puts the highest first and the models with no score after, newest first.
+  The footer names the source of the scores. → `sort_models`
+- Parameter counts come from Hugging Face (`safetensors.total` of the model's
+  `hugging_face_id`) and fill in after the list shows; a model whose count
+  cannot be had shows none. They are cached in `Application
+  Support/chat-model-sizes.json`: a count is kept for good, a repo with no count
+  is asked again after thirty days, a failed lookup the next app session. At most
+  six lookups run at once. There is no filtering by size. → `model_sizes.rs`
+- The search field matches name or id, ignoring case.
 - A **Recent** section above the rest holds up to five previously chosen models,
-  newest first, even when they are older than six months.
+  newest first. A recent model that is no longer listed is left out.
 - A model whose expiry date has passed is hidden.
 - The list is fetched once per app session.
 
@@ -248,7 +268,8 @@ see them. → [localization.md](localization.md)
   a 409 naming `DownloadSpeechModel` while the model is missing) or, while
   recording, `StopDictation`. A pending card adds `ApproveProposal` and
   `RejectProposal {reason?}`.
-- Model picker: `ChooseChatModel {id}`, `SetShowAllModels {enabled}`,
+- Model picker: `ChooseChatModel {id}`, `SetModelSort {sort}` (`intelligence`,
+  `agentic`, `multilingual` or `newest`; it returns the first five ids),
   `RetryModels`, `DismissDialog`. Conversation list: `OpenConversation {id}`,
   `NewChat`, `DismissDialog`.
 - Settings: `SetChatEnabled {enabled}`, `DownloadSpeechModel` and
@@ -258,6 +279,7 @@ see them. → [localization.md](localization.md)
 ## FFI exports *(proposed exception, unconfirmed)*
 
 - The chat exports in `futo-notes-ffi` (`ChatSession`, `chat_models`,
+  `chat_sort_models`, `chat_cached_model_sizes`, `chat_fetch_model_sizes`,
   `chat_conversation_summary` and their types) exist for this experiment alone.
   They are experimental and may be removed when the experiment ends.
 - This is **proposed**, and the maintainer has not confirmed it. It departs from

@@ -7,6 +7,8 @@ final class ChatHub: ObservableObject {
     private var current: ChatModel?
     /// The model list, fetched once per app session.
     private var cachedModels: [ChatModelInfo]?
+    /// Hugging Face id → parameter count label, once looked up this session.
+    private var sizes: [String: String]?
 
     private var observers: [NSObjectProtocol] = []
 
@@ -75,6 +77,37 @@ final class ChatHub: ObservableObject {
         let fetched = try await Task.detached { try chatModels(todayIso: today) }.value
         cachedModels = fetched
         return fetched
+    }
+
+    /// The sizes the cache file already has, with no network.
+    func cachedModelSizes() async -> [String: String] {
+        if let sizes { return sizes }
+        let path = Self.sizesCachePath
+        return Self.labels(await Task.detached { chatCachedModelSizes(cachePath: path) }.value)
+    }
+
+    /// Looks up the sizes the cache lacks (Rust, six at a time) once per app session. Never
+    /// throws: a size that could not be had is simply missing.
+    func modelSizes(for models: [ChatModelInfo]) async -> [String: String] {
+        if let sizes { return sizes }
+        let ids = models.compactMap(\.huggingFaceId)
+        let path = Self.sizesCachePath
+        let found = Self.labels(
+            await Task.detached { chatFetchModelSizes(huggingFaceIds: ids, cachePath: path) }.value)
+        // An offline first open asks again next time; the Rust cache keeps what was found.
+        if !found.isEmpty { sizes = found }
+        return found
+    }
+
+    private static func labels(_ sizes: [ChatModelSize]) -> [String: String] {
+        Dictionary(
+            sizes.map { ($0.huggingFaceId, $0.label) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Beside the conversations directory, not in it, so clearing conversations keeps it.
+    private static var sizesCachePath: String {
+        ChatConversationFiles.directory().deletingLastPathComponent()
+            .appendingPathComponent("chat-model-sizes.json").path
     }
 
     private static let isoDay: DateFormatter = {
