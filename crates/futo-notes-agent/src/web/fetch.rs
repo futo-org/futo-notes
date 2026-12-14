@@ -60,7 +60,7 @@ impl Resolve for Resolver {
                 return Err(refused(&host, bad.ip()).into());
             }
             if addrs.is_empty() {
-                return Err(format!("{host} has no address").into());
+                return Err(format!("{} has no address", super::quote_url(&host)).into());
             }
             Ok(Box::new(addrs.into_iter()) as Addrs)
         })
@@ -68,16 +68,20 @@ impl Resolve for Resolver {
 }
 
 fn refused(host: &str, ip: IpAddr) -> String {
+    let host = super::quote_url(host);
     format!("{host} is a private or local address ({ip}); fetch_page only reaches public addresses")
 }
 
 /// The scheme and, for an IP literal (which skips the resolver), the address.
 fn check_target(url: &Url, allow: Allow) -> Result<(), String> {
     if !matches!(url.scheme(), "http" | "https") {
-        return Err(format!("{url} is not http or https"));
+        return Err(format!(
+            "{} is not http or https",
+            super::quote_url(url.as_str())
+        ));
     }
     let Some(host) = url.host_str() else {
-        return Err(format!("{url} has no host"));
+        return Err(format!("{} has no host", super::quote_url(url.as_str())));
     };
     // An IPv6 host comes bracketed; a domain does not parse as an address.
     let Ok(ip) = host
@@ -116,7 +120,7 @@ async fn download(client: &reqwest::Client, url: &Url, allow: Allow) -> Result<D
             .header(ACCEPT, "text/html, text/plain;q=0.9, */*;q=0.1")
             .send()
             .await
-            .map_err(|error| describe(&error))?;
+            .map_err(describe)?;
         let status = response.status();
         if status.is_redirection() {
             let location = response
@@ -128,9 +132,10 @@ async fn download(client: &reqwest::Client, url: &Url, allow: Allow) -> Result<D
             if hops > MAX_REDIRECTS {
                 return Err(format!("more than {MAX_REDIRECTS} redirects"));
             }
-            current = current
-                .join(location)
-                .map_err(|error| format!("bad redirect to {location}: {error}"))?;
+            current = current.join(location).map_err(|error| {
+                let location = super::quote_url(location);
+                format!("bad redirect to {location}: {error}")
+            })?;
             continue;
         }
         if !status.is_success() {
@@ -175,7 +180,7 @@ async fn read_capped(
     cap: usize,
 ) -> Result<(Vec<u8>, bool), String> {
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|error| describe(&error))? {
+    while let Some(chunk) = response.chunk().await.map_err(describe)? {
         let room = cap - body.len();
         if chunk.len() >= room {
             body.extend_from_slice(&chunk[..room]);
@@ -188,14 +193,15 @@ async fn read_capped(
 }
 
 /// A reqwest error with its causes, which hold the useful part (a refused address,
-/// a timeout, a TLS failure).
-fn describe(error: &reqwest::Error) -> String {
+/// a timeout, a TLS failure), without the URL: the message around it names the page.
+fn describe(error: reqwest::Error) -> String {
+    let error = error.without_url();
     let mut text = if error.is_timeout() {
         "timed out".to_owned()
     } else {
         error.to_string()
     };
-    let mut source = std::error::Error::source(error);
+    let mut source = std::error::Error::source(&error);
     while let Some(cause) = source {
         let cause_text = cause.to_string();
         if !text.contains(&cause_text) {
@@ -222,7 +228,7 @@ pub(super) async fn fetch_page_within(
     allow: Allow,
     deadline: Duration,
 ) -> WebOutcome {
-    let asked = request.url.to_string();
+    let asked = super::quote_url(request.url.as_str());
     // One deadline for the whole fetch: every name lookup, redirect hop and the body.
     let page = match tokio::time::timeout(deadline, download(client, &request.url, allow)).await {
         Ok(Ok(page)) => page,
@@ -256,7 +262,7 @@ pub(super) async fn fetch_page_within(
     };
     let plain = matches!(kind, Kind::Text);
     let final_url = page.url.to_string();
-    if final_url != asked {
+    if final_url != request.url.as_str() {
         links.push(final_url.clone());
     }
     let title = title.map(|title| super::clip(&title, TITLE_CHARS));

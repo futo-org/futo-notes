@@ -468,6 +468,50 @@ fn convert_survives_deep_nesting_on_a_small_stack() {
     }
 }
 
+/// An error result stays under the cap too, and shows a long URL cut short.
+#[tokio::test]
+async fn errors_stay_under_the_result_cap() {
+    let cap = fetch::RESULT_CAP;
+    let long = format!("https://example.com/?q={}", "q".repeat(30_000));
+    let unseen = fetch_request(&json!({ "url": long }), &BTreeSet::new())
+        .err()
+        .unwrap();
+    assert!(
+        unseen.chars().count() < 1_000,
+        "{} chars",
+        unseen.chars().count()
+    );
+    let not_http = fetch_request(
+        &json!({ "url": format!("ftp://{}", "x".repeat(30_000)) }),
+        &BTreeSet::new(),
+    );
+    assert!(not_http.err().unwrap().chars().count() < 1_000);
+
+    let server = web_server(|_| Reply::new(404, "text/plain", "gone")).await;
+    let url = format!("{}/missing?q={}", server.base_url, "q".repeat(30_000));
+    let missing = fetch(&url, 0, mock_or_public).await;
+    assert!(
+        error_of(&missing).contains("HTTP 404"),
+        "{}",
+        missing.result
+    );
+    assert!(
+        missing.result.chars().count() < 1_000,
+        "{} chars",
+        missing.result.chars().count()
+    );
+
+    for message in ["x".repeat(100_000), "\u{1}\"".repeat(20_000)] {
+        let result = WebOutcome::error(message).result;
+        assert!(
+            result.chars().count() <= cap,
+            "{} chars",
+            result.chars().count()
+        );
+        assert!(serde_json::from_str::<Value>(&result).unwrap()["error"].is_string());
+    }
+}
+
 #[test]
 fn clip_stays_within_max_including_the_ellipsis() {
     assert_eq!(clip("abcdef", 3), "ab…");

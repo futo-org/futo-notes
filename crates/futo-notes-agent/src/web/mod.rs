@@ -23,13 +23,26 @@ pub(crate) struct WebOutcome {
     pub urls: Vec<String>,
 }
 
+/// The longest URL an error message quotes.
+const ERROR_URL_CHARS: usize = 200;
+
 impl WebOutcome {
+    /// An error result, its message cut so the result fits `RESULT_CAP` like any other.
     pub(crate) fn error(message: impl Into<String>) -> Self {
+        let message = message.into();
+        let (result, _) = fit(fetch::RESULT_CAP, fetch::RESULT_CAP, |take| {
+            serde_json::json!({ "error": clip(&message, take) }).to_string()
+        });
         Self {
-            result: serde_json::json!({ "error": message.into() }).to_string(),
+            result,
             urls: Vec::new(),
         }
     }
+}
+
+/// `url` short enough to quote in an error message.
+fn quote_url(url: &str) -> String {
+    clip(url, ERROR_URL_CHARS)
 }
 
 /// The form a URL is compared in: parsed, http or https with a host, no fragment.
@@ -104,9 +117,10 @@ pub(crate) fn fetch_request(
         return Err("url is required".to_owned());
     };
     let Some(url) = normalize(asked) else {
-        return Err(format!("{asked} is not an http or https URL"));
+        return Err(format!("{} is not an http or https URL", quote_url(asked)));
     };
     if !seen.contains(&url) {
+        let asked = quote_url(asked);
         return Err(format!(
             "{asked} has not appeared in this conversation. fetch_page only opens a URL exactly as it appeared in a user message, a note you read, a web search result or a link on a page already fetched. Do not build or change URLs; search for the page instead."
         ));
@@ -133,8 +147,8 @@ fn fit(cap: usize, mut take: usize, build: impl Fn(usize) -> String) -> (String,
             return (result, take);
         }
         if take == 0 {
-            let error = WebOutcome::error("the page's details are too long to return");
-            return (error.result, 0);
+            let error = serde_json::json!({ "error": "the result is too long to return" });
+            return (error.to_string(), 0);
         }
         take = take * 4 / 5;
     }
@@ -147,7 +161,10 @@ fn clip(text: &str, max: usize) -> String {
     }
     match max.checked_sub(1) {
         Some(keep) => {
-            let at = text.char_indices().nth(keep).map_or(text.len(), |(at, _)| at);
+            let at = text
+                .char_indices()
+                .nth(keep)
+                .map_or(text.len(), |(at, _)| at);
             format!("{}…", &text[..at])
         }
         None => String::new(),
