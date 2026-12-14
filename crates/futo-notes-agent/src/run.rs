@@ -9,7 +9,7 @@ use crate::conversation::{PendingApproval, ProposalRecord, CANCELLED_RESULT};
 use crate::openrouter::{
     self, request, Message, ModelTurn, StreamDelta, ToolCall, TurnError, WireFunction, WireToolCall,
 };
-use crate::proposal::{self, Proposal};
+use crate::proposal::{self, Proposal, UndoStep};
 use crate::session::{Inner, Phase, State};
 use crate::{
     prompt, tools, AgentEvent, Failure, FailureKind, ProposalStatus, ProposalView, ReplyEnd,
@@ -195,7 +195,7 @@ async fn run_batch(
                     status: ProposalStatus::Pending,
                     call_id: call.id,
                     undo: None,
-                    landed: None,
+                    landed_steps: None,
                 });
                 st.conv.transcript.push(TranscriptItem::Proposal {
                     proposal: view.clone(),
@@ -284,18 +284,18 @@ async fn apply(inner: &Arc<Inner>) -> Flow {
         let mut snapshot = snapshot;
         let id = proposal.id.clone();
         // Durable before the first change lands and after each one: a kill mid-apply
-        // reopens from the last, which says how many operations had landed. No note
+        // reopens from the last, which holds what each landed operation wrote. No note
         // changes unless the first was written; a later failed save stops the apply.
-        // The count is set where `export` reads it before each save is written, so a
+        // The steps are set where `export` reads them before each save is written, so a
         // shell save of the live conversation carries it too (see `Inner::landed`).
-        let mut save = |landed: usize| {
-            task_inner.set_landed(Some((id.clone(), landed as u32)));
+        let mut save = |landed: &[UndoStep]| {
+            task_inner.set_landed(Some((id.clone(), landed.to_vec())));
             if let Some(record) = snapshot.record_mut(&id) {
-                record.landed = Some(landed as u32);
+                record.landed_steps = Some(landed.to_vec());
             }
             listener.save_before_apply(snapshot.id.clone(), snapshot.to_json())
         };
-        if let Err(reason) = save(0) {
+        if let Err(reason) = save(&[]) {
             task_inner.set_landed(None);
             return Err(reason);
         }

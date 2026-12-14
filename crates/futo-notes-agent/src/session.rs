@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 
 use crate::openrouter::Message;
+use crate::proposal::UndoStep;
 use crate::run::{self, Start};
 use crate::{
     proposal, AgentConfig, AgentError, AgentEvent, Conversation, ConversationSummary,
@@ -17,8 +18,8 @@ pub trait AgentListener: Send + Sync {
     fn on_event(&self, event: AgentEvent);
 
     /// Called before an approved proposal changes the vault, with the conversation as it
-    /// stands then (applying), and again after each operation lands, with the count landed
-    /// recorded in it; on a blocking thread, never while the state lock is held. Write it
+    /// stands then (applying), and again after each operation lands, with what every landed
+    /// operation wrote recorded in it; on a blocking thread, never while the state lock is held. Write it
     /// where the conversation is kept and return Ok once it is written: if the app dies
     /// mid-apply, reopening the last snapshot finds what landed and keeps its undo. Err (not
     /// written, or the conversation is gone) before the first change cancels the apply; the
@@ -52,11 +53,11 @@ pub(crate) struct Inner {
     pub(crate) client: OnceLock<reqwest::Client>,
     pub(crate) routing: crate::openrouter::routing::RoutingCache,
     state: Mutex<State>,
-    /// While a proposal applies: its id and how many operations had landed at the newest
-    /// save the apply asked for. `export` writes it into the proposal's record, so a shell
-    /// save of the live conversation during the apply never drops the count. Its own lock,
+    /// While a proposal applies: its id and the undo steps of the operations landed at the
+    /// newest save the apply asked for. `export` writes them into the proposal's record, so a
+    /// shell save of the live conversation during the apply never drops them. Its own lock,
     /// never held while taking the state lock, since the apply sets it under the store gate.
-    landed: Mutex<Option<(String, u32)>>,
+    landed: Mutex<Option<(String, Vec<UndoStep>)>>,
 }
 
 impl Inner {
@@ -64,7 +65,7 @@ impl Inner {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn set_landed(&self, landed: Option<(String, u32)>) {
+    pub(crate) fn set_landed(&self, landed: Option<(String, Vec<UndoStep>)>) {
         *self.landed.lock().unwrap_or_else(PoisonError::into_inner) = landed;
     }
 }
@@ -316,10 +317,10 @@ impl AgentSession {
         let Some(record) = st.conv.record_mut(&id) else {
             return st.conv.to_json();
         };
-        record.landed = Some(landed);
+        record.landed_steps = Some(landed);
         let json = st.conv.to_json();
         if let Some(record) = st.conv.record_mut(&id) {
-            record.landed = None;
+            record.landed_steps = None;
         }
         json
     }

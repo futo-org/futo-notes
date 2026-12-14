@@ -273,9 +273,54 @@ fn a_checkpoint_failure_after_the_last_change_is_reported() {
                 expected: "bye".into(),
             }],
             OnRefusal::Stop,
-            &mut |_| Err("disk full".to_owned()),
+            &mut |_: &GuardedResult| Err("disk full".to_owned()),
         )
         .unwrap();
     assert!(matches!(&batch.results[0], GuardedResult::Applied { .. }));
     assert_eq!(batch.checkpoint_failure.as_deref(), Some("disk full"));
+}
+
+// Codex round 4 major: the move lands but rewriting its link to itself fails. The rename
+// records the text that is really there, so undoing the move still works.
+#[test]
+fn a_rename_whose_self_link_rewrite_failed_keeps_the_undo_of_the_move() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.create("", "Draft", "see [[Draft]]").unwrap();
+
+    crate::relink::fail_relink_write(Some("Final"));
+    let results = store
+        .apply_guarded(
+            &[GuardedChange::Rename {
+                from: "Draft".into(),
+                to: "Final".into(),
+                expected: Some("see [[Draft]]".into()),
+                relink: true,
+            }],
+            OnRefusal::Stop,
+        )
+        .unwrap();
+    crate::relink::fail_relink_write(None);
+    let GuardedResult::Applied { after, .. } = &results[0] else {
+        panic!("{results:?}");
+    };
+    assert_eq!(store.read("Final").unwrap(), "see [[Draft]]");
+    assert_eq!(after.as_deref(), Some("see [[Draft]]"));
+
+    let undo = store
+        .apply_guarded(
+            &[GuardedChange::Rename {
+                from: "Final".into(),
+                to: "Draft".into(),
+                expected: after.clone(),
+                relink: false,
+            }],
+            OnRefusal::Stop,
+        )
+        .unwrap();
+    assert!(
+        matches!(&undo[0], GuardedResult::Applied { .. }),
+        "{undo:?}"
+    );
+    assert_eq!(store.read("Draft").unwrap(), "see [[Draft]]");
 }

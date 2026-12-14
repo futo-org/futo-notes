@@ -93,19 +93,19 @@ impl LocalNoteStore {
         changes: &[GuardedChange],
         on_refusal: OnRefusal,
     ) -> Result<Vec<GuardedResult>, String> {
-        self.apply_guarded_with(changes, on_refusal, &mut |_| Ok(()))
+        self.apply_guarded_with(changes, on_refusal, &mut |_: &GuardedResult| Ok(()))
             .map(|batch| batch.results)
     }
 
-    /// `apply_guarded`, calling `landed(n)` after each applied change, still under the
-    /// gate, with `n` the number of changes applied so far: the caller records progress
-    /// there. It must not call into this store. Err from it stops the batch (the rest are
-    /// not attempted) and is returned as `checkpoint_failure`, after the last change too.
+    /// `apply_guarded`, calling `landed(result)` after each applied change with its result,
+    /// still under the gate: the caller records progress there. It must not call into this
+    /// store. Err from it stops the batch (the rest are not attempted) and is returned as
+    /// `checkpoint_failure`, after the last change too.
     pub fn apply_guarded_with(
         &self,
         changes: &[GuardedChange],
         on_refusal: OnRefusal,
-        landed: &mut dyn FnMut(usize) -> Result<(), String>,
+        landed: &mut dyn FnMut(&GuardedResult) -> Result<(), String>,
     ) -> Result<GuardedBatch, String> {
         let _gate = self.lock_gate()?;
         let _vault_mutation = vault_mutation_guard()?;
@@ -113,7 +113,6 @@ impl LocalNoteStore {
         let mut stopped = false;
         let mut checkpoint_failure = None;
         let mut rewritten = Rewritten::default();
-        let mut applied = 0;
         for change in changes {
             if stopped {
                 results.push(GuardedResult::NotAttempted);
@@ -130,8 +129,7 @@ impl LocalNoteStore {
                 Err(reason) => GuardedResult::Refused { reason },
             };
             if matches!(result, GuardedResult::Applied { .. }) {
-                applied += 1;
-                if let Err(reason) = landed(applied) {
+                if let Err(reason) = landed(&result) {
                     checkpoint_failure = Some(reason);
                     stopped = true;
                 }

@@ -208,7 +208,9 @@ fn applied_event(recorder: &Recorder) -> (u32, u32, Option<String>) {
 
 fn landed_in(json: &str) -> Option<u64> {
     let value: Value = serde_json::from_str(json).unwrap();
-    value["proposals"][0]["landed"].as_u64()
+    value["proposals"][0]["landed_steps"]
+        .as_array()
+        .map(|steps| steps.len() as u64)
 }
 
 // Codex round 3 blocker 2: the save after the last operation fails. The apply reports it

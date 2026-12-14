@@ -1,7 +1,9 @@
 //! Seam tests for an app killed while an approved proposal was applying: the conversation
 //! file the shell last wrote is reopened in a fresh session on the same vault.
 #[allow(dead_code)]
+#[path = "../common/mod.rs"]
 mod common;
+mod renames;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -64,7 +66,7 @@ async fn approved_then_killed() -> (TempDir, Vec<String>) {
 fn without_progress(json: &str) -> String {
     let mut value: serde_json::Value = serde_json::from_str(json).unwrap();
     for record in value["proposals"].as_array_mut().unwrap() {
-        record.as_object_mut().unwrap().remove("landed");
+        record.as_object_mut().unwrap().remove("landed_steps");
     }
     value.to_string()
 }
@@ -184,19 +186,26 @@ async fn a_note_changed_after_the_kill_is_reported_and_left_alone_by_undo() {
         let (dir, saved) = approved_then_killed().await;
         write_note(dir.path(), "Draft", "changed on another device");
 
+        // The snapshot recorded all three as landed; the outside edit does not change that.
         let reopened = reopen(dir.path(), &saved[3]);
-        let ProposalStatus::Applied {
-            applied: 2,
+        let applied = ProposalStatus::Applied {
+            applied: 3,
             total: 3,
-            failure: Some(failure),
-        } = card(&reopened)
-        else {
-            panic!("expected Applied 2 of 3, got {:?}", card(&reopened));
+            failure: None,
         };
-        assert!(failure.contains("Draft"), "{failure}");
+        assert_eq!(card(&reopened), applied);
 
+        // Undo restores only a note still holding exactly the recorded text.
         let report = undo(&reopened).await;
         assert_eq!(report.undone.len(), 2);
+        assert_eq!(
+            report
+                .skipped
+                .iter()
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
+            ["Draft"]
+        );
         assert_eq!(
             note_on_disk(dir.path(), "Draft").unwrap(),
             "changed on another device"
@@ -214,6 +223,16 @@ async fn applied_then_killed(
     reads: &[&str],
     operations: serde_json::Value,
 ) -> (TempDir, Vec<String>) {
+    applied_then_killed_with(files, reads, operations, |_| {}).await
+}
+
+/// `applied_then_killed`, with `meanwhile` run on the vault while the proposal awaits approval.
+async fn applied_then_killed_with(
+    files: &[(&str, &str)],
+    reads: &[&str],
+    operations: serde_json::Value,
+    meanwhile: impl FnOnce(&Path),
+) -> (TempDir, Vec<String>) {
     let (dir, store) = vault(files);
     let arguments = json!({"summary": "change", "operations": operations}).to_string();
     let mut scripts: Vec<Script> = reads
@@ -230,6 +249,7 @@ async fn applied_then_killed(
     recorder
         .wait_for(|e| matches!(e, AgentEvent::ProposalAwaitingApproval { .. }))
         .await;
+    meanwhile(dir.path());
     session.approve().unwrap();
     recorder
         .wait_for(|e| matches!(e, AgentEvent::Finished { .. }))
@@ -246,8 +266,8 @@ fn failure_text(session: &AgentSession) -> String {
     }
 }
 
-// Codex B3: a rename cut off, then another device puts different text at the new name.
-// Recovery must not claim that note, so undo cannot move somebody else's note.
+// Codex B3: a rename landed, then another device puts different text at the new name.
+// Undo must not move somebody else's note.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_renamed_note_changed_after_the_kill_is_not_claimed() {
     within_20s(async {
@@ -260,7 +280,8 @@ async fn a_renamed_note_changed_after_the_kill_is_not_claimed() {
         write_note(dir.path(), "Published", "someone else's note");
 
         let reopened = reopen(dir.path(), saved.last().unwrap());
-        assert!(failure_text(&reopened).contains("Draft"));
+        // The rename landed and was recorded, but undo moves it back only while the note
+        // at the new name holds exactly the text the rename left there.
         let session = reopened.clone();
         let undone = tokio::task::spawn_blocking(move || session.undo("p1"))
             .await
@@ -423,7 +444,8 @@ async fn an_unreadable_note_is_not_taken_for_a_landed_delete() {
         .await;
         std::fs::write(note_path(dir.path(), "Old"), [0xff, 0xfe, 0x00]).unwrap();
 
-        let reopened = reopen(dir.path(), saved.last().unwrap());
+        // Killed with the delete under way: an unreadable note does not show it never ran.
+        let reopened = reopen(dir.path(), &saved[0]);
         let ProposalStatus::Applied {
             applied: 0,
             failure: Some(failure),
@@ -433,81 +455,6 @@ async fn an_unreadable_note_is_not_taken_for_a_landed_delete() {
             panic!("expected nothing applied, got {:?}", card(&reopened));
         };
         assert!(failure.contains("Could not tell"), "{failure}");
-    })
-    .await;
-}
-
-// Opus minor 3 / Codex M5: an edit to a note whose link a later rename in the same
-// proposal rewrote is recognised as applied after a kill, and undo restores both exactly.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_edit_and_a_rename_recovered_after_a_kill_undo_exactly() {
-    within_20s(async {
-        let original = "See [[B]] here.\nline two\n";
-        let (dir, saved) = applied_then_killed(
-            &[("A", original), ("B", "bee")],
-            &["{\"id\":\"A\"}"],
-            json!([
-                {"op": "edit", "id": "A", "find": "line two", "replace": "line 2"},
-                {"op": "rename", "id": "B", "title": "C"},
-            ]),
-        )
-        .await;
-        assert_eq!(
-            note_on_disk(dir.path(), "A").unwrap(),
-            "See [[C]] here.\nline 2\n"
-        );
-
-        let reopened = reopen(dir.path(), saved.last().unwrap());
-        let applied = ProposalStatus::Applied {
-            applied: 2,
-            total: 2,
-            failure: None,
-        };
-        assert_eq!(card(&reopened), applied);
-        let report = undo(&reopened).await;
-        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
-        assert_eq!(note_on_disk(dir.path(), "A").unwrap(), original);
-        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "bee");
-        assert!(note_on_disk(dir.path(), "C").is_none());
-    })
-    .await;
-}
-
-// Codex round 3 major: a renamed note a later rename in the same proposal relinked is
-// recognised as landed after a kill, and undo puts both notes and the link back.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn renames_that_relink_each_other_recover_and_undo_exactly() {
-    within_20s(async {
-        let (dir, saved) = applied_then_killed(
-            &[("A", "to [[B]]"), ("B", "bee")],
-            &[],
-            json!([
-                {"op": "rename", "id": "A", "title": "A2"},
-                {"op": "rename", "id": "B", "title": "B2"},
-            ]),
-        )
-        .await;
-        assert_eq!(note_on_disk(dir.path(), "A2").unwrap(), "to [[B2]]");
-
-        for snapshot in [
-            saved.last().unwrap().clone(),
-            without_progress(saved.last().unwrap()),
-        ] {
-            let reopened = reopen(dir.path(), &snapshot);
-            let applied = ProposalStatus::Applied {
-                applied: 2,
-                total: 2,
-                failure: None,
-            };
-            assert_eq!(card(&reopened), applied);
-        }
-        let reopened = reopen(dir.path(), saved.last().unwrap());
-        let report = undo(&reopened).await;
-        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
-        assert_eq!(note_on_disk(dir.path(), "A").unwrap(), "to [[B]]");
-        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "bee");
-        assert!(note_on_disk(dir.path(), "A2").is_none());
-        assert!(note_on_disk(dir.path(), "B2").is_none());
     })
     .await;
 }

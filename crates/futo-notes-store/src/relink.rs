@@ -134,6 +134,10 @@ impl LocalNoteStore {
         let mut relinked = Vec::new();
         for (id, content) in relinks.rewritten {
             match paths::note_path(&self.root, &id).and_then(|_| {
+                #[cfg(test)]
+                if FAIL_RELINK_WRITE.with(|fail| fail.borrow().as_deref() == Some(id.as_str())) {
+                    return Err("injected relink write failure".to_owned());
+                }
                 // Best effort: a failed restore must not drop a note whose bytes
                 // already changed from the mutation every shell renders from.
                 let relative = note_filename(&id);
@@ -414,4 +418,16 @@ pub(crate) fn same_physical(left: &Path, right: &Path) -> bool {
         .zip(fs::canonicalize(right).ok())
         .map(|(left, right)| left == right)
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+thread_local! {
+    static FAIL_RELINK_WRITE: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Backlink rewrites of note `id` on this thread fail, as a full disk would.
+#[cfg(test)]
+pub(crate) fn fail_relink_write(id: Option<&str>) {
+    FAIL_RELINK_WRITE.with(|fail| *fail.borrow_mut() = id.map(str::to_owned));
 }

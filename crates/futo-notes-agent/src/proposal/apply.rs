@@ -188,70 +188,87 @@ pub(super) fn apply_order(ops: &[Operation]) -> Vec<(usize, &Operation)> {
     content.into_iter().chain(renames).collect()
 }
 
-/// Apply via `LocalNoteStore::apply_guarded_with`, in `apply_order`. `landed(n)` runs after
-/// the first `n` operations in that order landed, before the next starts; Err from it stops
-/// the apply there. Blocking.
+/// The undo step for an applied change of `op`: the facts the store read under its gate.
+fn step_of(op: &Operation, result: &GuardedResult) -> Option<UndoStep> {
+    let GuardedResult::Applied {
+        mutation,
+        prior,
+        after,
+        relinked,
+    } = result
+    else {
+        return None;
+    };
+    Some(undo_step(
+        op,
+        mutation.final_id.clone(),
+        prior.clone(),
+        after.clone().unwrap_or_default(),
+        relinked.clone(),
+    ))
+}
+
+/// Where a rename or move put its note (the store's final id); None for other steps.
+fn renamed_to(step: &UndoStep) -> Option<String> {
+    match step {
+        UndoStep::Renamed { to, .. } => Some(to.clone()),
+        _ => None,
+    }
+}
+
+/// Apply via `LocalNoteStore::apply_guarded_with`, in `apply_order`. `landed(steps)` runs
+/// after each operation lands, before the next starts, with the undo steps of every operation
+/// landed so far: what each wrote, exactly, as the store read it then. Err from it stops the
+/// apply there. Blocking.
 pub(crate) fn apply(
     store: &LocalNoteStore,
     proposal: &Proposal,
-    landed: &mut dyn FnMut(usize) -> Result<(), String>,
+    landed: &mut dyn FnMut(&[UndoStep]) -> Result<(), String>,
 ) -> Applied {
     let ordered = apply_order(&proposal.ops);
     let changes = ordered
         .iter()
         .map(|(_, op)| to_change(op))
         .collect::<Vec<_>>();
-    let (results, checkpoint) = match store.apply_guarded_with(&changes, OnRefusal::Stop, landed) {
-        Ok(batch) => (batch.results, batch.checkpoint_failure),
-        Err(reason) => (failed_all(&changes, &reason), None),
+    // The apply stops at its first refusal, so the n-th applied change is the n-th operation.
+    let mut steps: Vec<UndoStep> = Vec::new();
+    let mut record = |result: &GuardedResult| {
+        let op = ordered[steps.len()].1;
+        steps.extend(step_of(op, result));
+        landed(&steps)
     };
+    let (results, checkpoint) =
+        match store.apply_guarded_with(&changes, OnRefusal::Stop, &mut record) {
+            Ok(batch) => (batch.results, batch.checkpoint_failure),
+            Err(reason) => (failed_all(&changes, &reason), None),
+        };
 
     let mut mutations = Vec::new();
-    let mut steps = Vec::new();
     let mut done = Vec::new();
     let mut failed: Option<(usize, &Operation, String)> = None;
     let mut not_applied = Vec::new();
     for ((index, op), result) in ordered.into_iter().zip(results) {
-        let (mutation, prior, after, relinked) = match result {
-            GuardedResult::Applied {
-                mutation,
-                prior,
-                after,
-                relinked,
-            } if failed.is_none() => (mutation, prior, after, relinked),
+        match result {
+            GuardedResult::Applied { mutation, .. } if failed.is_none() => {
+                let final_id = renamed_to(&steps[done.len()]);
+                mutations.push(mutation);
+                done.push(OpRef {
+                    op: op.name(),
+                    id: op.id(),
+                    final_id,
+                });
+            }
             GuardedResult::Refused { reason } | GuardedResult::Failed { reason }
                 if failed.is_none() =>
             {
                 failed = Some((index, op, reason));
-                continue;
             }
-            _ => {
-                not_applied.push(OpRef {
-                    op: op.name(),
-                    id: op.id(),
-                    final_id: None,
-                });
-                continue;
-            }
-        };
-        let step = undo_step(
-            op,
-            mutation.final_id.clone(),
-            prior,
-            after.unwrap_or_default(),
-            relinked,
-        );
-        mutations.push(mutation);
-        let reported_final = match &step {
-            UndoStep::Renamed { to, .. } => Some(to.clone()),
-            _ => None,
-        };
-        steps.push(step);
-        done.push(OpRef {
-            op: op.name(),
-            id: op.id(),
-            final_id: reported_final,
-        });
+            _ => not_applied.push(OpRef {
+                op: op.name(),
+                id: op.id(),
+                final_id: None,
+            }),
+        }
     }
 
     let total = proposal.ops.len() as u32;

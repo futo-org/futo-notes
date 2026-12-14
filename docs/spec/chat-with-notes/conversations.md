@@ -12,7 +12,9 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   awaiting approval or applied, an undo, when the app goes to the background and
   when the conversation closes. An empty chat writes no file.
 - An approved proposal changes no note until the conversation has been saved as
-  applying, and it is saved again after each operation lands, with how many had.
+  applying, and it is saved again after each operation lands, with what every
+  operation landed so far wrote: each note's id and exact text, as the store read
+  it while writing.
   The core asks for these saves on its own thread, so they do not depend on the
   chat screen still being open. If the first save fails (a full disk, a deleted
   conversation), no note changes: a failure row gives the reason and the card
@@ -20,29 +22,24 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   "Applied 1 of 3 — failed: …" with the reason, and what landed keeps Undo; a
   failure after the last operation reads "Applied 3 of 3 — failed: …" and the
   run ends. Any other save of the conversation while it applies (going to the
-  background, closing it) carries the count too, and is written in turn with the
-  apply's own saves, so it never replaces a newer count.
+  background, closing it) carries that record too, and is written in turn with
+  the apply's own saves, so it never replaces a newer one.
   → `ChatEventFunnel.swift`
 - Reopening a conversation saved while a proposal was applying (the app was
-  killed or crashed mid-apply) checks each operation against the vault by exact
-  text, in one consistent read, and nothing is applied again. Operations that
-  landed read as applied and keep **Undo**: the card reads "Applied", or
+  killed or crashed mid-apply) infers nothing from the notes, and nothing is
+  applied again. Operations the saved record lists read as applied and keep
+  **Undo** with exactly what they wrote: the card reads "Applied", or
   "Applied 1 of 3 — failed: applying was cut off. Not applied: …", and a notice
-  lists what was applied. A rename counts as landed only when its old name is
-  gone and the new one holds the note's own text. A note that holds neither the
-  approved text nor the proposal's is listed as "Changed since, not undoable"
-  and Undo leaves it. Operations the saved count says had landed are applied;
-  those after the one in progress were never attempted. For the one in
-  progress, a missing note for a delete or a note matching a create proves
-  nothing (another device may have done it). That operation, a note that
-  cannot be read, and, in a file saved without the count, an operation that
-  looks landed after one that plainly did not, are listed as "Could not tell
-  whether these were applied, not undoable". If nothing had landed, the card
-  waits for approval again. The settled conversation is saved straight away.
-
-> **Gap (iOS):** after a crash, undoing a recovered rename restores the links it
-> rewrote only in notes the same proposal created or edited; links it rewrote in
-> other notes keep the new name, and the notice says so.
+  lists what was applied. The operation in progress is "Not applied" only if its
+  notes, in one consistent read, plainly show it never ran (each note it changes
+  still holds the approved text; a create's or a move's destination is still
+  free); otherwise it is listed as "Could not tell whether these were applied,
+  not undoable". Those after it were never attempted. A file saved by an older
+  build, without the record, lists every operation as "Could not tell", with no
+  Undo. If nothing had landed, the card waits for approval again. The settled
+  conversation is saved straight away. Undo, after a crash as in the live path,
+  changes a note only while it holds exactly the text the record says the apply
+  left; a note changed since is skipped and reported.
 - Launch reopens the last conversation (`futo.experimental.chatConversation`). A
   file the core refuses (a newer version, a corrupt file) opens as a new chat.
   A saved conversation opens off the main thread (settling an interrupted apply
