@@ -251,12 +251,10 @@ pub(super) async fn fetch_page_within(
             let converted = html::convert(&raw, &page.url);
             (converted.title, converted.text, converted.links)
         }
-        Kind::Text => (
-            None,
-            raw.trim().to_owned(),
-            super::urls_in(&raw).take(300).collect(),
-        ),
+        // A text page's URLs are taken from the part returned, below.
+        Kind::Text => (None, raw.trim().to_owned(), Vec::new()),
     };
+    let plain = matches!(kind, Kind::Text);
     let final_url = page.url.to_string();
     if final_url != asked {
         links.push(final_url.clone());
@@ -265,8 +263,9 @@ pub(super) async fn fetch_page_within(
     let shown_url = super::clip(&final_url, URL_CHARS);
     let total = text.chars().count();
     let offset = request.offset.min(total);
-    let result = super::fit(RESULT_CAP, PART_CHARS, |take| {
-        let part: String = text.chars().skip(offset).take(take).collect();
+    let part = |take: usize| -> String { text.chars().skip(offset).take(take).collect() };
+    let (result, take) = super::fit(RESULT_CAP, PART_CHARS, |take| {
+        let part = part(take);
         let next = offset + part.chars().count();
         let mut result = json!({
             "url": shown_url,
@@ -284,6 +283,10 @@ pub(super) async fn fetch_page_within(
         }
         result.to_string()
     });
+    if plain {
+        // Exactly the URLs written in the text returned: every one it shows can be opened.
+        links.extend(super::urls_in(&part(take)));
+    }
     WebOutcome {
         result,
         urls: links,

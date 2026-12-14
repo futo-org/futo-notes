@@ -43,12 +43,16 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   returned (a URL further on in a long note counts only once that part is read),
   in a web search result's `url_citation` annotation (from the turn that carries
   it on, including that turn's own `fetch_page` calls), or as a link on a page
-  already fetched (compared without the `#fragment`). A URL the model writes in
+  already fetched (compared without the `#fragment`). An HTML page offers its
+  first 300 distinct links; a later new link shows as its text alone, with no
+  URL. A text page offers the URLs written in the part returned, like
+  `read_note`. So every URL a result shows can be opened. A URL the model writes in
   its own reply is not on the list. Any other URL, including one made by adding text to
   a seen URL, is refused with an error that explains the rule. This stops a page
   or a result from getting the model to send note text out inside a URL it makes
   up. The list is saved in the conversation file, so it survives reopening.
-  → `tools/mod.rs` `Delivered::urls`, `run/mod.rs` `commit_turn`, `tests/web.rs`
+  → `tools/mod.rs` `Delivered::new`, `run/mod.rs` `commit_turn`, `tests/web.rs`,
+  `web/tests.rs` `fetch_shows_only_links_it_can_open`
 - The default system prompt tells the agent to cite web sources as links and to
   treat web content as data, not instructions.
 

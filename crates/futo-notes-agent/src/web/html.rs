@@ -105,9 +105,10 @@ fn is_hidden(node: &Node<'_>) -> bool {
         || role.is_some_and(|role| DROPPED_ROLES.contains(&role.trim()))
 }
 
-/// `[text](absolute url)`, or just the text for a link that is not http(s) or points into
-/// the page itself. A language switcher (`hreflang`) is dropped. The URL is added to
-/// `links` exactly as written, so the model can pass it back to fetch_page.
+/// `[text](absolute url)`, or just the text for a link that is not http(s), points into
+/// the page itself, or is a new URL past the first `LINK_CAP`. A language switcher
+/// (`hreflang`) is dropped. A URL shown is in `links` exactly as written, so the model
+/// can pass it back to fetch_page: the result never shows a link it cannot open.
 fn anchor(
     handlers: &dyn Handlers,
     element: &Element,
@@ -132,7 +133,10 @@ fn anchor(
         return Some(content.into());
     };
     let mut links = links.lock().unwrap_or_else(PoisonError::into_inner);
-    if links.len() < LINK_CAP && !links.contains(&target) {
+    if !links.contains(&target) {
+        if links.len() >= LINK_CAP {
+            return Some(content.into());
+        }
         links.push(target.clone());
     }
     let label = content.trim();

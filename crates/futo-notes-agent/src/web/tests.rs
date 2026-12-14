@@ -336,7 +336,8 @@ async fn fetch_keeps_the_result_under_its_cap_with_huge_metadata() {
 
 #[test]
 fn fit_never_returns_more_than_the_cap() {
-    let result = fit(100, 50, |_| "x".repeat(500));
+    let (result, take) = fit(100, 50, |_| "x".repeat(500));
+    assert_eq!(take, 0);
     assert!(result.chars().count() <= 100, "{result}");
     assert!(serde_json::from_str::<Value>(&result).unwrap()["error"].is_string());
 }
@@ -366,4 +367,44 @@ async fn fetch_deadline_covers_every_redirect_hop() {
         elapsed < deadline + Duration::from_millis(250),
         "took {elapsed:?}"
     );
+}
+
+/// Every link the result shows can be fetched: past the HTML link cap a link shows as its
+/// text alone, and a text page offers the URLs in the part returned.
+#[tokio::test]
+async fn fetch_shows_only_links_it_can_open() {
+    let links: String = (0..305)
+        .map(|n| format!("<a href=\"/p/{n}\">{n}</a> "))
+        .collect();
+    let html = format!("<html><body><p>{links}<a href=\"/p/0\">again</a></p></body></html>");
+    let lines: String = (0..1_500)
+        .map(|n| format!("http://example.com/{n}\n"))
+        .collect();
+    let server = web_server(move |target: &str| match target {
+        "/links" => Reply::new(200, "text/html", html.clone()),
+        _ => Reply::new(200, "text/plain", lines.clone()),
+    })
+    .await;
+    let base = &server.base_url;
+    let page = fetch(&format!("{base}/links"), 0, mock_or_public).await;
+    let text = parsed(&page)["text"].as_str().unwrap().to_owned();
+    assert_eq!(page.urls.len(), 300);
+    assert_eq!(page.urls[299], format!("{base}/p/299"));
+    assert!(text.contains(&format!("[299]({base}/p/299)")));
+    assert!(text.contains(" 300 301 302 303 304 "));
+    assert!(!text.contains(&format!("{base}/p/300")));
+    assert!(text.ends_with(&format!("[again]({base}/p/0)")));
+
+    // 1,000 lines, about 22,000 characters, come in two parts.
+    let first = fetch(&format!("{base}/list"), 0, mock_or_public).await;
+    let part = parsed(&first)["text"].as_str().unwrap().to_owned();
+    let shown: Vec<String> = urls_in(&part).collect();
+    assert!(shown.len() > 300, "{}", shown.len());
+    for url in &shown {
+        assert!(first.urls.contains(url), "{url} shown but not offered");
+    }
+    assert!(!first.urls.contains(&"http://example.com/999".to_owned()));
+    let next = parsed(&first)["next_offset"].as_u64().unwrap() as usize;
+    let last = fetch(&format!("{base}/list"), next, mock_or_public).await;
+    assert!(last.urls.contains(&"http://example.com/999".to_owned()));
 }
