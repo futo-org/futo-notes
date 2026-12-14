@@ -350,6 +350,7 @@ final class ChatModel: ObservableObject {
             // Finished; any other is followed by Finished.
             if session.phase() == .awaitingApproval {
                 runInFlight = false
+                applyEpoch = nil
                 settled()
             }
             endBackgroundTask()
