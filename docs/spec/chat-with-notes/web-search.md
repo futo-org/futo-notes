@@ -76,7 +76,16 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
 > follows injected instructions could still put note text into a query, which
 > Exa would see. Nor does the rule stop a page that offers many links and tells
 > the model which ones to open in which order: the order of fetches can still
-> carry a little information out.
+> carry information out, about one byte per fetch (a page offering 256 links),
+> so roughly 50 bytes per run, enough for a password in a note. Shipped anyway
+> as an experimental TestFlight-only feature (maintainer, 2026-12-14); the fix
+> considered is to stop treating links on fetched pages as fetchable.
+
+> **Gap:** links a fetched page offers can still differ from the links it shows
+> in edge cases: a plain-text page offers more than 300 URLs, a URL split across
+> the 12,000-character part boundary is offered in neither part, empty anchors
+> count toward the 300-link cap, and an HTML page offers links from parts not
+> yet returned. Accepted for the experimental release.
 
 > **Gap:** checked against OpenRouter's documentation and its Chat Completions
 > schema, not a live call. Unconfirmed: that streamed chunks carry the citations
