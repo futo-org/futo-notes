@@ -1,5 +1,8 @@
 pub const DEFAULT_BASE_URL: &str = "https://openrouter.ai/api/v1";
 pub const CALL_LIMIT: u32 = 50;
+/// The SearXNG instance behind web_search. Empty leaves web_search and fetch_page out:
+/// the server is not chosen yet.
+pub const DEFAULT_SEARXNG_URL: &str = "";
 
 #[derive(Clone, PartialEq)]
 pub struct AgentConfig {
@@ -13,6 +16,8 @@ pub struct AgentConfig {
     pub call_limit: u32,
     /// Endpoint slugs for provider.only; empty = field not sent.
     pub provider_only: Vec<String>,
+    /// SearXNG base URL for web_search; empty = no web tools.
+    pub searxng_url: String,
 }
 
 impl AgentConfig {
@@ -25,6 +30,7 @@ impl AgentConfig {
             base_url: DEFAULT_BASE_URL.to_owned(),
             call_limit: CALL_LIMIT,
             provider_only: Vec::new(),
+            searxng_url: DEFAULT_SEARXNG_URL.to_owned(),
         }
     }
 }
@@ -40,6 +46,7 @@ impl std::fmt::Debug for AgentConfig {
             .field("base_url", &self.base_url)
             .field("call_limit", &self.call_limit)
             .field("provider_only", &self.provider_only)
+            .field("searxng_url", &self.searxng_url)
             .finish()
     }
 }

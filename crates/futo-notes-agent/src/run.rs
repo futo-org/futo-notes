@@ -12,7 +12,7 @@ use crate::openrouter::{
 use crate::proposal::{self, Proposal};
 use crate::session::{Inner, Phase, State};
 use crate::{
-    prompt, tools, AgentEvent, Failure, FailureKind, ProposalStatus, ProposalView, ReplyEnd,
+    prompt, tools, web, AgentEvent, Failure, FailureKind, ProposalStatus, ProposalView, ReplyEnd,
     RunEnd, TranscriptItem,
 };
 
@@ -38,6 +38,8 @@ struct Batch {
 
 enum Outcome {
     Text(String, Option<(String, String)>),
+    /// A web tool's result and the URLs it showed the model.
+    Web(String, Vec<String>),
     Proposal(Proposal),
 }
 
@@ -88,7 +90,8 @@ async fn model_call(inner: &Arc<Inner>, cancel: &mut watch::Receiver<bool>) -> F
         return stopped_cleanup(&mut inner.lock(), None, None);
     };
     let system = prompt::system_message(config.system_prompt.as_deref(), &config.today, &folders);
-    let body = request::chat_body(&config, &system, &history, &tools::definitions());
+    let web = !config.searxng_url.trim().is_empty();
+    let body = request::chat_body(&config, &system, &history, &tools::definitions(web));
     let reply = {
         let mut st = inner.lock();
         st.conv.model = Some(config.model.clone());
@@ -170,12 +173,11 @@ async fn run_batch(
                 if let Some((id, text)) = seen {
                     st.conv.seen.insert(id, text);
                 }
-                batch.results[slot] = Some(result.clone());
-                st.conv.set_tool_result(&call.id, &result);
-                st.emit(AgentEvent::ToolCallFinished {
-                    call_id: call.id,
-                    result,
-                });
+                finish_call(&mut st, &mut batch, slot, call.id, result);
+            }
+            Outcome::Web(result, urls) => {
+                st.conv.seen_urls.extend(urls);
+                finish_call(&mut st, &mut batch, slot, call.id, result);
             }
             Outcome::Proposal(proposal) => {
                 let view = proposal.view();
@@ -212,6 +214,13 @@ async fn run_batch(
     Flow::End
 }
 
+/// Records a text result in the batch and the transcript.
+fn finish_call(st: &mut State, batch: &mut Batch, slot: usize, call_id: String, result: String) {
+    batch.results[slot] = Some(result.clone());
+    st.conv.set_tool_result(&call_id, &result);
+    st.emit(AgentEvent::ToolCallFinished { call_id, result });
+}
+
 /// One tool call's result. None when the run was cancelled while it ran.
 async fn call_tool(
     inner: &Arc<Inner>,
@@ -238,6 +247,7 @@ async fn call_tool(
             let outcome = blocking(cancel, read).await?;
             Some(Outcome::Text(outcome.result, outcome.seen))
         }
+        tools::WEB_SEARCH | tools::FETCH_PAGE => web_tool(inner, cancel, &name, &arguments).await,
         tools::PROPOSE if proposal_pending => Some(Outcome::Text(NOT_SHOWN.to_owned(), None)),
         tools::PROPOSE => {
             let (seen, number) = {
@@ -255,6 +265,47 @@ async fn call_tool(
             Some(Outcome::Text(json!({ "error": message }).to_string(), None))
         }
     }
+}
+
+/// web_search or fetch_page. Refused when no search server is set, as the tools were not
+/// offered then (a conversation from a build that had them).
+async fn web_tool(
+    inner: &Arc<Inner>,
+    cancel: &mut watch::Receiver<bool>,
+    name: &str,
+    arguments: &str,
+) -> Option<Outcome> {
+    let done = |outcome: web::WebOutcome| Some(Outcome::Web(outcome.result, outcome.urls));
+    let args: serde_json::Value = serde_json::from_str(arguments).unwrap_or_default();
+    let base = {
+        let st = inner.lock();
+        st.config
+            .as_ref()
+            .map(|config| config.searxng_url.trim().to_owned())
+    }
+    .unwrap_or_default();
+    if base.is_empty() {
+        return done(web::WebOutcome::error(format!("{name} is not available")));
+    }
+    if name == tools::WEB_SEARCH {
+        let client = match client(inner) {
+            Ok(client) => client,
+            Err(failure) => return done(web::WebOutcome::error(failure.detail)),
+        };
+        let outcome = cancellable(cancel, web::search(&client, &base, &args)).await?;
+        return done(outcome);
+    }
+    let request = web::fetch_request(&args, &inner.lock().conv.seen_urls);
+    let request = match request {
+        Ok(request) => request,
+        Err(message) => return done(web::WebOutcome::error(message)),
+    };
+    let client = match web_client(inner) {
+        Ok(client) => client,
+        Err(message) => return done(web::WebOutcome::error(message)),
+    };
+    let fetch = web::fetch_page(&client, request, web::is_public);
+    done(cancellable(cancel, fetch).await?)
 }
 
 /// The approve continuation: apply the pending proposal, record it, then continue or stop.
@@ -435,6 +486,30 @@ fn client(inner: &Inner) -> Result<reqwest::Client, Failure> {
     let client = openrouter::http_client()?;
     let _ = inner.client.set(client.clone());
     Ok(client)
+}
+
+fn web_client(inner: &Inner) -> Result<reqwest::Client, String> {
+    if let Some(client) = inner.web_client.get() {
+        return Ok(client.clone());
+    }
+    let client = web::fetch_client(web::is_public)?;
+    let _ = inner.web_client.set(client.clone());
+    Ok(client)
+}
+
+/// Awaits `work` unless the run is cancelled first (None).
+async fn cancellable<T>(
+    cancel: &mut watch::Receiver<bool>,
+    work: impl std::future::Future<Output = T>,
+) -> Option<T> {
+    if *cancel.borrow() {
+        return None;
+    }
+    tokio::select! {
+        biased;
+        _ = cancel.changed() => None,
+        done = work => Some(done),
+    }
 }
 
 /// Runs blocking store work off the runtime; None when the run is cancelled first.

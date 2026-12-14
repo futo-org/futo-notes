@@ -14,12 +14,14 @@ futo-notes-store = { path = "../futo-notes-store" }
 # license activation call uses. sync must never depend on this crate.
 futo-notes-sync = { path = "../futo-notes-sync" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
-tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["sync", "macros", "rt-multi-thread", "time", "net"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Proposal-card diffs; the editor already links it.
 similar = { version = "3.2", default-features = false, features = ["text"] }
 thiserror = "2"
+# fetch_page: HTML to Markdown-ish text (html5ever underneath).
+htmd = "0.7"
 
 [dev-dependencies]
 tempfile = "3"

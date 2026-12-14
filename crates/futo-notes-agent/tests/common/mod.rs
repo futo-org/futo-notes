@@ -1,4 +1,6 @@
 //! Scripted OpenRouter stand-in plus vault and listener helpers.
+pub mod http;
+
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};

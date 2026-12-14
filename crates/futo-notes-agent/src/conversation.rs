@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use futo_notes_store::LocalNoteStore;
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,10 @@ pub struct Conversation {
     pub(crate) phase: Phase,
     pub(crate) last_context_tokens: Option<u64>,
     pub(crate) next_proposal: u32,
+    /// The URLs fetch_page may open: those in user messages, web_search results and links
+    /// on fetched pages, normalized (`web::normalize`). Absent in older files.
+    #[serde(default)]
+    pub(crate) seen_urls: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,6 +75,7 @@ impl Conversation {
             phase: Phase::Idle,
             last_context_tokens: None,
             next_proposal: 1,
+            seen_urls: BTreeSet::new(),
         }
     }
 

@@ -43,6 +43,8 @@ pub(crate) struct Inner {
     pub(crate) listener: Arc<dyn AgentListener>,
     runtime: tokio::runtime::Handle,
     pub(crate) client: OnceLock<reqwest::Client>,
+    /// fetch_page's client: its own resolver and redirect handling.
+    pub(crate) web_client: OnceLock<reqwest::Client>,
     state: Mutex<State>,
 }
 
@@ -135,6 +137,7 @@ impl AgentSession {
                 listener,
                 runtime,
                 client: OnceLock::new(),
+                web_client: OnceLock::new(),
                 state: Mutex::new(state),
             }),
         }
@@ -153,6 +156,7 @@ impl AgentSession {
         configured(&st)?;
         st.conv.flush_notes();
         st.conv.title_from_first_message(&text);
+        st.conv.seen_urls.extend(crate::web::urls_in(&text));
         st.conv.history.push(Message::User {
             content: text.clone(),
         });
