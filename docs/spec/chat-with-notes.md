@@ -199,8 +199,11 @@ see them. → [localization.md](localization.md)
   to finish. This is app-wide, so a run keeps it even after the chat screen is
   popped.
 - If the time runs out, the run ends as Interrupted: the reply is marked
-  Interrupted with Retry, and a run cut off between replies gets an empty
-  Interrupted reply to carry the Retry. The saved file reopens the same way.
+  Interrupted with Retry, and a run cut off between replies (in a tool batch, or
+  while a proposal applied) gets an empty Interrupted reply to carry the Retry.
+  The core records that reply in the conversation, so the saved file reopens
+  the same way; so does a file saved mid-run or mid-apply by an app that was
+  killed.
 - Coming back to the foreground ends the wait.
 
 ## Model picker

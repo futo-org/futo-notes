@@ -116,14 +116,9 @@ final class ChatModel: ObservableObject {
         conversationId = session.summary().id
         ChatConversationFiles.currentId = conversationId
         rows = session.transcript().map { row(for: $0) }
+        // A run cut off before this was saved ends on an Interrupted reply in the core's
+        // transcript, which carries the Retry.
         phase = session.phase()
-        // A snapshot cut off during a tool batch ends on a tool row: offer Retry as if interrupted.
-        if phase == .idle, case .tool? = rows.last {
-            rows.append(
-                .reply(
-                    ChatReplyRow(
-                        id: makeId(), text: "", reasoning: "", usage: nil, end: .interrupted)))
-        }
         lastContextTokens = session.contextTokens()
         // Opening may have settled an apply the app did not outlive: keep that verdict on disk.
         if conversationJson != nil { save() }
@@ -374,7 +369,8 @@ final class ChatModel: ObservableObject {
             }
             rows[index] = .reply(reply)
         } else if end == .interrupted {
-            // Cut off between replies: an empty Interrupted reply carries the Retry.
+            // Cut off between replies: an empty Interrupted reply carries the Retry, as the
+            // core records it in the conversation.
             rows.append(
                 .reply(
                     ChatReplyRow(

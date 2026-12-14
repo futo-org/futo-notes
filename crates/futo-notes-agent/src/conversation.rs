@@ -209,8 +209,28 @@ impl Conversation {
         self.decide(status, &found.tool_result);
         self.transcript
             .push(TranscriptItem::Notice { text: found.notice });
+        self.mark_interrupted();
         self.phase = Phase::Idle;
         self.touch();
+    }
+
+    /// The transcript ends on an Interrupted reply, which carries Retry: an empty one is
+    /// added when the run was cut off between replies.
+    pub(crate) fn mark_interrupted(&mut self) {
+        if !matches!(
+            self.transcript.last(),
+            Some(TranscriptItem::Reply {
+                end: ReplyEnd::Interrupted,
+                ..
+            })
+        ) {
+            self.transcript.push(TranscriptItem::Reply {
+                text: String::new(),
+                reasoning: String::new(),
+                usage: None,
+                end: ReplyEnd::Interrupted,
+            });
+        }
     }
 
     pub(crate) fn record_mut(&mut self, proposal_id: &str) -> Option<&mut ProposalRecord> {
@@ -223,21 +243,30 @@ impl Conversation {
     /// nothing landed) waits for approval again;
     /// Running ends with every open tool call answered as cancelled.
     pub(crate) fn repair(&mut self) {
+        for item in &mut self.transcript {
+            if let TranscriptItem::Reply { end, .. } = item {
+                if *end == ReplyEnd::Streaming {
+                    *end = ReplyEnd::Interrupted;
+                }
+            }
+        }
         match self.phase {
             Phase::Applying | Phase::AwaitingApproval if self.pending.is_some() => {
                 self.phase = Phase::AwaitingApproval;
             }
             Phase::Paused => {}
-            _ => {
+            phase => {
+                // Saved mid-run, or (an older file) idle after a run cut off in a tool batch.
+                let cut_off = phase == Phase::Running
+                    || matches!(
+                        self.transcript.last(),
+                        Some(TranscriptItem::ToolCall { .. })
+                    );
                 self.phase = Phase::Idle;
                 self.pending = None;
                 self.answer_open_calls();
-            }
-        }
-        for item in &mut self.transcript {
-            if let TranscriptItem::Reply { end, .. } = item {
-                if *end == ReplyEnd::Streaming {
-                    *end = ReplyEnd::Interrupted;
+                if cut_off {
+                    self.mark_interrupted();
                 }
             }
         }

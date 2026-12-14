@@ -90,6 +90,9 @@ impl State {
     pub(crate) fn end_run(&mut self, phase: Phase, end: Option<RunEnd>) {
         self.conv.phase = phase;
         self.run = None;
+        if end == Some(RunEnd::Interrupted) {
+            self.conv.mark_interrupted();
+        }
         self.conv.touch();
         if let Some(end) = end {
             self.emit(AgentEvent::Finished { end });

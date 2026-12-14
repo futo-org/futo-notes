@@ -234,6 +234,8 @@ pub struct Recorder {
     saved: Mutex<Vec<String>>,
     /// Set: save-before-apply fails, as a full disk would.
     pub fail_save: AtomicBool,
+    /// Milliseconds save-before-apply takes, to stop a run while it applies.
+    pub save_delay_ms: std::sync::atomic::AtomicU64,
 }
 
 impl AgentListener for Recorder {
@@ -247,6 +249,9 @@ impl AgentListener for Recorder {
         _conversation_id: String,
         conversation_json: String,
     ) -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(
+            self.save_delay_ms.load(Ordering::SeqCst),
+        ));
         if self.fail_save.load(Ordering::SeqCst) {
             return Err("no space left on device".to_owned());
         }
