@@ -4,6 +4,7 @@ mod config;
 mod conversation;
 mod error;
 mod event;
+mod model_sizes;
 pub mod openrouter;
 mod prompt;
 mod proposal;
@@ -18,7 +19,10 @@ pub use event::{
     AgentEvent, DiffKind, DiffLine, Failure, FailureKind, OperationKind, OperationView,
     ProposalStatus, ProposalView, ReplyEnd, RunEnd, SkippedNote, TranscriptItem, UndoReport, Usage,
 };
+pub use model_sizes::{
+    cached_model_sizes, fetch_model_sizes, format_parameter_count, ModelSize, HUGGING_FACE_BASE_URL,
+};
 pub use openrouter::http_client;
-pub use openrouter::models::{fetch_models, ModelInfo};
+pub use openrouter::models::{fetch_models, sort_models, ModelInfo, ModelScores, ModelSort};
 pub use prompt::DEFAULT_SYSTEM_PROMPT;
 pub use session::{AgentListener, AgentSession, Phase};
