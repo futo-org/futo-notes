@@ -11,6 +11,10 @@ struct ExperimentalSettingsSection: View {
     @State private var failure: String?
     @State private var prompt = ChatSettings.promptForEditing
 
+    /// The whole disclosure of where chat data goes; there is no separate consent step.
+    static let caption =
+        "Notes the agent reads are sent to OpenRouter with your key. Web searches go through OpenRouter to Exa, which keeps them under its own policy: zero-retention routing does not cover them, and each search costs $0.007. Pages the agent opens load straight from this device, so those sites see your IP address, and what the agent reads from them is sent to OpenRouter like notes."
+
     var body: some View {
         if gate.isAvailable {
             Section("Experimental") {
@@ -21,11 +25,9 @@ struct ExperimentalSettingsSection: View {
                         NotificationCenter.default.post(name: .chatStopRequested, object: nil)
                         navigation.path.removeAll { $0 == .chat }
                     }
-                Text(
-                    "Notes the agent reads are sent to OpenRouter with your key. Web searches go through OpenRouter to Exa, which keeps them under its own policy: zero-retention routing does not cover them, and each search costs $0.007. Pages the agent opens load straight from this device, so those sites see your IP address."
-                )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                Text(Self.caption)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 keyRow
                 promptEditor
                 if let failure {
