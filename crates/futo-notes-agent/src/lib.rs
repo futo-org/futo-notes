@@ -13,7 +13,10 @@ mod session;
 mod tools;
 
 pub use config::{AgentConfig, CALL_LIMIT, DEFAULT_BASE_URL};
-pub use conversation::{summarize, Conversation, ConversationSummary, CONVERSATION_VERSION};
+pub use conversation::{
+    conversation_cost, summarize, Conversation, ConversationCost, ConversationSummary,
+    CONVERSATION_VERSION,
+};
 pub use error::AgentError;
 pub use event::{
     AgentEvent, DiffKind, DiffLine, Failure, FailureKind, OperationKind, OperationView,
