@@ -100,7 +100,10 @@ see them. → [localization.md](localization.md)
 - A reply streams in. Its text renders as simple Markdown (code fences,
   `#`/`##`/`###` headings, bullet and numbered lists, bold, italic, code, links,
   strikethrough), with no tables and no WebKit. → `ChatMarkdownText.swift`
-- `[[target]]` and `[[target|alias]]` in a reply become tappable links. A tap
+- `[[target]]` and `[[target|alias]]` in a reply become tappable links. The
+  spans, targets and labels come from Rust (`chat_reply_links`): the target is
+  the text before the first `|` exactly as written, and the label is the alias,
+  or else the target's last path component, shown as literal text. A tap
   resolves the target with the Rust note rule and opens the note. When nothing
   matches, an alert reads "No note matches [[target]]".
 - Reasoning shows as a collapsed **Reasoning** group, only when non-empty.
@@ -286,7 +289,7 @@ see them. → [localization.md](localization.md)
 ## FFI exports *(proposed exception, unconfirmed)*
 
 - The chat exports in `futo-notes-ffi` (`ChatSession`, `chat_models`,
-  `chat_conversation_summary` and their types) exist for this experiment alone.
+  `chat_conversation_summary`, `chat_reply_links` and their types) exist for this experiment alone.
   They are experimental and may be removed when the experiment ends.
 - This is **proposed**, and the maintainer has not confirmed it. It departs from
   the usual shape, where a capability ships on both phones and an export stays.

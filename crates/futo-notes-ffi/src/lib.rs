@@ -28,11 +28,11 @@ mod notes;
 mod sync;
 
 pub use agent::{
-    chat_conversation_summary, chat_default_system_prompt, chat_models, ChatConfig,
-    ChatConversationSummary, ChatDiffKind, ChatDiffLine, ChatError, ChatEvent, ChatFailure,
-    ChatFailureKind, ChatItem, ChatListener, ChatModelInfo, ChatOperation, ChatOperationKind,
-    ChatPhase, ChatProposal, ChatProposalStatus, ChatReplyEnd, ChatRunEnd, ChatSession,
-    ChatSkippedNote, ChatUndoReport, ChatUsage,
+    chat_conversation_summary, chat_default_system_prompt, chat_models, chat_reply_links,
+    ChatConfig, ChatConversationSummary, ChatDiffKind, ChatDiffLine, ChatError, ChatEvent,
+    ChatFailure, ChatFailureKind, ChatItem, ChatListener, ChatModelInfo, ChatOperation,
+    ChatOperationKind, ChatPhase, ChatProposal, ChatProposalStatus, ChatReplyEnd, ChatReplyLink,
+    ChatRunEnd, ChatSession, ChatSkippedNote, ChatUndoReport, ChatUsage,
 };
 pub use license::{
     license_app_icons_every_install_has, license_app_store_product_id, license_deep_link_scheme,
