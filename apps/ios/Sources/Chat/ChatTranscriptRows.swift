@@ -118,7 +118,7 @@ struct ChatToolRowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
         } label: {
-            Text(label)
+            Text(Self.label(for: tool))
                 .font(.system(.caption, design: .monospaced))
                 .lineLimit(2)
                 .foregroundStyle(.secondary)
@@ -127,22 +127,25 @@ struct ChatToolRowView: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
     }
 
-    /// fetch_page reads as what it did; every other tool shows `name(args)`.
-    private var label: String {
+    /// fetch_page reads as what happened, from its result: "Reading host…" while it runs,
+    /// "Read host" once a page came back, "Stopped reading host" when the user stopped
+    /// it, and "Could not read host" for any other result (an error). Every other tool
+    /// shows `name(args)`.
+    static func label(for tool: ChatToolRow) -> String {
         let raw = "\(tool.name)(\(tool.arguments))"
-        let data = Data(tool.arguments.utf8)
-        guard let args = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return raw
-        }
-        switch tool.name {
-        case "fetch_page":
-            guard let url = (args["url"] as? String).flatMap(URL.init(string:)),
-                let host = url.host
-            else { return raw }
-            return "Read \(host)"
-        default:
-            return raw
-        }
+        guard tool.name == "fetch_page",
+            let args = jsonObject(tool.arguments),
+            let host = (args["url"] as? String).flatMap(URL.init(string:))?.host
+        else { return raw }
+        guard let result = tool.result else { return "Reading \(host)…" }
+        let answer = jsonObject(result)
+        if answer?["text"] is String { return "Read \(host)" }
+        if answer?["status"] as? String == "cancelled" { return "Stopped reading \(host)" }
+        return "Could not read \(host)"
+    }
+
+    private static func jsonObject(_ text: String) -> [String: Any]? {
+        try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
     }
 }
 

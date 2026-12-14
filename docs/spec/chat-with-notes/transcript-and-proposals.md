@@ -15,7 +15,10 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   matches, an alert reads "No note matches [[target]]".
 - Reasoning shows as a collapsed **Reasoning** group, only when non-empty.
 - Each tool call is a collapsed row reading `name(args)` in monospace, at most two
-  lines; the web tools read "Searched the web: query" and "Read host" instead.
+  lines. A `fetch_page` row reads by its result instead: "Reading host…" while it
+  runs, "Read host" when a page came back, "Stopped reading host" when the user
+  stopped it, and "Could not read host" for an error. A web search has no row:
+  the core never sees a search call. → `ChatToolRowLabelTests.swift`
   Expanded, it shows the raw result in selectable monospace text, or
   "Running…".
 - A reply's footer reads "model · 1,234 in · 56 out (12 reasoning) · $0.0012 ·
