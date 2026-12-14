@@ -4,6 +4,7 @@ use crate::{Failure, FailureKind};
 
 pub mod models;
 pub(crate) mod request;
+pub(crate) mod routing;
 pub(crate) mod stream;
 
 /// reqwest client: tls_backend_preconfigured(futo_notes_sync::bundled_roots_client_config()),

@@ -119,3 +119,195 @@ async fn a_rename_and_an_edit_of_a_note_linking_to_it_both_apply_and_undo() {
     })
     .await;
 }
+
+/// Reads `reads` (tool calls in order), proposes `operations`, approves, waits for the end.
+async fn approved(
+    files: &[(&str, &str)],
+    reads: &[&str],
+    operations: serde_json::Value,
+) -> (
+    tempfile::TempDir,
+    futo_notes_agent::AgentSession,
+    Arc<Recorder>,
+) {
+    let (dir, store) = vault(files);
+    let arguments = json!({"summary": "change", "operations": operations}).to_string();
+    let mut scripts: Vec<Script> = reads
+        .iter()
+        .enumerate()
+        .map(|(at, read)| tool_call(&format!("read_{at}"), "read_note", &[read]))
+        .collect();
+    scripts.push(tool_call("propose", "propose_changes", &[&arguments]));
+    scripts.push(text_reply(&["Done."]));
+    let stand = stand(scripts).await;
+    let recorder = Arc::new(Recorder::default());
+    let session = session(store, &stand, recorder.clone());
+    session.send("go".into()).unwrap();
+    let first = recorder
+        .wait_for(|e| {
+            matches!(
+                e,
+                AgentEvent::ProposalAwaitingApproval { .. } | AgentEvent::Finished { .. }
+            )
+        })
+        .await;
+    if matches!(first, AgentEvent::ProposalAwaitingApproval { .. }) {
+        session.approve().unwrap();
+        recorder.wait_for(is_finished).await;
+    }
+    // Keep the stand alive for the session's lifetime.
+    std::mem::forget(stand);
+    (dir, session, recorder)
+}
+
+async fn undo_p1(session: &futo_notes_agent::AgentSession) -> futo_notes_agent::UndoReport {
+    let undoing = session.clone();
+    tokio::task::spawn_blocking(move || undoing.undo("p1"))
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+// Opus M1: undoing a rename must not relink a link the user wrote to the new name.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn undoing_a_rename_leaves_unrelated_links_to_the_new_name_alone() {
+    within_20s(async {
+        let original = "see [[A]] and a planned [[A2]]";
+        let (dir, session, _) = approved(
+            &[("A", "aye"), ("B", original)],
+            &["{\"id\":\"B\"}"],
+            json!([
+                {"op": "edit", "id": "B", "find": "planned", "replace": "future"},
+                {"op": "rename", "id": "A", "title": "A2"},
+            ]),
+        )
+        .await;
+        assert_eq!(
+            note_on_disk(dir.path(), "B").unwrap(),
+            "see [[A2]] and a future [[A2]]"
+        );
+
+        let report = undo_p1(&session).await;
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), original);
+        assert_eq!(note_on_disk(dir.path(), "A").unwrap(), "aye");
+        assert!(note_on_disk(dir.path(), "A2").is_none());
+    })
+    .await;
+}
+
+// Codex M5: a shorthand link rewritten to a folder-qualified destination undoes exactly.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_edit_and_a_rename_into_a_folder_undo_cleanly() {
+    within_20s(async {
+        let original = "See [[B]] here.\nline two\n";
+        let (dir, session, _) = approved(
+            &[("A", original), ("Projects/B", "bee\n")],
+            &["{\"id\":\"A\"}"],
+            json!([
+                {"op": "edit", "id": "A", "find": "line two", "replace": "line 2"},
+                {"op": "move", "id": "Projects/B", "folder": "Archive"},
+            ]),
+        )
+        .await;
+        assert_eq!(note_on_disk(dir.path(), "Archive/B").unwrap(), "bee\n");
+
+        let report = undo_p1(&session).await;
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        assert_eq!(note_on_disk(dir.path(), "A").unwrap(), original);
+        assert_eq!(note_on_disk(dir.path(), "Projects/B").unwrap(), "bee\n");
+        assert!(note_on_disk(dir.path(), "Archive/B").is_none());
+    })
+    .await;
+}
+
+fn proposal_errors(recorder: &Recorder) -> String {
+    tool_result(&recorder.all(), "propose")
+}
+
+// Codex M1: approving a move of an unread note does not count as reading it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn moving_an_unread_note_does_not_let_the_agent_edit_it_unread() {
+    within_20s(async {
+        let (dir, store) = vault(&[("Plan", "secret plan")]);
+        let first = json!({"summary": "move", "operations": [
+            {"op": "move", "id": "Plan", "folder": "Work"}]})
+        .to_string();
+        let second = json!({"summary": "edit", "operations": [
+            {"op": "edit", "id": "Work/Plan", "find": "secret", "replace": "public"}]})
+        .to_string();
+        let stand = stand(vec![
+            tool_call("propose", "propose_changes", &[&first]),
+            tool_call("edit", "propose_changes", &[&second]),
+            text_reply(&["Done."]),
+        ])
+        .await;
+        let recorder = Arc::new(Recorder::default());
+        let session = session(store, &stand, recorder.clone());
+        session.send("go".into()).unwrap();
+        recorder
+            .wait_for(|e| matches!(e, AgentEvent::ProposalAwaitingApproval { .. }))
+            .await;
+        session.approve().unwrap();
+        recorder.wait_for(is_finished).await;
+
+        let refused = tool_result(&recorder.all(), "edit");
+        assert!(refused.contains("not read this note"), "{refused}");
+        assert_eq!(
+            note_on_disk(dir.path(), "Work/Plan").unwrap(),
+            "secret plan"
+        );
+    })
+    .await;
+}
+
+// Codex M1: a read past the end delivers nothing and grants nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_read_past_the_end_does_not_count_as_reading_the_note() {
+    within_20s(async {
+        let (_dir, _session, recorder) = approved(
+            &[("Plan", "secret plan")],
+            &["{\"id\":\"Plan\",\"offset\":500}"],
+            json!([{"op": "edit", "id": "Plan", "find": "secret", "replace": "public"}]),
+        )
+        .await;
+        let refused = proposal_errors(&recorder);
+        assert!(refused.contains("not read this note"), "{refused}");
+    })
+    .await;
+}
+
+// Codex M1: of a long note, only the delivered part can be edited.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_the_delivered_part_of_a_long_note_can_be_edited() {
+    within_20s(async {
+        let long = format!("start marker\n{}\nend marker\n", "x".repeat(30_000));
+        let (_dir, _session, recorder) = approved(
+            &[("Long", &long)],
+            &["{\"id\":\"Long\"}"],
+            json!([{"op": "edit", "id": "Long", "find": "end marker", "replace": "done"}]),
+        )
+        .await;
+        let refused = proposal_errors(&recorder);
+        assert!(refused.contains("not read the part"), "{refused}");
+
+        let (dir, _session, recorder) = approved(
+            &[("Long", &long)],
+            &["{\"id\":\"Long\"}"],
+            json!([{"op": "edit", "id": "Long", "find": "start marker", "replace": "begin"}]),
+        )
+        .await;
+        assert!(
+            recorder
+                .all()
+                .iter()
+                .any(|e| matches!(e, AgentEvent::ProposalApplied { .. })),
+            "{}",
+            proposal_errors(&recorder)
+        );
+        assert!(note_on_disk(dir.path(), "Long")
+            .unwrap()
+            .starts_with("begin\n"));
+    })
+    .await;
+}

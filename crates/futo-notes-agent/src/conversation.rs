@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::openrouter::Message;
 use crate::proposal::{self, Proposal, UndoRecord};
+use crate::tools::SeenTexts;
 use crate::{AgentError, Phase, ProposalStatus, ReplyEnd, TranscriptItem};
 
 pub const CONVERSATION_VERSION: u32 = 1;
@@ -28,7 +29,7 @@ pub struct Conversation {
     pub(crate) proposals: Vec<ProposalRecord>,
     pub(crate) pending: Option<PendingApproval>,
     pub(crate) notes_for_model: Vec<String>,
-    pub(crate) seen: BTreeMap<String, String>,
+    pub(crate) seen: SeenTexts,
     pub(crate) calls_this_run: u32,
     pub(crate) phase: Phase,
     pub(crate) last_context_tokens: Option<u64>,
@@ -198,13 +199,8 @@ impl Conversation {
         let Some(found) = proposal::recover(store, &record.proposal) else {
             return;
         };
-        record.undo = (!found.undo.steps.is_empty()).then_some(found.undo);
-        for (note, text) in found.seen {
-            match text {
-                Some(text) => self.seen.insert(note, text),
-                None => self.seen.remove(&note),
-            };
-        }
+        record.undo = (!found.undo.steps.is_empty()).then(|| found.undo.clone());
+        proposal::update_seen(&mut self.seen, &found.undo.steps);
         let status = ProposalStatus::Applied {
             applied: found.applied,
             total: found.total,
@@ -213,8 +209,28 @@ impl Conversation {
         self.decide(status, &found.tool_result);
         self.transcript
             .push(TranscriptItem::Notice { text: found.notice });
+        self.mark_interrupted();
         self.phase = Phase::Idle;
         self.touch();
+    }
+
+    /// The transcript ends on an Interrupted reply, which carries Retry: an empty one is
+    /// added when the run was cut off between replies.
+    pub(crate) fn mark_interrupted(&mut self) {
+        if !matches!(
+            self.transcript.last(),
+            Some(TranscriptItem::Reply {
+                end: ReplyEnd::Interrupted,
+                ..
+            })
+        ) {
+            self.transcript.push(TranscriptItem::Reply {
+                text: String::new(),
+                reasoning: String::new(),
+                usage: None,
+                end: ReplyEnd::Interrupted,
+            });
+        }
     }
 
     pub(crate) fn record_mut(&mut self, proposal_id: &str) -> Option<&mut ProposalRecord> {
@@ -227,21 +243,30 @@ impl Conversation {
     /// nothing landed) waits for approval again;
     /// Running ends with every open tool call answered as cancelled.
     pub(crate) fn repair(&mut self) {
+        for item in &mut self.transcript {
+            if let TranscriptItem::Reply { end, .. } = item {
+                if *end == ReplyEnd::Streaming {
+                    *end = ReplyEnd::Interrupted;
+                }
+            }
+        }
         match self.phase {
             Phase::Applying | Phase::AwaitingApproval if self.pending.is_some() => {
                 self.phase = Phase::AwaitingApproval;
             }
             Phase::Paused => {}
-            _ => {
+            phase => {
+                // Saved mid-run, or (an older file) idle after a run cut off in a tool batch.
+                let cut_off = phase == Phase::Running
+                    || matches!(
+                        self.transcript.last(),
+                        Some(TranscriptItem::ToolCall { .. })
+                    );
                 self.phase = Phase::Idle;
                 self.pending = None;
                 self.answer_open_calls();
-            }
-        }
-        for item in &mut self.transcript {
-            if let TranscriptItem::Reply { end, .. } = item {
-                if *end == ReplyEnd::Streaming {
-                    *end = ReplyEnd::Interrupted;
+                if cut_off {
+                    self.mark_interrupted();
                 }
             }
         }

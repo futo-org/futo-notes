@@ -180,7 +180,7 @@ pub(super) fn read(store: &LocalNoteStore, args: &Value) -> ReadOutcome {
     let (folder, title) = split_id(&id);
     let total = text.chars().count();
     let mut take = PART_CHARS;
-    let result = loop {
+    let (result, next) = loop {
         let part: String = text.chars().skip(offset).take(take).collect();
         let next = offset + part.chars().count();
         let result = json!({
@@ -190,12 +190,17 @@ pub(super) fn read(store: &LocalNoteStore, args: &Value) -> ReadOutcome {
         })
         .to_string();
         if take <= 1 || result.chars().count() <= RESULT_CAP + 400 {
-            break result;
+            break (result, next);
         }
         take = take * 4 / 5;
     };
     ReadOutcome {
         result,
-        seen: Some((id, text)),
+        seen: Some(super::Delivered {
+            id,
+            text,
+            start: offset.min(total),
+            end: next.min(total),
+        }),
     }
 }

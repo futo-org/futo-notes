@@ -4,7 +4,7 @@ use futo_notes_model::{
     collision_key, make_id, resolve_wikilink, sanitize_title, split_id, validate_title,
     FilenameIssueKind, MAX_TITLE_LENGTH,
 };
-use futo_notes_store::LocalNoteStore;
+use futo_notes_store::{moved_note_id, LocalNoteStore};
 use serde_json::{Map, Value};
 
 use super::{Operation, Proposal};
@@ -83,7 +83,7 @@ fn touched(op: &Operation) -> Vec<&str> {
         | Operation::Delete { id, .. } => {
             vec![id]
         }
-        Operation::Rename { from, to } | Operation::Move { from, to } => vec![from, to],
+        Operation::Rename { from, to, .. } | Operation::Move { from, to, .. } => vec![from, to],
     }
 }
 
@@ -207,17 +207,17 @@ impl Checker<'_> {
         let (id, before) = self.existing(need(raw, "id", "edit")?)?;
         let find = need(raw, "find", "edit")?;
         let replace = need(raw, "replace", "edit")?;
-        match self.seen.get(&id) {
+        let seen = match self.seen.get(&id) {
             None => {
                 return Err(
                     "you have not read this note in this conversation; read it first".to_owned(),
                 )
             }
-            Some(seen) if *seen != before => {
+            Some(seen) if seen.text != before => {
                 return Err("this note changed since you read it; read it again".to_owned())
             }
-            Some(_) => {}
-        }
+            Some(seen) => seen,
+        };
         if find.is_empty() {
             return Err("the find text is empty".to_owned());
         }
@@ -230,6 +230,14 @@ impl Checker<'_> {
                 ))
             }
         }
+        let at = before.find(find).unwrap_or(0);
+        let start = before[..at].chars().count();
+        if !seen.covers(start, start + find.chars().count()) {
+            return Err(
+                "you have not read the part of this note the find text is in; read it (with offset) first"
+                    .to_owned(),
+            );
+        }
         let after = before.replacen(find, replace, 1);
         if after == before {
             return Err("the replacement does not change the note".to_owned());
@@ -238,7 +246,7 @@ impl Checker<'_> {
     }
 
     fn rename(&mut self, raw: &Map<String, Value>) -> Result<Operation, String> {
-        let (from, _) = self.existing(need(raw, "id", "rename")?)?;
+        let (from, before) = self.existing(need(raw, "id", "rename")?)?;
         let title = need(raw, "title", "rename")?;
         check_title(title)?;
         let to = make_id(&split_id(&from).0, title);
@@ -246,23 +254,26 @@ impl Checker<'_> {
             return Err("the new title is the note's current title".to_owned());
         }
         self.id_free(&to, Some(&from))?;
-        Ok(Operation::Rename { from, to })
+        Ok(Operation::Rename {
+            from,
+            to,
+            before: Some(before),
+        })
     }
 
     fn move_note(&mut self, raw: &Map<String, Value>) -> Result<Operation, String> {
-        let (from, _) = self.existing(need(raw, "id", "move")?)?;
+        let (from, before) = self.existing(need(raw, "id", "move")?)?;
         let folder = need(raw, "folder", "move")?;
         self.store.check_note_folder(folder)?;
-        let title = split_id(&from).1;
-        let to = if folder.is_empty() {
-            title
-        } else {
-            format!("{folder}/{title}")
-        };
+        let to = moved_note_id(&from, folder);
         if to == from {
             return Err("the note is already in that folder".to_owned());
         }
         self.id_free(&to, Some(&from))?;
-        Ok(Operation::Move { from, to })
+        Ok(Operation::Move {
+            from,
+            to,
+            before: Some(before),
+        })
     }
 }

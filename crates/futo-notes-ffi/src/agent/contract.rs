@@ -11,7 +11,6 @@ pub struct ChatConfig {
     pub model: String,
     pub system_prompt: Option<String>,
     pub today: String,
-    pub provider_only: Vec<String>,
 }
 
 /// The key is never printed.
@@ -22,7 +21,6 @@ impl std::fmt::Debug for ChatConfig {
             .field("model", &self.model)
             .field("system_prompt", &self.system_prompt)
             .field("today", &self.today)
-            .field("provider_only", &self.provider_only)
             .finish()
     }
 }
@@ -292,12 +290,9 @@ impl From<ChatConfig> for agent::AgentConfig {
     fn from(config: ChatConfig) -> Self {
         let mut out = Self::new(config.api_key, config.model, config.today);
         out.system_prompt = config.system_prompt;
-        out.provider_only = config.provider_only;
         // Debug builds only: point a simulator run at a local stand-in; never read in release.
         #[cfg(debug_assertions)]
-        if let Ok(url) = std::env::var("FUTO_CHAT_BASE_URL") {
-            out.base_url = url;
-        }
+        super::stand_in::stand_in(&mut out, std::env::var("FUTO_CHAT_BASE_URL").ok());
         out
     }
 }

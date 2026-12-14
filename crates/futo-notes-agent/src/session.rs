@@ -18,10 +18,15 @@ pub trait AgentListener: Send + Sync {
 
     /// Called once before an approved proposal changes the vault, with the conversation as
     /// it stands then (applying), on a blocking thread, never while the state lock is held.
-    /// Write it where the conversation is kept and return once it is written: if the app
-    /// dies mid-apply, reopening this snapshot finds what landed and keeps its undo. Must
-    /// not call back into the session.
-    fn save_before_apply(&self, conversation_id: String, conversation_json: String);
+    /// Write it where the conversation is kept and return Ok once it is written: if the app
+    /// dies mid-apply, reopening this snapshot finds what landed and keeps its undo. Err
+    /// (not written, or the conversation is gone) cancels the apply before any note
+    /// changes; the proposal waits for approval again. Must not call back into the session.
+    fn save_before_apply(
+        &self,
+        conversation_id: String,
+        conversation_json: String,
+    ) -> Result<(), String>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +48,7 @@ pub(crate) struct Inner {
     pub(crate) listener: Arc<dyn AgentListener>,
     runtime: tokio::runtime::Handle,
     pub(crate) client: OnceLock<reqwest::Client>,
+    pub(crate) routing: crate::openrouter::routing::RoutingCache,
     state: Mutex<State>,
 }
 
@@ -85,6 +91,9 @@ impl State {
     pub(crate) fn end_run(&mut self, phase: Phase, end: Option<RunEnd>) {
         self.conv.phase = phase;
         self.run = None;
+        if end == Some(RunEnd::Interrupted) {
+            self.conv.mark_interrupted();
+        }
         self.conv.touch();
         if let Some(end) = end {
             self.emit(AgentEvent::Finished { end });
@@ -135,6 +144,7 @@ impl AgentSession {
                 listener,
                 runtime,
                 client: OnceLock::new(),
+                routing: Default::default(),
                 state: Mutex::new(state),
             }),
         }

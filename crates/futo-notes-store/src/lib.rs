@@ -38,7 +38,7 @@ pub use editor_session::{
 };
 pub use futo_notes_model::{WELCOME_NOTE, WELCOME_NOTE_ID};
 pub use futo_notes_search::{SearchHit, SearchStatus};
-pub use guarded::{GuardedChange, GuardedResult, OnRefusal};
+pub use guarded::{ConsistentRead, GuardedChange, GuardedResult, OnRefusal, RelinkedNote};
 pub use vault_migration::{
     VaultDestinationInspection, VaultDestinationState, VaultMigrationFinalization,
     VaultMigrationOutcome, VaultMigrationStatus,
@@ -486,6 +486,11 @@ fn note_filename(id: &str) -> String {
 
 fn note_title(filename: &str) -> String {
     filename.strip_suffix(".md").unwrap_or(filename).to_owned()
+}
+
+/// The id `move_note` gives note `id` in `folder` ("" is the top level): same title.
+pub fn moved_note_id(id: &str, folder: &str) -> String {
+    join_id(folder, &split_id(id).1)
 }
 
 fn join_id(folder: &str, title: &str) -> String {

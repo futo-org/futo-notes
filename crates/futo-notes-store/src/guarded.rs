@@ -21,13 +21,29 @@ pub enum GuardedChange {
     Delete { id: String, expected: String },
     /// Rename/move `from` to exactly `to` (never suffixed). Refused if `from` is
     /// missing, if `to` or a collision twin of it is taken by another note, or if
-    /// `expected` is Some and `from`'s text differs. Backlinks are rewritten as
-    /// for `rename`.
+    /// `expected` is Some and `from`'s text differs. With `relink`, backlinks are
+    /// rewritten as for `rename`; without it no other note is touched.
     Rename {
         from: String,
         to: String,
         expected: Option<String>,
+        relink: bool,
     },
+}
+
+/// A note a rename's backlink rewrite changed: its final id and its text either side.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelinkedNote {
+    pub id: String,
+    pub before: String,
+    pub after: String,
+}
+
+/// See `LocalNoteStore::read_consistent`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConsistentRead {
+    pub ids: Vec<String>,
+    pub texts: Vec<Result<Option<String>, String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,10 +58,12 @@ pub enum GuardedResult {
     /// `prior`: the note's text before the change (None for Create).
     /// `after`: the text at the final id after the change, read under the lock
     /// (None for Delete).
+    /// `relinked`: for a Rename, every other note whose backlinks it rewrote.
     Applied {
         mutation: MutationResult,
         prior: Option<String>,
         after: Option<String>,
+        relinked: Vec<RelinkedNote>,
     },
     /// A precondition did not hold; nothing was written for this change.
     Refused { reason: String },
@@ -84,6 +102,20 @@ impl LocalNoteStore {
         Ok(results)
     }
 
+    /// Every note id, and the text of each of `ids` (Ok(None) when missing, Err when it
+    /// cannot be read), all read under the store gate and the vault mutation guard so no
+    /// writer in this process lands between them.
+    pub fn read_consistent(&self, ids: &[String]) -> Result<ConsistentRead, String> {
+        let _gate = self.lock_gate()?;
+        let _vault_mutation = vault_mutation_guard()?;
+        let all = crate::vault::note_paths(&self.root)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let texts = ids.iter().map(|id| self.read_existing(id)).collect();
+        Ok(ConsistentRead { ids: all, texts })
+    }
+
     /// The folder rule `create`/`move_note` apply ("" is the root), for
     /// validating a proposal before it is shown. Takes no lock.
     pub fn check_note_folder(&self, folder: &str) -> Result<(), String> {
@@ -99,104 +131,185 @@ impl LocalNoteStore {
 
     /// One change, under the gate and vault guard. `Err` is an engine error (`Failed`).
     fn apply_one_locked(&self, change: &GuardedChange) -> Result<GuardedResult, String> {
-        let refuse = |reason: String| Ok(GuardedResult::Refused { reason });
         match change {
-            GuardedChange::Create { id, content } => {
-                let (folder, title) = split_id(id);
-                if paths::unique_note_id(&self.root, id, None)? != *id {
-                    let place = if folder.is_empty() {
-                        "the top level".to_owned()
-                    } else {
-                        folder.clone()
-                    };
-                    return refuse(format!("a note named {title} already exists in {place}"));
-                }
-                if let Err(reason) = paths::validate_note_folder(&self.root, &folder) {
-                    return refuse(reason);
-                }
-                let metadata = self.install_new(id, content, None)?;
-                Ok(GuardedResult::Applied {
-                    mutation: self.upsert_mutation(metadata),
-                    prior: None,
-                    after: Some(content.clone()),
-                })
-            }
+            GuardedChange::Create { id, content } => self.create_guarded(id, content),
             GuardedChange::Replace {
                 id,
                 expected,
                 content,
-            } => {
-                let current = match self.read_existing(id)? {
-                    None => return refuse(format!("{id} no longer exists")),
-                    Some(current) if current != *expected => {
-                        return refuse(format!("{id} changed since it was read"))
-                    }
-                    Some(current) => current,
-                };
-                if self.attached(id) {
-                    return refuse(format!("{id} is open in the editor"));
-                }
-                // An error after the bytes landed (an unproven directory sync) still
-                // changed the note: it is applied, with the error as a warning.
-                let (metadata, warning) = match self.write_raw(id, content, None) {
-                    Ok(metadata) => (metadata, None),
-                    Err(reason) => match self.landed(id, content) {
-                        Some(metadata) => (metadata, Some(reason)),
-                        None => return Err(reason),
-                    },
-                };
-                let mut mutation = self.upsert_mutation(metadata);
-                mutation.warnings.extend(warning);
-                Ok(GuardedResult::Applied {
-                    mutation,
-                    prior: Some(current),
-                    after: Some(content.clone()),
-                })
-            }
-            GuardedChange::Delete { id, expected } => {
-                let current = match self.read_existing(id)? {
-                    None => return refuse(format!("{id} no longer exists")),
-                    Some(current) if current != *expected => {
-                        return refuse(format!("{id} changed since it was read"))
-                    }
-                    Some(current) => current,
-                };
-                if self.attached(id) {
-                    return refuse(format!("{id} is open in the editor"));
-                }
-                let mutation = self.delete_locked(id, |_| {
-                    vault_fs::remove_local(&self.root, &note_filename(id)).map(|_| ())
-                })?;
-                Ok(GuardedResult::Applied {
-                    mutation,
-                    prior: Some(current),
-                    after: None,
-                })
-            }
-            GuardedChange::Rename { from, to, expected } => {
-                let current = match self.read_existing(from)? {
-                    None => return refuse(format!("{from} no longer exists")),
-                    Some(current) => current,
-                };
-                if expected.as_ref().is_some_and(|text| *text != current) {
-                    return refuse(format!("{from} changed since it was read"));
-                }
-                if paths::unique_note_id(&self.root, to, Some(from))? != *to {
-                    return refuse(format!("{to} is taken"));
-                }
-                if let Err(reason) = paths::validate_note_folder(&self.root, &split_id(to).0) {
-                    return refuse(reason);
-                }
-                let mutation = self.rename_raw(from, to)?;
-                let final_id = mutation.final_id.clone().unwrap_or_else(|| to.clone());
-                let after = self.read_existing(&final_id)?;
-                Ok(GuardedResult::Applied {
-                    mutation,
-                    prior: Some(current),
-                    after,
-                })
-            }
+            } => self.replace_guarded(id, expected, content),
+            GuardedChange::Delete { id, expected } => self.delete_guarded(id, expected),
+            GuardedChange::Rename {
+                from,
+                to,
+                expected,
+                relink,
+            } => self.rename_guarded(from, to, expected.as_deref(), *relink),
         }
+    }
+
+    fn create_guarded(&self, id: &str, content: &str) -> Result<GuardedResult, String> {
+        let refuse = |reason: String| Ok(GuardedResult::Refused { reason });
+        let (folder, title) = split_id(id);
+        if paths::unique_note_id(&self.root, id, None)? != id {
+            let place = if folder.is_empty() {
+                "the top level".to_owned()
+            } else {
+                folder.clone()
+            };
+            return refuse(format!("a note named {title} already exists in {place}"));
+        }
+        if let Err(reason) = paths::validate_note_folder(&self.root, &folder) {
+            return refuse(reason);
+        }
+        // Exactly `id` or nothing: a writer outside the store can take it after
+        // the check, and an approved name is never swapped for a suffixed one.
+        let (metadata, warning) = match engine(self.install_exact(id, content)) {
+            Ok(Some(metadata)) => (metadata, None),
+            Ok(None) => return refuse(format!("a note named {title} was created meanwhile")),
+            Err(reason) => match self.landed(id, content) {
+                Some(metadata) => (metadata, Some(reason)),
+                None => return Err(reason),
+            },
+        };
+        let mut mutation = self.upsert_mutation(metadata);
+        mutation.warnings.extend(warning);
+        Ok(GuardedResult::Applied {
+            mutation,
+            prior: None,
+            after: Some(content.to_owned()),
+            relinked: Vec::new(),
+        })
+    }
+
+    fn replace_guarded(
+        &self,
+        id: &str,
+        expected: &str,
+        content: &str,
+    ) -> Result<GuardedResult, String> {
+        let refuse = |reason: String| Ok(GuardedResult::Refused { reason });
+        let current = match self.read_existing(id)? {
+            None => return refuse(format!("{id} no longer exists")),
+            Some(current) if current != expected => {
+                return refuse(format!("{id} changed since it was read"))
+            }
+            Some(current) => current,
+        };
+        if self.attached(id) {
+            return refuse(format!("{id} is open in the editor"));
+        }
+        // An error after the bytes landed (an unproven directory sync) still
+        // changed the note: it is applied, with the error as a warning.
+        let (metadata, warning) = match self.write_raw(id, content, None) {
+            Ok(metadata) => (metadata, None),
+            Err(reason) => match self.landed(id, content) {
+                Some(metadata) => (metadata, Some(reason)),
+                None => return Err(reason),
+            },
+        };
+        let mut mutation = self.upsert_mutation(metadata);
+        mutation.warnings.extend(warning);
+        Ok(GuardedResult::Applied {
+            mutation,
+            prior: Some(current),
+            after: Some(content.to_owned()),
+            relinked: Vec::new(),
+        })
+    }
+
+    fn delete_guarded(&self, id: &str, expected: &str) -> Result<GuardedResult, String> {
+        let refuse = |reason: String| Ok(GuardedResult::Refused { reason });
+        let current = match self.read_existing(id)? {
+            None => return refuse(format!("{id} no longer exists")),
+            Some(current) if current != expected => {
+                return refuse(format!("{id} changed since it was read"))
+            }
+            Some(current) => current,
+        };
+        if self.attached(id) {
+            return refuse(format!("{id} is open in the editor"));
+        }
+        let deleted = engine(self.delete_locked(id, |_| {
+            vault_fs::remove_local(&self.root, &note_filename(id)).map(|_| ())
+        }));
+        // An error after the unlink (an unproven directory sync, an editor
+        // session that would not end) still removed the note.
+        let mutation = match deleted {
+            Ok(mutation) => mutation,
+            Err(reason) if matches!(self.read_existing(id), Ok(None)) => self.finish_mutation(
+                Vec::new(),
+                MutationResult {
+                    removed: vec![id.to_owned()],
+                    warnings: vec![reason],
+                    ..MutationResult::default()
+                },
+            ),
+            Err(reason) => return Err(reason),
+        };
+        Ok(GuardedResult::Applied {
+            mutation,
+            prior: Some(current),
+            after: None,
+            relinked: Vec::new(),
+        })
+    }
+
+    fn rename_guarded(
+        &self,
+        from: &str,
+        to: &str,
+        expected: Option<&str>,
+        relink: bool,
+    ) -> Result<GuardedResult, String> {
+        let refuse = |reason: String| Ok(GuardedResult::Refused { reason });
+        let current = match self.read_existing(from)? {
+            None => return refuse(format!("{from} no longer exists")),
+            Some(current) => current,
+        };
+        if expected.is_some_and(|text| text != current) {
+            return refuse(format!("{from} changed since it was read"));
+        }
+        if paths::unique_note_id(&self.root, to, Some(from))? != to {
+            return refuse(format!("{to} is taken"));
+        }
+        if let Err(reason) = paths::validate_note_folder(&self.root, &split_id(to).0) {
+            return refuse(reason);
+        }
+        let (mutation, relinked) = match engine(self.rename_raw_with(from, to, relink)) {
+            Ok(done) => done,
+            // An error after the move (an unproven directory sync, a refused
+            // stamp) still moved the note; its backlinks were not rewritten.
+            Err(reason)
+                if matches!(self.read_existing(from), Ok(None))
+                    && self.landed(to, &current).is_some() =>
+            {
+                let upserted = crate::vault::metadata(&self.root, to).into_iter().collect();
+                let mutation = self.finish_mutation(
+                    upserted,
+                    MutationResult {
+                        removed: vec![from.to_owned()],
+                        renamed: vec![crate::NoteRename {
+                            from: from.to_owned(),
+                            to: to.to_owned(),
+                        }],
+                        final_id: Some(to.to_owned()),
+                        warnings: vec![reason],
+                        ..MutationResult::default()
+                    },
+                );
+                (mutation, Vec::new())
+            }
+            Err(reason) => return Err(reason),
+        };
+        let final_id = mutation.final_id.clone().unwrap_or_else(|| to.to_owned());
+        let after = self.read_existing(&final_id)?;
+        Ok(GuardedResult::Applied {
+            mutation,
+            prior: Some(current),
+            after,
+            relinked,
+        })
     }
 
     /// An attached editor may hold a draft newer than the file; replacing or deleting the
@@ -212,4 +325,25 @@ impl LocalNoteStore {
             .then(|| crate::vault::metadata(&self.root, id))
             .flatten()
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static FAIL_AFTER_LANDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The next engine call on this thread that succeeds reports an error instead, as an
+/// unproven sync or a failed cleanup after the change landed would.
+#[cfg(test)]
+pub(crate) fn fail_after_landing() {
+    FAIL_AFTER_LANDING.with(|fail| fail.set(true));
+}
+
+/// An engine call's result, passed through (tests can inject an error after landing).
+fn engine<T>(result: Result<T, String>) -> Result<T, String> {
+    #[cfg(test)]
+    if result.is_ok() && FAIL_AFTER_LANDING.with(|fail| fail.replace(false)) {
+        return Err("injected failure after landing".to_owned());
+    }
+    result
 }
