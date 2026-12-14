@@ -245,7 +245,7 @@ pub fn tool_call(id: &str, name: &str, fragments: &[&str]) -> Script {
 pub fn vault(files: &[(&str, &str)]) -> (TempDir, Arc<LocalNoteStore>) {
     let dir = tempfile::tempdir().unwrap();
     for (id, text) in files {
-        let path = dir.path().join(format!("{id}.md"));
+        let path = note_path(dir.path(), id);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
@@ -253,8 +253,13 @@ pub fn vault(files: &[(&str, &str)]) -> (TempDir, Arc<LocalNoteStore>) {
     (dir, store)
 }
 
+/// Where note `id` lives under `root`, by the canonical rule.
+pub fn note_path(root: &Path, id: &str) -> std::path::PathBuf {
+    futo_notes_core::files::safe_note_path(root, id).unwrap()
+}
+
 pub fn note_on_disk(root: &Path, id: &str) -> Option<String> {
-    std::fs::read_to_string(root.join(format!("{id}.md"))).ok()
+    std::fs::read_to_string(note_path(root, id)).ok()
 }
 
 #[derive(Default)]

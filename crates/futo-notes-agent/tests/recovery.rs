@@ -87,7 +87,7 @@ async fn undo(session: &AgentSession) -> futo_notes_agent::UndoReport {
 }
 
 fn write_note(root: &Path, id: &str, text: &str) {
-    std::fs::write(root.join(format!("{id}.md")), text).unwrap();
+    std::fs::write(note_path(root, id), text).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -122,7 +122,7 @@ async fn killed_mid_batch_reopens_partially_applied_and_never_applies_the_rest()
         let (dir, saved) = approved_then_killed().await;
         // Only the first operation (the edit) had landed.
         write_note(dir.path(), "Old", "bye");
-        std::fs::remove_file(dir.path().join("Ideas/New.md")).unwrap();
+        std::fs::remove_file(note_path(dir.path(), "Ideas/New")).unwrap();
 
         let reopened = reopen(dir.path(), &saved);
         let ProposalStatus::Applied {
@@ -157,7 +157,7 @@ async fn killed_before_the_first_change_reopens_awaiting_approval() {
         let (dir, saved) = approved_then_killed().await;
         write_note(dir.path(), "Draft", "one two");
         write_note(dir.path(), "Old", "bye");
-        std::fs::remove_file(dir.path().join("Ideas/New.md")).unwrap();
+        std::fs::remove_file(note_path(dir.path(), "Ideas/New")).unwrap();
 
         let reopened = reopen(dir.path(), &saved);
         assert_eq!(card(&reopened), ProposalStatus::Pending);
@@ -304,7 +304,7 @@ async fn an_unreadable_note_is_not_taken_for_a_landed_delete() {
             json!([{"op": "delete", "id": "Old"}]),
         )
         .await;
-        std::fs::write(dir.path().join("Old.md"), [0xff, 0xfe, 0x00]).unwrap();
+        std::fs::write(note_path(dir.path(), "Old"), [0xff, 0xfe, 0x00]).unwrap();
 
         let reopened = reopen(dir.path(), &saved);
         let ProposalStatus::Applied {
