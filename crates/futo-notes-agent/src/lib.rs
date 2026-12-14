@@ -4,6 +4,7 @@ mod config;
 mod conversation;
 mod error;
 mod event;
+mod links;
 pub mod openrouter;
 mod prompt;
 mod proposal;
@@ -18,6 +19,7 @@ pub use event::{
     AgentEvent, DiffKind, DiffLine, Failure, FailureKind, OperationKind, OperationView,
     ProposalStatus, ProposalView, ReplyEnd, RunEnd, SkippedNote, TranscriptItem, UndoReport, Usage,
 };
+pub use links::{reply_links, ReplyLink};
 pub use openrouter::http_client;
 pub use openrouter::models::{fetch_models, ModelInfo};
 pub use prompt::DEFAULT_SYSTEM_PROMPT;

@@ -246,6 +246,32 @@ pub fn chat_models(today_iso: String) -> Result<Vec<ChatModelInfo>, ChatError> {
     Ok(models.into_iter().map(Into::into).collect())
 }
 
+/// A `[[...]]` link in a reply. `start`/`end` are UTF-16 offsets of the whole link (an
+/// NSRange). `target` is what to resolve, exactly as written; `label` is what to show, as
+/// literal text, never as Markdown.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatReplyLink {
+    pub start: u32,
+    pub end: u32,
+    pub target: String,
+    pub label: String,
+}
+
+/// The links in a reply's text, in order, by the note rule.
+#[uniffi::export]
+pub fn chat_reply_links(text: String) -> Vec<ChatReplyLink> {
+    let utf16 = |byte: usize| text[..byte].encode_utf16().count() as u32;
+    agent::reply_links(&text)
+        .into_iter()
+        .map(|link| ChatReplyLink {
+            start: utf16(link.start),
+            end: utf16(link.end),
+            target: link.target,
+            label: link.label,
+        })
+        .collect()
+}
+
 #[uniffi::export]
 pub fn chat_default_system_prompt() -> String {
     agent::DEFAULT_SYSTEM_PROMPT.to_owned()
