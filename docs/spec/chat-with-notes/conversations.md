@@ -93,13 +93,18 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   thousands and dollars per million tokens in and out, then a line
   "27.8B · Intel 47 · Agentic — · Multi 63": the parameter count when known, and
   the Artificial Analysis intelligence, agentic and multilingual indexes, "—"
-  where OpenRouter has none. The chosen model has a check. Choosing one stores it
+  where OpenRouter has none. The agentic index is left out of the line while no
+  listed model has one ("Intel 47 · Multi 63"). The chosen model has a check. Choosing one stores it
   and its context length, and closes the sheet.
 - A failed list shows the raw detail and **Retry**.
 - A segmented **Intelligence / Agentic / Multilingual / Newest** control sorts the
   list, Intelligence until another is chosen; the choice is remembered. A score
   sort puts the highest first and the models with no score after, newest first.
-  The footer names the source of the scores. → `sort_models`
+  The footer names the source of the scores. **Agentic** is offered only while
+  some listed model has an agentic score (none of 104 on 2026-12-13) and comes
+  back by itself once one does; while it is hidden, a remembered Agentic choice
+  sorts by Intelligence, and is kept. → `sort_models`, `ChatFormatting.swift`
+  `ChatModelText.shownSort`
 - Parameter counts come from Hugging Face (`safetensors.total` of the model's
   `hugging_face_id`) and fill in after the list shows; a model whose count
   cannot be had shows none. They are cached in `Application

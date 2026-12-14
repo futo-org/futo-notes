@@ -57,7 +57,8 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   recording, `StopDictation`. A pending card adds `ApproveProposal`,
   `RejectProposal {reason?}` and `DismissProposal`.
 - Model picker: `ChooseChatModel {id}`, `SetModelSort {sort}` (`intelligence`,
-  `agentic`, `multilingual` or `newest`; it returns the first five ids),
+  `agentic`, `multilingual` or `newest`, `agentic` only while the control offers
+  it; it returns the first five ids),
   `RetryModels`, `DismissDialog`. Conversation list: `OpenConversation {id}`,
   `NewChat`, `DismissDialog`.
 - Settings: `SetChatEnabled {enabled}`, `DownloadSpeechModel` and

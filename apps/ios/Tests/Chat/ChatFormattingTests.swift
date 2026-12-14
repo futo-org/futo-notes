@@ -35,9 +35,24 @@ struct ChatFormattingTests {
     func scores() {
         let scored = model(ChatModelScores(intelligence: 47, agentic: nil, multilingual: 63.5))
         #expect(
-            ChatModelText.scores(scored, size: "27.8B")
+            ChatModelText.scores(scored, size: "27.8B", agentic: true)
                 == "27.8B · Intel 47 · Agentic — · Multi 63.5")
         let unscored = model(ChatModelScores(intelligence: nil, agentic: nil, multilingual: nil))
-        #expect(ChatModelText.scores(unscored, size: nil) == "Intel — · Agentic — · Multi —")
+        #expect(
+            ChatModelText.scores(unscored, size: nil, agentic: true)
+                == "Intel — · Agentic — · Multi —")
+    }
+
+    @Test("Agentic is hidden, in the row and the sort, until a listed model has that score")
+    func agenticHidden() {
+        let unscored = model(ChatModelScores(intelligence: 47, agentic: nil, multilingual: nil))
+        #expect(!ChatModelText.agenticShown([unscored]))
+        #expect(ChatModelText.scores(unscored, size: nil, agentic: false) == "Intel 47 · Multi —")
+        #expect(ChatModelText.shownSort(.agentic, models: [unscored]) == .intelligence)
+        #expect(ChatModelText.shownSort(.multilingual, models: [unscored]) == .multilingual)
+
+        let agentic = model(ChatModelScores(intelligence: nil, agentic: 52, multilingual: nil))
+        #expect(ChatModelText.agenticShown([unscored, agentic]))
+        #expect(ChatModelText.shownSort(.agentic, models: [unscored, agentic]) == .agentic)
     }
 }

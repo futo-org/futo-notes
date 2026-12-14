@@ -40,7 +40,7 @@ struct ModelPicker: View {
         .onChange(of: sort) { _, sort in
             ChatSettings.modelSort = sort
             if case .loaded(let models) = load {
-                load = .loaded(chatSortModels(models: models, sort: sort))
+                load = .loaded(chatSortModels(models: models, sort: shown(sort, models)))
             }
         }
         .puppetVerbs(modal: true) { puppetVerbs }
@@ -66,9 +66,13 @@ struct ModelPicker: View {
             verbs.append(
                 PuppetVerbs.Verb("SetModelSort", required: ["sort"]) { arguments in
                     let name = (arguments["sort"] as? String) ?? ""
-                    guard let chosen = ChatSettings.modelSort(named: name) else {
+                    let agentic = ChatModelText.agenticShown(models)
+                    guard let chosen = ChatSettings.modelSort(named: name),
+                        agentic || chosen != .agentic
+                    else {
+                        let names = agentic ? "intelligence, agentic, " : "intelligence, "
                         throw PuppetVerbRefusal(
-                            400, "sort is one of intelligence, agentic, multilingual, newest")
+                            400, "sort is one of \(names)multilingual, newest")
                     }
                     sort = chosen
                     let order = chatSortModels(models: models, sort: chosen)
@@ -105,16 +109,19 @@ struct ModelPicker: View {
         let recentModels = recents.compactMap { id in matching.first { $0.id == id } }
         let recentIds = Set(recentModels.map(\.id))
         let rest = matching.filter { !recentIds.contains($0.id) }
+        let agentic = ChatModelText.agenticShown(models)
+        let selection = Binding(get: { shown(sort, models) }, set: { sort = $0 })
         return List {
             Section {
-                Picker("Sort by", selection: $sort) {
-                    ForEach(Self.sorts, id: \.sort) { option in
+                Picker("Sort by", selection: selection) {
+                    ForEach(Self.sorts.filter { agentic || $0.sort != .agentic }, id: \.sort) {
+                        option in
                         Text(option.label).tag(option.sort)
                     }
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                Text(Self.footer(sort))
+                Text(Self.footer(shown(sort, models)))
             }
             if !recentModels.isEmpty {
                 Section("Recent") { ForEach(recentModels, id: \.id, content: button) }
@@ -127,6 +134,10 @@ struct ModelPicker: View {
             }
         }
         .listStyle(.plain)
+    }
+
+    private func shown(_ sort: ChatModelSort, _ models: [ChatModelInfo]) -> ChatModelSort {
+        ChatModelText.shownSort(sort, models: models)
     }
 
     private static let sorts: [(sort: ChatModelSort, label: String)] = [
@@ -186,12 +197,18 @@ struct ModelPicker: View {
             }
             Text(model.id).font(.footnote).foregroundStyle(.secondary)
             Text(details(model)).font(.caption).foregroundStyle(.secondary)
-            Text(ChatModelText.scores(model, size: model.huggingFaceId.flatMap { sizes[$0] }))
+            let size = model.huggingFaceId.flatMap { sizes[$0] }
+            Text(ChatModelText.scores(model, size: size, agentic: agenticShown))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private var agenticShown: Bool {
+        guard case .loaded(let models) = load else { return false }
+        return ChatModelText.agenticShown(models)
     }
 
     private func details(_ model: ChatModelInfo) -> String {
@@ -215,7 +232,7 @@ struct ModelPicker: View {
             load = .failed(chatErrorText(error))
             return
         }
-        load = .loaded(chatSortModels(models: models, sort: sort))
+        load = .loaded(chatSortModels(models: models, sort: shown(sort, models)))
         // Sizes never hold the list up: cached ones first, then the lookups.
         sizes = await chatHub.cachedModelSizes()
         sizes = await chatHub.modelSizes(for: models)
