@@ -14,14 +14,19 @@ enum ChatDictationFiles {
     }
 
     /// Deletes every recording in `directory`. Call only when nothing is recording: at launch,
-    /// and in Full reset once chat is retired. Returns the files it could not delete.
+    /// and in Full reset once chat is retired. Returns the files it could not delete; throws
+    /// when `directory` exists but cannot be listed, so nobody is told the audio is gone.
     @discardableResult
     static func sweepLeftovers(
         in directory: URL = FileManager.default.temporaryDirectory
-    ) -> [URL] {
-        let urls =
-            (try? FileManager.default.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: nil)) ?? []
+    ) throws -> [URL] {
+        let urls: [URL]
+        do {
+            urls = try FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil)
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
         return urls.filter { url in
             guard url.lastPathComponent.hasPrefix(prefix), url.pathExtension == pathExtension
             else { return false }

@@ -65,8 +65,9 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   audio are deleted, and every chat preference (the switch, the model, the
   custom system prompt, the recent models, the last conversation) is cleared; a
   vault reset that fails leaves every conversation as saved. If a conversation
-  file or recording cannot be deleted, or the Keychain refuses to delete the
-  key, the rest is still cleared and the reset reports failure.
+  file or recording cannot be deleted, the folder holding recordings cannot be
+  listed, or the Keychain refuses to delete the key, the rest is still cleared
+  and the reset reports failure.
 
 ## Backgrounding
 

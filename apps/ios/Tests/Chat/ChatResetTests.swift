@@ -117,8 +117,45 @@ struct ChatResetTests {
         let unrelated = directory.appendingPathComponent("chat-dictation-notes.txt")
         try Data().write(to: unrelated)
 
-        #expect(ChatDictationFiles.sweepLeftovers(in: directory).isEmpty)
+        #expect(try ChatDictationFiles.sweepLeftovers(in: directory).isEmpty)
         #expect(!FileManager.default.fileExists(atPath: recording.path))
         #expect(FileManager.default.fileExists(atPath: unrelated.path))
+    }
+
+    // Codex round 4 M4: a temporary directory that cannot be listed is not reported as
+    // swept, so Full reset cannot claim the audio is gone.
+    @Test("a directory that cannot be listed fails the sweep instead of passing as empty")
+    func unlistableDirectoryFailsTheSweep() throws {
+        let notADirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dictation-sweep-\(UUID().uuidString)")
+        try Data([1]).write(to: notADirectory)
+        defer { try? FileManager.default.removeItem(at: notADirectory) }
+
+        #expect(throws: (any Error).self) {
+            try ChatDictationFiles.sweepLeftovers(in: notADirectory)
+        }
+        let missing = notADirectory.appendingPathExtension("missing")
+        #expect(try ChatDictationFiles.sweepLeftovers(in: missing).isEmpty)
+    }
+
+    @Test("chat cleanup reports a sweep that could not list the audio, after every step")
+    func chatCleanupReportsAnUnlistedSweep() {
+        struct Unlisted: Error {}
+        var steps: [String] = []
+        do {
+            try clearChatData(
+                conversations: { steps.append("conversations") },
+                dictation: {
+                    steps.append("audio")
+                    throw Unlisted()
+                },
+                key: { steps.append("key") },
+                preferences: { steps.append("preferences") }
+            )
+            Issue.record("audio that could not be listed was reported as cleared")
+        } catch {
+            #expect(error is Unlisted)
+        }
+        #expect(steps == ["conversations", "audio", "key", "preferences"])
     }
 }

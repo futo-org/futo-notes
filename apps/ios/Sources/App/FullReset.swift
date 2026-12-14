@@ -45,14 +45,16 @@ struct ChatAudioNotClearedError: Error {
 @MainActor
 func clearChatData(
     conversations: () throws -> Void = ChatConversationFiles.clearAll,
-    dictation: () -> [URL] = { ChatDictationFiles.sweepLeftovers() },
+    dictation: () throws -> [URL] = { try ChatDictationFiles.sweepLeftovers() },
     key: () throws -> Void = ChatKeychain.clear,
     preferences: () -> Void = ChatSettings.clearAll
 ) throws {
     var failure: Error?
     do { try conversations() } catch { failure = failure ?? error }
-    let audio = dictation()
-    if !audio.isEmpty { failure = failure ?? ChatAudioNotClearedError(files: audio) }
+    do {
+        let audio = try dictation()
+        if !audio.isEmpty { failure = failure ?? ChatAudioNotClearedError(files: audio) }
+    } catch { failure = failure ?? error }
     do { try key() } catch { failure = failure ?? error }
     preferences()
     if let failure { throw failure }
