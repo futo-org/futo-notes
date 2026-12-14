@@ -37,8 +37,14 @@ pub trait ChatListener: Send + Sync {
     /// Called once on a background thread before an approved proposal changes the vault.
     /// Write `conversation_json` as conversation `conversation_id`'s file and return only once
     /// it is written: reopening it after a kill mid-apply finds what landed and keeps its undo.
+    /// Throw when it was not written (or the conversation was deleted): no note changes, a
+    /// `Failed` event reports the reason, and the proposal waits for approval again.
     /// Unlike `on_event`, this blocks the apply on purpose; do not hop to the main thread.
-    fn save_before_apply(&self, conversation_id: String, conversation_json: String);
+    fn save_before_apply(
+        &self,
+        conversation_id: String,
+        conversation_json: String,
+    ) -> Result<(), ChatError>;
 }
 
 /// Converts each agent event for the shell; mutations are projected with `project_mutation`.
@@ -102,9 +108,17 @@ impl agent::AgentListener for FfiChatListener {
         self.listener.on_event(event);
     }
 
-    fn save_before_apply(&self, conversation_id: String, conversation_json: String) {
+    fn save_before_apply(
+        &self,
+        conversation_id: String,
+        conversation_json: String,
+    ) -> Result<(), String> {
         self.listener
-            .save_before_apply(conversation_id, conversation_json);
+            .save_before_apply(conversation_id, conversation_json)
+            .map_err(|error| match error {
+                ChatError::Store { reason } => reason,
+                other => other.to_string(),
+            })
     }
 }
 

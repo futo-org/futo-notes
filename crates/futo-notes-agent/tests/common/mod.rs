@@ -232,6 +232,8 @@ pub struct Recorder {
     notify: Notify,
     /// What a shell would have on disk: every save-before-apply JSON, in order.
     saved: Mutex<Vec<String>>,
+    /// Set: save-before-apply fails, as a full disk would.
+    pub fail_save: AtomicBool,
 }
 
 impl AgentListener for Recorder {
@@ -240,8 +242,16 @@ impl AgentListener for Recorder {
         self.notify.notify_one();
     }
 
-    fn save_before_apply(&self, _conversation_id: String, conversation_json: String) {
+    fn save_before_apply(
+        &self,
+        _conversation_id: String,
+        conversation_json: String,
+    ) -> Result<(), String> {
+        if self.fail_save.load(Ordering::SeqCst) {
+            return Err("no space left on device".to_owned());
+        }
         self.saved.lock().unwrap().push(conversation_json);
+        Ok(())
     }
 }
 

@@ -161,7 +161,9 @@ see them. → [localization.md](localization.md)
   when the conversation closes. An empty chat writes no file.
 - An approved proposal changes no note until the conversation has been saved as
   applying. The core asks for that save on its own thread, so it does not depend
-  on the chat screen still being open. → `ChatEventFunnel.swift`
+  on the chat screen still being open. If the save fails (a full disk, a deleted
+  conversation), no note changes: a failure row gives the reason and the card
+  still waits for Approve or Reject. → `ChatEventFunnel.swift`
 - Reopening a conversation saved while a proposal was applying (the app was
   killed or crashed mid-apply) checks each operation against the vault by exact
   text, in one consistent read, and nothing is applied again. Operations that

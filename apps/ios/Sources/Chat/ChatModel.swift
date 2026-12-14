@@ -265,7 +265,8 @@ final class ChatModel: ObservableObject {
     /// Writes the conversation as the Rust core exports it. An empty chat has no file.
     func save() {
         guard !discarded, !rows.isEmpty else { return }
-        ChatConversationFiles.write(json: session.exportConversation(), id: conversationId)
+        // A failed save leaves the previous file; the next event saves again.
+        try? ChatConversationFiles.write(json: session.exportConversation(), id: conversationId)
         // A closed model (undo or an apply finishing late) must not take "current" back.
         if !closed { ChatConversationFiles.currentId = conversationId }
     }
@@ -348,6 +349,8 @@ final class ChatModel: ObservableObject {
             save()
         case .failed(let failure):
             rows.append(.failure(ChatFailureRow(id: makeId(), failure: failure)))
+            // A save-before-apply that failed ends no run: the proposal still waits.
+            phase = session.phase()
             working = false
             endBackgroundTask()
             save()

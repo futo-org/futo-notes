@@ -269,16 +269,32 @@ async fn apply(inner: &Arc<Inner>) -> Flow {
     };
     let (store, listener) = (inner.store.clone(), inner.listener.clone());
     let task = tokio::task::spawn_blocking(move || {
-        // Durable before the first change lands: a kill mid-apply reopens from this.
-        listener.save_before_apply(conversation_id, snapshot);
-        let applied = proposal::apply(&store, &proposal);
-        (proposal.id, applied)
+        // Durable before the first change lands: a kill mid-apply reopens from this. No
+        // note changes unless it was written.
+        listener
+            .save_before_apply(conversation_id, snapshot)
+            .map(|()| (proposal.id.clone(), proposal::apply(&store, &proposal)))
     });
-    let (id, applied) = match task.await {
+    let saved = match task.await {
         Ok(done) => done,
         Err(error) => std::panic::resume_unwind(error.into_panic()),
     };
     let mut st = inner.lock();
+    let (id, applied) = match saved {
+        Ok(done) => done,
+        Err(reason) => {
+            let failure = other(&format!(
+                "the conversation could not be saved before applying, so nothing was changed: {reason}"
+            ));
+            st.conv
+                .transcript
+                .push(TranscriptItem::Failure(failure.clone()));
+            st.emit(AgentEvent::Error(failure));
+            // Not a finished run: the proposal still waits for a decision.
+            st.end_run(Phase::AwaitingApproval, None);
+            return Flow::End;
+        }
+    };
     proposal::update_seen(&mut st.conv.seen, &applied.undo.steps);
     if let Some(record) = st.conv.record_mut(&id) {
         record.undo = Some(applied.undo);

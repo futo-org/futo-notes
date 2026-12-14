@@ -249,7 +249,14 @@ impl AgentListener for Printer {
     }
 
     /// The runner keeps no conversation file of its own; it writes one only on /save.
-    fn save_before_apply(&self, _conversation_id: String, _conversation_json: String) {}
+    /// The runner keeps no conversation file unless /save writes one.
+    fn save_before_apply(
+        &self,
+        _conversation_id: String,
+        _conversation_json: String,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 struct Args {

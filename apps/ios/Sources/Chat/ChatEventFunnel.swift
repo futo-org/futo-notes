@@ -21,11 +21,20 @@ final class ChatEventFunnel: ChatListener, @unchecked Sendable {
 
     /// On the apply's own thread, before the vault changes: the file is written when this
     /// returns, so a kill mid-apply reopens a conversation that knows what it was applying.
-    func saveBeforeApply(conversationId: String, conversationJson: String) {
+    /// Throwing stops the apply before any note changes.
+    func saveBeforeApply(conversationId: String, conversationJson: String) throws {
         lock.lock()
         defer { lock.unlock() }
-        guard !discarded else { return }
-        ChatConversationFiles.write(json: conversationJson, id: conversationId)
+        guard !discarded else {
+            throw ChatError.Store(reason: "the conversation was deleted")
+        }
+        do {
+            try ChatConversationFiles.write(json: conversationJson, id: conversationId)
+        } catch let error as ChatError {
+            throw error
+        } catch {
+            throw ChatError.Store(reason: error.localizedDescription)
+        }
     }
 
     /// The conversation was deleted: a later save must not write it back. Waits for a save

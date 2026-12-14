@@ -45,15 +45,14 @@ enum ChatConversationFiles {
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    static func write(json: String, id: String) {
-        guard let url = fileURL(id: id) else { return }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory(), withIntermediateDirectories: true)
-            try Data(json.utf8).write(to: url, options: .atomic)
-        } catch {
-            // A failed save leaves the previous file; the next event saves again.
+    /// Throws when the file was not written; the previous file, if any, is left as it was.
+    static func write(json: String, id: String) throws {
+        guard let url = fileURL(id: id) else {
+            throw ChatError.Store(reason: "\(id) is not a conversation id")
         }
+        try FileManager.default.createDirectory(
+            at: directory(), withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: url, options: .atomic)
     }
 
     static func delete(id: String) {
