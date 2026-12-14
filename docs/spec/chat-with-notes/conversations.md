@@ -54,9 +54,10 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   is accepted, streaming replies stop, and an apply or undo already changing notes
   is waited for (up to 30 seconds; if it has not finished, the reset fails and
   nothing is wiped). An approve or undo that was waiting for editors is refused
-  if a reset began meanwhile. Then the vault is reset, and every conversation,
-  the saved key and any dictation audio are deleted. If the Keychain refuses to
-  delete the key the reset reports failure.
+  if a reset began meanwhile. Each conversation is saved as it is closed. Then
+  the vault is reset, and every conversation, the saved key and any dictation
+  audio are deleted; a vault reset that fails leaves every conversation as
+  saved. If the Keychain refuses to delete the key the reset reports failure.
 
 ## Backgrounding
 

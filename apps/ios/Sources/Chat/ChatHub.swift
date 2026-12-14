@@ -100,8 +100,9 @@ final class ChatHub: ObservableObject {
 
     /// Full reset's first step: no new apply or undo is admitted, runs stop, and any apply or
     /// undo already writing notes finishes. True once nothing is working; the models are then
-    /// dropped unsaved, since the reset deletes their files. False after `timeout`: nothing was
-    /// dropped and chat works again.
+    /// saved and dropped, and their files go only when the reset clears chat, so a reset that
+    /// fails before that keeps every conversation. False after `timeout`: nothing was dropped
+    /// and chat works again.
     func retireForReset(timeout: Duration = .seconds(30)) async -> Bool {
         retired = true
         for writer in writers.values { writer.retire() }
@@ -114,7 +115,7 @@ final class ChatHub: ObservableObject {
             }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        for writer in writers.values { writer.close(discarding: true) }
+        for writer in writers.values { writer.close() }
         current = nil
         prune()
         objectWillChange.send()
