@@ -19,9 +19,10 @@ final class ChatEventFunnel: ChatListener, @unchecked Sendable {
         continuation.yield(event)
     }
 
-    /// On the apply's own thread, before the vault changes: the file is written when this
-    /// returns, so a kill mid-apply reopens a conversation that knows what it was applying.
-    /// Throwing stops the apply before any note changes.
+    /// On the apply's own thread, before the vault changes and after each operation lands
+    /// (under the note store's lock: touch only the conversation file). The file is written
+    /// when this returns, so a kill mid-apply reopens a conversation that knows what it was
+    /// applying and how far it got. Throwing stops the apply there.
     func saveBeforeApply(conversationId: String, conversationJson: String) throws {
         lock.lock()
         defer { lock.unlock() }
