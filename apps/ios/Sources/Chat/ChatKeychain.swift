@@ -11,8 +11,12 @@ enum ChatKeychain {
     private static let account = "openRouterKey"
 
     struct Failure: Error, CustomStringConvertible {
+        let action: String
         let status: OSStatus
-        var description: String { "keychain save failed: \(status)" }
+        var description: String {
+            let reason = SecCopyErrorMessageString(status, nil).map { $0 as String } ?? "\(status)"
+            return "Couldn't \(action) the key in the Keychain: \(reason)"
+        }
     }
 
     private static var query: [String: Any] {
@@ -36,16 +40,31 @@ enum ChatKeychain {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Saves `key`, replacing a saved one in place: the old key stays until the new one is in.
     static func save(_ key: String) throws {
-        clear()
+        let data = Data(key.utf8)
+        let update: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+        ]
+        let updated = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+        if updated == errSecSuccess { return }
+        guard updated == errSecItemNotFound else {
+            throw Failure(action: "replace", status: updated)
+        }
         var add = query
-        add[kSecValueData as String] = Data(key.utf8)
+        add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        let status = SecItemAdd(add as CFDictionary, nil)
-        guard status == errSecSuccess else { throw Failure(status: status) }
+        let added = SecItemAdd(add as CFDictionary, nil)
+        guard added == errSecSuccess else { throw Failure(action: "save", status: added) }
     }
 
-    static func clear() {
-        SecItemDelete(query as CFDictionary)
+    /// Deletes the saved key. No key saved counts as cleared; anything else throws, and the
+    /// key may still be there.
+    static func clear() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw Failure(action: "clear", status: status)
+        }
     }
 }
