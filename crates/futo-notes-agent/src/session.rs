@@ -48,6 +48,7 @@ pub(crate) struct Inner {
     pub(crate) listener: Arc<dyn AgentListener>,
     runtime: tokio::runtime::Handle,
     pub(crate) client: OnceLock<reqwest::Client>,
+    pub(crate) routing: crate::openrouter::routing::RoutingCache,
     state: Mutex<State>,
 }
 
@@ -143,6 +144,7 @@ impl AgentSession {
                 listener,
                 runtime,
                 client: OnceLock::new(),
+                routing: Default::default(),
                 state: Mutex::new(state),
             }),
         }

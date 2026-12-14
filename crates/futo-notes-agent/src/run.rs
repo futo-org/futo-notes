@@ -87,8 +87,18 @@ async fn model_call(inner: &Arc<Inner>, cancel: &mut watch::Receiver<bool>) -> F
     let Some(folders) = blocking(cancel, move || store.snapshot().folders).await else {
         return stopped_cleanup(&mut inner.lock(), None, None);
     };
+    // Fails closed: no strict zero-retention endpoint, no request.
+    let routing = tokio::select! {
+        biased;
+        _ = cancel.changed() => return stopped_cleanup(&mut inner.lock(), None, None),
+        routing = inner.routing.get(&client, &config.base_url, &config.model) => routing,
+    };
+    let routing = match routing {
+        Ok(routing) => routing,
+        Err(failure) => return fail(&mut inner.lock(), None, failure),
+    };
     let system = prompt::system_message(config.system_prompt.as_deref(), &config.today, &folders);
-    let body = request::chat_body(&config, &system, &history, &tools::definitions());
+    let body = request::chat_body(&config, &routing, &system, &history, &tools::definitions());
     let reply = {
         let mut st = inner.lock();
         st.conv.model = Some(config.model.clone());

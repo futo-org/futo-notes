@@ -455,8 +455,7 @@ final class ChatModel: ObservableObject {
         session.setConfig(
             config: ChatConfig(
                 apiKey: ChatKeychain.key() ?? "", model: ChatSettings.model,
-                systemPrompt: ChatSettings.systemPrompt, today: Self.todayText(),
-                providerOnly: []))
+                systemPrompt: ChatSettings.systemPrompt, today: Self.todayText()))
     }
 
     private static func todayText() -> String {

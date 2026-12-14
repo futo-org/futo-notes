@@ -77,7 +77,16 @@ see them. → [localization.md](localization.md)
   one folder, newest first), `read_note` (full text by id, in parts when long) and
   `propose_changes` (the only write tool). → `crates/futo-notes-agent`
 - Every request asks for zero data retention (`zdr`, `data_collection: deny`,
-  `require_parameters`) and is never retried without it.
+  `require_parameters`) and is never retried without it. Before a model call the
+  core reads OpenRouter's zero-retention endpoint list (kept ten minutes) and
+  names the model's tool-capable endpoints without Safety Retention in
+  `provider.only`, and its Safety Retention endpoints in `provider.ignore`, so
+  the account's Safety Retention setting cannot widen the routing. A model with
+  no such endpoint gets no request: the run fails as "no zero-retention
+  provider".
+- A Debug build may point the chat at a local stand-in (`FUTO_CHAT_BASE_URL`,
+  loopback `http` only). The stand-in gets a made-up key, never the saved one;
+  any other URL is ignored.
 - The model list is the models with a tool-capable zero-retention endpoint.
 - The system message is the custom prompt or the default, then today's date and
   the folder list.

@@ -2,6 +2,8 @@
 //! exports, the free functions and the listener adapter.
 
 mod contract;
+#[cfg(any(debug_assertions, test))]
+mod stand_in;
 
 use std::sync::{Arc, LazyLock};
 
