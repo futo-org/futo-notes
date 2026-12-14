@@ -109,6 +109,38 @@ fn a_guarded_rename_reports_its_backlink_rewrites_and_can_skip_them() {
     assert_eq!(store.read("B").unwrap(), "bee");
 }
 
+// Opus m2: a rename whose self-link was rewritten, then the engine erred, still moved the
+// note: it is applied, so its undo is kept.
+#[test]
+fn a_rename_of_a_self_linking_note_that_errs_after_landing_is_applied() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.create("", "Draft", "see [[Draft]]").unwrap();
+
+    crate::guarded::fail_after_landing();
+    let results = store
+        .apply_guarded(
+            &[GuardedChange::Rename {
+                from: "Draft".into(),
+                to: "Final".into(),
+                expected: Some("see [[Draft]]".into()),
+                relink: true,
+            }],
+            OnRefusal::Stop,
+        )
+        .unwrap();
+    let GuardedResult::Applied {
+        mutation, prior, ..
+    } = &results[0]
+    else {
+        panic!("{results:?}");
+    };
+    assert!(mutation.warnings.iter().any(|w| w.contains("injected")));
+    assert_eq!(prior.as_deref(), Some("see [[Draft]]"));
+    assert!(!root.0.join("Draft.md").exists());
+    assert_eq!(store.read("Final").unwrap(), "see [[Final]]");
+}
+
 // Opus N1: a rename's backlink rewrite in a note a later rename in the batch moves does not
 // fail that rename's guard; an edit outside the batch still does.
 #[test]

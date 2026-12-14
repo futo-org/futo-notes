@@ -361,10 +361,12 @@ impl LocalNoteStore {
         let (mutation, relinked) = match engine(self.rename_raw_with(from, to, relink)) {
             Ok(done) => done,
             // An error after the move (an unproven directory sync, a refused
-            // stamp) still moved the note; its backlinks were not rewritten.
+            // stamp) still moved the note; its backlinks were not rewritten. Its
+            // text may hold a rewritten link to itself, so presence is the proof:
+            // `to` was free and `from` held, under the gate and vault guard.
             Err(reason)
                 if matches!(self.read_existing(from), Ok(None))
-                    && self.landed(to, &current).is_some() =>
+                    && matches!(self.read_existing(to), Ok(Some(_))) =>
             {
                 let upserted = crate::vault::metadata(&self.root, to).into_iter().collect();
                 let mutation = self.finish_mutation(
