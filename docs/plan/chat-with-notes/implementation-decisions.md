@@ -54,6 +54,9 @@
 - **List**: folders, and the notes in a folder.
 - **Read note**: the source text of a note by id.
 - **Propose changes**: takes a list of operations. This is the only write path.
+- **Web search**: one query to a SearXNG instance; returns titles, URLs and snippets.
+- **Fetch page**: one web page as text, links kept, in parts when long. It opens only a URL already seen in the conversation (a user message, a search result, a link on a fetched page), and only public addresses, so injected text cannot make it send notes out in a URL.
+- The SearXNG address is a constant in the Rust core, not a setting. The web tools are offered whenever chat is on and the address is set; there is no separate switch for them.
 - Operations: create a note (title, folder, content); edit a note (exact find-and-replace against its current source text); delete a note; rename a note; move a note to a folder.
 - There is no tag tool. Tags are derived from note text, so a tag change is an edit.
 - There are no folder rename or folder delete operations. Creating or moving a note into a missing folder creates the folder, which the engine already does.

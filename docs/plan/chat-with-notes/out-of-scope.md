@@ -15,5 +15,6 @@
 - Translating the experimental screens.
 - Syncing conversations or storing them as notes.
 - Providers other than OpenRouter.
+- A separate setting or switch for web search, and a user-chosen search server.
 - Making the chat aware of the open note, or an entry point from the editor.
 
