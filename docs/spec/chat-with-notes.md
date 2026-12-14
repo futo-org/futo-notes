@@ -129,7 +129,9 @@ see them. → [localization.md](localization.md)
 
 > **Gap:** a `web_search` query is not held to the seen-URL rule. A model that
 > follows injected instructions could still put note text into a query, which
-> the search server and its engines would see.
+> the search server and its engines would see. Nor does the rule stop a page
+> that offers many links and tells the model which ones to open in which order:
+> the order of fetches can still carry a little information out.
 
 ## Transcript
 
@@ -141,7 +143,8 @@ see them. → [localization.md](localization.md)
   matches, an alert reads "No note matches [[target]]".
 - Reasoning shows as a collapsed **Reasoning** group, only when non-empty.
 - Each tool call is a collapsed row reading `name(args)` in monospace, at most two
-  lines. Expanded, it shows the raw result in selectable monospace text, or
+  lines; the web tools read "Searched the web: query" and "Read host" instead.
+  Expanded, it shows the raw result in selectable monospace text, or
   "Running…".
 - A reply's footer reads "model · 1,234 in · 56 out (12 reasoning) · $0.0012 ·
   3.4 s", with the finish reason added when it is not `stop` or `tool_calls`.

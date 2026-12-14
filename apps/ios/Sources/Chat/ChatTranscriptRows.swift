@@ -117,13 +117,34 @@ struct ChatToolRowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
         } label: {
-            Text("\(tool.name)(\(tool.arguments))")
+            Text(label)
                 .font(.system(.caption, design: .monospaced))
                 .lineLimit(2)
                 .foregroundStyle(.secondary)
         }
         .padding(8)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// The web tools read as what they did; every other tool shows `name(args)`.
+    private var label: String {
+        let raw = "\(tool.name)(\(tool.arguments))"
+        let data = Data(tool.arguments.utf8)
+        guard let args = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return raw
+        }
+        switch tool.name {
+        case "web_search":
+            guard let query = args["query"] as? String else { return raw }
+            return "Searched the web: \(query)"
+        case "fetch_page":
+            guard let url = (args["url"] as? String).flatMap(URL.init(string:)),
+                let host = url.host
+            else { return raw }
+            return "Read \(host)"
+        default:
+            return raw
+        }
     }
 }
 
