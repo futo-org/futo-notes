@@ -386,3 +386,34 @@ async fn moving_two_notes_that_link_each_other_moves_both_and_undoes() {
     })
     .await;
 }
+
+// Codex round 3 major: undo skips a note whose links it could not restore, and every
+// earlier step on that note too, even if its text happens to match an earlier state.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_note_undo_skipped_is_not_touched_by_an_earlier_step() {
+    within_20s(async {
+        let (dir, session, recorder) = approved(
+            &[("A", "aye")],
+            &[],
+            json!([
+                {"op": "create", "title": "B", "content": "see [[A]]"},
+                {"op": "rename", "id": "A", "title": "A2"},
+            ]),
+        )
+        .await;
+        assert_eq!(applied_counts(&recorder), (2, 2, None));
+        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "see [[A2]]");
+        // The user puts the link back by hand.
+        std::fs::write(note_path(dir.path(), "B"), "see [[A]]").unwrap();
+
+        let report = undo_p1(&session).await;
+        assert!(
+            report.skipped.iter().any(|note| note.id == "B"),
+            "{:?}",
+            report.skipped
+        );
+        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "see [[A]]");
+        assert_eq!(note_on_disk(dir.path(), "A").unwrap(), "aye");
+    })
+    .await;
+}

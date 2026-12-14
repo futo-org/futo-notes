@@ -379,11 +379,13 @@ fn plain(reason: &str) -> String {
     }
 }
 
-/// Blocking. Each step is reversed under its own guarded batch, last step first.
+/// Blocking. Each step is reversed under its own guarded batch, last step first. A note
+/// skipped once (changed since, or its links not restored) is left alone by every earlier
+/// step too: its text may match an earlier state by chance, and it is no longer the agent's.
 pub(crate) fn undo(store: &LocalNoteStore, proposal_id: &str, record: &UndoRecord) -> Undone {
     let mut mutations = Vec::new();
     let mut undone_ids = Vec::new();
-    let mut skipped = Vec::new();
+    let mut skipped: Vec<SkippedNote> = Vec::new();
     let mut forget = Vec::new();
     for step in record.steps.iter().rev() {
         let (now, restored) = ids(step);
@@ -391,6 +393,9 @@ pub(crate) fn undo(store: &LocalNoteStore, proposal_id: &str, record: &UndoRecor
             if !forget.iter().any(|known| known == id) {
                 forget.push(id.to_owned());
             }
+        }
+        if skipped.iter().any(|note| note.id == now) {
+            continue;
         }
         let result = run(store, &[inverse(step)], OnRefusal::Stop).remove(0);
         match refusal(result) {
@@ -406,7 +411,10 @@ pub(crate) fn undo(store: &LocalNoteStore, proposal_id: &str, record: &UndoRecor
                 continue;
             }
         }
-        let restores = restores(step);
+        let restores: Vec<_> = restores(step)
+            .into_iter()
+            .filter(|(id, _)| !skipped.iter().any(|note| note.id == *id))
+            .collect();
         let changes = restores
             .iter()
             .map(|(_, change)| change.clone())

@@ -69,7 +69,8 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   skipped list. Undoing a rename or move puts the note back under its old name
   and restores exactly the notes whose links the rename rewrote; it rewrites no
   other link, so a link the user wrote to the new name stays. A rewritten note
-  changed since is skipped. A step whose write landed but reported an error
+  changed since is skipped, and so is every earlier change to a skipped note,
+  even if its text matches an earlier state. A step whose write landed but reported an error
   still has its undo, including a rename whose link to itself was rewritten.
 - A rejected card reads "Rejected" with the reason when there was one.
 
