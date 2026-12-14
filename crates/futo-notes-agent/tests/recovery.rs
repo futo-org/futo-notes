@@ -472,3 +472,42 @@ async fn an_edit_and_a_rename_recovered_after_a_kill_undo_exactly() {
     })
     .await;
 }
+
+// Codex round 3 major: a renamed note a later rename in the same proposal relinked is
+// recognised as landed after a kill, and undo puts both notes and the link back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn renames_that_relink_each_other_recover_and_undo_exactly() {
+    within_20s(async {
+        let (dir, saved) = applied_then_killed(
+            &[("A", "to [[B]]"), ("B", "bee")],
+            &[],
+            json!([
+                {"op": "rename", "id": "A", "title": "A2"},
+                {"op": "rename", "id": "B", "title": "B2"},
+            ]),
+        )
+        .await;
+        assert_eq!(note_on_disk(dir.path(), "A2").unwrap(), "to [[B2]]");
+
+        for snapshot in [
+            saved.last().unwrap().clone(),
+            without_progress(saved.last().unwrap()),
+        ] {
+            let reopened = reopen(dir.path(), &snapshot);
+            let applied = ProposalStatus::Applied {
+                applied: 2,
+                total: 2,
+                failure: None,
+            };
+            assert_eq!(card(&reopened), applied);
+        }
+        let reopened = reopen(dir.path(), saved.last().unwrap());
+        let report = undo(&reopened).await;
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        assert_eq!(note_on_disk(dir.path(), "A").unwrap(), "to [[B]]");
+        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "bee");
+        assert!(note_on_disk(dir.path(), "A2").is_none());
+        assert!(note_on_disk(dir.path(), "B2").is_none());
+    })
+    .await;
+}

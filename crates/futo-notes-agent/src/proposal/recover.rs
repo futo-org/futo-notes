@@ -132,26 +132,89 @@ impl Renames {
     }
 }
 
-/// A rename, from its two notes. `own`: its text with a link to itself rewritten.
-fn find_rename(vault: &Vault, from: &str, to: &str, before: Option<&String>, own: &str) -> Found {
+/// What one rename's notes may hold, and which landed rename rewrote it at each step.
+struct RenameTexts {
+    /// Its text when the rename ran: `before` as the renames landed before it rewrote it.
+    pre: String,
+    /// Those earlier renames' rewrites, by index in `Renames::landed`, under its old id.
+    earlier: Vec<(usize, Relinked)>,
+    /// Its text at its new id as each later rename in the proposal may have left it: the
+    /// first is its own move's (a link to itself rewritten), then one more later rename each.
+    /// With each, the later renames' rewrites by their position after this one.
+    after: Vec<(String, Vec<(usize, Relinked)>)>,
+}
+
+fn rename_texts(
+    renames: &Renames,
+    before: &str,
+    from: &str,
+    to: &str,
+    later: &[(String, String)],
+) -> RenameTexts {
+    let (pre, earlier) = renames.rewrite(before, from);
+    let own_at = renames.landed.len();
+    let after = (0..=later.len())
+        .map(|count| {
+            let mut chain = Renames {
+                landed: renames.landed.clone(),
+                ids_before: renames.ids_before.clone(),
+            };
+            chain.landed.push((from.to_owned(), to.to_owned()));
+            chain.landed.extend(later[..count].iter().cloned());
+            let (text, changes) = chain.rewrite(before, to);
+            let by_later = changes
+                .into_iter()
+                .filter(|(index, _)| *index > own_at)
+                .map(|(index, change)| (index - own_at - 1, change))
+                .collect();
+            (text, by_later)
+        })
+        .collect();
+    RenameTexts {
+        pre,
+        earlier,
+        after,
+    }
+}
+
+/// A rename's verdict from its two notes, and the rewrites of it to hand to other renames
+/// (by index in `Renames::landed`, and by position among the later renames).
+fn find_rename(
+    vault: &Vault,
+    from: &str,
+    to: &str,
+    before: Option<&String>,
+    texts: Option<RenameTexts>,
+) -> (Found, Vec<(usize, Relinked)>, Vec<(usize, Relinked)>) {
+    let none = (Vec::new(), Vec::new());
     let (Ok(source), Ok(destination)) = (vault.text(from), vault.text(to)) else {
-        return Found::Uncertain;
+        return (Found::Uncertain, none.0, none.1);
     };
-    match (source, destination, before) {
-        (Some(now), None, Some(before)) if now == *before => Found::NotLanded,
-        (Some(_), None, _) => Found::Changed,
-        (None, Some(now), Some(before)) if now == *before || now == own => {
-            Found::Landed(UndoStep::Renamed {
+    let (Some(before), Some(texts)) = (before, texts) else {
+        // Saved before the source text was kept: whose note sits at `to` cannot be told.
+        let verdict = match (source, destination) {
+            (None, Some(_)) => Found::Uncertain,
+            _ => Found::Changed,
+        };
+        return (verdict, none.0, none.1);
+    };
+    match (source, destination) {
+        (Some(now), None) if now == *before => (Found::NotLanded, none.0, none.1),
+        (Some(now), None) if now == texts.pre => (Found::NotLanded, texts.earlier, none.1),
+        (None, Some(now)) => {
+            let Some((_, later)) = texts.after.iter().find(|(text, _)| *text == now) else {
+                return (Found::Changed, none.0, none.1);
+            };
+            let step = UndoStep::Renamed {
                 from: from.to_owned(),
                 to: to.to_owned(),
-                after: now,
-                before: Some(before.clone()),
+                after: texts.after[0].0.clone(),
+                before: Some(texts.pre.clone()),
                 relinked: Vec::new(),
-            })
+            };
+            (Found::Landed(step), texts.earlier, later.clone())
         }
-        // Saved before the source text was kept: whose note sits at `to` cannot be told.
-        (None, Some(_), None) => Found::Uncertain,
-        _ => Found::Changed,
+        _ => (Found::Changed, none.0, none.1),
     }
 }
 
@@ -287,29 +350,34 @@ fn find_all(vault: &Vault, ordered: &[(usize, &Operation)], landed: Option<usize
         }
     }
     let mut landed_at = Vec::new();
-    for &(at, from, to, before) in &rename_ops {
-        let mapping = (from.to_owned(), to.to_owned());
-        let own = before.map_or_else(String::new, |before| {
-            let mut alone = Renames {
-                landed: renames.landed.clone(),
-                ids_before: renames.ids_before.clone(),
-            };
-            alone.landed.push(mapping.clone());
-            alone.rewrite(before, from).0
-        });
-        let verdict = match landed {
+    let mut relinks: Vec<Vec<Relinked>> = Vec::new();
+    // Rewrites of earlier renamed notes by a later rename, by that rename's position.
+    let mut deferred: Vec<Vec<Relinked>> = rename_ops.iter().map(|_| Vec::new()).collect();
+    for (position, &(at, from, to, before)) in rename_ops.iter().enumerate() {
+        let later: Vec<(String, String)> = rename_ops[position + 1..]
+            .iter()
+            .map(|&(_, from, to, _)| (from.to_owned(), to.to_owned()))
+            .collect();
+        let texts = before.map(|before| rename_texts(&renames, before, from, to, &later));
+        let (verdict, earlier, by_later) = match landed {
             // Never attempted: whatever is at `to` is not the apply's.
-            Some(landed) if at > landed => Found::NotLanded,
-            _ => find_rename(vault, from, to, before, &own),
+            Some(landed) if at > landed => (Found::NotLanded, Vec::new(), Vec::new()),
+            _ => find_rename(vault, from, to, before, texts),
         };
+        for (index, change) in earlier {
+            relinks[index].push(change);
+        }
+        for (offset, change) in by_later {
+            deferred[position + 1 + offset].push(change);
+        }
         if matches!(verdict, Found::Landed(_)) {
-            renames.landed.push(mapping);
+            renames.landed.push((from.to_owned(), to.to_owned()));
             landed_at.push(at);
+            relinks.push(std::mem::take(&mut deferred[position]));
         }
         found[at] = Some(verdict);
     }
 
-    let mut relinks: Vec<Vec<Relinked>> = landed_at.iter().map(|_| Vec::new()).collect();
     for (at, (_, op)) in ordered.iter().enumerate() {
         let verdict = match op {
             Operation::Create { id, content } => match vault.text(id) {
