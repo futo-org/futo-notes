@@ -62,10 +62,9 @@ pub enum SyncErrorKind {
     Io(String),
     #[error("collection-gone: {0}")]
     CollectionGone(String),
-    /// The vault folder is not there. Carries the same sentence as the
-    /// per-item [`FailureKind::VaultMissing`] clause so a user who hits this
-    /// before the cycle starts and one who hits it mid-cycle read the same
-    /// thing, and so the shells render it without knowing the wording.
+    /// The vault folder is not there, at the cycle's start or by a pull's
+    /// checkpoint save. Carries the whole sentence so the shells render it
+    /// without knowing the wording.
     #[error("Can't find your vault folder at {0}. Please reconfigure in settings.")]
     VaultMissing(String),
     #[error("not connected")]
@@ -211,7 +210,7 @@ fn remove_rename_ghost_ids(summary: &mut SyncSummary) {
         .retain(|id| !renamed_from.contains(id.as_str()));
 }
 
-pub(super) fn combine(mut push: SyncSummary, pull: SyncSummary) -> SyncSummary {
+pub(crate) fn combine(mut push: SyncSummary, pull: SyncSummary) -> SyncSummary {
     push.uploaded += pull.uploaded;
     push.downloaded += pull.downloaded;
     push.deleted += pull.deleted;

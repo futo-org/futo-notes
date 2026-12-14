@@ -62,7 +62,7 @@ async fn update_is_not_skipped_when_the_final_checkpoint_fails() {
             size_bytes: Some(6),
         },
     );
-    let fail_checkpoint = |_: &Path, _: &ConnectedState| Err("disk full".into());
+    let fail_checkpoint = |_: &Path, _: &mut ConnectedState| Err("disk full".into());
 
     let result = push_with_checkpoint(
         &state,

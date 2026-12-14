@@ -122,3 +122,163 @@ async fn a_failed_cycle_is_still_journaled_with_its_error_and_watermarks() {
         "the push that did succeed must still be visible in the after watermark"
     );
 }
+
+#[tokio::test]
+async fn a_reload_from_a_swapped_vault_folder_is_journaled_with_both_watermarks() {
+    let root = TempRoot::new();
+    let journal_dir = TempRoot::new();
+    std::fs::write(root.0.join("a.md"), "alpha").unwrap();
+    let server = MutationServer::new();
+    let mut connected = connected();
+    connected.base_url = server.base_url.clone();
+    connected.max_version = 1;
+    connected.pull_cursor = 1;
+    connected.object_map.insert(
+        "a.md".into(),
+        crate::checkpoint::ObjectState {
+            object_id: "object-a".into(),
+            version: 1,
+            blob_key: "object-a-blob".into(),
+            hash: Some(futo_notes_core::hash::hash_sha256("alpha")),
+            mtime_ms: None,
+            size_bytes: None,
+        },
+    );
+    let state = Arc::new(Mutex::new(Some(connected)));
+    let gate = Arc::new(Mutex::new(()));
+    let no_progress = |_: crate::sync::SyncProgress| {};
+    let no_pre_write = |_: &str| {};
+    run_with_checkpoint(
+        &state,
+        &gate,
+        &root.0,
+        &no_progress,
+        &no_pre_write,
+        &checkpoint::save,
+        &SyncRunJournal::disabled(),
+    )
+    .await
+    .unwrap();
+    std::fs::remove_dir_all(&root.0).unwrap();
+    std::fs::create_dir(&root.0).unwrap();
+    let journal = Journal::open(&journal_dir.0, JournalLimits::default()).unwrap();
+
+    run_with_checkpoint(
+        &state,
+        &gate,
+        &root.0,
+        &no_progress,
+        &no_pre_write,
+        &checkpoint::save,
+        &SyncRunJournal::new(journal.clone(), SyncTrigger::SafetyPoll),
+    )
+    .await
+    .unwrap();
+    drop(journal);
+
+    let reloads: Vec<_> = read_events(&journal_dir.0)
+        .unwrap()
+        .into_iter()
+        .filter(|event| event.event_type == "sync_checkpoint_reloaded")
+        .map(|event| event.data)
+        .collect();
+    assert_eq!(reloads.len(), 1);
+    assert_eq!(reloads[0]["trigger"], "safety_poll");
+    assert_eq!(reloads[0]["watermarks"]["before"]["tracked_objects"], 1);
+    assert_eq!(reloads[0]["watermarks"]["after"]["tracked_objects"], 0);
+}
+
+#[tokio::test]
+async fn dropping_a_map_no_checkpoint_holds_is_journaled() {
+    let root = TempRoot::new();
+    let journal_dir = TempRoot::new();
+    std::fs::write(root.0.join("a.md"), "alpha").unwrap();
+    let server = MutationServer::new();
+    let mut connected = connected();
+    connected.base_url = server.base_url.clone();
+    connected.max_version = 1;
+    connected.pull_cursor = 1;
+    connected.object_map.insert(
+        "a.md".into(),
+        crate::checkpoint::ObjectState {
+            object_id: "object-a".into(),
+            version: 1,
+            blob_key: "object-a-blob".into(),
+            hash: Some(futo_notes_core::hash::hash_sha256("alpha")),
+            mtime_ms: None,
+            size_bytes: None,
+        },
+    );
+    let state = Arc::new(Mutex::new(Some(connected)));
+    let journal = Journal::open(&journal_dir.0, JournalLimits::default()).unwrap();
+    let refuse = |_: &Path, _: &mut ConnectedState| Err("disk full".to_owned());
+
+    let _ = run_with_checkpoint(
+        &state,
+        &Arc::new(Mutex::new(())),
+        &root.0,
+        &|_: crate::sync::SyncProgress| {},
+        &|_: &str| {},
+        &refuse,
+        &SyncRunJournal::new(journal.clone(), SyncTrigger::SafetyPoll),
+    )
+    .await;
+    drop(journal);
+
+    let reloads = read_events(&journal_dir.0)
+        .unwrap()
+        .into_iter()
+        .filter(|event| event.event_type == "sync_checkpoint_reloaded")
+        .count();
+    assert_eq!(reloads, 1);
+    assert!(state.lock().await.as_ref().unwrap().object_map.is_empty());
+}
+
+/// Rewritten bytes holding the same map are still a different checkpoint:
+/// the reload is journaled.
+#[tokio::test]
+async fn a_reload_of_a_rewritten_checkpoint_is_journaled() {
+    let root = TempRoot::new();
+    let journal_dir = TempRoot::new();
+    std::fs::write(root.0.join("a.md"), "alpha").unwrap();
+    let server = MutationServer::new();
+    let mut connected = connected();
+    connected.base_url = server.base_url.clone();
+    let state = Arc::new(Mutex::new(Some(connected)));
+    let gate = Arc::new(Mutex::new(()));
+    run_with_checkpoint(
+        &state,
+        &gate,
+        &root.0,
+        &|_: crate::sync::SyncProgress| {},
+        &|_: &str| {},
+        &checkpoint::save,
+        &SyncRunJournal::disabled(),
+    )
+    .await
+    .unwrap();
+    let path = checkpoint::state_path(&root.0);
+    let same_map = format!("{}\n", std::fs::read_to_string(&path).unwrap());
+    std::fs::write(path, same_map).unwrap();
+    let journal = Journal::open(&journal_dir.0, JournalLimits::default()).unwrap();
+
+    run_with_checkpoint(
+        &state,
+        &gate,
+        &root.0,
+        &|_: crate::sync::SyncProgress| {},
+        &|_: &str| {},
+        &checkpoint::save,
+        &SyncRunJournal::new(journal.clone(), SyncTrigger::SafetyPoll),
+    )
+    .await
+    .unwrap();
+    drop(journal);
+
+    let reloads = read_events(&journal_dir.0)
+        .unwrap()
+        .into_iter()
+        .filter(|event| event.event_type == "sync_checkpoint_reloaded")
+        .count();
+    assert_eq!(reloads, 1);
+}

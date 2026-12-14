@@ -59,6 +59,45 @@ async fn incomplete_root_scan_stops_before_remote_deletion() {
 }
 
 #[tokio::test]
+async fn a_vault_folder_swapped_before_the_scan_stops_before_remote_deletion() {
+    let root = TempRoot::new();
+    std::fs::write(root.path().join("kept.md"), "kept").unwrap();
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let mut state = connected();
+    state.base_url = server.uri();
+    state.object_map.insert(
+        "kept.md".into(),
+        ObjectState {
+            object_id: "kept-object".into(),
+            version: 1,
+            blob_key: "kept-blob".into(),
+            hash: Some(hash_sha256("kept")),
+            mtime_ms: None,
+            size_bytes: None,
+        },
+    );
+    checkpoint::save(root.path(), &mut state).unwrap();
+    let vault = root.path().to_owned();
+    crate::sync::push::scan_hook::on_scan(move |point| {
+        if point == "before" {
+            std::fs::remove_dir_all(&vault).unwrap();
+            std::fs::create_dir(&vault).unwrap();
+        }
+    });
+
+    let result = push(&state, root.path(), &no_progress, &no_pre_write).await;
+    crate::sync::push::scan_hook::clear();
+
+    assert!(result.is_ok(), "{result:?}");
+    server.verify().await;
+}
+
+#[tokio::test]
 async fn rename_read_failure_stops_before_remote_deletion() {
     let root = TempRoot::new();
     std::fs::write(root.path().join("note.md"), [0xff]).unwrap();

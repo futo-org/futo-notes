@@ -1,12 +1,13 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::checkpoint::{self, ConnectedState};
+use crate::checkpoint::{self, ConnectedState, FolderCheckpoint};
 
 mod chunking;
 mod collision_resolution;
 mod conflict_resolution;
 mod encrypted_note;
+mod ended_by_swap;
 mod object_map;
 mod outcome;
 mod pull;
@@ -22,7 +23,7 @@ mod vault_fs;
 use crate::journal::{elapsed_ms, PhaseTimings, SyncRunJournal};
 use crate::server::HttpClients;
 use crate::session::connect;
-use outcome::combine;
+pub(crate) use outcome::combine;
 pub(super) use outcome::SyncPhase;
 pub(crate) use outcome::{decision, ReconcileDecision};
 pub use outcome::{
@@ -31,7 +32,8 @@ pub use outcome::{
 };
 pub(crate) use pull::pull;
 pub(crate) use push::push;
-pub(crate) type SaveCheckpoint = dyn Fn(&Path, &ConnectedState) -> Result<(), String> + Send + Sync;
+pub(crate) type SaveCheckpoint =
+    dyn Fn(&Path, &mut ConnectedState) -> Result<(), String> + Send + Sync;
 
 pub(crate) struct CycleFailure {
     pub(crate) kind: SyncErrorKind,
@@ -117,26 +119,40 @@ pub(crate) async fn cycle_with_checkpoint_and_clients(
             state: reached.clone(),
         }
     };
-
     let http = connect::client(clients, state).map_err(|kind| abandon(kind, state, phases))?;
     http.begin_cycle();
+    // A refusal about the account that a step's requests met (pending
+    // deletion, a revoked sign-in) outranks whatever that step ended with.
+    let stop = || http.take_account_stop().map(SyncErrorKind::from);
+    let fail = |kind: SyncErrorKind, reached: &ConnectedState, phases: PhaseTimings| {
+        abandon(stop().unwrap_or(kind), reached, phases)
+    };
 
-    // The vault folder has to be there before anything in the cycle touches
-    // disk. github#44: it was not, every apply failed, the user was told "3
-    // notes couldn't be downloaded (will retry)" and audited a healthy server —
-    // and then `checkpoint::save` recreated the folder behind him as a side
-    // effect of `write_atomic_text`'s `create_dir_all`, leaving a stub holding
-    // nothing but `.e2ee-state.json`. The desktop's own rule is that a vanished
-    // vault is never replaced by an empty directory (`vault_location.rs`
-    // `resolve_root`, guarded by "a vanished custom vault must never be
-    // replaced by an empty directory"), so the engine must not do it either:
-    // stop before the first write and say which folder and where to fix it.
-    if !root.is_dir() {
-        return Err(abandon(
-            SyncErrorKind::VaultMissing(root.display().to_string()),
-            state,
-            phases,
-        ));
+    #[allow(clippy::result_large_err)]
+    let finish = |summary: SyncSummary, reached: ConnectedState, phases: PhaseTimings| {
+        if let Some(kind) = stop() {
+            return Err(abandon(kind, &reached, phases));
+        }
+        // A save that met a vanished folder is only a summary failure; the
+        // cycle still fails as the missing folder the session reports.
+        if let Err(kind) = is_swapped(root, &reached) {
+            return Err(abandon(kind, &reached, phases));
+        }
+        let phases = PhaseTimings {
+            total_ms: elapsed_ms(cycle_started),
+            ..phases
+        };
+        run_journal.record(state, &reached, phases, Ok(&summary));
+        Ok((summary, reached))
+    };
+
+    // A vanished vault is never replaced by an empty directory (the desktop's
+    // `resolve_root` rule), and without one every apply fails as something
+    // else (github#44 read "3 notes couldn't be downloaded"): stop before the
+    // first write and name the folder. A checkpoint that cannot be read or is
+    // not the map's stops too: the map in memory may not be this folder's.
+    if let Err(kind) = checkpoint::require_folder_checkpoint(root, state) {
+        return Err(fail(kind, state, phases));
     }
 
     let (bootstrap, ready) = if needs_bootstrap(state) {
@@ -154,11 +170,14 @@ pub(crate) async fn cycle_with_checkpoint_and_clients(
         phases.bootstrap_ms = elapsed_ms(started);
         match bootstrapped {
             Ok(bootstrapped) => bootstrapped,
-            Err(kind) => return Err(abandon(kind, state, phases)),
+            Err(failure) => return Err(fail(failure.kind, &failure.state, phases)),
         }
     } else {
         (SyncSummary::default(), state.clone())
     };
+    if is_swapped(root, &ready).map_err(|kind| fail(kind, &ready, phases))? {
+        return finish(bootstrap, ready, phases);
+    }
     let pull_since = ready.pull_cursor;
     let started = std::time::Instant::now();
     // A copy of a mapped note waits for the pull: the server may have renamed
@@ -183,9 +202,12 @@ pub(crate) async fn cycle_with_checkpoint_and_clients(
         Err(CycleFailure {
             kind,
             state: reached,
-        }) => return Err(abandon(kind, &reached, phases)),
+        }) => return Err(fail(kind, &reached, phases)),
     };
 
+    if is_swapped(root, &after_push).map_err(|kind| fail(kind, &after_push, phases))? {
+        return finish(combine(bootstrap, pushed), after_push, phases);
+    }
     let mut protected_paths = dirty_mapped_paths(&after_push, root);
     protected_paths.extend(push::local_renames::pending_rename_paths(&after_push, root));
     let started = std::time::Instant::now();
@@ -201,13 +223,9 @@ pub(crate) async fn cycle_with_checkpoint_and_clients(
     )
     .await;
     phases.pull_ms = elapsed_ms(started);
-    // A refusal about the account that the pull's downloads met (pending
-    // deletion, a revoked sign-in) ends the cycle as that error — with the
-    // state the pull reached, which its checkpoint already holds on disk.
-    let stop = || http.take_account_stop().map(SyncErrorKind::from);
     let (pulled, after_pull) = match pulled {
         Ok(pulled) => pulled,
-        Err(kind) => return Err(abandon(stop().unwrap_or(kind), &after_push, phases)),
+        Err(failure) => return Err(fail(failure.kind, &failure.state, phases)),
     };
     if let Some(kind) = stop() {
         return Err(abandon(kind, &after_pull, phases));
@@ -217,6 +235,10 @@ pub(crate) async fn cycle_with_checkpoint_and_clients(
     let (late, after_pull) = if held_back.is_empty() {
         (SyncSummary::default(), after_pull)
     } else {
+        if is_swapped(root, &after_pull).map_err(|kind| fail(kind, &after_pull, phases))? {
+            let summary = combine(bootstrap, combine(pushed, pulled));
+            return finish(summary, after_pull, phases);
+        }
         let started = std::time::Instant::now();
         let late = push::push_with_checkpoint_client(
             &http,
@@ -234,14 +256,23 @@ pub(crate) async fn cycle_with_checkpoint_and_clients(
             Err(CycleFailure {
                 kind,
                 state: reached,
-            }) => return Err(abandon(kind, &reached, phases)),
+            }) => return Err(fail(kind, &reached, phases)),
         }
     };
 
-    phases.total_ms = elapsed_ms(cycle_started);
     let summary = combine(bootstrap, combine(combine(pushed, pulled), late));
-    run_journal.record(state, &after_pull, phases, Ok(&summary));
-    Ok((summary, after_pull))
+    finish(summary, after_pull, phases)
+}
+
+/// A step that met a swapped folder reports it only as a refused save, and the
+/// next step would act on the old map: the cycle ends with what it did, and the
+/// session reloads and reruns.
+fn is_swapped(root: &Path, reached: &ConnectedState) -> Result<bool, SyncErrorKind> {
+    match checkpoint::compare_with_folder(root, reached) {
+        FolderCheckpoint::Unchanged => Ok(false),
+        FolderCheckpoint::Changed => Ok(true),
+        FolderCheckpoint::Unreadable(error) => Err(checkpoint::vault_folder_error(root, error)),
+    }
 }
 
 fn dirty_mapped_paths(state: &ConnectedState, root: &Path) -> HashSet<String> {

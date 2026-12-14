@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use futo_notes_core::image::is_syncable_filename;
 
-use crate::checkpoint::ObjectState;
+use crate::checkpoint::{require_folder_checkpoint, ObjectState};
 use crate::server::Mutation;
 use crate::sync::outcome::note_id;
 use crate::sync::{decision, FailureKind, SyncErrorKind, SyncFailure, SyncPhase};
@@ -93,6 +93,9 @@ pub(super) async fn delete_missing_objects(
         let Some(entry) = hydrate_legacy_replay_entry(&mut context, &name, entry).await else {
             continue;
         };
+        // A delete is only what the user did if the map still describes this
+        // folder; a folder swapped since the scan lacks notes nobody deleted.
+        require_folder_checkpoint(context.root, context.state)?;
         match context
             .http
             .delete_object(

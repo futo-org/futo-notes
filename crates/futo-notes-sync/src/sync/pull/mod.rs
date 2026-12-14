@@ -1,21 +1,24 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::checkpoint::{self, Ancestry, ConnectedState};
+use crate::checkpoint::{self, Ancestry, ConnectedState, ObjectState};
 use crate::server::Object;
 use crate::session::connect::{client, collection_error};
 
 use super::encrypted_note::RemoteNote;
+use super::ended_by_swap::{ended_by_swap, StoppedStep};
 use super::object_map::{mapped_name, object_is_current};
 use super::outcome::{append_derived_renames, record_checkpoint_failure};
 use super::tombstones::{apply_tombstone, recover_stale_claims};
 use super::transfer::download_executor::download_stage;
 use super::{
-    decision, FailureKind, PreWrite, Progress, SaveCheckpoint, SyncErrorKind, SyncFailure,
-    SyncPhase, SyncSummary,
+    decision, CycleFailure, FailureKind, PreWrite, Progress, SaveCheckpoint, SyncErrorKind,
+    SyncFailure, SyncPhase, SyncSummary,
 };
+use missing_writes::unmap_writes_missing_from_folder;
 
 mod apply_remote;
+mod missing_writes;
 #[cfg(test)]
 mod tests;
 
@@ -64,19 +67,13 @@ struct PullContext<'a> {
     cursor: &'a mut PullCursor,
 }
 
-/// A local write failed after the blob was already downloaded and decrypted.
-///
-/// The kind turns on one question — is the vault folder still there? — because
-/// that is the only cause the user can act on from the message alone, and it is
-/// checked here rather than at the start of the cycle so a folder that goes away
-/// mid-cycle (an unmounted drive, a revoked document-portal grant, a
-/// cloud-sync client renaming it) is caught too. Everything else is a local
-/// write fault: no permission, a read-only mount, a full disk, a symlink or a
-/// plain file where a folder belongs, or a local edit that landed mid-pull.
-///
-/// Neither is a download failure, which is what all of them used to report
-/// (github#44). The engine's own error text goes to the journal — nowhere else
-/// records it, and "apply_error" alone answered nothing.
+/// A local write failed after the blob was already downloaded and decrypted:
+/// no permission, a read-only mount, a full disk, a symlink or a plain file
+/// where a folder belongs, or a local edit that landed mid-pull. None of them is
+/// a download failure (github#44). The engine's own error text goes to the
+/// journal, which nothing else records. A vault folder gone by now never lands
+/// here: the batch's checkpoint save stops the pull with
+/// [`SyncErrorKind::VaultMissing`].
 fn record_apply_failure(
     context: &mut PullContext<'_>,
     object: &Object,
@@ -84,35 +81,22 @@ fn record_apply_failure(
     error: String,
 ) {
     context.cursor.fail(object.change_seq);
-    let vault_missing = !context.root.is_dir();
-    let (kind, reason) = if vault_missing {
-        (FailureKind::VaultMissing, reason::VAULT_MISSING)
-    } else {
-        (FailureKind::LocalApply, apply_remote::reason::APPLY_ERROR)
-    };
     context.summary.decide_with(
         SyncPhase::Pull,
         &filename,
         decision::FAILED,
-        reason,
+        apply_remote::reason::APPLY_ERROR,
         error.clone(),
     );
     context.summary.failures.push(SyncFailure {
-        // The vault clause names the folder, so that is what its failure
-        // carries; a per-note fault still names the note.
-        filename: if vault_missing {
-            context.root.display().to_string()
-        } else {
-            filename
-        },
-        kind,
+        filename,
+        kind: FailureKind::LocalApply,
         status_code: None,
         detail: Some(error),
     });
 }
 
 pub(super) mod reason {
-    pub(super) const VAULT_MISSING: &str = "vault_folder_missing";
     pub(super) const DOWNLOAD_FAILED: &str = "download_failed";
 }
 
@@ -179,6 +163,12 @@ fn observe_remote_changes(cursor: &mut PullCursor, objects: &[Object]) {
     }
 }
 
+/// A vault folder gone by a pull's checkpoint is the missing folder it is, not
+/// an I/O fault: the save does not recreate it.
+fn save_pull_checkpoint(root: &Path, state: &mut ConnectedState) -> Result<(), SyncErrorKind> {
+    checkpoint::save(root, state).map_err(|error| checkpoint::vault_folder_error(root, error))
+}
+
 fn apply_remote_tombstones(
     context: &mut PullContext<'_>,
     objects: &[Object],
@@ -203,7 +193,7 @@ fn apply_remote_tombstones(
             record_apply_failure(context, object, String::new(), error);
         }
         context.state.pull_cursor = restart_cursor;
-        checkpoint::save(context.root, context.state).map_err(SyncErrorKind::Io)?;
+        save_pull_checkpoint(context.root, context.state)?;
     }
     Ok(())
 }
@@ -238,9 +228,21 @@ fn apply_completed_downloads(
     context: &mut PullContext<'_>,
     completed: Vec<(Object, Result<RemoteNote, SyncFailure>)>,
 ) {
+    let mut written = Vec::new();
     for (object, downloaded) in completed {
+        let before = mapped_entry(context.state, &object.id);
         apply_live_object(context, &object, downloaded);
+        if mapped_entry(context.state, &object.id) != before {
+            written.push(object);
+        }
     }
+    unmap_writes_missing_from_folder(context.state, context.root, context.cursor, &written);
+}
+
+fn mapped_entry(state: &ConnectedState, object_id: &str) -> Option<(String, ObjectState)> {
+    let name = mapped_name(state, object_id)?;
+    let entry = state.object_map[&name].clone();
+    Some((name, entry))
 }
 
 pub(crate) async fn pull(
@@ -274,8 +276,10 @@ pub(crate) async fn pull_with_checkpoint(
         &HashSet::new(),
     )
     .await
+    .map_err(|failure| failure.kind)
 }
 
+#[allow(clippy::result_large_err)]
 pub(super) async fn pull_with_checkpoint_client(
     http: &crate::server::Http,
     state: &ConnectedState,
@@ -284,7 +288,7 @@ pub(super) async fn pull_with_checkpoint_client(
     progress: &Progress,
     pre_write: &PreWrite,
     save_checkpoint: &SaveCheckpoint,
-) -> Result<(SyncSummary, ConnectedState), SyncErrorKind> {
+) -> Result<(SyncSummary, ConnectedState), CycleFailure> {
     pull_with_checkpoint_protected_client(
         http,
         state,
@@ -298,7 +302,7 @@ pub(super) async fn pull_with_checkpoint_client(
     .await
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::result_large_err)]
 pub(super) async fn pull_with_checkpoint_protected_client(
     http: &crate::server::Http,
     state: &ConnectedState,
@@ -308,19 +312,24 @@ pub(super) async fn pull_with_checkpoint_protected_client(
     pre_write: &PreWrite,
     save_checkpoint: &SaveCheckpoint,
     protected_paths: &HashSet<String>,
-) -> Result<(SyncSummary, ConnectedState), SyncErrorKind> {
+) -> Result<(SyncSummary, ConnectedState), CycleFailure> {
     recover_stale_claims(root, pre_write);
-    let objects = http
-        .objects(&state.collection_id, since)
-        .await
-        .map_err(collection_error)?;
+    let objects = match http.objects(&state.collection_id, since).await {
+        Ok(objects) => objects,
+        Err(error) => {
+            return Err(CycleFailure {
+                kind: collection_error(error),
+                state: state.clone(),
+            })
+        }
+    };
     let ancestry = checkpoint::load_ancestry(root);
     let bootstrap = state.object_map.is_empty() && since == 0;
     let mut next = state.clone();
     let mut summary = SyncSummary::default();
     let mut cursor = PullCursor::new(since);
     observe_remote_changes(&mut cursor, &objects);
-    apply_remote_tombstones(
+    let tombstones = apply_remote_tombstones(
         &mut PullContext {
             state: &mut next,
             root,
@@ -333,11 +342,19 @@ pub(super) async fn pull_with_checkpoint_protected_client(
         &objects,
         since,
         protected_paths,
-    )?;
+    );
+    if let Err(kind) = tombstones {
+        let stopped = StoppedStep {
+            kind,
+            summary,
+            reached: next,
+        };
+        return ended_by_swap(root, state, stopped);
+    }
 
     let pending_downloads = pending_live_downloads(&next, &objects, protected_paths, &mut cursor);
     let vault_key = next.vault_key;
-    download_stage(http, &vault_key, pending_downloads, progress, |completed| {
+    let downloaded = download_stage(http, &vault_key, pending_downloads, progress, |completed| {
         apply_completed_downloads(
             &mut PullContext {
                 state: &mut next,
@@ -351,13 +368,21 @@ pub(super) async fn pull_with_checkpoint_protected_client(
             completed,
         );
         next.pull_cursor = since;
-        checkpoint::save(root, &next).map_err(SyncErrorKind::Io)
+        save_pull_checkpoint(root, &mut next)
     })
-    .await?;
+    .await;
+    if let Err(kind) = downloaded {
+        let stopped = StoppedStep {
+            kind,
+            summary,
+            reached: next,
+        };
+        return ended_by_swap(root, state, stopped);
+    }
     append_derived_renames(&mut summary, &state.object_map, &next.object_map);
     next.max_version = cursor.value();
     next.pull_cursor = cursor.value();
-    let checkpoint_saved = save_checkpoint(root, &next).is_ok();
+    let checkpoint_saved = save_checkpoint(root, &mut next).is_ok();
     if !checkpoint_saved {
         record_checkpoint_failure(&mut summary);
     }

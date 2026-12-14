@@ -79,7 +79,7 @@ async fn a_peers_note_without_a_final_line_ending_is_pulled_once_and_opening_it_
     );
     // This device holds the object's earlier blob.
     state.object_map.get_mut("note.md").unwrap().blob_key = "obj-blob-earlier".into();
-    checkpoint::save(root.path(), &state).unwrap();
+    checkpoint::save(root.path(), &mut state).unwrap();
 
     let state = run(&state, root.path()).await;
     assert_eq!(

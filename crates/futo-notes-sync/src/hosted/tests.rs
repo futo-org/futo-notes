@@ -52,7 +52,7 @@ fn live_vault(root: &std::path::Path) {
     );
     state.max_version = 9;
     state.pull_cursor = 9;
-    checkpoint::save(root, &state).expect("save checkpoint");
+    checkpoint::save(root, &mut state).expect("save checkpoint");
 }
 
 async fn server_answering_invalid_session() -> MockServer {

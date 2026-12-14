@@ -3,7 +3,7 @@
  * accumulation, large syncs and tombstones.
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { sleep } from '../lib/mcp-client.mjs';
 import {
@@ -136,6 +136,30 @@ export async function lostStateRecovery(a, _b, server) {
   assert(await a.noteExists('recover 1'), 'recover 1 should exist');
   assert(await a.noteExists('recover 2'), 'recover 2 should exist');
   assert(await a.noteExists('recover 3'), 'recover 3 should exist');
+}
+
+/**
+ * A's vault folder is deleted and made again empty while A keeps running and
+ * stays connected. A's session must not read the empty folder as every note
+ * deleted: B keeps them all, and A's folder fills back up from the server.
+ */
+export async function emptiedVaultFolderDeletesNothingOnPeers(a, b, server) {
+  await a.connectSync(server.url, server.password);
+  await b.connectSync(server.url, server.password);
+  await a.writeNote('kept 1', '# Kept 1');
+  await a.writeNote('kept 2', '# Kept 2');
+  await a.syncNow();
+  await b.syncNow();
+  assert(await b.noteExists('kept 1'), 'B should hold kept 1 before the swap');
+
+  rmSync(a.notesDir, { recursive: true, force: true });
+  mkdirSync(a.notesDir);
+  await a.syncNow();
+  await b.syncNow();
+
+  assert(await b.noteExists('kept 1'), "B must keep kept 1 after A's folder was emptied");
+  assert(await b.noteExists('kept 2'), "B must keep kept 2 after A's folder was emptied");
+  assert(existsSync(join(a.notesDir, 'kept 1.md')), "A's emptied folder fills back up");
 }
 
 export async function selfHostedBearerStaysOutOfVault(a, _b, server) {

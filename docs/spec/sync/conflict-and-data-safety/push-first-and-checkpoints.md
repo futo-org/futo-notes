@@ -105,22 +105,27 @@
   idempotent (`first_pass` hash/identity-dedupes, no re-downloads or conflict
   copies for already-synced notes) — and RETROACTIVELY heals any install already
   carrying hidden F32 damage. → futo-notes-sync `checkpoint.rs` + `sync/`
-- **A final checkpoint write failure does not discard successful in-memory sync
-  progress.** Push and pull return the updated `ConnectedState`, record one
-  `FailureKind::Checkpoint` in the combined `SyncSummary`, and let
-  `SyncSession` install that state. A retry in the same running session therefore
-  retains uploaded object IDs and downloaded mappings/cursors instead of
-  POSTing duplicate server objects. Pull ancestry is cleared only after its
-  checkpoint is durably saved. This preserves the push-first sequence and both
-  watermarks; it changes only how the local persistence failure is reported and
-  installed. Guarded by
-  `uploaded_state_survives_final_checkpoint_failure_in_the_running_session` and
-  `downloaded_state_survives_final_checkpoint_failure_in_the_running_session`.
-  A pull failure after a successful push preserves the same pushed state even
-  when its interim checkpoint also failed; guarded by
-  `uploaded_state_survives_when_checkpoint_and_following_pull_fail`.
-  A fatal push-side delete-conflict recovery after earlier successful uploads
-  likewise returns the partially advanced push state to the session; guarded by
+- **A checkpoint write failure drops the progress it failed to keep.** Push
+  and pull record one `FailureKind::Checkpoint` in the combined `SyncSummary`;
+  after the cycle, `SyncSession` keeps its state only if the checkpoint it last
+  loaded or wrote holds exactly that state, and otherwise reloads the folder's
+  checkpoint, as a relaunch would, keeping only its record of files the
+  server refused as too large (dropped too when the checkpoint changed); a
+  folder it cannot read gets the state the cycle started from. Memory is a cache of that file: unsaved
+  progress would turn a restored backup of the last saved checkpoint's missing
+  notes into remote deletes and its older text into edits. The cost is the
+  relaunch's, and accepted: an upload replays from the create identity
+  checkpointed before its POST rather than making a second server object (a
+  retry that cannot checkpoint that identity posts nothing), but a downloaded
+  note whose mapping was lost is unmapped again, and the next push (which runs
+  before the pull) uploads it as a second server object. Pull
+  ancestry is cleared only after its checkpoint is durably saved. Guarded
+  by `a_failed_final_checkpoint_drops_unsaved_progress_without_posting_twice`,
+  `downloaded_state_survives_final_checkpoint_failure_in_the_running_session`
+  (a later save in the cycle keeps it) and
+  `a_failed_checkpoint_and_pull_do_not_post_the_note_twice`.
+  A fatal push-side delete-conflict recovery after earlier saved uploads
+  returns the partially advanced push state to the session; guarded by
   `uploaded_state_survives_a_later_fatal_delete_conflict`.
   If the process exits before a later checkpoint save succeeds, disk may still
   contain the older map/cursors. Creates are now safe across that window: their

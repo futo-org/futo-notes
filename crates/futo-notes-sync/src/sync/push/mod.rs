@@ -9,6 +9,7 @@ use crate::checkpoint::{self, ConnectedState};
 use crate::server::Http;
 use crate::session::connect::client;
 
+use super::ended_by_swap::{ended_by_swap, StoppedStep};
 use super::outcome::decision;
 use super::outcome::{append_derived_renames, record_checkpoint_failure, FailureKind, SyncFailure};
 use super::tombstones::recover_stale_claims;
@@ -273,7 +274,7 @@ async fn push_files(
         current: 0,
         total: uploadable.len() + missing.len(),
     });
-    upload_local_files(UploadFiles {
+    let uploaded = upload_local_files(UploadFiles {
         context: PushContext {
             http,
             state: &mut next,
@@ -288,11 +289,15 @@ async fn push_files(
         progress,
         progress_total: uploadable.len() + missing.len(),
     })
-    .await
-    .map_err(|kind| CycleFailure {
-        kind,
-        state: next.clone(),
-    })?;
+    .await;
+    if let Err(kind) = uploaded {
+        let stopped = StoppedStep {
+            kind,
+            summary,
+            reached: next,
+        };
+        return ended_by_swap(root, state, stopped);
+    }
     if let Err(kind) = delete_missing_objects(
         PushContext {
             http,
@@ -307,10 +312,15 @@ async fn push_files(
     )
     .await
     {
-        return Err(CycleFailure { kind, state: next });
+        let stopped = StoppedStep {
+            kind,
+            summary,
+            reached: next,
+        };
+        return ended_by_swap(root, state, stopped);
     }
     append_derived_renames(&mut summary, &state.object_map, &next.object_map);
-    if save_checkpoint(root, &next).is_err() {
+    if save_checkpoint(root, &mut next).is_err() {
         record_checkpoint_failure(&mut summary);
     } else if let Err(error) = acknowledge_uploaded(root, &claimed, &next) {
         // Kept intents replay against the same object next cycle.

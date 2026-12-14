@@ -11,6 +11,7 @@ import {
 
 import {
   deleteVsEdit,
+  emptiedVaultFolderDeletesNothingOnPeers,
   largeSync,
   lostStateRecovery,
   offlineAccumulation,
@@ -210,6 +211,11 @@ export const scenarios = [
     matrices: ['desktop-desktop'],
   },
   { name: 'lost state recovery', fn: lostStateRecovery, matrices: ['desktop-desktop'] },
+  {
+    name: 'emptied vault folder deletes nothing on peers',
+    fn: emptiedVaultFolderDeletesNothingOnPeers,
+    matrices: ['desktop-desktop'],
+  },
   {
     name: 'self hosted bearer stays out of vault',
     fn: selfHostedBearerStaysOutOfVault,

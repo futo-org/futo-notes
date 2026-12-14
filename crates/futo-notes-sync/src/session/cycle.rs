@@ -3,9 +3,13 @@ use std::sync::Arc;
 
 use tokio::sync::Mutex;
 
-use crate::checkpoint::{self, ConnectedState};
+use crate::checkpoint::{
+    self, compare_with_folder, vault_folder_error, ConnectedState, FolderCheckpoint,
+    VAULT_CHANGED_DURING_SYNC,
+};
 use crate::journal::SyncRunJournal;
 use crate::server::HttpClients;
+use crate::sync::combine;
 use crate::sync::{self, PreWrite, Progress, SaveCheckpoint, SyncErrorKind, SyncSummary};
 
 pub(super) async fn run(
@@ -65,31 +69,124 @@ async fn run_with_checkpoint_and_clients(
     clients: &HttpClients,
 ) -> Result<SyncSummary, SyncErrorKind> {
     let _gate = gate.lock().await;
-    let current = state
-        .lock()
+    let mut rerun_after: Option<SyncSummary> = None;
+    let mut may_rerun = true;
+    loop {
+        let held = state
+            .lock()
+            .await
+            .clone()
+            .ok_or(SyncErrorKind::NotConnected)?;
+        let current = matched_to_folder(held, root, run_journal);
+        let (outcome, next) = match sync::cycle_with_checkpoint_and_clients(
+            &current,
+            root,
+            progress,
+            pre_write,
+            save_checkpoint,
+            run_journal,
+            clients,
+        )
         .await
-        .clone()
-        .ok_or(SyncErrorKind::NotConnected)?;
-    match sync::cycle_with_checkpoint_and_clients(
-        &current,
-        root,
-        progress,
-        pre_write,
-        save_checkpoint,
-        run_journal,
-        clients,
-    )
-    .await
-    {
-        Ok((summary, next)) => {
-            *state.lock().await = Some(next);
-            Ok(summary)
+        {
+            Ok((summary, next)) => (Ok(summary), next),
+            Err(failure) => (Err(failure.kind), failure.state),
+        };
+        // A swap met mid-cycle surfaces as whatever step met it first — a
+        // refused save, often only a summary failure — so it is read from the
+        // folder, not from the outcome.
+        let folder = compare_with_folder(root, &next);
+        *state.lock().await = Some(as_saved_in_folder(
+            next,
+            current,
+            root,
+            &folder,
+            run_journal,
+        ));
+        match folder {
+            FolderCheckpoint::Unchanged => {
+                return outcome.map(|summary| match rerun_after.take() {
+                    Some(first) => combine(first, summary),
+                    None => summary,
+                })
+            }
+            // A swap or a lost folder stops a step with an I/O or
+            // missing-folder error; any other error (an account refusal, the
+            // server) is the attempt's own, and stands.
+            _ if outcome.as_ref().is_err_and(|kind| !is_folder_error(kind)) => return outcome,
+            FolderCheckpoint::Unreadable(error) => return Err(vault_folder_error(root, error)),
+            FolderCheckpoint::Changed if !may_rerun => {
+                return Err(SyncErrorKind::Io(VAULT_CHANGED_DURING_SYNC.to_owned()))
+            }
+            FolderCheckpoint::Changed => may_rerun = false,
         }
-        Err(failure) => {
-            *state.lock().await = Some(failure.state);
-            Err(failure.kind)
-        }
+        // What the swapped attempt already did (a peer's delete applied, a
+        // download written) still reaches the app, counts included, since the
+        // shells reconcile on them. Its failures are the swap's; the rerun
+        // reports its own.
+        rerun_after = outcome.ok().map(|first| SyncSummary {
+            failures: Vec::new(),
+            ..first
+        });
     }
+}
+
+fn is_folder_error(kind: &SyncErrorKind) -> bool {
+    matches!(kind, SyncErrorKind::Io(_) | SyncErrorKind::VaultMissing(_))
+}
+
+/// Memory is only a cache of the folder's checkpoint. Progress a save failed
+/// to keep is dropped, as a relaunch would: a backup restored with that
+/// checkpoint would pass every check, and the unsaved progress would read its
+/// missing notes as deletes and its older text as edits. While the folder is
+/// gone or unreadable it cannot be reloaded, so the state the cycle started
+/// from, which matched it, is kept instead.
+fn as_saved_in_folder(
+    state: ConnectedState,
+    before: ConnectedState,
+    root: &Path,
+    folder: &FolderCheckpoint,
+    run_journal: &SyncRunJournal,
+) -> ConnectedState {
+    if checkpoint::is_saved(&state) {
+        return state;
+    }
+    if matches!(folder, FolderCheckpoint::Unreadable(_)) {
+        return before;
+    }
+    reloaded_from_folder(state, root, run_journal)
+}
+
+/// A folder that is gone or unreadable keeps the state: it may come back
+/// intact, and the cycle reports it.
+fn matched_to_folder(
+    state: ConnectedState,
+    root: &Path,
+    run_journal: &SyncRunJournal,
+) -> ConnectedState {
+    if compare_with_folder(root, &state) != FolderCheckpoint::Changed {
+        return state;
+    }
+    reloaded_from_folder(state, root, run_journal)
+}
+
+fn reloaded_from_folder(
+    state: ConnectedState,
+    root: &Path,
+    run_journal: &SyncRunJournal,
+) -> ConnectedState {
+    let reloaded = super::connect::reload_folder_checkpoint(root, state.clone());
+    // A checkpoint in an older layout never serializes back to its own bytes,
+    // so a cycle that saved nothing reloads the same progress: no news.
+    let same_progress = reloaded.checkpoint == state.checkpoint
+        && reloaded.object_map == state.object_map
+        && reloaded.pending_creates == state.pending_creates
+        && reloaded.max_version == state.max_version
+        && reloaded.pull_cursor == state.pull_cursor;
+    if !same_progress {
+        run_journal.record_checkpoint_reload(&state, &reloaded);
+    }
+    reloaded
 }
 
 #[cfg(test)]

@@ -16,10 +16,6 @@ pub enum FailureKind {
     /// issue auditing a healthy server and a healthy nginx: the engine produced
     /// the real reason and the caller refiled it as a download fault.
     LocalApply,
-    /// The vault folder itself is not there. One condition that explains every
-    /// note in the cycle, so it is reported once, by path, with the way out —
-    /// not as one bullet per note.
-    VaultMissing,
 }
 
 impl FailureKind {
@@ -32,7 +28,6 @@ impl FailureKind {
             Self::Decrypt => "decrypt",
             Self::Rejected => "rejected",
             Self::LocalApply => "local_apply",
-            Self::VaultMissing => "vault_missing",
         }
     }
 }

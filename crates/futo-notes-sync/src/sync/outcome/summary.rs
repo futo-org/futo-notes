@@ -96,19 +96,6 @@ impl SyncSummary {
         };
         let count = |kind| of(kind).len();
 
-        // The vault folder being gone explains every other failure in the
-        // cycle, so it answers alone and by path. Anything else would bury the
-        // one line that says what to do (github#44: the reporter read "3 notes
-        // couldn't be downloaded" as a server fault and audited his server,
-        // his nginx and his logs before finding the folder).
-        let vault = of(FailureKind::VaultMissing);
-        if let Some(failure) = vault.first() {
-            return Some(format!(
-                "Can't find your vault folder at {}. Please reconfigure in settings.",
-                failure.filename
-            ));
-        }
-
         let mut parts = Vec::new();
         let server = of(FailureKind::Upload)
             .into_iter()

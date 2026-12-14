@@ -43,7 +43,6 @@ fn failure_kind_wire_strings_are_stable() {
     assert_eq!(FailureKind::Decrypt.as_str(), "decrypt");
     assert_eq!(FailureKind::Rejected.as_str(), "rejected");
     assert_eq!(FailureKind::LocalApply.as_str(), "local_apply");
-    assert_eq!(FailureKind::VaultMissing.as_str(), "vault_missing");
 }
 
 /// The tripwire for [`SyncFailure`]'s shape, matching the one
@@ -62,36 +61,6 @@ fn every_failure_field_is_either_projected_or_deliberately_internal() {
         // Deliberately NOT projected: instance-journal diagnostics.
         detail: _,
     } = failure(FailureKind::Upload, None);
-}
-
-/// github#44 in one assertion: a missing vault folder answers alone, by path,
-/// with the way out — it explains every other failure in the cycle, so burying
-/// it in a list of per-note bullets hides the only line the user can act on.
-#[test]
-fn a_missing_vault_folder_answers_alone_and_names_the_folder() {
-    let summary = SyncSummary {
-        failures: vec![
-            SyncFailure {
-                filename: "/home/j/Notes".into(),
-                kind: FailureKind::VaultMissing,
-                status_code: None,
-                detail: None,
-            },
-            SyncFailure {
-                filename: "/home/j/Notes".into(),
-                kind: FailureKind::VaultMissing,
-                status_code: None,
-                detail: None,
-            },
-            failure(FailureKind::Download, Some(502)),
-            failure(FailureKind::Upload, Some(500)),
-        ],
-        ..Default::default()
-    };
-    assert_eq!(
-        summary.failure_message().as_deref(),
-        Some("Can't find your vault folder at /home/j/Notes. Please reconfigure in settings.")
-    );
 }
 
 /// A local apply fault never borrows the network wording, and a download names
