@@ -85,6 +85,7 @@ async fn fetch_pages_long_text_by_offset() {
 async fn fetch_follows_a_few_redirects_and_checks_every_hop() {
     let server = web_server(|target: &str| match target {
         "/hop" => Reply::redirect("/final"),
+        "/to-section" => Reply::redirect("/final#section"),
         "/final" => Reply::new(200, "text/plain", "arrived"),
         "/to-loopback" => Reply::redirect("http://127.0.0.2/"),
         "/to-metadata" => Reply::redirect("http://169.254.169.254/latest/meta-data/"),
@@ -98,6 +99,12 @@ async fn fetch_follows_a_few_redirects_and_checks_every_hop() {
     assert_eq!(parsed(&hop)["text"], "arrived");
     assert_eq!(parsed(&hop)["url"], format!("{base}/final"));
     assert!(hop.urls.contains(&format!("{base}/final")));
+    // A redirect to a #fragment offers the page in the form fetch_page compares.
+    let section = fetch(&format!("{base}/to-section"), 0, mock_or_public).await;
+    assert_eq!(parsed(&section)["url"], format!("{base}/final"));
+    let seen: BTreeSet<String> = section.urls.into_iter().collect();
+    let again = json!({ "url": format!("{base}/final#section") });
+    assert!(fetch_request(&again, &seen).is_ok(), "{seen:?}");
 
     let refused = "is a private or local address";
     for (path, error) in [

@@ -273,9 +273,14 @@ pub(super) async fn fetch_page_within(
         Kind::Text => (None, raw.trim().to_owned(), Vec::new()),
     };
     let plain = matches!(kind, Kind::Text);
-    let final_url = page.url.to_string();
+    // The page a redirect ended on, in the form fetch_request compares (no #fragment).
+    let final_url = super::normalize(page.url.as_str()).unwrap_or_else(|| {
+        let mut url = page.url.clone();
+        url.set_fragment(None);
+        url.into()
+    });
     if final_url != request.url.as_str() {
-        links.push(final_url.clone());
+        links.extend(super::normalize(&final_url));
     }
     let title = title.map(|title| super::clip(&title, TITLE_CHARS));
     let shown_url = super::clip(&final_url, URL_CHARS);
