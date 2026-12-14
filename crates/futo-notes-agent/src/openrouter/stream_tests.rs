@@ -40,11 +40,41 @@ fn finish_reason_error_without_an_error_object_is_a_failure() {
     assert_eq!(failure.kind, FailureKind::Provider);
 }
 
+// Opus m5: a provider that omits `index` on a single-call stream still gets its call.
 #[test]
-fn a_tool_call_fragment_without_an_index_is_refused() {
+fn fragments_without_an_index_join_the_one_open_call() {
+    let frames = [
+        tool_delta(json!({"id": "a", "function": {"name": "read_note", "arguments": "{\"id\""}})),
+        tool_delta(json!({"function": {"arguments": ":\"x\"}"}})),
+        json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}),
+    ];
+    let decoder = decode(&frames).unwrap();
+    assert_eq!(decoder.calls.len(), 1);
+    assert_eq!(decoder.calls[&0].name, "read_note");
+    assert_eq!(decoder.calls[&0].arguments, "{\"id\":\"x\"}");
+}
+
+// Opus m5: whole calls without an index, each with its own id, stay separate calls.
+#[test]
+fn whole_calls_without_an_index_stay_separate() {
+    let frames = [
+        tool_delta(json!({"id": "a", "function": {"name": "read_note", "arguments": "{}"}})),
+        tool_delta(json!({"id": "b", "function": {"name": "list_notes", "arguments": "{}"}})),
+    ];
+    let decoder = decode(&frames).unwrap();
+    assert_eq!(decoder.calls.len(), 2);
+    assert_eq!(decoder.calls[&0].id, "a");
+    assert_eq!(decoder.calls[&1].id, "b");
+}
+
+#[test]
+fn a_fragment_without_an_index_or_id_is_refused_when_two_calls_are_open() {
     let frames = [
         tool_delta(
             json!({"index": 0, "id": "a", "function": {"name": "read_note", "arguments": "{"}}),
+        ),
+        tool_delta(
+            json!({"index": 1, "id": "b", "function": {"name": "read_note", "arguments": "{"}}),
         ),
         tool_delta(json!({"function": {"arguments": "}"}})),
     ];

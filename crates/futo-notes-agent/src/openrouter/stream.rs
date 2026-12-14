@@ -282,14 +282,14 @@ impl Decoder {
         }
     }
 
-    /// One tool-call fragment, joined to the call its `index` names. A fragment with no
-    /// index, or naming a different id or function than its call already has, would mix
-    /// two calls' arguments: the stream is refused instead.
+    /// One tool-call fragment, joined to the call its `index` names. A fragment naming a
+    /// different id or function than its call already has would mix two calls' arguments:
+    /// the stream is refused instead.
     fn merge_call(&mut self, call: &Value) -> Result<(), String> {
-        let index = call
-            .get("index")
-            .and_then(Value::as_u64)
-            .ok_or("a tool call fragment has no index")?;
+        let index = match call.get("index").and_then(Value::as_u64) {
+            Some(index) => index,
+            None => self.unindexed(non_empty(call.get("id")))?,
+        };
         let held = self.calls.entry(index).or_default();
         let function = call.get("function");
         let name = non_empty(function.and_then(|function| function.get("name")));
@@ -314,6 +314,22 @@ impl Decoder {
             held.arguments.push_str(fragment);
         }
         Ok(())
+    }
+
+    /// The call a fragment without an index belongs to (some providers omit it): the call
+    /// with its id, else a new call when it brings an id, else the one open call. With two
+    /// open and no id it could be either: refused.
+    fn unindexed(&self, id: Option<&str>) -> Result<u64, String> {
+        let next = self.calls.keys().next_back().map_or(0, |last| last + 1);
+        if let Some(id) = id {
+            let known = self.calls.iter().find(|(_, held)| held.id == id);
+            return Ok(known.map_or(next, |(index, _)| *index));
+        }
+        match self.calls.len() {
+            0 => Ok(0),
+            1 => Ok(next - 1),
+            _ => Err("a tool call fragment has no index".to_owned()),
+        }
     }
 
     fn into_turn(self, requested_model: &str, elapsed: Duration) -> ModelTurn {
