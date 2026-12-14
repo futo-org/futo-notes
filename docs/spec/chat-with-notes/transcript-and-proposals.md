@@ -76,7 +76,8 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   changed since is skipped, and so is every earlier change to a skipped note,
   even if its text matches an earlier state. A change whose own undo is refused
   holds back every note it touched the same way (a note a refused rename relinked
-  is not deleted by the undo of its create). Undo names each note by its exact
+  is not deleted by the undo of its create). A skipped or held note is matched
+  the way storage matches names, so `work/B` and `Work/B` are one note. Undo names each note by its exact
   id: a note whose name differs only in case is another note and is left alone.
   A step whose write landed but reported an error still has its undo, including a
   rename whose link to itself was rewritten.

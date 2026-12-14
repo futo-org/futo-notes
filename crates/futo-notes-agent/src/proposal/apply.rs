@@ -1,4 +1,4 @@
-use futo_notes_model::split_id;
+use futo_notes_model::{collision_key, split_id};
 use futo_notes_store::{
     GuardedChange, GuardedResult, LocalNoteStore, MutationResult, OnRefusal, RelinkedNote,
 };
@@ -423,10 +423,17 @@ fn plain(reason: &str) -> String {
     }
 }
 
+/// Whether `id` is a skipped note, compared as storage compares names (`collision_key`):
+/// `work/B` and `Work/B` are one note on a case-insensitive disk.
+fn is_skipped(skipped: &[SkippedNote], id: &str) -> bool {
+    let key = collision_key(id);
+    skipped.iter().any(|note| collision_key(&note.id) == key)
+}
+
 /// Marks each of `notes` not yet skipped as skipped, for `reason`.
 fn hold(skipped: &mut Vec<SkippedNote>, notes: &[&str], reason: &str) {
     for id in notes {
-        if !skipped.iter().any(|note| note.id == *id) {
+        if !is_skipped(skipped, id) {
             skipped.push(SkippedNote {
                 id: (*id).to_owned(),
                 reason: reason.to_owned(),
@@ -463,10 +470,7 @@ pub(crate) fn undo(store: &LocalNoteStore, proposal_id: &str, record: &UndoRecor
             }
         }
         let notes = touched(step);
-        if let Some(held) = notes
-            .iter()
-            .find(|id| skipped.iter().any(|note| note.id == **id))
-        {
+        if let Some(held) = notes.iter().find(|id| is_skipped(&skipped, id)) {
             let reason = format!("a later change to {held} could not be undone");
             hold(&mut skipped, &notes, &reason);
             continue;
@@ -492,7 +496,7 @@ pub(crate) fn undo(store: &LocalNoteStore, proposal_id: &str, record: &UndoRecor
         }
         let restores: Vec<_> = restores(step)
             .into_iter()
-            .filter(|(id, _)| !skipped.iter().any(|note| note.id == *id))
+            .filter(|(id, _)| !is_skipped(&skipped, id))
             .collect();
         let changes = restores
             .iter()
