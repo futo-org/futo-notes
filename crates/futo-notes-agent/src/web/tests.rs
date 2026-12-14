@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
@@ -338,4 +339,31 @@ fn fit_never_returns_more_than_the_cap() {
     let result = fit(100, 50, |_| "x".repeat(500));
     assert!(result.chars().count() <= 100, "{result}");
     assert!(serde_json::from_str::<Value>(&result).unwrap()["error"].is_string());
+}
+
+/// One deadline covers the whole fetch: slow redirect hops add up against it.
+#[tokio::test]
+async fn fetch_deadline_covers_every_redirect_hop() {
+    let hop = Duration::from_millis(300);
+    let server = web_server(move |target: &str| match target {
+        "/a" => Reply::redirect("/b").after(hop),
+        "/b" => Reply::redirect("/c").after(hop),
+        _ => Reply::new(200, "text/plain", "arrived").after(hop),
+    })
+    .await;
+    let client = fetch_client(mock_or_public).unwrap();
+    let request = FetchRequest {
+        url: Url::parse(&format!("{}/a", server.base_url)).unwrap(),
+        offset: 0,
+    };
+    let deadline = Duration::from_millis(700);
+    let started = std::time::Instant::now();
+    let outcome = fetch::fetch_page_within(&client, request, mock_or_public, deadline).await;
+    let elapsed = started.elapsed();
+    let error = error_of(&outcome);
+    assert!(error.contains("timed out"), "{error}");
+    assert!(
+        elapsed < deadline + Duration::from_millis(250),
+        "took {elapsed:?}"
+    );
 }

@@ -30,8 +30,10 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   text part shrinks until the result fits.
   → `web/fetch.rs`, `web/html.rs`, `web/tests.rs`
   `fetch_keeps_the_result_under_its_cap_with_huge_metadata`
-- Limits: http and https only, 20 seconds per page, the first 2 MB (the result
-  then says the page was cut), at most 3 redirects. No proxy is used.
+- Limits: http and https only, 20 seconds for the whole fetch (name lookups,
+  every redirect and the body together, not 20 seconds a hop), the first 2 MB
+  (the result then says the page was cut), at most 3 redirects. No proxy is
+  used. → `web/tests.rs` `fetch_deadline_covers_every_redirect_hop`
 - It reaches only public addresses. A loopback, private, link-local, shared
   (100.64.0.0/10), multicast or reserved address is refused, whether written as a
   number or reached through a name, and on every redirect. The core resolves the

@@ -1,6 +1,7 @@
 //! A plain HTTP/1.1 server on 127.0.0.1 for the web tools: one reply per request, chosen
 //! by path and query. Also compiled into the crate's own unit tests (`src/web/tests.rs`).
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -9,6 +10,8 @@ pub struct Reply {
     pub status: u16,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    /// How long the server waits before answering.
+    pub delay: Duration,
 }
 
 impl Reply {
@@ -17,6 +20,7 @@ impl Reply {
             status,
             headers: vec![("content-type".to_owned(), content_type.to_owned())],
             body: body.into(),
+            delay: Duration::ZERO,
         }
     }
 
@@ -25,7 +29,14 @@ impl Reply {
             status: 302,
             headers: vec![("location".to_owned(), to.to_owned())],
             body: Vec::new(),
+            delay: Duration::ZERO,
         }
+    }
+
+    /// This reply, sent only after `delay`.
+    pub fn after(mut self, delay: Duration) -> Self {
+        self.delay = delay;
+        self
     }
 }
 
@@ -69,6 +80,7 @@ pub async fn web_server(routes: impl Fn(&str) -> Reply + Send + Sync + 'static) 
                 let target = text.split_whitespace().nth(1).unwrap_or("/").to_owned();
                 seen.lock().unwrap().push(target.clone());
                 let reply = routes(&target);
+                tokio::time::sleep(reply.delay).await;
                 let mut out = format!("HTTP/1.1 {} Status\r\n", reply.status);
                 for (name, value) in &reply.headers {
                     out.push_str(&format!("{name}: {value}\r\n"));

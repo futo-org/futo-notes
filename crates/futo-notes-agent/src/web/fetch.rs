@@ -40,7 +40,6 @@ pub(crate) fn fetch_client(allow: Allow) -> Result<reqwest::Client, String> {
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(TIMEOUT)
         .user_agent(USER_AGENT)
         .build()
         .map_err(|error| error.to_string())
@@ -208,15 +207,32 @@ fn describe(error: &reqwest::Error) -> String {
     text
 }
 
+/// One page, within `TIMEOUT` from the first lookup to the last byte.
 pub(crate) async fn fetch_page(
     client: &reqwest::Client,
     request: FetchRequest,
     allow: Allow,
 ) -> WebOutcome {
+    fetch_page_within(client, request, allow, TIMEOUT).await
+}
+
+pub(super) async fn fetch_page_within(
+    client: &reqwest::Client,
+    request: FetchRequest,
+    allow: Allow,
+    deadline: Duration,
+) -> WebOutcome {
     let asked = request.url.to_string();
-    let page = match download(client, &request.url, allow).await {
-        Ok(page) => page,
-        Err(error) => return WebOutcome::error(format!("could not fetch {asked}: {error}")),
+    // One deadline for the whole fetch: every name lookup, redirect hop and the body.
+    let page = match tokio::time::timeout(deadline, download(client, &request.url, allow)).await {
+        Ok(Ok(page)) => page,
+        Ok(Err(error)) => return WebOutcome::error(format!("could not fetch {asked}: {error}")),
+        Err(_) => {
+            return WebOutcome::error(format!(
+                "could not fetch {asked}: timed out after {} seconds",
+                deadline.as_secs_f64()
+            ))
+        }
     };
     if page.body.contains(&0) {
         return WebOutcome::error(format!("{asked} is not a text page"));
