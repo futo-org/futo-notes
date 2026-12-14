@@ -16,8 +16,8 @@ use crate::NoteMutation;
 pub use contract::{
     ChatConfig, ChatConversationSummary, ChatDiffKind, ChatDiffLine, ChatError, ChatEvent,
     ChatFailure, ChatFailureKind, ChatItem, ChatModelInfo, ChatOperation, ChatOperationKind,
-    ChatPhase, ChatProposal, ChatProposalStatus, ChatReplyEnd, ChatRunEnd, ChatSkippedNote,
-    ChatUndoReport, ChatUsage,
+    ChatPhase, ChatProposal, ChatProposalStatus, ChatRecoveredOperation, ChatRecoveredOutcome,
+    ChatReplyEnd, ChatRunEnd, ChatSkippedNote, ChatUndoReport, ChatUsage,
 };
 
 /// The agent's own runtime: streaming stays off async-compat's single thread live sync uses.

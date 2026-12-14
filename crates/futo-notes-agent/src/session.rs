@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 
 use crate::openrouter::Message;
-use crate::proposal::UndoStep;
 use crate::run::{self, Start};
 use crate::{
     proposal, AgentConfig, AgentError, AgentEvent, Conversation, ConversationSummary,
@@ -18,10 +17,10 @@ pub trait AgentListener: Send + Sync {
     fn on_event(&self, event: AgentEvent);
 
     /// Called before an approved proposal changes the vault, with the conversation as it
-    /// stands then (applying), and again after each operation lands, with what every landed
-    /// operation wrote recorded in it; on a blocking thread, never while the state lock is held. Write it
+    /// stands then (applying), and again after each operation lands, with how many had
+    /// recorded in it; on a blocking thread, never while the state lock is held. Write it
     /// where the conversation is kept and return Ok once it is written: if the app dies
-    /// mid-apply, reopening the last snapshot finds what landed and keeps its undo. Err (not
+    /// mid-apply, reopening the last snapshot reports what landed. Err (not
     /// written, or the conversation is gone) before the first change cancels the apply; the
     /// proposal waits for approval again. Err later stops the apply there. The calls after a
     /// change run under the note store's lock. Must not call back into the session or the store.
@@ -53,11 +52,11 @@ pub(crate) struct Inner {
     pub(crate) client: OnceLock<reqwest::Client>,
     pub(crate) routing: crate::openrouter::routing::RoutingCache,
     state: Mutex<State>,
-    /// While a proposal applies: its id and the undo steps of the operations landed at the
-    /// newest save the apply asked for. `export` writes them into the proposal's record, so a
-    /// shell save of the live conversation during the apply never drops them. Its own lock,
+    /// While a proposal applies: its id and how many operations had landed at the newest save
+    /// the apply asked for. `export` writes it into the proposal's record, so a shell save of
+    /// the live conversation during the apply never drops it. Its own lock,
     /// never held while taking the state lock, since the apply sets it under the store gate.
-    landed: Mutex<Option<(String, Vec<UndoStep>)>>,
+    landed: Mutex<Option<(String, u32)>>,
 }
 
 impl Inner {
@@ -65,7 +64,7 @@ impl Inner {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn set_landed(&self, landed: Option<(String, Vec<UndoStep>)>) {
+    pub(crate) fn set_landed(&self, landed: Option<(String, u32)>) {
         *self.landed.lock().unwrap_or_else(PoisonError::into_inner) = landed;
     }
 }
@@ -317,10 +316,10 @@ impl AgentSession {
         let Some(record) = st.conv.record_mut(&id) else {
             return st.conv.to_json();
         };
-        record.landed_steps = Some(landed);
+        record.landed = Some(landed);
         let json = st.conv.to_json();
         if let Some(record) = st.conv.record_mut(&id) {
-            record.landed_steps = None;
+            record.landed = None;
         }
         json
     }

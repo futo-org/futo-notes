@@ -78,10 +78,27 @@ struct ProposalCard: View {
                     Text("Skipped \(note.id): \(note.reason)").font(.footnote)
                 }
             }
+        case .recovered(let operations):
+            // No Undo after a crash: nothing proves a note still holds only the agent's change.
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Applying was cut off. Undo is not available.").foregroundStyle(.secondary)
+                ForEach(Array(operations.enumerated()), id: \.offset) { _, operation in
+                    Text("\(Self.outcome(operation.outcome)): \(operation.op) \(operation.id)")
+                        .font(.footnote)
+                }
+            }
         case .rejected(let reason):
             Text(reason.map { "Rejected: \($0)" } ?? "Rejected").foregroundStyle(.secondary)
         case .dismissed:
             Text("Dismissed").foregroundStyle(.secondary)
+        }
+    }
+
+    private static func outcome(_ outcome: ChatRecoveredOutcome) -> String {
+        switch outcome {
+        case .applied: return "Applied"
+        case .notApplied: return "Not applied"
+        case .uncertain: return "Could not tell"
         }
     }
 

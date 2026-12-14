@@ -74,8 +74,14 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   and restores exactly the notes whose links the rename rewrote; it rewrites no
   other link, so a link the user wrote to the new name stays. A rewritten note
   changed since is skipped, and so is every earlier change to a skipped note,
-  even if its text matches an earlier state. A step whose write landed but reported an error
-  still has its undo, including a rename whose link to itself was rewritten.
+  even if its text matches an earlier state. A change whose own undo is refused
+  holds back every note it touched the same way (a note a refused rename relinked
+  is not deleted by the undo of its create). Undo names each note by its exact
+  id: a note whose name differs only in case is another note and is left alone.
+  A step whose write landed but reported an error still has its undo, including a
+  rename whose link to itself was rewritten.
+- A proposal recovered after a crash has no Undo (see
+  [conversations](conversations.md)).
 - A rejected card reads "Rejected" with the reason when there was one.
 
 > **Gap (iOS):** approved changes on an install that uses the real vault edit

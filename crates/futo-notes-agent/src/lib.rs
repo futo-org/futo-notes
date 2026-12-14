@@ -17,7 +17,8 @@ pub use conversation::{summarize, Conversation, ConversationSummary, CONVERSATIO
 pub use error::AgentError;
 pub use event::{
     AgentEvent, DiffKind, DiffLine, Failure, FailureKind, OperationKind, OperationView,
-    ProposalStatus, ProposalView, ReplyEnd, RunEnd, SkippedNote, TranscriptItem, UndoReport, Usage,
+    ProposalStatus, ProposalView, RecoveredOperation, RecoveredOutcome, ReplyEnd, RunEnd,
+    SkippedNote, TranscriptItem, UndoReport, Usage,
 };
 pub use links::{reply_links, ReplyLink};
 pub use openrouter::http_client;

@@ -68,6 +68,7 @@
 - An applied proposal keeps the prior source text of every note it changed or deleted, stored with the conversation.
 - Undo reverses the operations in reverse order: an edit is restored, a created note is deleted, a deleted note is recreated, a rename or move is reversed.
 - Undo skips any note whose current state no longer matches what the agent left, and reports which notes were skipped.
+- A proposal whose apply was cut off by a crash is recovered as a report only: each operation is applied, not applied or "could not tell", and it offers no Undo. Exact text cannot prove a note is still only the agent's after the app was down (an outside writer may have restored an earlier text, written the same one, or replaced the note under another case); every recovery that inferred or replayed ownership let Undo overwrite or delete someone else's note. The apply saves only how many operations had landed.
 - A note recreated by Undo is a new note to sync. Links rewritten by a rename are not guaranteed to be restored exactly.
 
 ### OpenRouter and zero retention

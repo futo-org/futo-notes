@@ -12,9 +12,7 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   awaiting approval or applied, an undo, when the app goes to the background and
   when the conversation closes. An empty chat writes no file.
 - An approved proposal changes no note until the conversation has been saved as
-  applying, and it is saved again after each operation lands, with what every
-  operation landed so far wrote: each note's id and exact text, as the store read
-  it while writing.
+  applying, and it is saved again after each operation lands, with how many had.
   The core asks for these saves on its own thread, so they do not depend on the
   chat screen still being open. If the first save fails (a full disk, a deleted
   conversation), no note changes: a failure row gives the reason and the card
@@ -22,24 +20,27 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   "Applied 1 of 3 — failed: …" with the reason, and what landed keeps Undo; a
   failure after the last operation reads "Applied 3 of 3 — failed: …" and the
   run ends. Any other save of the conversation while it applies (going to the
-  background, closing it) carries that record too, and is written in turn with
-  the apply's own saves, so it never replaces a newer one.
+  background, closing it) carries the count too, and is written in turn with the
+  apply's own saves, so it never replaces a newer count.
   → `ChatEventFunnel.swift`
 - Reopening a conversation saved while a proposal was applying (the app was
   killed or crashed mid-apply) infers nothing from the notes, and nothing is
-  applied again. Operations the saved record lists read as applied and keep
-  **Undo** with exactly what they wrote: the card reads "Applied", or
-  "Applied 1 of 3 — failed: applying was cut off. Not applied: …", and a notice
-  lists what was applied. The operation in progress is "Not applied" only if its
-  notes, in one consistent read, plainly show it never ran (each note it changes
-  still holds the approved text; a create's or a move's destination is still
-  free); otherwise it is listed as "Could not tell whether these were applied,
-  not undoable". Those after it were never attempted. A file saved by an older
-  build, without the record, lists every operation as "Could not tell", with no
-  Undo. If nothing had landed, the card waits for approval again. The settled
-  conversation is saved straight away. Undo, after a crash as in the live path,
-  changes a note only while it holds exactly the text the record says the apply
-  left; a note changed since is skipped and reported.
+  applied again. The card reads "Applying was cut off. Undo is not available."
+  and lists every operation as "Applied", "Not applied" or "Could not tell", and
+  a notice says the same. Operations the saved count covers are applied. The one
+  in progress is "Not applied" only if its notes, in one consistent read, plainly
+  show it never ran (each note it changes still holds the approved text; a
+  create's or a move's destination is still free); otherwise "Could not tell".
+  Those after it were never attempted. A file saved without the count lists every
+  operation as "Could not tell". If nothing had landed, the card waits for
+  approval again. The settled conversation is saved straight away, and the agent
+  reads the notes those operations name again before changing them.
+- A recovered proposal offers no Undo. Undo's only guard is exact text, and
+  after a crash text cannot prove a note is still only the agent's: while the app
+  was down another device or the user may have put back an earlier text, written
+  the same one, or replaced a note with one whose name differs only in case.
+  Every such case found let Undo overwrite or delete somebody else's note, so the
+  user undoes by hand, from the card's list.
 - Launch reopens the last conversation (`futo.experimental.chatConversation`). A
   file the core refuses (a newer version, a corrupt file) opens as a new chat.
   A saved conversation opens off the main thread (settling an interrupted apply

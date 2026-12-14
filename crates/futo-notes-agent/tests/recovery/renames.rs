@@ -1,91 +1,47 @@
-//! Recovery of renames, and of notes the renames relinked: undo after a kill replays exactly
-//! what the saved steps recorded and leaves any note changed since.
+//! Codex's crash repros (rounds 4 and 5). Each once made undo after a kill change a note
+//! that was no longer only the agent's. A recovered proposal now offers no Undo, so each
+//! reports what landed and leaves every note exactly as it finds it.
 use super::*;
 
-// Opus minor 3 / Codex M5: an edit to a note whose link a later rename in the same
-// proposal rewrote is recognised as applied after a kill, and undo restores both exactly.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_edit_and_a_rename_recovered_after_a_kill_undo_exactly() {
-    within_20s(async {
-        let original = "See [[B]] here.\nline two\n";
-        let (dir, saved) = applied_then_killed(
-            &[("A", original), ("B", "bee")],
-            &["{\"id\":\"A\"}"],
-            json!([
-                {"op": "edit", "id": "A", "find": "line two", "replace": "line 2"},
-                {"op": "rename", "id": "B", "title": "C"},
-            ]),
-        )
-        .await;
-        assert_eq!(
-            note_on_disk(dir.path(), "A").unwrap(),
-            "See [[C]] here.\nline 2\n"
-        );
-
-        let reopened = reopen(dir.path(), saved.last().unwrap());
-        let applied = ProposalStatus::Applied {
-            applied: 2,
-            total: 2,
-            failure: None,
-        };
-        assert_eq!(card(&reopened), applied);
-        let report = undo(&reopened).await;
-        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
-        assert_eq!(note_on_disk(dir.path(), "A").unwrap(), original);
-        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "bee");
-        assert!(note_on_disk(dir.path(), "C").is_none());
-    })
-    .await;
+/// Every note in the vault and its text.
+fn vault_texts(root: &Path) -> Vec<(String, String)> {
+    let mut notes: Vec<_> = walk(root, root);
+    notes.sort();
+    notes
 }
 
-// Codex round 3 major: a renamed note a later rename in the same proposal relinked is
-// recognised as landed after a kill (from the recorded steps), and undo puts both notes and
-// the link back. An older file without recorded steps gets no undo.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn renames_that_relink_each_other_recover_and_undo_exactly() {
-    within_20s(async {
-        let (dir, saved) = applied_then_killed(
-            &[("A", "to [[B]]"), ("B", "bee")],
-            &[],
-            json!([
-                {"op": "rename", "id": "A", "title": "A2"},
-                {"op": "rename", "id": "B", "title": "B2"},
-            ]),
-        )
-        .await;
-        assert_eq!(note_on_disk(dir.path(), "A2").unwrap(), "to [[B2]]");
-
-        // A file saved before the steps were recorded tells nothing: no undo at all.
-        let legacy = reopen(dir.path(), &without_progress(saved.last().unwrap()));
-        assert!(failure_text(&legacy).contains("Could not tell"));
-        let undone = undo_result(&legacy).await;
-        assert!(
-            undone.is_err() || undone.as_ref().unwrap().undone.is_empty(),
-            "{undone:?}"
-        );
-        assert_eq!(note_on_disk(dir.path(), "A2").unwrap(), "to [[B2]]");
-
-        let reopened = reopen(dir.path(), saved.last().unwrap());
-        let applied = ProposalStatus::Applied {
-            applied: 2,
-            total: 2,
-            failure: None,
-        };
-        assert_eq!(card(&reopened), applied);
-        let report = undo(&reopened).await;
-        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
-        assert_eq!(note_on_disk(dir.path(), "A").unwrap(), "to [[B]]");
-        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "bee");
-        assert!(note_on_disk(dir.path(), "A2").is_none());
-        assert!(note_on_disk(dir.path(), "B2").is_none());
-    })
-    .await;
+fn walk(root: &Path, dir: &Path) -> Vec<(String, String)> {
+    let mut notes = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            notes.extend(walk(root, &path));
+        } else if path.extension().is_some_and(|ext| ext == "md") {
+            let id = path.strip_prefix(root).unwrap().with_extension("");
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            notes.push((id.to_string_lossy().into_owned(), text));
+        }
+    }
+    notes
 }
 
-// Codex round 4 blocker: three renames landed and were checkpointed; afterwards a note
-// they relinked is put back to an intermediate text by hand. Undo must leave it alone.
+/// Reopens `snapshot`, checks the outcomes, and that undo is refused and changes no note.
+async fn reopened_reports(
+    root: &Path,
+    snapshot: &str,
+    expected: &[(String, String, RecoveredOutcome)],
+) {
+    let before = vault_texts(root);
+    let reopened = reopen(root, snapshot);
+    assert_eq!(outcomes(&reopened), expected);
+    assert_no_undo(&reopened).await;
+    assert_eq!(vault_texts(root), before);
+}
+
+// Codex round 4: renames landed; a note they relinked is put back by hand to an
+// intermediate text.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_outside_edit_to_an_intermediate_text_is_left_alone_by_undo() {
+async fn an_outside_edit_to_an_intermediate_text_is_left_alone() {
     within_20s(async {
         let (dir, saved) = applied_then_killed(
             &[("A", "[[B]] [[C]]"), ("B", "bee"), ("C", "sea")],
@@ -97,27 +53,20 @@ async fn an_outside_edit_to_an_intermediate_text_is_left_alone_by_undo() {
             ]),
         )
         .await;
-        assert_eq!(note_on_disk(dir.path(), "A2").unwrap(), "[[B2]] [[C2]]");
         write_note(dir.path(), "A2", "[[B2]] [[C]]");
-
-        let reopened = reopen(dir.path(), saved.last().unwrap());
-        let report = undo(&reopened).await;
-        assert!(
-            report.skipped.iter().any(|note| note.id == "A2"),
-            "{:?}",
-            report.skipped
-        );
-        assert_eq!(note_on_disk(dir.path(), "A2").unwrap(), "[[B2]] [[C]]");
-        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "bee");
-        assert_eq!(note_on_disk(dir.path(), "C").unwrap(), "sea");
+        let all = [
+            outcome("rename", "A", Applied),
+            outcome("rename", "B", Applied),
+            outcome("rename", "C", Applied),
+        ];
+        reopened_reports(dir.path(), saved.last().unwrap(), &all).await;
     })
     .await;
 }
 
-// Codex round 4 blocker: a note an outside writer pointed at the new name before the apply
-// is not the rename's doing; undo after a kill must not rewrite it.
+// Codex round 4: a link written outside before the apply is not the rename's doing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_link_written_outside_before_the_apply_is_not_claimed_by_a_rename() {
+async fn a_link_written_outside_before_the_apply_is_left_alone() {
     within_20s(async {
         let (dir, saved) = applied_then_killed_with(
             &[("A", "aye"), ("B", "see [[A]]")],
@@ -129,12 +78,103 @@ async fn a_link_written_outside_before_the_apply_is_not_claimed_by_a_rename() {
             |root| write_note(root, "B", "see [[A2]]"),
         )
         .await;
-        // Killed after the first rename, before the second.
-        let reopened = reopen(dir.path(), &saved[1]);
-        let report = undo(&reopened).await;
-        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
-        assert_eq!(note_on_disk(dir.path(), "A").unwrap(), "aye");
-        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "see [[A2]]");
+        // Killed after the first rename. The second (refused: B changed since it was read)
+        // plainly never ran: B is still there and B2 is free.
+        let expected = [
+            outcome("rename", "A", Applied),
+            outcome("rename", "B", NotApplied),
+        ];
+        reopened_reports(dir.path(), &saved[1], &expected).await;
+    })
+    .await;
+}
+
+// Codex round 5 blocker 1: after the kill a new B, linking the new name, replaces the
+// renamed one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_replacement_note_at_an_old_name_is_left_alone() {
+    within_20s(async {
+        let (dir, saved) = applied_then_killed(
+            &[("A", "aye"), ("B", "see [[A]]")],
+            &[],
+            json!([
+                {"op": "rename", "id": "A", "title": "A2"},
+                {"op": "rename", "id": "B", "title": "B2"},
+            ]),
+        )
+        .await;
+        write_note(dir.path(), "B", "see [[A2]]");
+        let both = [
+            outcome("rename", "A", Applied),
+            outcome("rename", "B", Applied),
+        ];
+        reopened_reports(dir.path(), saved.last().unwrap(), &both).await;
+    })
+    .await;
+}
+
+// Codex round 5 blocker 2: a created note the rename relinked is reverted by hand and the
+// renamed note edited.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reverted_created_note_is_left_alone() {
+    within_20s(async {
+        let (dir, saved) = applied_then_killed(
+            &[("A", "aye")],
+            &[],
+            json!([
+                {"op": "create", "title": "B", "content": "see [[A]]"},
+                {"op": "rename", "id": "A", "title": "A2"},
+            ]),
+        )
+        .await;
+        write_note(dir.path(), "B", "see [[A]]");
+        write_note(dir.path(), "A2", "aye, edited");
+        let both = [
+            outcome("create", "B", Applied),
+            outcome("rename", "A", Applied),
+        ];
+        reopened_reports(dir.path(), saved.last().unwrap(), &both).await;
+    })
+    .await;
+}
+
+// Codex round 5 blocker 3: a created note replaced by one whose name differs only in case.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_note_whose_name_differs_only_in_case_is_left_alone() {
+    within_20s(async {
+        let (dir, saved) = applied_then_killed(
+            &[],
+            &[],
+            json!([{"op": "create", "title": "Draft", "content": ""}]),
+        )
+        .await;
+        std::fs::remove_file(note_path(dir.path(), "Draft")).unwrap();
+        write_note(dir.path(), "draft", "");
+        let created = [outcome("create", "Draft", Applied)];
+        reopened_reports(dir.path(), saved.last().unwrap(), &created).await;
+    })
+    .await;
+}
+
+// Codex round 5 major: killed after a rename relinked a created note but before the rename
+// was recorded. The rename is could-not-tell; nothing is undone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rename_cut_off_after_relinking_is_could_not_tell() {
+    within_20s(async {
+        let (dir, saved) = applied_then_killed(
+            &[("A", "aye")],
+            &[],
+            json!([
+                {"op": "create", "title": "B", "content": "see [[A]]"},
+                {"op": "rename", "id": "A", "title": "A2"},
+            ]),
+        )
+        .await;
+        let expected = [
+            outcome("create", "B", Applied),
+            outcome("rename", "A", Uncertain),
+        ];
+        reopened_reports(dir.path(), &saved[1], &expected).await;
     })
     .await;
 }

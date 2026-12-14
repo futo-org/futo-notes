@@ -213,6 +213,24 @@ pub enum ChatProposalStatus {
     Undone {
         skipped: Vec<ChatSkippedNote>,
     },
+    /// Applying was cut off by a crash: each operation's outcome, in proposal order. No Undo.
+    Recovered {
+        operations: Vec<ChatRecoveredOperation>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ChatRecoveredOperation {
+    pub op: String,
+    pub id: String,
+    pub outcome: ChatRecoveredOutcome,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ChatRecoveredOutcome {
+    Applied,
+    NotApplied,
+    Uncertain,
 }
 
 #[derive(uniffi::Record)]
@@ -463,6 +481,20 @@ impl From<agent::ProposalStatus> for ChatProposalStatus {
             agent::ProposalStatus::Dismissed => Self::Dismissed,
             agent::ProposalStatus::Undone { skipped } => Self::Undone {
                 skipped: skipped.into_iter().map(Into::into).collect(),
+            },
+            agent::ProposalStatus::Recovered { operations } => Self::Recovered {
+                operations: operations
+                    .into_iter()
+                    .map(|operation| ChatRecoveredOperation {
+                        op: operation.op,
+                        id: operation.id,
+                        outcome: match operation.outcome {
+                            agent::RecoveredOutcome::Applied => ChatRecoveredOutcome::Applied,
+                            agent::RecoveredOutcome::NotApplied => ChatRecoveredOutcome::NotApplied,
+                            agent::RecoveredOutcome::Uncertain => ChatRecoveredOutcome::Uncertain,
+                        },
+                    })
+                    .collect(),
             },
         }
     }

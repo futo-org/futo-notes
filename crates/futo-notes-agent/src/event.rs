@@ -134,6 +134,29 @@ pub enum ProposalStatus {
     Undone {
         skipped: Vec<SkippedNote>,
     },
+    /// Applying was cut off (the app was killed or crashed): what is known of each
+    /// operation, in proposal order. Offers no Undo: after a crash nothing proves a note
+    /// still holds only the agent's change.
+    Recovered {
+        operations: Vec<RecoveredOperation>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecoveredOperation {
+    /// The operation's name: create, edit, delete, rename or move.
+    pub op: String,
+    /// The note it targets (a rename's or move's source).
+    pub id: String,
+    pub outcome: RecoveredOutcome,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RecoveredOutcome {
+    Applied,
+    NotApplied,
+    /// It may have landed; nobody can tell.
+    Uncertain,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

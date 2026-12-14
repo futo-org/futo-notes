@@ -1,36 +1,29 @@
 //! A proposal whose apply was cut off (the app was killed or crashed): which operations landed.
 //!
-//! Nothing is inferred from the notes. After each operation lands, the apply saves the undo
-//! step of every operation landed so far: what each wrote, exactly, as the store read it under
-//! its gate. Those operations are applied, with those steps. The one that was under way is
-//! not applied only if its notes plainly show it never ran (each note it would change is still
-//! as approved, a create's or a move's destination still free); otherwise nobody can tell, so
-//! it gets no undo. The rest were never attempted. A file saved before the steps were kept
-//! tells nothing: every operation is "could not tell", with no undo.
+//! Nothing is inferred from the notes. After each operation lands, the apply saves how many
+//! had. Those are applied. The one that was under way is not applied only if its notes
+//! plainly show it never ran (each note it would change is still as approved, a create's or
+//! a move's destination still free); otherwise nobody can tell. The rest were never
+//! attempted. A file saved without that count tells nothing: every operation is "could not
+//! tell".
 //!
-//! Undo itself changes a note only while it holds exactly the text its step recorded, so a
-//! note changed since the apply is skipped and reported, after a crash as in the live path.
+//! A recovered proposal offers no Undo. Undo's guard is exact text, and after a crash text
+//! cannot prove a note is still only the agent's: another device or the user may have put
+//! back an earlier text, or written the same one, while the app was down.
 
 use futo_notes_store::LocalNoteStore;
 use serde::Serialize;
 
 use super::apply::apply_order;
-use super::{to_json, Operation, Proposal, UndoRecord, UndoStep};
-
-enum Found {
-    Landed(UndoStep),
-    NotLanded,
-    /// It may have landed: no undo.
-    Uncertain,
-}
+use super::{to_json, Operation, Proposal};
+use crate::event::{RecoveredOperation, RecoveredOutcome};
 
 /// What the saved progress says about an interrupted apply.
 pub(crate) struct Recovered {
-    pub undo: UndoRecord,
-    pub applied: u32,
-    pub total: u32,
-    /// Set unless every operation landed.
-    pub failure: Option<String>,
+    /// Every operation, in proposal order.
+    pub operations: Vec<RecoveredOperation>,
+    /// Every note an operation that landed, or may have, names (both names of a move).
+    pub touched: Vec<String>,
     pub tool_result: String,
     pub notice: String,
 }
@@ -50,16 +43,21 @@ struct Interrupted<'a> {
     note: &'static str,
 }
 
-/// Whether `op`'s notes plainly show it never ran, in one consistent read. A note that cannot
-/// be read proves nothing. A note is present only under its exact id, so a case-only rename
-/// reads right on a case-insensitive disk.
-fn never_ran(store: &LocalNoteStore, op: &Operation) -> bool {
-    let ids = match op {
+/// The notes `op` names: its note, or both names of a rename or move.
+fn names(op: &Operation) -> Vec<String> {
+    match op {
         Operation::Rename { from, to, .. } | Operation::Move { from, to, .. } => {
             vec![from.clone(), to.clone()]
         }
         other => vec![other.id().to_owned()],
-    };
+    }
+}
+
+/// Whether `op`'s notes plainly show it never ran, in one consistent read. A note that cannot
+/// be read proves nothing. A note is present only under its exact id, so a case-only rename
+/// reads right on a case-insensitive disk.
+fn never_ran(store: &LocalNoteStore, op: &Operation) -> bool {
+    let ids = names(op);
     let Ok(read) = store.read_consistent(&ids) else {
         return false;
     };
@@ -78,86 +76,72 @@ fn never_ran(store: &LocalNoteStore, op: &Operation) -> bool {
 }
 
 /// None when nothing landed and the operation under way never ran: the proposal can wait for
-/// approval again. `landed`: the steps the last saved snapshot recorded (None in an older
-/// file). Blocking (reads the notes of the operation under way).
+/// approval again. `landed`: how many operations, in apply order, the last saved snapshot
+/// recorded as landed (None in a file saved without it). Blocking (reads the notes of the
+/// operation under way).
 pub(crate) fn recover(
     store: &LocalNoteStore,
     proposal: &Proposal,
-    landed: Option<Vec<UndoStep>>,
+    landed: Option<u32>,
 ) -> Option<Recovered> {
     let ordered = apply_order(&proposal.ops);
-    let found: Vec<Found> = match landed {
-        None => ordered.iter().map(|_| Found::Uncertain).collect(),
-        Some(landed) => {
-            let next = landed.len();
-            let under_way = ordered
-                .get(next)
-                .map(|(_, op)| never_ran(store, op))
-                .unwrap_or(true);
-            let mut landed = landed.into_iter();
-            (0..ordered.len())
-                .map(|at| match at.cmp(&next) {
-                    std::cmp::Ordering::Less => {
-                        landed.next().map_or(Found::Uncertain, Found::Landed)
-                    }
-                    std::cmp::Ordering::Equal if under_way => Found::NotLanded,
-                    std::cmp::Ordering::Equal => Found::Uncertain,
-                    std::cmp::Ordering::Greater => Found::NotLanded,
-                })
-                .collect()
-        }
-    };
-
-    let mut steps = Vec::new();
-    let (mut done, mut not_applied, mut uncertain) = (Vec::new(), Vec::new(), Vec::new());
-    for ((_, op), found) in ordered.iter().zip(found) {
-        let entry = OpRef {
-            op: op.name(),
-            id: op.id(),
-        };
-        match found {
-            Found::Landed(step) => {
-                steps.push(step);
-                done.push(entry);
-            }
-            Found::NotLanded => not_applied.push(entry),
-            Found::Uncertain => uncertain.push(entry),
+    let mut outcomes = vec![RecoveredOutcome::Uncertain; proposal.ops.len()];
+    if let Some(landed) = landed {
+        let next = landed as usize;
+        let under_way_never_ran = ordered.get(next).is_none_or(|(_, op)| never_ran(store, op));
+        for (at, (index, _)) in ordered.iter().enumerate() {
+            outcomes[*index] = match at.cmp(&next) {
+                std::cmp::Ordering::Less => RecoveredOutcome::Applied,
+                std::cmp::Ordering::Equal if !under_way_never_ran => RecoveredOutcome::Uncertain,
+                _ => RecoveredOutcome::NotApplied,
+            };
         }
     }
-    if done.is_empty() && uncertain.is_empty() {
+    if outcomes.iter().all(|o| *o == RecoveredOutcome::NotApplied) {
         return None;
     }
+
+    let refs = |wanted: RecoveredOutcome| {
+        ordered
+            .iter()
+            .filter(|(index, _)| outcomes[*index] == wanted)
+            .map(|(_, op)| OpRef {
+                op: op.name(),
+                id: op.id(),
+            })
+            .collect::<Vec<_>>()
+    };
+    let (done, not_applied, uncertain) = (
+        refs(RecoveredOutcome::Applied),
+        refs(RecoveredOutcome::NotApplied),
+        refs(RecoveredOutcome::Uncertain),
+    );
     let list = |ops: &[OpRef]| {
+        if ops.is_empty() {
+            return "nothing".to_owned();
+        }
         ops.iter()
             .map(|op| format!("{} {}", op.op, op.id))
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let mut gaps = Vec::new();
+    let mut notice = format!(
+        "Applying proposal {} was cut off. Applied: {}.",
+        proposal.id,
+        list(&done)
+    );
     if !not_applied.is_empty() {
-        gaps.push(format!("Not applied: {}.", list(&not_applied)));
+        notice.push_str(&format!(" Not applied: {}.", list(&not_applied)));
     }
     if !uncertain.is_empty() {
-        gaps.push(format!(
-            "Could not tell whether these were applied, not undoable: {}.",
+        notice.push_str(&format!(
+            " Could not tell whether these were applied: {}.",
             list(&uncertain)
         ));
     }
-    let gaps = gaps.join(" ");
-    let failure = (!gaps.is_empty()).then(|| format!("applying was cut off. {gaps}"));
-    let applied_list = if done.is_empty() {
-        "nothing".to_owned()
-    } else {
-        list(&done)
-    };
-    let notice = format!(
-        "Applying proposal {} was cut off. Applied: {applied_list}. {gaps}",
-        proposal.id
-    )
-    .trim_end()
-    .to_owned();
+    notice.push_str(" Undo is not offered after a crash.");
     let tool_result = to_json(&Interrupted {
-        status: if failure.is_none() {
+        status: if not_applied.is_empty() && uncertain.is_empty() {
             "applied"
         } else {
             "partially_applied"
@@ -165,17 +149,29 @@ pub(crate) fn recover(
         results: &done,
         not_applied: &not_applied,
         uncertain: &uncertain,
-        note: "Applying was cut off (the app closed). What was applied stays; the user can \
-               undo it. Nothing more was applied.",
+        note: "Applying was cut off (the app closed). What was applied stays and cannot be \
+               undone from here. Nothing more was applied.",
     });
+    let operations = proposal
+        .ops
+        .iter()
+        .zip(&outcomes)
+        .map(|(op, outcome)| RecoveredOperation {
+            op: op.name().to_owned(),
+            id: op.id().to_owned(),
+            outcome: *outcome,
+        })
+        .collect();
+    let touched = proposal
+        .ops
+        .iter()
+        .zip(&outcomes)
+        .filter(|(_, outcome)| **outcome != RecoveredOutcome::NotApplied)
+        .flat_map(|(op, _)| names(op))
+        .collect();
     Some(Recovered {
-        applied: done.len() as u32,
-        total: proposal.ops.len() as u32,
-        undo: UndoRecord {
-            summary: proposal.summary.clone(),
-            steps,
-        },
-        failure,
+        operations,
+        touched,
         tool_result,
         notice,
     })

@@ -11,11 +11,13 @@ use std::time::Duration;
 
 use common::*;
 use futo_notes_agent::{
-    AgentError, AgentEvent, AgentSession, Conversation, Phase, ProposalStatus, TranscriptItem,
+    AgentError, AgentEvent, AgentSession, Conversation, Phase, ProposalStatus, RecoveredOutcome,
+    TranscriptItem,
 };
 use futo_notes_store::LocalNoteStore;
 use serde_json::json;
 use tempfile::TempDir;
+use RecoveredOutcome::{Applied, NotApplied, Uncertain};
 
 async fn within_20s<F: std::future::Future>(body: F) -> F::Output {
     tokio::time::timeout(Duration::from_secs(20), body)
@@ -66,7 +68,7 @@ async fn approved_then_killed() -> (TempDir, Vec<String>) {
 fn without_progress(json: &str) -> String {
     let mut value: serde_json::Value = serde_json::from_str(json).unwrap();
     for record in value["proposals"].as_array_mut().unwrap() {
-        record.as_object_mut().unwrap().remove("landed_steps");
+        record.as_object_mut().unwrap().remove("landed");
     }
     value.to_string()
 }
@@ -92,128 +94,32 @@ fn card(session: &AgentSession) -> ProposalStatus {
         .expect("a proposal card")
 }
 
-async fn undo(session: &AgentSession) -> futo_notes_agent::UndoReport {
-    let session = session.clone();
-    tokio::task::spawn_blocking(move || session.undo("p1"))
+/// Each operation's recovered outcome, in proposal order, as `(op, id, outcome)`.
+fn outcomes(session: &AgentSession) -> Vec<(String, String, RecoveredOutcome)> {
+    match card(session) {
+        ProposalStatus::Recovered { operations } => operations
+            .into_iter()
+            .map(|operation| (operation.op, operation.id, operation.outcome))
+            .collect(),
+        other => panic!("expected Recovered, got {other:?}"),
+    }
+}
+
+fn outcome(op: &str, id: &str, outcome: RecoveredOutcome) -> (String, String, RecoveredOutcome) {
+    (op.to_owned(), id.to_owned(), outcome)
+}
+
+/// A recovered proposal offers no Undo: undo is refused and changes nothing.
+async fn assert_no_undo(session: &AgentSession) {
+    let undoing = session.clone();
+    let result = tokio::task::spawn_blocking(move || undoing.undo("p1"))
         .await
-        .unwrap()
-        .expect("the reopened proposal can be undone")
+        .unwrap();
+    assert_eq!(result.err(), Some(AgentError::NotUndoable));
 }
 
 fn write_note(root: &Path, id: &str, text: &str) {
     std::fs::write(note_path(root, id), text).unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn killed_after_the_apply_reopens_applied_and_undo_restores_every_note() {
-    within_20s(async {
-        let (dir, saved) = approved_then_killed().await;
-
-        let reopened = reopen(dir.path(), &saved[3]);
-        let applied = ProposalStatus::Applied {
-            applied: 3,
-            total: 3,
-            failure: None,
-        };
-        assert_eq!(card(&reopened), applied);
-        assert_eq!(reopened.phase(), Phase::Idle);
-        assert_eq!(reopened.approve(), Err(AgentError::NotAwaitingApproval));
-        assert_eq!(note_on_disk(dir.path(), "Draft").unwrap(), "one three");
-
-        let report = undo(&reopened).await;
-        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
-        assert_eq!(report.undone.len(), 3);
-        assert_eq!(note_on_disk(dir.path(), "Draft").unwrap(), "one two");
-        assert_eq!(note_on_disk(dir.path(), "Old").unwrap(), "bye");
-        assert!(note_on_disk(dir.path(), "Ideas/New").is_none());
-    })
-    .await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn killed_mid_batch_reopens_partially_applied_and_never_applies_the_rest() {
-    within_20s(async {
-        let (dir, saved) = approved_then_killed().await;
-        // Only the first operation (the edit) had landed.
-        write_note(dir.path(), "Old", "bye");
-        std::fs::remove_file(note_path(dir.path(), "Ideas/New")).unwrap();
-
-        let reopened = reopen(dir.path(), &saved[1]);
-        let ProposalStatus::Applied {
-            applied: 1,
-            total: 3,
-            failure: Some(failure),
-        } = card(&reopened)
-        else {
-            panic!("expected Applied 1 of 3, got {:?}", card(&reopened));
-        };
-        assert!(
-            failure.contains("Old") && failure.contains("Ideas/New"),
-            "{failure}"
-        );
-        assert_eq!(reopened.approve(), Err(AgentError::NotAwaitingApproval));
-        assert_eq!(note_on_disk(dir.path(), "Old").unwrap(), "bye");
-        assert!(note_on_disk(dir.path(), "Ideas/New").is_none());
-
-        let report = undo(&reopened).await;
-        assert_eq!(report.undone, ["Draft"]);
-        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
-        assert_eq!(note_on_disk(dir.path(), "Draft").unwrap(), "one two");
-        assert_eq!(note_on_disk(dir.path(), "Old").unwrap(), "bye");
-        assert!(note_on_disk(dir.path(), "Ideas/New").is_none());
-    })
-    .await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn killed_before_the_first_change_reopens_awaiting_approval() {
-    within_20s(async {
-        let (dir, saved) = approved_then_killed().await;
-        write_note(dir.path(), "Draft", "one two");
-        write_note(dir.path(), "Old", "bye");
-        std::fs::remove_file(note_path(dir.path(), "Ideas/New")).unwrap();
-
-        let reopened = reopen(dir.path(), &saved[0]);
-        assert_eq!(card(&reopened), ProposalStatus::Pending);
-        assert_eq!(reopened.phase(), Phase::AwaitingApproval);
-    })
-    .await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_note_changed_after_the_kill_is_reported_and_left_alone_by_undo() {
-    within_20s(async {
-        let (dir, saved) = approved_then_killed().await;
-        write_note(dir.path(), "Draft", "changed on another device");
-
-        // The snapshot recorded all three as landed; the outside edit does not change that.
-        let reopened = reopen(dir.path(), &saved[3]);
-        let applied = ProposalStatus::Applied {
-            applied: 3,
-            total: 3,
-            failure: None,
-        };
-        assert_eq!(card(&reopened), applied);
-
-        // Undo restores only a note still holding exactly the recorded text.
-        let report = undo(&reopened).await;
-        assert_eq!(report.undone.len(), 2);
-        assert_eq!(
-            report
-                .skipped
-                .iter()
-                .map(|s| s.id.as_str())
-                .collect::<Vec<_>>(),
-            ["Draft"]
-        );
-        assert_eq!(
-            note_on_disk(dir.path(), "Draft").unwrap(),
-            "changed on another device"
-        );
-        assert_eq!(note_on_disk(dir.path(), "Old").unwrap(), "bye");
-        assert!(note_on_disk(dir.path(), "Ideas/New").is_none());
-    })
-    .await;
 }
 
 /// Approves `operations` after the given reads and runs the apply to the end. Returns the
@@ -259,49 +165,116 @@ async fn applied_then_killed_with(
     (dir, saved)
 }
 
-fn failure_text(session: &AgentSession) -> String {
-    match card(session) {
-        ProposalStatus::Applied { failure, .. } => failure.unwrap_or_default(),
-        other => panic!("expected Applied, got {other:?}"),
-    }
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn killed_after_the_apply_reports_every_operation_applied_with_no_undo() {
+    within_20s(async {
+        let (dir, saved) = approved_then_killed().await;
+
+        let reopened = reopen(dir.path(), &saved[3]);
+        assert_eq!(
+            outcomes(&reopened),
+            [
+                outcome("edit", "Draft", Applied),
+                outcome("delete", "Old", Applied),
+                outcome("create", "Ideas/New", Applied),
+            ]
+        );
+        assert_eq!(reopened.phase(), Phase::Idle);
+        assert_eq!(reopened.approve(), Err(AgentError::NotAwaitingApproval));
+        assert!(reopened.transcript().iter().any(|item| matches!(
+            item,
+            TranscriptItem::Notice { text } if text.contains("Undo is not offered after a crash")
+        )));
+        assert_no_undo(&reopened).await;
+        assert_eq!(note_on_disk(dir.path(), "Draft").unwrap(), "one three");
+        assert!(note_on_disk(dir.path(), "Old").is_none());
+        assert_eq!(note_on_disk(dir.path(), "Ideas/New").unwrap(), "fresh");
+    })
+    .await;
 }
 
-// Codex B3: a rename landed, then another device puts different text at the new name.
-// Undo must not move somebody else's note.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_renamed_note_changed_after_the_kill_is_not_claimed() {
+async fn killed_mid_batch_reports_each_operation_and_never_applies_the_rest() {
     within_20s(async {
-        let (dir, saved) = applied_then_killed(
-            &[("Draft", "my draft")],
-            &[],
-            json!([{"op": "rename", "id": "Draft", "title": "Published"}]),
-        )
-        .await;
-        write_note(dir.path(), "Published", "someone else's note");
+        let (dir, saved) = approved_then_killed().await;
+        // Only the first operation (the edit) had landed.
+        write_note(dir.path(), "Old", "bye");
+        std::fs::remove_file(note_path(dir.path(), "Ideas/New")).unwrap();
 
-        let reopened = reopen(dir.path(), saved.last().unwrap());
-        // The rename landed and was recorded, but undo moves it back only while the note
-        // at the new name holds exactly the text the rename left there.
-        let session = reopened.clone();
-        let undone = tokio::task::spawn_blocking(move || session.undo("p1"))
-            .await
-            .unwrap();
-        assert!(
-            undone.is_err() || undone.as_ref().unwrap().undone.is_empty(),
-            "{undone:?}"
-        );
+        let reopened = reopen(dir.path(), &saved[1]);
         assert_eq!(
-            note_on_disk(dir.path(), "Published").unwrap(),
-            "someone else's note"
+            outcomes(&reopened),
+            [
+                outcome("edit", "Draft", Applied),
+                outcome("delete", "Old", NotApplied),
+                outcome("create", "Ideas/New", NotApplied),
+            ]
         );
-        assert!(note_on_disk(dir.path(), "Draft").is_none());
+        assert_eq!(reopened.approve(), Err(AgentError::NotAwaitingApproval));
+        assert_no_undo(&reopened).await;
+        assert_eq!(note_on_disk(dir.path(), "Draft").unwrap(), "one three");
+        assert_eq!(note_on_disk(dir.path(), "Old").unwrap(), "bye");
+        assert!(note_on_disk(dir.path(), "Ideas/New").is_none());
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn killed_before_the_first_change_reopens_awaiting_approval() {
+    within_20s(async {
+        let (dir, saved) = approved_then_killed().await;
+        write_note(dir.path(), "Draft", "one two");
+        write_note(dir.path(), "Old", "bye");
+        std::fs::remove_file(note_path(dir.path(), "Ideas/New")).unwrap();
+
+        let reopened = reopen(dir.path(), &saved[0]);
+        assert_eq!(card(&reopened), ProposalStatus::Pending);
+        assert_eq!(reopened.phase(), Phase::AwaitingApproval);
+    })
+    .await;
+}
+
+// The operation under way when the app died may have landed: a missing note for a delete
+// proves nothing (another device may have deleted it).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_operation_under_way_is_could_not_tell_unless_it_plainly_never_ran() {
+    within_20s(async {
+        let (dir, saved) = approved_then_killed().await;
+        // The edit landed; the delete was under way; the create never ran.
+        std::fs::remove_file(note_path(dir.path(), "Ideas/New")).unwrap();
+
+        let reopened = reopen(dir.path(), &saved[1]);
+        assert_eq!(
+            outcomes(&reopened),
+            [
+                outcome("edit", "Draft", Applied),
+                outcome("delete", "Old", Uncertain),
+                outcome("create", "Ideas/New", NotApplied),
+            ]
+        );
+        assert_no_undo(&reopened).await;
+        assert!(note_on_disk(dir.path(), "Old").is_none());
+    })
+    .await;
+}
+
+// A file saved without the landed count tells nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_without_the_count_reports_every_operation_as_could_not_tell() {
+    within_20s(async {
+        let (dir, saved) = approved_then_killed().await;
+
+        let reopened = reopen(dir.path(), &without_progress(&saved[3]));
+        assert!(outcomes(&reopened).iter().all(|(_, _, o)| *o == Uncertain));
+        assert_no_undo(&reopened).await;
+        assert_eq!(note_on_disk(dir.path(), "Draft").unwrap(), "one three");
     })
     .await;
 }
 
 // Codex B3: the apply never reached a create, and a note with the same text was made
-// meanwhile. The create is not the apply's: the snapshot says nothing had landed, and an
-// older snapshot without that count sees the earlier operation plainly did not land.
+// meanwhile: nothing landed, so the proposal waits again; an older file without the count
+// claims nothing either.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_matching_note_after_an_unlanded_operation_is_not_claimed() {
     within_20s(async {
@@ -314,68 +287,24 @@ async fn a_matching_note_after_an_unlanded_operation_is_not_claimed() {
             ]),
         )
         .await;
-        // Killed before the first change; Todo with the same text was made elsewhere.
         write_note(dir.path(), "Old", "bye");
 
         let reopened = reopen(dir.path(), &saved[0]);
         assert_eq!(card(&reopened), ProposalStatus::Pending);
 
         let reopened = reopen(dir.path(), &without_progress(&saved[0]));
-        let failure = failure_text(&reopened);
-        assert!(failure.contains("Could not tell"), "{failure}");
-        let session = reopened.clone();
-        let _ = tokio::task::spawn_blocking(move || session.undo("p1"))
-            .await
-            .unwrap();
+        assert!(outcomes(&reopened).iter().all(|(_, _, o)| *o == Uncertain));
+        assert_no_undo(&reopened).await;
         assert_eq!(note_on_disk(dir.path(), "Todo").unwrap(), "milk");
         assert_eq!(note_on_disk(dir.path(), "Old").unwrap(), "bye");
     })
     .await;
 }
 
-async fn undo_result(session: &AgentSession) -> Result<futo_notes_agent::UndoReport, AgentError> {
-    let session = session.clone();
-    tokio::task::spawn_blocking(move || session.undo("p1"))
-        .await
-        .unwrap()
-}
-
-// Opus m4: killed before a first-in-order delete ran, then the note was deleted elsewhere.
-// A missing note proves nothing, so undo must not bring it back.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_missing_note_for_a_delete_that_may_not_have_run_is_not_claimed() {
-    within_20s(async {
-        let (dir, saved) = applied_then_killed(
-            &[("Old", "bye"), ("Draft", "one two")],
-            &["{\"id\":\"Draft\"}"],
-            json!([
-                {"op": "delete", "id": "Old"},
-                {"op": "edit", "id": "Draft", "find": "two", "replace": "three"},
-            ]),
-        )
-        .await;
-        // The edit never ran; Old is gone, by the apply or by another device.
-        write_note(dir.path(), "Draft", "one two");
-
-        for snapshot in [saved[0].clone(), without_progress(&saved[0])] {
-            let reopened = reopen(dir.path(), &snapshot);
-            let failure = failure_text(&reopened);
-            assert!(failure.contains("Could not tell"), "{failure}");
-            let undone = undo_result(&reopened).await;
-            assert!(
-                undone.is_err() || undone.as_ref().unwrap().undone.is_empty(),
-                "{undone:?}"
-            );
-            assert!(note_on_disk(dir.path(), "Old").is_none());
-        }
-    })
-    .await;
-}
-
 // Opus m4: killed before a first-in-order create ran, and a note with its exact text
-// arrived at its name from elsewhere. Undo must not delete somebody else's note.
+// arrived at its name from elsewhere: the create cannot be told apart, so it is not claimed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_create_whose_text_arrived_from_elsewhere_is_not_claimed() {
+async fn a_create_whose_text_arrived_from_elsewhere_is_could_not_tell() {
     within_20s(async {
         let (dir, saved) = applied_then_killed(
             &[("Draft", "one two")],
@@ -388,53 +317,23 @@ async fn a_create_whose_text_arrived_from_elsewhere_is_not_claimed() {
         .await;
         write_note(dir.path(), "Draft", "one two");
 
-        for snapshot in [saved[0].clone(), without_progress(&saved[0])] {
-            let reopened = reopen(dir.path(), &snapshot);
-            let failure = failure_text(&reopened);
-            assert!(failure.contains("Could not tell"), "{failure}");
-            let _ = undo_result(&reopened).await;
-            assert_eq!(note_on_disk(dir.path(), "Todo").unwrap(), "milk");
-        }
+        let reopened = reopen(dir.path(), &saved[0]);
+        assert_eq!(
+            outcomes(&reopened),
+            [
+                outcome("create", "Todo", Uncertain),
+                outcome("edit", "Draft", NotApplied),
+            ]
+        );
+        assert_no_undo(&reopened).await;
+        assert_eq!(note_on_disk(dir.path(), "Todo").unwrap(), "milk");
     })
     .await;
 }
 
-// Opus m4: the progress saved after each operation proves a delete landed even when
-// nothing after it did, so it keeps its undo.
+// Codex B3: a note that cannot be read proves nothing; it is not a delete that never ran.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_delete_the_saved_progress_proves_keeps_its_undo() {
-    within_20s(async {
-        let (dir, saved) = applied_then_killed(
-            &[("Old", "bye")],
-            &[],
-            json!([
-                {"op": "delete", "id": "Old"},
-                {"op": "create", "title": "Todo", "content": "milk"},
-            ]),
-        )
-        .await;
-        // Killed after the delete, before the create.
-        std::fs::remove_file(note_path(dir.path(), "Todo")).unwrap();
-
-        let reopened = reopen(dir.path(), &saved[1]);
-        let ProposalStatus::Applied {
-            applied: 1,
-            total: 2,
-            ..
-        } = card(&reopened)
-        else {
-            panic!("expected Applied 1 of 2, got {:?}", card(&reopened));
-        };
-        let report = undo(&reopened).await;
-        assert_eq!(report.undone, ["Old"]);
-        assert_eq!(note_on_disk(dir.path(), "Old").unwrap(), "bye");
-    })
-    .await;
-}
-
-// Codex B3: a note that cannot be read proves nothing; it is not a landed delete.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_unreadable_note_is_not_taken_for_a_landed_delete() {
+async fn an_unreadable_note_is_could_not_tell() {
     within_20s(async {
         let (dir, saved) = applied_then_killed(
             &[("Old", "bye")],
@@ -444,17 +343,8 @@ async fn an_unreadable_note_is_not_taken_for_a_landed_delete() {
         .await;
         std::fs::write(note_path(dir.path(), "Old"), [0xff, 0xfe, 0x00]).unwrap();
 
-        // Killed with the delete under way: an unreadable note does not show it never ran.
         let reopened = reopen(dir.path(), &saved[0]);
-        let ProposalStatus::Applied {
-            applied: 0,
-            failure: Some(failure),
-            ..
-        } = card(&reopened)
-        else {
-            panic!("expected nothing applied, got {:?}", card(&reopened));
-        };
-        assert!(failure.contains("Could not tell"), "{failure}");
+        assert_eq!(outcomes(&reopened), [outcome("delete", "Old", Uncertain)]);
     })
     .await;
 }

@@ -216,14 +216,13 @@ fn renamed_to(step: &UndoStep) -> Option<String> {
     }
 }
 
-/// Apply via `LocalNoteStore::apply_guarded_with`, in `apply_order`. `landed(steps)` runs
-/// after each operation lands, before the next starts, with the undo steps of every operation
-/// landed so far: what each wrote, exactly, as the store read it then. Err from it stops the
-/// apply there. Blocking.
+/// Apply via `LocalNoteStore::apply_guarded_with`, in `apply_order`. `landed(count)` runs
+/// after each operation lands, before the next starts, with how many have landed so far.
+/// Err from it stops the apply there. Blocking.
 pub(crate) fn apply(
     store: &LocalNoteStore,
     proposal: &Proposal,
-    landed: &mut dyn FnMut(&[UndoStep]) -> Result<(), String>,
+    landed: &mut dyn FnMut(u32) -> Result<(), String>,
 ) -> Applied {
     let ordered = apply_order(&proposal.ops);
     let changes = ordered
@@ -235,7 +234,7 @@ pub(crate) fn apply(
     let mut record = |result: &GuardedResult| {
         let op = ordered[steps.len()].1;
         steps.extend(step_of(op, result));
-        landed(&steps)
+        landed(steps.len() as u32)
     };
     let (results, checkpoint) =
         match store.apply_guarded_with(&changes, OnRefusal::Stop, &mut record) {
@@ -424,9 +423,33 @@ fn plain(reason: &str) -> String {
     }
 }
 
+/// Marks each of `notes` not yet skipped as skipped, for `reason`.
+fn hold(skipped: &mut Vec<SkippedNote>, notes: &[&str], reason: &str) {
+    for id in notes {
+        if !skipped.iter().any(|note| note.id == *id) {
+            skipped.push(SkippedNote {
+                id: (*id).to_owned(),
+                reason: reason.to_owned(),
+            });
+        }
+    }
+}
+
+/// Every note a step touched: the one it wrote or moved (both names) and each it relinked.
+fn touched(step: &UndoStep) -> Vec<&str> {
+    let (now, restored) = ids(step);
+    let mut notes = vec![now, restored];
+    if let UndoStep::Renamed { relinked, .. } = step {
+        notes.extend(relinked.iter().map(|note| note.id.as_str()));
+    }
+    notes
+}
+
 /// Blocking. Each step is reversed under its own guarded batch, last step first. A note
 /// skipped once (changed since, or its links not restored) is left alone by every earlier
 /// step too: its text may match an earlier state by chance, and it is no longer the agent's.
+/// A step whose own reversal is refused holds back every note it touched the same way, so an
+/// earlier step cannot undo a note the later one changed (a create's note it relinked).
 pub(crate) fn undo(store: &LocalNoteStore, proposal_id: &str, record: &UndoRecord) -> Undone {
     let mut mutations = Vec::new();
     let mut undone_ids = Vec::new();
@@ -439,7 +462,13 @@ pub(crate) fn undo(store: &LocalNoteStore, proposal_id: &str, record: &UndoRecor
                 forget.push(id.to_owned());
             }
         }
-        if skipped.iter().any(|note| note.id == now) {
+        let notes = touched(step);
+        if let Some(held) = notes
+            .iter()
+            .find(|id| skipped.iter().any(|note| note.id == **id))
+        {
+            let reason = format!("a later change to {held} could not be undone");
+            hold(&mut skipped, &notes, &reason);
             continue;
         }
         let result = run(store, &[inverse(step)], OnRefusal::Stop).remove(0);
@@ -453,6 +482,11 @@ pub(crate) fn undo(store: &LocalNoteStore, proposal_id: &str, record: &UndoRecor
                     id: now.to_owned(),
                     reason,
                 });
+                hold(
+                    &mut skipped,
+                    &notes,
+                    &format!("the undo of {now} was refused"),
+                );
                 continue;
             }
         }

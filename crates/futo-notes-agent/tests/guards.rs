@@ -417,3 +417,56 @@ async fn a_note_undo_skipped_is_not_touched_by_an_earlier_step() {
     })
     .await;
 }
+
+// Codex round 5 blocker 2, live: the rename's undo is refused (A2 edited by hand), so every
+// earlier step touching a note it touched is skipped too: B, which it relinked and the user
+// put back by hand, is not deleted by the create's undo.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_rename_undo_holds_back_the_create_of_a_note_it_relinked() {
+    within_20s(async {
+        let (dir, session, recorder) = approved(
+            &[("A", "aye")],
+            &[],
+            json!([
+                {"op": "create", "title": "B", "content": "see [[A]]"},
+                {"op": "rename", "id": "A", "title": "A2"},
+            ]),
+        )
+        .await;
+        assert_eq!(applied_counts(&recorder), (2, 2, None));
+        std::fs::write(note_path(dir.path(), "B"), "see [[A]]").unwrap();
+        std::fs::write(note_path(dir.path(), "A2"), "aye, edited").unwrap();
+
+        let report = undo_p1(&session).await;
+        let skipped: Vec<&str> = report.skipped.iter().map(|n| n.id.as_str()).collect();
+        assert!(
+            skipped.contains(&"A2") && skipped.contains(&"B"),
+            "{skipped:?}"
+        );
+        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "see [[A]]");
+        assert_eq!(note_on_disk(dir.path(), "A2").unwrap(), "aye, edited");
+        assert!(report.undone.is_empty(), "{:?}", report.undone);
+    })
+    .await;
+}
+
+// Codex round 5 blocker 3: undo targets a note by its exact id. A note with the same name in
+// another case (one file on a case-insensitive disk) is somebody else's and is not deleted.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn undo_leaves_a_note_whose_name_differs_only_in_case() {
+    within_20s(async {
+        let (dir, session, _) = approved(
+            &[],
+            &[],
+            json!([{"op": "create", "title": "Draft", "content": ""}]),
+        )
+        .await;
+        std::fs::remove_file(note_path(dir.path(), "Draft")).unwrap();
+        std::fs::write(note_path(dir.path(), "draft"), "").unwrap();
+
+        let report = undo_p1(&session).await;
+        assert!(report.undone.is_empty(), "{:?}", report.undone);
+        assert_eq!(note_on_disk(dir.path(), "draft").unwrap(), "");
+    })
+    .await;
+}

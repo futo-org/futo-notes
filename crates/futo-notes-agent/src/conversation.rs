@@ -4,7 +4,7 @@ use futo_notes_store::LocalNoteStore;
 use serde::{Deserialize, Serialize};
 
 use crate::openrouter::Message;
-use crate::proposal::{self, Proposal, UndoRecord, UndoStep};
+use crate::proposal::{self, Proposal, UndoRecord};
 use crate::tools::SeenTexts;
 use crate::{AgentError, Phase, ProposalStatus, ReplyEnd, TranscriptItem};
 
@@ -42,11 +42,10 @@ pub(crate) struct ProposalRecord {
     pub status: ProposalStatus,
     pub call_id: String,
     pub undo: Option<UndoRecord>,
-    /// Only in a snapshot saved while this proposal applied: the undo step of each operation
-    /// that had landed when it was saved, in apply order, exactly as the store reported it.
-    /// None in a file saved before it was kept.
+    /// Only in a snapshot saved while this proposal applied: how many operations, in apply
+    /// order, had landed when it was saved. None in a file saved without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub landed_steps: Option<Vec<UndoStep>>,
+    pub landed: Option<u32>,
 }
 
 /// The tool results of the batch that holds the proposal, in call order. The proposal's own
@@ -188,8 +187,8 @@ impl Conversation {
     }
 
     /// A snapshot saved while a proposal was applying (the app was killed or crashed
-    /// mid-apply): the vault says what landed. The landed operations are recorded as applied,
-    /// with their undo, and the run ends. When nothing landed, `repair` leaves the proposal
+    /// mid-apply): the saved count says what landed. The card reports each operation, with
+    /// no Undo, and the run ends. When nothing landed, `repair` leaves the proposal
     /// waiting for approval again. Blocking (reads the proposal's notes).
     pub(crate) fn recover_apply(&mut self, store: &LocalNoteStore) {
         if self.phase != Phase::Applying {
@@ -201,16 +200,17 @@ impl Conversation {
         let Some(record) = self.record_mut(&id) else {
             return;
         };
-        let landed = record.landed_steps.take();
+        let landed = record.landed.take();
         let Some(found) = proposal::recover(store, &record.proposal, landed) else {
             return;
         };
-        record.undo = (!found.undo.steps.is_empty()).then(|| found.undo.clone());
-        proposal::update_seen(&mut self.seen, &found.undo.steps);
-        let status = ProposalStatus::Applied {
-            applied: found.applied,
-            total: found.total,
-            failure: found.failure,
+        record.undo = None;
+        // What the agent read of these notes may be stale now: it reads them again.
+        for id in &found.touched {
+            self.seen.remove(id);
+        }
+        let status = ProposalStatus::Recovered {
+            operations: found.operations,
         };
         self.decide(status, &found.tool_result);
         self.transcript
