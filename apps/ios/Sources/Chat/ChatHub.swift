@@ -8,7 +8,10 @@ import UIKit
 /// than opening a second session on the same file.
 @MainActor
 final class ChatHub: ObservableObject {
-    private var current: ChatModel?
+    /// The conversation on screen; nil until `openLast` has opened it.
+    private(set) var current: ChatModel?
+    /// A saved conversation is being opened off the main actor: another open waits its turn.
+    private var opening = false
     /// The open model and every closed one still working, by conversation id.
     private var writers: [String: ChatModel] = [:]
     /// Set by Full reset until it ends: no model admits an apply or undo.
@@ -45,27 +48,34 @@ final class ChatHub: ObservableObject {
         ]
     }
 
-    /// The open conversation; the first call after launch reopens the last one.
-    func model(store: NotesStore) -> ChatModel {
-        if let current { return current }
+    /// Opens the last conversation, or a new chat when there is none; once per app session.
+    func openLast(store: NotesStore) async {
+        guard current == nil, !opening else { return }
         let id = ChatConversationFiles.currentId
         if let id, let writer = writers[id] {
             writer.reopen()
             current = writer
-            return writer
+            objectWillChange.send()
+            return
         }
-        let json = id.flatMap { ChatConversationFiles.read(id: $0) }
-        return install(ChatModel(store: store, conversationJson: json))
+        if let id, let json = ChatConversationFiles.read(id: id),
+            await open(id: id, json: json, store: store)
+        {
+            return
+        }
+        guard current == nil else { return }
+        install(ChatModel(newIn: store))
+        objectWillChange.send()
     }
 
     func startNew(store: NotesStore) {
         closeCurrent()
-        install(ChatModel(store: store, conversationJson: nil))
+        install(ChatModel(newIn: store))
         objectWillChange.send()
     }
 
-    func openConversation(id: String, store: NotesStore) {
-        if current?.conversationId == id { return }
+    func openConversation(id: String, store: NotesStore) async {
+        if current?.conversationId == id || opening { return }
         if let writer = writers[id] {
             // Still finishing work from when it was last open: that model is the conversation.
             closeCurrent()
@@ -75,9 +85,28 @@ final class ChatHub: ObservableObject {
             return
         }
         guard let json = ChatConversationFiles.read(id: id) else { return }
+        await open(id: id, json: json, store: store)
+    }
+
+    /// Opens a saved conversation off the main actor, then shows it in place of the current one.
+    /// False, with nothing changed, if the conversation was deleted or a Full reset happened
+    /// while it opened: it is dropped unsaved rather than written back.
+    private func open(id: String, json: String, store: NotesStore) async -> Bool {
+        opening = true
+        defer { opening = false }
+        let epoch = store.resetEpoch
+        let model = await ChatModel.open(store: store, conversationJson: json)
+        guard store.resetEpoch == epoch, ChatConversationFiles.read(id: id) != nil else {
+            model.close(discarding: true)
+            model.endStream()
+            return false
+        }
         closeCurrent()
-        install(ChatModel(store: store, conversationJson: json))
+        install(model)
+        // Opening may have settled an apply the app did not outlive: keep that verdict on disk.
+        model.save()
         objectWillChange.send()
+        return true
     }
 
     func deleteConversation(id: String, store: NotesStore) {
@@ -87,7 +116,7 @@ final class ChatHub: ObservableObject {
         ChatConversationFiles.delete(id: id)
         if current?.conversationId == id {
             current = nil
-            install(ChatModel(store: store, conversationJson: nil))
+            install(ChatModel(newIn: store))
             objectWillChange.send()
         }
         prune()
@@ -146,6 +175,7 @@ final class ChatHub: ObservableObject {
         model.onSettled = { [weak self] in self?.prune() }
         writers[model.conversationId] = model
         current = model
+        ChatConversationFiles.currentId = model.conversationId
         return model
     }
 

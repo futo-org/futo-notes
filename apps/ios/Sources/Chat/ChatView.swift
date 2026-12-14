@@ -6,7 +6,14 @@ struct ChatView: View {
     @EnvironmentObject private var chatHub: ChatHub
 
     var body: some View {
-        ChatScreen(model: chatHub.model(store: store))
+        if let model = chatHub.current {
+            ChatScreen(model: model)
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.background)
+                .task { await chatHub.openLast(store: store) }
+        }
     }
 }
 

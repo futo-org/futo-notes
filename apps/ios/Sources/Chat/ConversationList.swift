@@ -19,7 +19,7 @@ struct ConversationList: View {
                     List {
                         ForEach(entries) { entry in
                             Button {
-                                chatHub.openConversation(id: entry.id, store: store)
+                                Task { await chatHub.openConversation(id: entry.id, store: store) }
                                 dismiss()
                             } label: {
                                 row(entry)
@@ -63,7 +63,7 @@ struct ConversationList: View {
                 guard entries.contains(where: { $0.id == id }) else {
                     throw PuppetVerbRefusal(404, "no saved conversation \(id)")
                 }
-                chatHub.openConversation(id: id, store: store)
+                Task { await chatHub.openConversation(id: id, store: store) }
                 dismiss()
                 return ["id": id]
             },

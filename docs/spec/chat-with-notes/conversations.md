@@ -41,6 +41,10 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
 > other notes keep the new name, and the notice says so.
 - Launch reopens the last conversation (`futo.experimental.chatConversation`). A
   file the core refuses (a newer version, a corrupt file) opens as a new chat.
+  A saved conversation opens off the main thread (settling an interrupted apply
+  reads the vault and can wait behind sync); the chat screen shows a spinner
+  until it is open. One deleted, or wiped by Full reset, while it opened is
+  dropped, not written back.
 - **Conversations** is a sheet listing saved chats, newest first, each with its
   title and last-updated time. Tapping a row opens it. A swipe deletes it. **New
   chat** starts one. **Done** closes the sheet.

@@ -47,24 +47,38 @@ final class ChatModel: ObservableObject {
     /// Whether the model may still write its conversation or the notes.
     var isBusy: Bool { runInFlight || approving || !undoing.isEmpty }
 
-    init(store: NotesStore, conversationJson: String?) {
-        self.store = store
+    /// A new chat. Opening one reads nothing, so it may run on the main actor.
+    convenience init(newIn store: NotesStore) {
         let funnel = ChatEventFunnel()
-        self.funnel = funnel
-        // A saved file the core refuses (a newer version, a corrupt file) opens as a new chat.
         // Only the Rust store can refuse a fresh conversation, and it has no input to refuse.
-        session =
-            (try? store.vault.openChat(conversation: conversationJson, listener: funnel))
-            ?? (try! store.vault.openChat(conversation: nil, listener: funnel))
+        let session = try! store.vault.openChat(conversation: nil, listener: funnel)
+        self.init(store: store, session: session, funnel: funnel)
+    }
+
+    /// A saved conversation, opened off the main actor: one saved mid-apply is settled against
+    /// the vault under the store's lock, which sync may hold for a while. A file the core
+    /// refuses (a newer version, a corrupt file) opens as a new chat. Nothing is saved: the
+    /// caller saves once it keeps the model, so the settled verdict is on disk.
+    static func open(store: NotesStore, conversationJson: String) async -> ChatModel {
+        let vault = store.vault
+        let funnel = ChatEventFunnel()
+        let session = await Task.detached(priority: .userInitiated) {
+            (try? vault.openChat(conversation: conversationJson, listener: funnel))
+                ?? (try! vault.openChat(conversation: nil, listener: funnel))
+        }.value
+        return ChatModel(store: store, session: session, funnel: funnel)
+    }
+
+    private init(store: NotesStore, session: ChatSession, funnel: ChatEventFunnel) {
+        self.store = store
+        self.funnel = funnel
+        self.session = session
         conversationId = session.summary().id
-        ChatConversationFiles.currentId = conversationId
         rows = session.transcript().map { row(for: $0) }
         // A run cut off before this was saved ends on an Interrupted reply in the core's
         // transcript, which carries the Retry.
         phase = session.phase()
         lastContextTokens = session.contextTokens()
-        // Opening may have settled an apply the app did not outlive: keep that verdict on disk.
-        if conversationJson != nil { save() }
         let stream = funnel.stream
         // Strong on purpose: a closed model must still handle the late events of a run the core
         // cannot cancel (an apply), so its undo record is saved. close() ends the stream.
