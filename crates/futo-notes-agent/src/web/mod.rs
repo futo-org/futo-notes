@@ -45,14 +45,53 @@ fn quote_url(url: &str) -> String {
     clip(url, ERROR_URL_CHARS)
 }
 
-/// The form a URL is compared in: parsed, http or https with a host, no fragment.
+/// Ports fetch_page connects to, besides the scheme's default.
+const PORTS: [u16; 3] = [80, 443, 8080];
+
+/// False outside tests; unit tests on mock servers (random ports) allow any port.
+#[cfg(not(test))]
+fn any_port() -> bool {
+    false
+}
+
+#[cfg(test)]
+use tests::any_port;
+
+/// The form a URL is compared in: parsed, http or https with a host, no fragment. None
+/// for a URL fetch_page would refuse whatever its address (`refusal`), so such a URL
+/// never joins the seen-URL list.
 pub(crate) fn normalize(text: &str) -> Option<String> {
     let mut url = Url::parse(text.trim()).ok()?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
         return None;
     }
+    if refusal(&url).is_some() {
+        return None;
+    }
     url.set_fragment(None);
     Some(url.into())
+}
+
+/// Why fetch_page will not open `url` wherever it points: it carries a user name or
+/// password, or names a port other than 80, 443 and 8080.
+fn refusal(url: &Url) -> Option<String> {
+    credentials_refusal(url).or_else(|| port_refusal(url))
+}
+
+fn credentials_refusal(url: &Url) -> Option<String> {
+    (!url.username().is_empty() || url.password().is_some())
+        .then(|| "the URL has a user name or password; fetch_page does not open those".to_owned())
+}
+
+fn port_refusal(url: &Url) -> Option<String> {
+    let port = url.port()?;
+    if PORTS.contains(&port) || any_port() {
+        return None;
+    }
+    Some(format!(
+        "{} uses port {port}; fetch_page opens only ports 80, 443 and 8080",
+        quote_url(url.as_str())
+    ))
 }
 
 /// Every http(s) URL written in `text`, normalized and without repeats, in the order
@@ -116,6 +155,9 @@ pub(crate) fn fetch_request(
     let Some(asked) = args.get("url").and_then(serde_json::Value::as_str) else {
         return Err("url is required".to_owned());
     };
+    if let Some(reason) = Url::parse(asked.trim()).ok().and_then(|url| refusal(&url)) {
+        return Err(reason);
+    }
     let Some(url) = normalize(asked) else {
         return Err(format!("{} is not an http or https URL", quote_url(asked)));
     };

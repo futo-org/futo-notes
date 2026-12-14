@@ -72,13 +72,17 @@ fn refused(host: &str, ip: IpAddr) -> String {
     format!("{host} is a private or local address ({ip}); fetch_page only reaches public addresses")
 }
 
-/// The scheme and, for an IP literal (which skips the resolver), the address.
+/// The scheme, no user name or password, and, for an IP literal (which skips the
+/// resolver), the address.
 fn check_target(url: &Url, allow: Allow) -> Result<(), String> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(format!(
             "{} is not http or https",
             super::quote_url(url.as_str())
         ));
+    }
+    if let Some(refusal) = super::credentials_refusal(url) {
+        return Err(refusal);
     }
     let Some(host) = url.host_str() else {
         return Err(format!("{} has no host", super::quote_url(url.as_str())));
@@ -136,6 +140,14 @@ async fn download(client: &reqwest::Client, url: &Url, allow: Allow) -> Result<D
                 let location = super::quote_url(location);
                 format!("bad redirect to {location}: {error}")
             })?;
+            // The port asked for passed fetch_request; a redirect may keep it.
+            let refusal = match super::credentials_refusal(&current) {
+                None if current.port() != url.port() => super::port_refusal(&current),
+                refusal => refusal,
+            };
+            if let Some(refusal) = refusal {
+                return Err(refusal);
+            }
             continue;
         }
         if !status.is_success() {

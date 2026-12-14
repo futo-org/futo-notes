@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
@@ -14,6 +15,31 @@ mod urls;
 #[path = "../../../tests/common/http.rs"]
 mod http;
 use http::{web_server, Reply};
+
+thread_local! {
+    static STRICT_PORTS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Mock servers listen on random ports, which fetch_page refuses; a test allows any port
+/// unless it holds `StrictPorts`.
+pub(super) fn any_port() -> bool {
+    !STRICT_PORTS.get()
+}
+
+struct StrictPorts;
+
+impl StrictPorts {
+    fn hold() -> Self {
+        STRICT_PORTS.set(true);
+        Self
+    }
+}
+
+impl Drop for StrictPorts {
+    fn drop(&mut self) {
+        STRICT_PORTS.set(false);
+    }
+}
 
 /// The mock server is on 127.0.0.1; every other address follows the real rule.
 fn mock_or_public(ip: IpAddr) -> bool {

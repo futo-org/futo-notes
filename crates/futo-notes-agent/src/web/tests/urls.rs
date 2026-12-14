@@ -86,3 +86,63 @@ fn urls_in_is_linear_on_a_large_sitemap() {
         started.elapsed()
     );
 }
+
+/// A URL with a user name or password, or on a port other than 80, 443 and 8080, never
+/// joins the seen-URL list, is refused by fetch_page, and is refused as a redirect.
+#[tokio::test]
+async fn credentials_and_odd_ports_are_refused_everywhere() {
+    let strict = StrictPorts::hold();
+    for url in [
+        "https://user:hunter2@example.com/",
+        "https://user@example.com/",
+        "https://:hunter2@example.com/",
+        "https://example.com:8443/",
+        "http://example.com:22/",
+    ] {
+        assert_eq!(normalize(url), None, "{url}");
+        assert_eq!(urls_in(&format!("see {url} now")).count(), 0, "{url}");
+    }
+    for url in [
+        "https://example.com:8080/a",
+        "http://example.com:80/",
+        "https://example.com:443/",
+        "http://example.com:443/",
+    ] {
+        assert!(normalize(url).is_some(), "{url}");
+    }
+    let seen = BTreeSet::new();
+    let url = "https://user:hunter2@example.com/";
+    let credentials = fetch_request(&json!({ "url": url }), &seen).err().unwrap();
+    assert!(
+        credentials.contains("user name or password"),
+        "{credentials}"
+    );
+    assert!(!credentials.contains("hunter2"), "{credentials}");
+    let url = "https://example.com:8443/";
+    let port = fetch_request(&json!({ "url": url }), &seen).err().unwrap();
+    assert!(port.contains("port 8443"), "{port}");
+
+    let server = web_server(|target: &str| match target {
+        "/credentials" => Reply::redirect("http://user:hunter2@127.0.0.1:1/x"),
+        "/port" => Reply::redirect("http://127.0.0.1:22/x"),
+        "/same" => Reply::redirect("/arrive"),
+        _ => Reply::new(200, "text/plain", "arrived"),
+    })
+    .await;
+    let base = &server.base_url;
+    let credentials = error_of(&fetch(&format!("{base}/credentials"), 0, mock_or_public).await);
+    assert!(
+        credentials.contains("user name or password"),
+        "{credentials}"
+    );
+    let port = error_of(&fetch(&format!("{base}/port"), 0, mock_or_public).await);
+    assert!(port.contains("port 22"), "{port}");
+    // A redirect may keep the port of the page asked for, which fetch_request checked.
+    let same = fetch(&format!("{base}/same"), 0, mock_or_public).await;
+    assert_eq!(parsed(&same)["text"], "arrived", "{}", same.result);
+    drop(strict);
+    assert_eq!(
+        server.paths(),
+        vec!["/credentials", "/port", "/same", "/arrive"]
+    );
+}
