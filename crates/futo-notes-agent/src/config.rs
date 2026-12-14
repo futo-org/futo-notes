@@ -1,8 +1,5 @@
 pub const DEFAULT_BASE_URL: &str = "https://openrouter.ai/api/v1";
 pub const CALL_LIMIT: u32 = 50;
-/// The SearXNG instance behind web_search (FUTO's, JSON output on). An empty
-/// `AgentConfig::searxng_url` leaves web_search and fetch_page out.
-pub const DEFAULT_SEARXNG_URL: &str = "https://notes-search.futo.org";
 
 #[derive(Clone, PartialEq)]
 pub struct AgentConfig {
@@ -14,8 +11,6 @@ pub struct AgentConfig {
     pub today: String,
     pub base_url: String,
     pub call_limit: u32,
-    /// SearXNG base URL for web_search; empty = no web tools.
-    pub searxng_url: String,
 }
 
 impl AgentConfig {
@@ -27,7 +22,6 @@ impl AgentConfig {
             today,
             base_url: DEFAULT_BASE_URL.to_owned(),
             call_limit: CALL_LIMIT,
-            searxng_url: DEFAULT_SEARXNG_URL.to_owned(),
         }
     }
 }
@@ -42,7 +36,6 @@ impl std::fmt::Debug for AgentConfig {
             .field("today", &self.today)
             .field("base_url", &self.base_url)
             .field("call_limit", &self.call_limit)
-            .field("searxng_url", &self.searxng_url)
             .finish()
     }
 }

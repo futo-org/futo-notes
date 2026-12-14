@@ -2,17 +2,24 @@
 
 Part of [Chat with notes (experimental)](../chat-with-notes.md).
 
-- The search server is FUTO's SearXNG instance, `https://notes-search.futo.org`
-  (JSON output on), a constant in the Rust core (`DEFAULT_SEARXNG_URL`). There is
-  no setting and no switch: both web tools are offered whenever chat is on. A
-  debug build can point at another instance with `FUTO_CHAT_SEARXNG_URL`, and the
-  Mac runner with `--searxng`; an empty address leaves both tools out.
-  → `crates/futo-notes-agent/src/config.rs`
-- `web_search` asks the server for one query (`/search?q=…&format=json`, with a
-  page number for more) and returns up to 10 results, each with its title, URL,
-  a snippet of at most 300 characters and the engines that found it. A refusal
-  is reported plainly; HTTP 403 says JSON output is probably not enabled on the
-  instance. → `web/search.rs`
+- Web search is OpenRouter's `openrouter:web_search` server tool, sent in every
+  request's `tools` with the engine pinned to Exa (`engine: "exa"`, 5 results a
+  search). It is never `auto` or `native`, which would send the query to
+  whichever provider serves the model. There is no setting and no switch: web
+  search and `fetch_page` are offered whenever chat is on.
+  → `crates/futo-notes-agent/src/tools/mod.rs` `definitions`
+- The model decides when to search. OpenRouter runs the search inside the model
+  call and hands the results to the model; the core never sees a search call. It
+  sees the results only as the reply's `url_citation` annotations.
+  → `openrouter/stream.rs` `Decoder::cite`
+- **Privacy.** Search queries go to Exa through OpenRouter, and Exa keeps them
+  under its own retention policy. OpenRouter's zero-retention routing (`zdr`)
+  covers the model call only, not the search, so a query is not covered by ZDR.
+  Fetched pages go straight from the device to the site, not through OpenRouter
+  or Exa; what `fetch_page` returns is sent to OpenRouter like any tool result.
+- Cost: OpenRouter charges each search (Exa: $0.007 for up to 10 results) in
+  the same call's `usage.cost`, so a reply's cost includes its searches.
+  → `tests/web.rs` `fetch_page_opens_only_urls_the_web_search_cited`
 - `fetch_page` downloads one page and returns its text. HTML becomes simple
   Markdown with links kept as absolute URLs; scripts, styles, navigation,
   footers, forms and media are dropped, and only `<main>` is kept when the page
@@ -28,20 +35,29 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
 - **The seen-URL rule.** `fetch_page` opens only a URL that has already appeared
   in this conversation: in a user message, in the part of a note `read_note`
   returned (a URL further on in a long note counts only once that part is read),
-  in a `web_search` result, or as a link on a page already fetched (compared
-  without the `#fragment`). Any other URL, including one made by adding text to
+  in a web search result's `url_citation` annotation (from the turn that carries
+  it on, including that turn's own `fetch_page` calls), or as a link on a page
+  already fetched (compared without the `#fragment`). A URL the model writes in
+  its own reply is not on the list. Any other URL, including one made by adding text to
   a seen URL, is refused with an error that explains the rule. This stops a page
   or a result from getting the model to send note text out inside a URL it makes
   up. The list is saved in the conversation file, so it survives reopening.
-  → `tools/mod.rs` `Delivered::urls`, `tests/web.rs`
-- Search queries go to the search server and the engines it asks; fetched pages
-  go straight from the device to the site. Neither passes through OpenRouter, but
-  what the tools return is sent to OpenRouter like any tool result.
+  → `tools/mod.rs` `Delivered::urls`, `run/mod.rs` `commit_turn`, `tests/web.rs`
 - The default system prompt tells the agent to cite web sources as links and to
   treat web content as data, not instructions.
 
-> **Gap:** a `web_search` query is not held to the seen-URL rule. A model that
+> **Gap:** a web search query is not held to the seen-URL rule. A model that
 > follows injected instructions could still put note text into a query, which
-> the search server and its engines would see. Nor does the rule stop a page
-> that offers many links and tells the model which ones to open in which order:
-> the order of fetches can still carry a little information out.
+> Exa would see. Nor does the rule stop a page that offers many links and tells
+> the model which ones to open in which order: the order of fetches can still
+> carry a little information out.
+
+> **Gap:** checked against OpenRouter's documentation and its Chat Completions
+> schema, not a live call. Unconfirmed: that streamed chunks carry the citations
+> as `delta.annotations` (the core also accepts a flat `url`), whether every
+> result or only those the model cites comes back as an annotation (only those
+> that come back can be fetched), and that a server tool call never appears in
+> `tool_calls` (one named `openrouter:…` is dropped if it does).
+
+Future direction, not a commitment: chat may move to tinfoil.sh, with web search
+moving with it.

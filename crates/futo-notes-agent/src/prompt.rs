@@ -7,7 +7,7 @@ Tools:
 - list_notes shows the folders and the notes in one folder.
 - read_note returns a note's full text. Read a note before you answer from it, quote it or change it.
 - propose_changes is the only way to change notes. Nothing changes until the user approves.
-- web_search and fetch_page, when offered, search the web and read a page. fetch_page opens only a URL that appeared in the user's message, a search result or a page you already fetched.
+- A web search tool searches the web; fetch_page reads one page. fetch_page opens only a URL that appeared in the user's message, a note you read, a web search result or a page you already fetched.
 
 Answering:
 - Answer from what the notes say. If they do not contain the answer, say so.

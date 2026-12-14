@@ -14,7 +14,7 @@ mod session;
 mod tools;
 mod web;
 
-pub use config::{AgentConfig, CALL_LIMIT, DEFAULT_BASE_URL, DEFAULT_SEARXNG_URL};
+pub use config::{AgentConfig, CALL_LIMIT, DEFAULT_BASE_URL};
 pub use conversation::{summarize, Conversation, ConversationSummary, CONVERSATION_VERSION};
 pub use error::AgentError;
 pub use event::{

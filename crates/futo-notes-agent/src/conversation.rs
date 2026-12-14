@@ -35,7 +35,7 @@ pub struct Conversation {
     pub(crate) last_context_tokens: Option<u64>,
     pub(crate) next_proposal: u32,
     /// The URLs fetch_page may open: those in user messages, delivered read_note parts,
-    /// web_search results and links on fetched pages, normalized (`web::normalize`). Absent in older files.
+    /// web search citations and links on fetched pages, normalized (`web::normalize`). Absent in older files.
     #[serde(default)]
     pub(crate) seen_urls: BTreeSet<String>,
 }

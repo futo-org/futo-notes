@@ -1,40 +1,19 @@
-//! The web tools' step of a run: web_search and fetch_page.
+//! fetch_page's step of a run. Web search runs on OpenRouter's side, not here.
 use std::sync::Arc;
 
 use tokio::sync::watch;
 
-use super::{cancellable, client, Outcome};
+use super::{cancellable, Outcome};
 use crate::session::Inner;
-use crate::{tools, web};
+use crate::web;
 
-/// web_search or fetch_page. Refused when no search server is set, as the tools were not
-/// offered then (a conversation from a build that had them).
-pub(super) async fn web_tool(
+pub(super) async fn fetch_page(
     inner: &Arc<Inner>,
     cancel: &mut watch::Receiver<bool>,
-    name: &str,
     arguments: &str,
 ) -> Option<Outcome> {
     let done = |outcome: web::WebOutcome| Some(Outcome::Web(outcome.result, outcome.urls));
     let args: serde_json::Value = serde_json::from_str(arguments).unwrap_or_default();
-    let base = {
-        let st = inner.lock();
-        st.config
-            .as_ref()
-            .map(|config| config.searxng_url.trim().to_owned())
-    }
-    .unwrap_or_default();
-    if base.is_empty() {
-        return done(web::WebOutcome::error(format!("{name} is not available")));
-    }
-    if name == tools::WEB_SEARCH {
-        let client = match client(inner) {
-            Ok(client) => client,
-            Err(failure) => return done(web::WebOutcome::error(failure.detail)),
-        };
-        let outcome = cancellable(cancel, web::search(&client, &base, &args)).await?;
-        return done(outcome);
-    }
     let request = web::fetch_request(&args, &inner.lock().conv.seen_urls);
     let request = match request {
         Ok(request) => request,

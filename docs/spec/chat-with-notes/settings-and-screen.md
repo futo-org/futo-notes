@@ -62,8 +62,8 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   `search_notes` (keyword, not semantic), `list_notes` (folders, and the notes in
   one folder, newest first), `read_note` (full text by id, in parts when long) and
   `propose_changes` (the only write tool). → `crates/futo-notes-agent`
-- Two web tools, `web_search` and `fetch_page`, are added whenever a search
-  server is set (see [Web search and pages](web-search.md)).
+- Two web tools are always offered: OpenRouter's web search (Exa) and
+  `fetch_page` (see [Web search and pages](web-search.md)).
 - Every request asks for zero data retention (`zdr`, `data_collection: deny`,
   `require_parameters`) and is never retried without it. Before a model call the
   core reads OpenRouter's zero-retention endpoint list (kept ten minutes) and

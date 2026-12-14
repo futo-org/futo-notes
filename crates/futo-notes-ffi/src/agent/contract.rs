@@ -311,11 +311,6 @@ impl From<ChatConfig> for agent::AgentConfig {
         // Debug builds only: point a simulator run at a local stand-in; never read in release.
         #[cfg(debug_assertions)]
         super::stand_in::stand_in(&mut out, std::env::var("FUTO_CHAT_BASE_URL").ok());
-        // Debug builds only: a SearXNG instance for web_search while the default is empty.
-        #[cfg(debug_assertions)]
-        if let Ok(url) = std::env::var("FUTO_CHAT_SEARXNG_URL") {
-            out.searxng_url = url;
-        }
         out
     }
 }

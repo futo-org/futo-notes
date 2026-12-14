@@ -40,7 +40,7 @@ struct Batch {
 
 enum Outcome {
     Text(String, Option<tools::Delivered>),
-    /// A web tool's result and the URLs it showed the model.
+    /// fetch_page's result and the URLs it showed the model.
     Web(String, Vec<String>),
     Proposal(Proposal),
 }
@@ -102,14 +102,7 @@ async fn model_call(inner: &Arc<Inner>, cancel: &mut watch::Receiver<bool>) -> F
         Err(failure) => return fail(&mut inner.lock(), None, failure),
     };
     let system = prompt::system_message(config.system_prompt.as_deref(), &config.today, &folders);
-    let web = !config.searxng_url.trim().is_empty();
-    let body = request::chat_body(
-        &config,
-        &routing,
-        &system,
-        &history,
-        &tools::definitions(web),
-    );
+    let body = request::chat_body(&config, &routing, &system, &history, &tools::definitions());
     let reply = {
         let mut st = inner.lock();
         st.conv.model = Some(config.model.clone());
@@ -267,9 +260,7 @@ async fn call_tool(
             let outcome = blocking(cancel, read).await?;
             Some(Outcome::Text(outcome.result, outcome.seen))
         }
-        tools::WEB_SEARCH | tools::FETCH_PAGE => {
-            web_tools::web_tool(inner, cancel, &name, &arguments).await
-        }
+        tools::FETCH_PAGE => web_tools::fetch_page(inner, cancel, &arguments).await,
         tools::PROPOSE if proposal_pending => Some(Outcome::Text(NOT_SHOWN.to_owned(), None)),
         tools::PROPOSE => {
             let (seen, number) = {
@@ -410,6 +401,8 @@ fn commit_turn(st: &mut State, reply: usize, turn: ModelTurn) -> Vec<ToolCall> {
         *usage = Some(turn.usage.clone());
         *end = ReplyEnd::Complete;
     }
+    // The web search's citations: fetch_page may open these, in this turn's batch too.
+    st.conv.seen_urls.extend(turn.cited_urls);
     st.conv.last_context_tokens = Some(turn.usage.prompt_tokens + turn.usage.completion_tokens);
     st.conv.calls_this_run += 1;
     st.emit(AgentEvent::Usage(turn.usage));

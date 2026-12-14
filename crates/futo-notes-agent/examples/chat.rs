@@ -1,10 +1,8 @@
 //! The Mac command-line runner (dev tool): chat with a scratch folder of notes.
 //!
-//! `cargo run -p futo-notes-agent --example chat -- --notes <dir> [--model <id>] [--conversation <file.json>] [--searxng <url>]`
+//! `cargo run -p futo-notes-agent --example chat -- --notes <dir> [--model <id>] [--conversation <file.json>]`
 //! The key is read from `OPENROUTER_API_KEY`. The real vault is refused, for notes and for
 //! conversation files (`--conversation`, `/save <file.json>`), which are saved atomically.
-//! `--searxng` (or `FUTO_CHAT_SEARXNG_URL`) turns on web_search and fetch_page against that
-//! SearXNG instance.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use std::io::Write;
@@ -244,14 +242,11 @@ struct Args {
     notes: PathBuf,
     model: String,
     conversation: Option<PathBuf>,
-    searxng: Option<String>,
 }
 
 fn parse_args() -> Args {
-    let usage =
-        "usage: chat --notes <dir> [--model <id>] [--conversation <file.json>] [--searxng <url>]";
+    let usage = "usage: chat --notes <dir> [--model <id>] [--conversation <file.json>]";
     let (mut notes, mut model, mut conversation) = (None, String::new(), None);
-    let mut searxng = std::env::var("FUTO_CHAT_SEARXNG_URL").ok();
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
         let value = args.next().unwrap_or_else(|| die(2, usage));
@@ -259,7 +254,6 @@ fn parse_args() -> Args {
             "--notes" => notes = Some(PathBuf::from(value)),
             "--model" => model = value,
             "--conversation" => conversation = Some(PathBuf::from(value)),
-            "--searxng" => searxng = Some(value),
             _ => die(2, usage),
         }
     }
@@ -267,7 +261,6 @@ fn parse_args() -> Args {
         notes: notes.unwrap_or_else(|| die(2, usage)),
         model,
         conversation,
-        searxng,
     }
 }
 
@@ -344,12 +337,6 @@ async fn main() {
     });
     let session = AgentSession::open(store, conversation, printer, Handle::current());
     let mut config = AgentConfig::new(key, args.model, today_text(now_seconds()));
-    if let Some(url) = args.searxng {
-        config.searxng_url = url;
-    }
-    if !config.searxng_url.is_empty() {
-        say!("Web tools on: SearXNG at {}", config.searxng_url);
-    }
     session.set_config(config.clone());
     say!("Notes: {}. Type a message, or /quit.", notes.display());
 

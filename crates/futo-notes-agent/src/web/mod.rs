@@ -1,10 +1,11 @@
-//! web_search (a SearXNG instance) and fetch_page, and the rule that keeps fetch_page to
-//! URLs this conversation has already seen.
+//! fetch_page, and the rule that keeps it to URLs this conversation has already seen.
+//! Web search itself is OpenRouter's server tool (`tools::WEB_SEARCH_TOOL`); its results
+//! reach the core only as the reply's `url_citation` annotations.
 //!
 //! A page or a search result can tell the model to put the user's notes into a URL and
 //! fetch it. fetch_page therefore takes only a URL that appeared in a user message, in
-//! the part of a note read_note delivered, in a web_search result or as a link on a page
-//! already fetched; the conversation keeps that list (`Conversation::seen_urls`).
+//! the part of a note read_note delivered, in a web search citation or as a link on a
+//! page already fetched; the conversation keeps that list (`Conversation::seen_urls`).
 use std::collections::BTreeSet;
 
 use reqwest::Url;
@@ -12,13 +13,11 @@ use reqwest::Url;
 mod address;
 mod fetch;
 mod html;
-mod search;
 
 pub(crate) use address::is_public;
 pub(crate) use fetch::{fetch_client, fetch_page, FetchRequest};
-pub(crate) use search::search;
 
-/// What a web tool returns: the JSON result, and the URLs it showed the model.
+/// What fetch_page returns: the JSON result, and the URLs it showed the model.
 pub(crate) struct WebOutcome {
     pub result: String,
     pub urls: Vec<String>,
@@ -105,7 +104,7 @@ pub(crate) fn fetch_request(
     };
     if !seen.contains(&url) {
         return Err(format!(
-            "{asked} has not appeared in this conversation. fetch_page only opens a URL exactly as it appeared in a user message, a note you read, a web_search result or a link on a page already fetched. Do not build or change URLs; search for the page instead."
+            "{asked} has not appeared in this conversation. fetch_page only opens a URL exactly as it appeared in a user message, a note you read, a web search result or a link on a page already fetched. Do not build or change URLs; search for the page instead."
         ));
     }
     let offset = args

@@ -12,7 +12,7 @@ use super::{html, WebOutcome};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-pub(super) const MAX_BYTES: usize = 2 * 1024 * 1024;
+const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 3;
 const PART_CHARS: usize = 12_000;
 const RESULT_CAP: usize = 15_500;
@@ -168,7 +168,7 @@ fn kind_of(content_type: &str) -> Result<Kind, String> {
 }
 
 /// The body, stopping at `cap` bytes; true when it stopped early.
-pub(super) async fn read_capped(
+async fn read_capped(
     mut response: reqwest::Response,
     cap: usize,
 ) -> Result<(Vec<u8>, bool), String> {
@@ -187,7 +187,7 @@ pub(super) async fn read_capped(
 
 /// A reqwest error with its causes, which hold the useful part (a refused address,
 /// a timeout, a TLS failure).
-pub(super) fn describe(error: &reqwest::Error) -> String {
+fn describe(error: &reqwest::Error) -> String {
     let mut text = if error.is_timeout() {
         "timed out".to_owned()
     } else {
