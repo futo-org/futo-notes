@@ -61,11 +61,19 @@ enum ChatConversationFiles {
         if currentId == id { currentId = nil }
     }
 
-    /// Full reset: every conversation goes, and the open one is forgotten.
-    static func clearAll() {
-        try? FileManager.default.removeItem(at: directory())
+    /// Full reset: every conversation goes, and the open one is forgotten. Throws when the
+    /// directory is still there afterwards.
+    static func clearAll() throws {
+        let directory = directory()
+        var failure: Error?
+        do {
+            try FileManager.default.removeItem(at: directory)
+        } catch {
+            if FileManager.default.fileExists(atPath: directory.path) { failure = error }
+        }
         currentId = nil
         NotificationCenter.default.post(name: .chatConversationsCleared, object: nil)
+        if let failure { throw failure }
     }
 
     /// Every readable conversation, newest first. Reads files, so call it off the main thread.

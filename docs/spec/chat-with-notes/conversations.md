@@ -64,8 +64,11 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   nothing is wiped). An approve or undo that was waiting for editors is refused
   if a reset began meanwhile. Each conversation is saved as it is closed. Then
   the vault is reset, and every conversation, the saved key and any dictation
-  audio are deleted; a vault reset that fails leaves every conversation as
-  saved. If the Keychain refuses to delete the key the reset reports failure.
+  audio are deleted, and every chat preference (the switch, the model, the
+  custom system prompt, the recent models, the last conversation) is cleared; a
+  vault reset that fails leaves every conversation as saved. If a conversation
+  file or recording cannot be deleted, or the Keychain refuses to delete the
+  key, the rest is still cleared and the reset reports failure.
 
 ## Backgrounding
 

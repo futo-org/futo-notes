@@ -1,3 +1,5 @@
+import Foundation
+
 /// Full reset could not stop chat's work on the notes in time, so it wiped nothing.
 struct ChatStillApplyingError: Error {}
 
@@ -8,7 +10,7 @@ func performFullReset(
     disconnectSync: () async -> Void,
     resetStore: () async throws -> Void,
     clearLicense: () -> Void,
-    clearChat: () throws -> Void = clearChatData,
+    clearChat: @MainActor () throws -> Void = { try clearChatData() },
     resetIcon: () async -> Void = {}
 ) async throws {
     // Chat first: no new apply or undo is admitted, and the ones already writing notes finish,
@@ -32,11 +34,26 @@ func performFullReset(
     await resetIcon()
 }
 
-/// Every piece of chat data outside the vault. Compiled into every build: an App Store
-/// install can inherit a TestFlight install's chats and key.
+/// Dictation recordings Full reset could not delete.
+struct ChatAudioNotClearedError: Error {
+    let files: [URL]
+}
+
+/// Every piece of chat data outside the vault: conversations, dictation audio, the key and the
+/// chat preferences. Compiled into every build: an App Store install can inherit a TestFlight
+/// install's chats and key. Every step runs; the first failure is thrown after them all.
 @MainActor
-func clearChatData() throws {
-    ChatConversationFiles.clearAll()
-    ChatDictationFiles.sweepLeftovers()
-    try ChatKeychain.clear()
+func clearChatData(
+    conversations: () throws -> Void = ChatConversationFiles.clearAll,
+    dictation: () -> [URL] = { ChatDictationFiles.sweepLeftovers() },
+    key: () throws -> Void = ChatKeychain.clear,
+    preferences: () -> Void = ChatSettings.clearAll
+) throws {
+    var failure: Error?
+    do { try conversations() } catch { failure = failure ?? error }
+    let audio = dictation()
+    if !audio.isEmpty { failure = failure ?? ChatAudioNotClearedError(files: audio) }
+    do { try key() } catch { failure = failure ?? error }
+    preferences()
+    if let failure { throw failure }
 }

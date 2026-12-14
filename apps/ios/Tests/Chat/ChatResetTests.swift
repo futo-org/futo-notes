@@ -55,6 +55,50 @@ struct ChatResetTests {
         #expect(events == ["retire", "closed", "disconnected", "reset", "license", "chat"])
     }
 
+    @Test("chat cleanup runs every step and reports audio it could not delete")
+    func chatCleanupReportsLeftoverAudio() {
+        var steps: [String] = []
+        let leftover = URL(fileURLWithPath: "/tmp/chat-dictation-left.caf")
+        do {
+            try clearChatData(
+                conversations: { steps.append("conversations") },
+                dictation: {
+                    steps.append("audio")
+                    return [leftover]
+                },
+                key: { steps.append("key") },
+                preferences: { steps.append("preferences") }
+            )
+            Issue.record("audio that was not deleted was reported as cleared")
+        } catch let error as ChatAudioNotClearedError {
+            #expect(error.files == [leftover])
+        } catch {
+            Issue.record("unexpected \(error)")
+        }
+        #expect(steps == ["conversations", "audio", "key", "preferences"])
+    }
+
+    @Test("Full reset clears the chat preferences, the custom prompt included")
+    func chatPreferencesAreCleared() {
+        let defaults = UserDefaults.standard
+        let keys = [ChatSettings.systemPromptKey, ChatSettings.modelKey, ChatSettings.enabledKey]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        ChatSettings.saveSystemPrompt("my private prompt")
+        ChatSettings.model = "some/model"
+        defaults.set(true, forKey: ChatSettings.enabledKey)
+
+        ChatSettings.clearAll()
+
+        // The app's own stored preferences; a simulator may also carry values in another
+        // domain (launch arguments, the global domain) that no app can remove.
+        let stored = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
+        for key in keys {
+            #expect(stored[key] == nil, "\(key) is still stored")
+        }
+        #expect(ChatSettings.systemPrompt == nil)
+    }
+
     @Test("an idle hub retires at once, and chat admits changes again afterwards")
     func idleHubRetires() async {
         let hub = ChatHub()
