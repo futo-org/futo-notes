@@ -19,17 +19,20 @@ impl LocalNoteStore {
         old_id: &str,
         wanted_id: &str,
     ) -> Result<MutationResult, String> {
-        self.rename_raw_with(old_id, wanted_id, true)
+        self.rename_raw_with(old_id, wanted_id, true, &mut None)
             .map(|(mutation, _)| mutation)
     }
 
     /// `rename_raw`, with the backlink rewrite optional, and each note it
-    /// rewrote with its text either side.
+    /// rewrote with its text either side. `own` is set, once the rewrite is
+    /// planned and before anything moves, to the moved note's own text with
+    /// its link to itself rewritten, when it has one.
     pub(crate) fn rename_raw_with(
         &self,
         old_id: &str,
         wanted_id: &str,
         relink: bool,
+        own: &mut Option<String>,
     ) -> Result<(MutationResult, Vec<RelinkedNote>), String> {
         if old_id == wanted_id {
             let upserted = vault::metadata(&self.root, old_id).into_iter().collect();
@@ -49,6 +52,7 @@ impl LocalNoteStore {
         let final_id = paths::unique_note_id(&self.root, wanted_id, Some(old_id))?;
         let mappings = vec![(old_id.to_owned(), final_id.clone())];
         let relinks = plan_relinks(&self.root, &mappings, true, relink)?;
+        own.clone_from(&relinks.rewritten.get(&final_id).cloned());
         let mut changes = rename_changes(&mappings);
         changes.extend(
             relinks

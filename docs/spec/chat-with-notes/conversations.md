@@ -17,7 +17,11 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   chat screen still being open. If the first save fails (a full disk, a deleted
   conversation), no note changes: a failure row gives the reason and the card
   still waits for Approve or Reject. If a later one fails, the apply stops there:
-  "Applied 1 of 3 — failed: …" with the reason, and what landed keeps Undo.
+  "Applied 1 of 3 — failed: …" with the reason, and what landed keeps Undo; a
+  failure after the last operation reads "Applied 3 of 3 — failed: …" and the
+  run ends. Any other save of the conversation while it applies (going to the
+  background, closing it) carries the count too, and is written in turn with the
+  apply's own saves, so it never replaces a newer count.
   → `ChatEventFunnel.swift`
 - Reopening a conversation saved while a proposal was applying (the app was
   killed or crashed mid-apply) checks each operation against the vault by exact

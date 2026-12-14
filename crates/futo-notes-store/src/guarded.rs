@@ -4,6 +4,7 @@
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
 use futo_notes_model::split_id;
 
+use crate::batch_relinks::Rewritten;
 use crate::{note_filename, paths, LocalNoteStore, MutationResult};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +47,14 @@ pub struct ConsistentRead {
     pub texts: Vec<Result<Option<String>, String>>,
 }
 
+/// See `LocalNoteStore::apply_guarded_with`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuardedBatch {
+    pub results: Vec<GuardedResult>,
+    /// The progress callback's error, if it failed: the batch stopped there.
+    pub checkpoint_failure: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OnRefusal {
     Stop,
@@ -73,83 +82,6 @@ pub enum GuardedResult {
     NotAttempted,
 }
 
-/// Notes this batch's renames relinked: by id now, the text before the batch and the text
-/// now. A later change that expects a relinked note's text from before the batch expects the
-/// relinked text instead, so renaming two notes where one links the other lands both.
-#[derive(Default)]
-struct Rewritten(std::collections::HashMap<String, (String, String)>);
-
-impl Rewritten {
-    /// `change` with an `expected` text carried through this batch's relinks.
-    fn carry(&self, change: &GuardedChange) -> GuardedChange {
-        let carried = |id: &str, expected: &str| match self.0.get(id) {
-            Some((before, now)) if before == expected => now.clone(),
-            _ => expected.to_owned(),
-        };
-        match change.clone() {
-            GuardedChange::Replace {
-                id,
-                expected,
-                content,
-            } => GuardedChange::Replace {
-                expected: carried(&id, &expected),
-                id,
-                content,
-            },
-            GuardedChange::Delete { id, expected } => GuardedChange::Delete {
-                expected: carried(&id, &expected),
-                id,
-            },
-            GuardedChange::Rename {
-                from,
-                to,
-                expected,
-                relink,
-            } => GuardedChange::Rename {
-                expected: expected.map(|text| carried(&from, &text)),
-                from,
-                to,
-                relink,
-            },
-            create @ GuardedChange::Create { .. } => create,
-        }
-    }
-
-    fn record(&mut self, change: &GuardedChange, result: &GuardedResult) {
-        let GuardedResult::Applied {
-            mutation, relinked, ..
-        } = result
-        else {
-            return;
-        };
-        match change {
-            GuardedChange::Rename { from, to, .. } => {
-                // The note moved: what this batch did to it moves with it.
-                if let Some(entry) = self.0.remove(from) {
-                    let final_id = mutation.final_id.clone().unwrap_or_else(|| to.clone());
-                    self.0.insert(final_id, entry);
-                }
-                for note in relinked {
-                    let entry = self
-                        .0
-                        .entry(note.id.clone())
-                        .or_insert_with(|| (note.before.clone(), note.before.clone()));
-                    if entry.1 == note.before {
-                        entry.1 = note.after.clone();
-                    } else {
-                        *entry = (note.before.clone(), note.after.clone());
-                    }
-                }
-            }
-            GuardedChange::Create { id, .. }
-            | GuardedChange::Replace { id, .. }
-            | GuardedChange::Delete { id, .. } => {
-                self.0.remove(id);
-            }
-        }
-    }
-}
-
 impl LocalNoteStore {
     /// Apply `changes` in order as one workflow: the store gate and the vault
     /// mutation guard are held for the whole batch, and every precondition is
@@ -162,54 +94,56 @@ impl LocalNoteStore {
         on_refusal: OnRefusal,
     ) -> Result<Vec<GuardedResult>, String> {
         self.apply_guarded_with(changes, on_refusal, &mut |_| Ok(()))
+            .map(|batch| batch.results)
     }
 
     /// `apply_guarded`, calling `landed(n)` after each applied change, still under the
     /// gate, with `n` the number of changes applied so far: the caller records progress
-    /// there. It must not call into this store. Err from it stops the batch: the next
-    /// change is Failed with that reason and the rest are not attempted.
+    /// there. It must not call into this store. Err from it stops the batch (the rest are
+    /// not attempted) and is returned as `checkpoint_failure`, after the last change too.
     pub fn apply_guarded_with(
         &self,
         changes: &[GuardedChange],
         on_refusal: OnRefusal,
         landed: &mut dyn FnMut(usize) -> Result<(), String>,
-    ) -> Result<Vec<GuardedResult>, String> {
+    ) -> Result<GuardedBatch, String> {
         let _gate = self.lock_gate()?;
         let _vault_mutation = vault_mutation_guard()?;
         let mut results = Vec::with_capacity(changes.len());
-        let mut stopped: Option<Option<String>> = None;
+        let mut stopped = false;
+        let mut checkpoint_failure = None;
         let mut rewritten = Rewritten::default();
         let mut applied = 0;
         for change in changes {
-            match stopped.as_mut() {
-                Some(Some(reason)) => {
-                    let reason = std::mem::take(reason);
-                    results.push(GuardedResult::Failed { reason });
-                    stopped = Some(None);
-                    continue;
-                }
-                Some(None) => {
-                    results.push(GuardedResult::NotAttempted);
-                    continue;
-                }
-                None => {}
+            if stopped {
+                results.push(GuardedResult::NotAttempted);
+                continue;
             }
-            let change = rewritten.carry(change);
-            let result = self
-                .apply_one_locked(&change)
-                .unwrap_or_else(|reason| GuardedResult::Failed { reason });
-            rewritten.record(&change, &result);
+            let result = match rewritten.carry(change) {
+                Ok(change) => {
+                    let result = self
+                        .apply_one_locked(&change)
+                        .unwrap_or_else(|reason| GuardedResult::Failed { reason });
+                    rewritten.record(&change, &result);
+                    result
+                }
+                Err(reason) => GuardedResult::Refused { reason },
+            };
             if matches!(result, GuardedResult::Applied { .. }) {
                 applied += 1;
                 if let Err(reason) = landed(applied) {
-                    stopped = Some(Some(reason));
+                    checkpoint_failure = Some(reason);
+                    stopped = true;
                 }
             } else if on_refusal == OnRefusal::Stop {
-                stopped = Some(None);
+                stopped = true;
             }
             results.push(result);
         }
-        Ok(results)
+        Ok(GuardedBatch {
+            results,
+            checkpoint_failure,
+        })
     }
 
     /// Every note id, and the text of each of `ids` (Ok(None) when missing, Err when it
@@ -386,7 +320,8 @@ impl LocalNoteStore {
         if let Err(reason) = paths::validate_note_folder(&self.root, &split_id(to).0) {
             return refuse(reason);
         }
-        let (mutation, relinked) = match engine(self.rename_raw_with(from, to, relink)) {
+        let mut own = None;
+        let (mutation, relinked) = match engine(self.rename_raw_with(from, to, relink, &mut own)) {
             Ok(done) => done,
             // An error after the move (an unproven directory sync, a refused
             // stamp) still moved the note; its backlinks were not rewritten. Its
@@ -414,12 +349,19 @@ impl LocalNoteStore {
             }
             Err(reason) => return Err(reason),
         };
+        // The text the move left: the source's, with its link to itself rewritten when the
+        // planner rewrote it. Bytes a writer outside the store put there since are not the
+        // rename's, so undo, which expects this text, refuses to restore over them.
+        let written = own.unwrap_or_else(|| current.clone());
         let final_id = mutation.final_id.clone().unwrap_or_else(|| to.to_owned());
-        let after = self.read_existing(&final_id)?;
+        let after = match self.read_existing(&final_id) {
+            Ok(Some(now)) if now == current => now,
+            _ => written,
+        };
         Ok(GuardedResult::Applied {
             mutation,
             prior: Some(current),
-            after,
+            after: Some(after),
             relinked,
         })
     }
@@ -451,11 +393,30 @@ pub(crate) fn fail_after_landing() {
     FAIL_AFTER_LANDING.with(|fail| fail.set(true));
 }
 
-/// An engine call's result, passed through (tests can inject an error after landing).
+#[cfg(test)]
+thread_local! {
+    static AFTER_LANDING: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The next engine call on this thread that succeeds runs `write` right after, as a writer
+/// outside the store landing just after the change would.
+#[cfg(test)]
+pub(crate) fn after_landing(write: Box<dyn FnOnce()>) {
+    AFTER_LANDING.with(|hook| *hook.borrow_mut() = Some(write));
+}
+
+/// An engine call's result, passed through (tests can inject an error or an outside write
+/// after landing).
 fn engine<T>(result: Result<T, String>) -> Result<T, String> {
     #[cfg(test)]
-    if result.is_ok() && FAIL_AFTER_LANDING.with(|fail| fail.replace(false)) {
-        return Err("injected failure after landing".to_owned());
+    if result.is_ok() {
+        if let Some(write) = AFTER_LANDING.with(|hook| hook.borrow_mut().take()) {
+            write();
+        }
+        if FAIL_AFTER_LANDING.with(|fail| fail.replace(false)) {
+            return Err("injected failure after landing".to_owned());
+        }
     }
     result
 }

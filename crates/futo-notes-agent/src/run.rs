@@ -278,35 +278,36 @@ async fn apply(inner: &Arc<Inner>) -> Flow {
             None => return fail(&mut st, None, other("no proposal is waiting for approval")),
         }
     };
-    let (store, listener) = (inner.store.clone(), inner.listener.clone());
+    let (store, listener, task_inner) =
+        (inner.store.clone(), inner.listener.clone(), inner.clone());
     let task = tokio::task::spawn_blocking(move || {
         let mut snapshot = snapshot;
         let id = proposal.id.clone();
         // Durable before the first change lands and after each one: a kill mid-apply
         // reopens from the last, which says how many operations had landed. No note
         // changes unless the first was written; a later failed save stops the apply.
+        // The count is set where `export` reads it before each save is written, so a
+        // shell save of the live conversation carries it too (see `Inner::landed`).
         let mut save = |landed: usize| {
+            task_inner.set_landed(Some((id.clone(), landed as u32)));
             if let Some(record) = snapshot.record_mut(&id) {
                 record.landed = Some(landed as u32);
             }
             listener.save_before_apply(snapshot.id.clone(), snapshot.to_json())
         };
-        save(0)?;
-        let mut progress = |landed: usize| {
-            save(landed).map_err(|reason| {
-                format!("the conversation could not be saved, so applying stopped: {reason}")
-            })
-        };
-        Ok::<_, String>((
-            id.clone(),
-            proposal::apply(&store, &proposal, &mut progress),
-        ))
+        if let Err(reason) = save(0) {
+            task_inner.set_landed(None);
+            return Err(reason);
+        }
+        Ok::<_, String>((id.clone(), proposal::apply(&store, &proposal, &mut save)))
     });
     let saved = match task.await {
         Ok(done) => done,
         Err(error) => std::panic::resume_unwind(error.into_panic()),
     };
     let mut st = inner.lock();
+    // The outcome is recorded under this lock: from here `export` reads it, not the count.
+    inner.set_landed(None);
     let (id, applied) = match saved {
         Ok(done) => done,
         Err(reason) => {

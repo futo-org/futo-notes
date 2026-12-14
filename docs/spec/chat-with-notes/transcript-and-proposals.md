@@ -51,7 +51,11 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   otherwise. A rename or move is refused at apply time if the note changed since
   it was proposed, like an edit or a delete. Links an earlier rename in the same
   proposal rewrote in it are the proposal's own change, not a change since:
-  renaming or moving two notes where one links the other applies both.
+  renaming or moving two notes where one links the other applies both. A note
+  whose text before the apply was not the proposed text is refused even if that
+  rewrite makes it match. Undo of a rename expects the text the move wrote (its
+  own link to itself rewritten), not whatever a writer outside the app put there
+  just after, so it never restores over such an edit.
 - A create is made at exactly the proposed name, or refused if that name was
   taken meanwhile; it never becomes "title-2".
 - A pending card has **Approve all**, **Reject** and **Dismiss**. Reject reveals

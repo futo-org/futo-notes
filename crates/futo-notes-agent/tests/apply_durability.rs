@@ -189,3 +189,85 @@ async fn a_failed_progress_save_stops_the_apply_after_what_landed() {
     })
     .await;
 }
+
+fn applied_event(recorder: &Recorder) -> (u32, u32, Option<String>) {
+    recorder
+        .all()
+        .into_iter()
+        .find_map(|e| match e {
+            AgentEvent::ProposalApplied {
+                applied,
+                total,
+                failure,
+                ..
+            } => Some((applied, total, failure)),
+            _ => None,
+        })
+        .expect("ProposalApplied")
+}
+
+fn landed_in(json: &str) -> Option<u64> {
+    let value: Value = serde_json::from_str(json).unwrap();
+    value["proposals"][0]["landed"].as_u64()
+}
+
+// Codex round 3 blocker 2: the save after the last operation fails. The apply reports it
+// rather than finishing as if the progress were safe, and the run ends there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_save_after_the_last_operation_is_reported() {
+    within_20s(async {
+        let (dir, store) = vault(&[("Old", "bye")]);
+        let stand = stand(vec![
+            proposal_script("call_1", json!([{"op": "delete", "id": "Old"}])),
+            text_reply(&["Done."]),
+        ])
+        .await;
+        let recorder = Arc::new(Recorder::default());
+        let session = session(store, &stand, recorder.clone());
+        session.send("tidy up".into()).unwrap();
+        recorder.wait_for(is_proposal).await;
+        *recorder.saves_left.lock().unwrap() = Some(1);
+        session.approve().unwrap();
+        recorder.wait_for(is_finished).await;
+
+        let (applied, total, failure) = applied_event(&recorder);
+        assert_eq!((applied, total), (1, 1));
+        let failure = failure.expect("the failed save is reported");
+        assert!(failure.contains("no space left"), "{failure}");
+        assert!(note_on_disk(dir.path(), "Old").is_none());
+        // The run stopped: the model was not called again.
+        assert!(!session.export().contains("Done."));
+    })
+    .await;
+}
+
+// Codex round 3 blocker 1: a shell saving the live conversation while a proposal applies
+// (backgrounding, closing) keeps the count the apply's own last save recorded.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_export_during_the_apply_carries_the_operations_landed() {
+    within_20s(async {
+        let (_dir, store) = vault(&[("Draft", "one two"), ("Old", "bye")]);
+        let stand = stand(vec![
+            tool_call("call_1", "read_note", &["{\"id\":\"Draft\"}"]),
+            proposal_script("call_2", draft_old_operations()),
+            text_reply(&["Done."]),
+        ])
+        .await;
+        let recorder = Arc::new(Recorder::default());
+        let session = session(store, &stand, recorder.clone());
+        session.send("tidy up".into()).unwrap();
+        recorder.wait_for(is_proposal).await;
+        recorder.save_delay_ms.store(300, Ordering::SeqCst);
+        session.approve().unwrap();
+        // The save after the first operation has been written; the second is under way.
+        while recorder.saved().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let exported = session.export();
+        assert_eq!(session.phase(), Phase::Applying);
+        assert!(landed_in(&exported).is_some_and(|n| n >= 1), "{exported}");
+        recorder.wait_for(is_finished).await;
+        assert_eq!(landed_in(&session.export()), None);
+    })
+    .await;
+}

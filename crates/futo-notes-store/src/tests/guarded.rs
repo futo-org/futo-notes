@@ -178,3 +178,104 @@ fn a_batch_carries_its_own_backlink_rewrites_into_later_guards() {
         "{results:?}"
     );
 }
+
+// Codex round 3 major: a note the batch relinked whose text before the batch was not what
+// the caller recorded is refused, even when the relink happens to produce the recorded text.
+#[test]
+fn a_relinked_note_whose_recorded_text_never_matched_is_refused() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.create("", "A", "aye").unwrap();
+    // Proposed while B said [[A2]]; changed to [[A]] before the apply.
+    store.create("", "B", "see [[A]]").unwrap();
+    let rename = |from: &str, to: &str, expected: &str| GuardedChange::Rename {
+        from: from.into(),
+        to: to.into(),
+        expected: Some(expected.into()),
+        relink: true,
+    };
+
+    let results = store
+        .apply_guarded(
+            &[rename("A", "A2", "aye"), rename("B", "B2", "see [[A2]]")],
+            OnRefusal::Stop,
+        )
+        .unwrap();
+    assert!(
+        matches!(&results[0], GuardedResult::Applied { .. }),
+        "{results:?}"
+    );
+    assert!(
+        matches!(&results[1], GuardedResult::Refused { reason } if reason.contains("changed")),
+        "{results:?}"
+    );
+    assert!(root.0.join("B.md").exists());
+}
+
+// Codex round 3 blocker 3: an outside writer changes the moved note right after the move.
+// The rename reports the text it wrote, not the outside bytes, so undo refuses to restore
+// over the outside edit.
+#[test]
+fn a_rename_reports_the_text_it_moved_not_an_outside_edit_after_it() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.create("", "Draft", "see [[Draft]]").unwrap();
+    let path = root.0.join("Final.md");
+    crate::guarded::after_landing(Box::new(move || {
+        std::fs::write(&path, "outside edit").unwrap();
+    }));
+
+    let results = store
+        .apply_guarded(
+            &[GuardedChange::Rename {
+                from: "Draft".into(),
+                to: "Final".into(),
+                expected: Some("see [[Draft]]".into()),
+                relink: true,
+            }],
+            OnRefusal::Stop,
+        )
+        .unwrap();
+    let GuardedResult::Applied { after, .. } = &results[0] else {
+        panic!("{results:?}");
+    };
+    assert_eq!(after.as_deref(), Some("see [[Final]]"));
+
+    let undo = store
+        .apply_guarded(
+            &[GuardedChange::Rename {
+                from: "Final".into(),
+                to: "Draft".into(),
+                expected: after.clone(),
+                relink: false,
+            }],
+            OnRefusal::Stop,
+        )
+        .unwrap();
+    assert!(
+        matches!(&undo[0], GuardedResult::Refused { .. }),
+        "{undo:?}"
+    );
+    assert_eq!(store.read("Final").unwrap(), "outside edit");
+}
+
+// Codex round 3 blocker 2: a checkpoint that fails after the last change is reported.
+#[test]
+fn a_checkpoint_failure_after_the_last_change_is_reported() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.create("", "Old", "bye").unwrap();
+
+    let batch = store
+        .apply_guarded_with(
+            &[GuardedChange::Delete {
+                id: "Old".into(),
+                expected: "bye".into(),
+            }],
+            OnRefusal::Stop,
+            &mut |_| Err("disk full".to_owned()),
+        )
+        .unwrap();
+    assert!(matches!(&batch.results[0], GuardedResult::Applied { .. }));
+    assert_eq!(batch.checkpoint_failure.as_deref(), Some("disk full"));
+}

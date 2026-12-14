@@ -52,11 +52,20 @@ pub(crate) struct Inner {
     pub(crate) client: OnceLock<reqwest::Client>,
     pub(crate) routing: crate::openrouter::routing::RoutingCache,
     state: Mutex<State>,
+    /// While a proposal applies: its id and how many operations had landed at the newest
+    /// save the apply asked for. `export` writes it into the proposal's record, so a shell
+    /// save of the live conversation during the apply never drops the count. Its own lock,
+    /// never held while taking the state lock, since the apply sets it under the store gate.
+    landed: Mutex<Option<(String, u32)>>,
 }
 
 impl Inner {
     pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn set_landed(&self, landed: Option<(String, u32)>) {
+        *self.landed.lock().unwrap_or_else(PoisonError::into_inner) = landed;
     }
 }
 
@@ -148,6 +157,7 @@ impl AgentSession {
                 client: OnceLock::new(),
                 routing: Default::default(),
                 state: Mutex::new(state),
+                landed: Mutex::new(None),
             }),
         }
     }
@@ -288,9 +298,30 @@ impl AgentSession {
         self.inner.lock().conv.transcript.clone()
     }
 
-    /// Conversation JSON, version 1.
+    /// Conversation JSON, version 1. During an apply it carries the operations landed so far,
+    /// as the apply's own saves do. A shell that saves both must write this export and the
+    /// apply's saves (`save_before_apply`) one at a time, taking the export inside that turn:
+    /// then a save never replaces a newer count.
     pub fn export(&self) -> String {
-        self.inner.lock().conv.to_json()
+        let mut st = self.inner.lock();
+        let landed = self
+            .inner
+            .landed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let Some((id, landed)) = landed.filter(|_| st.conv.phase == Phase::Applying) else {
+            return st.conv.to_json();
+        };
+        let Some(record) = st.conv.record_mut(&id) else {
+            return st.conv.to_json();
+        };
+        record.landed = Some(landed);
+        let json = st.conv.to_json();
+        if let Some(record) = st.conv.record_mut(&id) {
+            record.landed = None;
+        }
+        json
     }
 
     pub fn summary(&self) -> ConversationSummary {

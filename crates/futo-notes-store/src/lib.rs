@@ -1,5 +1,6 @@
 //! One durable owner for the local Markdown vault and its derived search index.
 
+mod batch_relinks;
 mod bootstrap;
 mod commit;
 mod crash_report;
@@ -38,7 +39,9 @@ pub use editor_session::{
 };
 pub use futo_notes_model::{WELCOME_NOTE, WELCOME_NOTE_ID};
 pub use futo_notes_search::{SearchHit, SearchStatus};
-pub use guarded::{ConsistentRead, GuardedChange, GuardedResult, OnRefusal, RelinkedNote};
+pub use guarded::{
+    ConsistentRead, GuardedBatch, GuardedChange, GuardedResult, OnRefusal, RelinkedNote,
+};
 pub use vault_migration::{
     VaultDestinationInspection, VaultDestinationState, VaultMigrationFinalization,
     VaultMigrationOutcome, VaultMigrationStatus,

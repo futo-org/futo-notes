@@ -39,6 +39,15 @@ struct PartialResult<'a> {
     note: &'static str,
 }
 
+#[derive(Serialize)]
+struct StoppedResult<'a> {
+    status: &'static str,
+    results: &'a [OpRef<'a>],
+    not_applied: &'a [OpRef<'a>],
+    stopped: &'a str,
+    note: &'static str,
+}
+
 fn to_change(op: &Operation) -> GuardedChange {
     match op.clone() {
         Operation::Create { id, content } => GuardedChange::Create { id, content },
@@ -192,9 +201,10 @@ pub(crate) fn apply(
         .iter()
         .map(|(_, op)| to_change(op))
         .collect::<Vec<_>>();
-    let results = store
-        .apply_guarded_with(&changes, OnRefusal::Stop, landed)
-        .unwrap_or_else(|reason| failed_all(&changes, &reason));
+    let (results, checkpoint) = match store.apply_guarded_with(&changes, OnRefusal::Stop, landed) {
+        Ok(batch) => (batch.results, batch.checkpoint_failure),
+        Err(reason) => (failed_all(&changes, &reason), None),
+    };
 
     let mut mutations = Vec::new();
     let mut steps = Vec::new();
@@ -246,15 +256,33 @@ pub(crate) fn apply(
 
     let total = proposal.ops.len() as u32;
     let applied = done.len() as u32;
-    let (failure, tool_result) = match &failed {
-        None => (
+    let (failure, tool_result) = match (&failed, &checkpoint) {
+        (None, Some(reason)) => {
+            let failure = format!(
+                "the conversation could not be saved after {applied} of {total} operations, \
+                 so applying stopped: {reason}"
+            );
+            let result = to_json(&StoppedResult {
+                status: if applied == total {
+                    "applied"
+                } else {
+                    "partially_applied"
+                },
+                results: &done,
+                not_applied: &not_applied,
+                stopped: &failure,
+                note: "The applied changes stay; the user can undo them.",
+            });
+            (Some(failure), result)
+        }
+        (None, None) => (
             None,
             to_json(&FullResult {
                 status: "applied",
                 results: &done,
             }),
         ),
-        Some((index, op, reason)) => {
+        (Some((index, op, reason)), _) => {
             let number = index + 1;
             let failure = format!("operation {number} ({} {}): {reason}", op.name(), op.id());
             let result = to_json(&PartialResult {
