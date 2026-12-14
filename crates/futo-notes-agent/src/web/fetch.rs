@@ -15,7 +15,10 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 3;
 const PART_CHARS: usize = 12_000;
-const RESULT_CAP: usize = 15_500;
+pub(super) const RESULT_CAP: usize = 15_500;
+/// The title and address shown in a result; the page text gets the rest of the cap.
+const TITLE_CHARS: usize = 300;
+const URL_CHARS: usize = 2_000;
 const USER_AGENT: &str = "Mozilla/5.0 (compatible; FUTO Notes chat)";
 
 /// Which resolved addresses may be reached. `is_public` outside tests.
@@ -242,13 +245,15 @@ pub(crate) async fn fetch_page(
     if final_url != asked {
         links.push(final_url.clone());
     }
+    let title = title.map(|title| super::clip(&title, TITLE_CHARS));
+    let shown_url = super::clip(&final_url, URL_CHARS);
     let total = text.chars().count();
     let offset = request.offset.min(total);
     let result = super::fit(RESULT_CAP, PART_CHARS, |take| {
         let part: String = text.chars().skip(offset).take(take).collect();
         let next = offset + part.chars().count();
         let mut result = json!({
-            "url": final_url,
+            "url": shown_url,
             "title": title,
             "text": part,
             "offset": offset,

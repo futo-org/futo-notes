@@ -303,5 +303,39 @@ fn urls_in_is_linear_on_a_large_sitemap() {
     let started = std::time::Instant::now();
     let first: Vec<String> = urls_in(&sitemap.repeat(5)).take(300).collect();
     assert_eq!(first.len(), 300);
-    assert!(started.elapsed().as_secs_f64() < 1.0, "took {:?}", started.elapsed());
+    assert!(
+        started.elapsed().as_secs_f64() < 1.0,
+        "took {:?}",
+        started.elapsed()
+    );
+}
+
+/// A huge title or address cannot push the result past its cap.
+#[tokio::test]
+async fn fetch_keeps_the_result_under_its_cap_with_huge_metadata() {
+    let title = "T".repeat(500_000);
+    let page =
+        format!("<html><head><title>{title}</title></head><body><p>body text</p></body></html>");
+    let server = web_server(move |_| Reply::new(200, "text/html", page.clone())).await;
+    let url = format!("{}/page?q={}", server.base_url, "q".repeat(30_000));
+    let outcome = fetch(&url, 0, mock_or_public).await;
+    assert!(
+        outcome.result.chars().count() <= fetch::RESULT_CAP,
+        "{} chars",
+        outcome.result.chars().count()
+    );
+    let result = parsed(&outcome);
+    assert_eq!(result["text"], "body text");
+    assert!(result["title"].as_str().unwrap().starts_with("TTT"));
+    assert!(result["url"]
+        .as_str()
+        .unwrap()
+        .starts_with(&server.base_url));
+}
+
+#[test]
+fn fit_never_returns_more_than_the_cap() {
+    let result = fit(100, 50, |_| "x".repeat(500));
+    assert!(result.chars().count() <= 100, "{result}");
+    assert!(serde_json::from_str::<Value>(&result).unwrap()["error"].is_string());
 }

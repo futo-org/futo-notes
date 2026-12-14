@@ -25,7 +25,11 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   footers, forms and media are dropped, and only `<main>` is kept when the page
   has one. Plain text, JSON and XML pass through. Any other content type is
   refused. Long pages come in parts of 12,000 characters, like `read_note`.
-  → `web/fetch.rs`, `web/html.rs`
+  A result is never longer than 15,500 characters: the page title is cut to 300
+  characters and the address to 2,000 (each ending in "…" when cut), and the
+  text part shrinks until the result fits.
+  → `web/fetch.rs`, `web/html.rs`, `web/tests.rs`
+  `fetch_keeps_the_result_under_its_cap_with_huge_metadata`
 - Limits: http and https only, 20 seconds per page, the first 2 MB (the result
   then says the page was cut), at most 3 redirects. No proxy is used.
 - It reaches only public addresses. A loopback, private, link-local, shared

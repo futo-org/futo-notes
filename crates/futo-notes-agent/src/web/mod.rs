@@ -123,14 +123,26 @@ pub(crate) fn fetch_request(
     Ok(FetchRequest { url, offset })
 }
 
-/// Shrinks `take` until the JSON `build` makes fits in `cap` characters.
+/// Shrinks `take` until the JSON `build` makes fits in `cap` characters. When even an
+/// empty take does not fit, an error that does: the result never exceeds `cap`.
 fn fit(cap: usize, mut take: usize, build: impl Fn(usize) -> String) -> String {
     loop {
         let result = build(take);
-        if take <= 1 || result.chars().count() <= cap {
+        if result.chars().count() <= cap {
             return result;
         }
+        if take == 0 {
+            return WebOutcome::error("the page's details are too long to return").result;
+        }
         take = take * 4 / 5;
+    }
+}
+
+/// `text` cut to `max` characters, with an ellipsis when it was cut.
+fn clip(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((at, _)) => format!("{}…", &text[..at]),
+        None => text.to_owned(),
     }
 }
 
