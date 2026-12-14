@@ -7,11 +7,12 @@
 
 ### Gating
 
-- The gate is a runtime check of the install's distribution channel. There is one build; nothing is compiled out. The chat code, the speech library and the Rust agent code are present but unreachable in App Store installs.
-- The Experimental section is shown on TestFlight installs and on debug builds. If the channel cannot be determined, the section is hidden.
+- The gate has two parts, both required. A compile condition, `FUTO_CHAT`, set the way the hosted-sync condition is: on for Debug and for the TestFlight dogfood archives (default branch, prerelease tags), empty for stable `vX.Y.Z` archives. A stable archive, which is what App Review and the App Store get, compiles none of chat's entry points, none of the dictation code and no microphone usage string.
+- A release build with the condition must also be a TestFlight install: MarketplaceKit's `AppDistributor.current` must answer `.testFlight`. Anything else, or an error, hides the feature. The earlier `embedded.mobileprovision` and `AppTransaction` sandbox checks are gone: the first admitted ad hoc and re-signed installs, the second App Review.
+- The Experimental section is shown on debug builds and on TestFlight installs of dogfood archives.
 - The feature toggle is off by default and stored with the other app settings.
 - There is no confirmation dialog when enabling. The toggle has a one-line caption.
-- This deliberately differs from the hosted-sync gate, which is a compile condition set only on main-branch builds. A compile condition would hide the feature on release-candidate builds installed from TestFlight.
+- Accepted cost: a stable release candidate installed from TestFlight has no chat, because its archive is the one submitted to the store. The maintainer's requirement is that no one outside TestFlight and debug builds can reach chat, App Review included.
 
 ### Platform and layout
 

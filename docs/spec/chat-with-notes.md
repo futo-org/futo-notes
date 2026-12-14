@@ -1,18 +1,25 @@
 # Chat with notes (experimental) *(iOS)*
 
-An experiment, offered only on installs that can reach it: a Debug build
-(`FUTO_DEBUG_BUILD`), an install signed for development or ad hoc (it carries
-`embedded.mobileprovision`; App Store and TestFlight re-signing removes the
-file), or an install whose `AppTransaction` reports the sandbox environment,
-which is how TestFlight reports. When the channel cannot be determined
-(production, Xcode StoreKit testing, an unverified transaction, an error,
-offline) the whole feature is absent: no Settings section, no list button. It is
-also off until the user turns it on in Settings. Nothing here exists on desktop
-or Android. → `ChatGate.swift`
+An experiment, offered only to debug and TestFlight builds. Two locks, both
+needed. First, a compile condition, `FUTO_CHAT`: on for Debug and for the
+TestFlight dogfood archives (the default branch and prerelease tags), empty for a
+stable `vX.Y.Z` archive, the one App Review and the App Store get
+(`apps/ios/project.yml`, `ci/cirrus/ios-build.yml`). Without it the Experimental
+section, the list button, the chat screen's route, the puppet's `OpenChat`, the
+dictation code and the microphone usage string are not in the build. Second, a
+release build that has it must also be a TestFlight install:
+`AppDistributor.current` must answer `testFlight`. Any other answer (App Store,
+which App Review runs, a marketplace, `other` for development, ad hoc, enterprise
+or re-signed installs) or an error hides the whole feature: no Settings section,
+no list button. A stable release candidate installed from TestFlight therefore
+has no chat; that is accepted. Chat is also off until the user turns it on in
+Settings. Nothing here exists on desktop or Android. → `ChatGate.swift`
 
-> **Gap (iOS):** the sandbox check can also match an App Review install, so a
-> reviewer may see the Experimental section. It is accepted for the experiment
-> and recorded as unverified: the environment value cannot be observed locally.
+> **Gap (iOS):** the TestFlight-versus-App Store answer can only be seen on a real
+> TestFlight install and a real App Store install; locally only the verdict for
+> each answer is tested (`ChatGateTests`). The localized microphone text is still
+> in every build's `InfoPlist.strings`; with no `NSMicrophoneUsageDescription` in
+> a stable build's Info.plist it is never shown.
 
 All text on these screens is hardcoded English. They have no catalog keys and are
 not localized. `audit:languages` reads only `languages/*.json`, so it does not
@@ -29,7 +36,9 @@ see them. → [localization.md](localization.md)
   Save button that stays disabled while the field is blank.
 - With a key saved the section shows "Key saved (…" plus its last four
   characters, a **Replace** button that shows the field again, and a **Clear**
-  button.
+  button. Replacing a key updates the Keychain item in place, so the old key
+  stays until the new one is saved. A save or clear the Keychain refuses shows
+  its error under the section, and a failed clear keeps showing the saved key.
 - The key lives in one Keychain item: service `com.futo.notes.chat`
   (`com.futo.notes.dev.chat` in a Debug build), account `openRouterKey`,
   `WhenUnlockedThisDeviceOnly`, never synchronizable. It does not leave the device
@@ -107,7 +116,8 @@ see them. → [localization.md](localization.md)
   monospace text.
 - **Retry** appears only on the last row, and only when that row is an Interrupted
   reply or a failure, and only while no run is in flight. It resumes the run.
-  **Continue** on the paused row does the same.
+  **Continue** on the latest paused row does the same, for as long as the session
+  is paused, even after an Undo notice below it.
 - Stop ends the run at once and marks the reply Stopped. A proposal still waiting
   is dismissed.
 
@@ -116,20 +126,25 @@ see them. → [localization.md](localization.md)
 - A change is never made until the user approves the whole proposal. The card is
   titled "Proposed changes", shows the summary, then one entry per operation.
   → `ProposalCard.swift`
-- Create shows "Create **title** in folder" and the full text. Edit shows
-  "Edit **title**" and a line diff with two lines of context (added lines green
-  with "+ ", removed red with "− ", a gap as "⋯"). Delete is in the danger colour.
-  Rename shows "old → new". Move shows "folder → new folder".
+- Every operation names its folder ("the top level" for none), so two notes
+  with the same title cannot be confused. Create shows "Create **title** in
+  folder" and the full text. Edit shows "Edit **title** in folder" and a line diff
+  with two lines of context (added lines green with "+ ", removed red with "− ", a
+  gap as "⋯"). Delete shows "Delete **title** in folder" in the danger colour and
+  the full text being deleted. Rename shows "Rename **old** → **new** in folder".
+  Move shows "folder → new folder".
 - The agent may only edit a note it has read in this conversation, and not one
   that changed since it read it. The proposal is refused back to the agent
   otherwise.
-- A pending card has **Approve all** and **Reject**. Reject reveals an optional
-  reason and **Send rejection**, which gives the agent the reason.
+- A pending card has **Approve all**, **Reject** and **Dismiss**. Reject reveals
+  an optional reason and **Send rejection**, which gives the agent the reason.
+  Dismiss ends the run and marks the card Dismissed, as Stop does.
 - Before approving, the app waits up to five seconds for note editors to finish
   saving. If one has not, "A note is still saving. Try again in a moment." shows
   and nothing is applied.
-- Applying runs through the store's guarded write, then the open note list and any
-  open editor pick the change up. A card then reads "Applied", or "Applied 3 of 5
+- Applying runs through the store's guarded write, then the note list and any
+  open editor pick the change up through the same path a sync cycle's writes take
+  (an open editor follows a rename), and sync is told, as after a hand edit. A card then reads "Applied", or "Applied 3 of 5
   — failed: reason". An applied card has **Undo**.
 - Undo restores what the proposal changed, skips any note changed since, and adds a
   notice "Undone: …; skipped: … (changed since)". The card reads "Undone" with a
@@ -165,10 +180,19 @@ see them. → [localization.md](localization.md)
 - **Conversations** is a sheet listing saved chats, newest first, each with its
   title and last-updated time. Tapping a row opens it. A swipe deletes it. **New
   chat** starts one. **Done** closes the sheet.
-- Deleting the open conversation starts a new one and cannot be written back by a
-  late event.
-- Full reset (Settings → Danger zone) deletes every conversation and the saved
-  key, and drops the open one.
+- Each conversation has one writer. Leaving a conversation stops a streaming
+  reply but keeps a proposal awaiting approval and a pause as they were. While an
+  apply, undo or run of a conversation that was left is still going, reopening it
+  returns to that same conversation rather than opening it a second time.
+- Deleting a conversation, open or not, means a late event from it cannot write it
+  back; deleting the open one starts a new one.
+- Full reset (Settings → Danger zone) first stops chat: no approve, undo or send
+  is accepted, streaming replies stop, and an apply or undo already changing notes
+  is waited for (up to 30 seconds; if it has not finished, the reset fails and
+  nothing is wiped). An approve or undo that was waiting for editors is refused
+  if a reset began meanwhile. Then the vault is reset, and every conversation,
+  the saved key and any dictation audio are deleted. If the Keychain refuses to
+  delete the key the reset reports failure.
 
 ## Backgrounding
 
@@ -220,8 +244,12 @@ see them. → [localization.md](localization.md)
   downloads the button shows a progress circle, or a spinner while compiling,
   and the screen stays awake. → `Voice/SpeechModelStore.swift`
 - The audio is recorded to a temporary file, 16 kHz mono, and the file is
-  deleted when transcription ends, fails, or is cancelled, and at the next
-  launch if the app was killed mid-recording. No audio is kept. → `Voice/VoiceRecorder.swift`
+  deleted when transcription ends, fails, or is cancelled. Every launch deletes
+  any recording a killed app left behind, in every build and whether or not chat
+  is offered, and so does Full reset. No audio is kept.
+  → `Voice/VoiceRecorder.swift`, `ChatDictationFiles.swift`
+- A transcript belongs to the conversation it was dictated in: if the chat
+  switches to another conversation first, it is dropped.
 - The loaded model is released when the screen goes away, the app is
   backgrounded or the system warns about memory, and loads again on the next use.
 - The model lives in `Application Support/speech/`, which is excluded from
@@ -246,8 +274,8 @@ see them. → [localization.md](localization.md)
   {id}`, `NewChat`, `OpenConversations`, `OpenModelPicker`. Each is offered only
   when its control could be tapped. The mic adds `StartDictation` (refused with
   a 409 naming `DownloadSpeechModel` while the model is missing) or, while
-  recording, `StopDictation`. A pending card adds `ApproveProposal` and
-  `RejectProposal {reason?}`.
+  recording, `StopDictation`. A pending card adds `ApproveProposal`,
+  `RejectProposal {reason?}` and `DismissProposal`.
 - Model picker: `ChooseChatModel {id}`, `SetShowAllModels {enabled}`,
   `RetryModels`, `DismissDialog`. Conversation list: `OpenConversation {id}`,
   `NewChat`, `DismissDialog`.
