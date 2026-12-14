@@ -269,7 +269,10 @@ final class ChatModel: ObservableObject {
     func save() {
         guard !discarded, !rows.isEmpty else { return }
         // A failed save leaves the previous file; the next event saves again.
-        try? ChatConversationFiles.write(json: session.exportConversation(), id: conversationId)
+        // Through the funnel: during an apply this export must not land after a newer save of
+        // the apply's (it carries the operations landed).
+        let session = session
+        try? funnel.write(id: conversationId) { session.exportConversation() }
         // A closed model (undo or an apply finishing late) must not take "current" back.
         if !closed { ChatConversationFiles.currentId = conversationId }
     }

@@ -38,6 +38,15 @@ final class ChatEventFunnel: ChatListener, @unchecked Sendable {
         }
     }
 
+    /// An ordinary save: `export` is taken and written in one turn with the apply's saves, so
+    /// an export taken before an apply's newer save is written before it, never after.
+    func write(id: String, export: () -> String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !discarded else { return }
+        try ChatConversationFiles.write(json: export(), id: id)
+    }
+
     /// The conversation was deleted: a later save must not write it back. Waits for a save
     /// in progress, so the caller's delete comes after it.
     func discard() {
