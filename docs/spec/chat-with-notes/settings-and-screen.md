@@ -7,8 +7,13 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
 - Settings has an **Experimental** section, above Danger zone, shown only when
   the gate allows. → `ExperimentalSettingsSection.swift`
 - A **Chat with notes** toggle, off by default, with the caption "Notes the
-  agent reads are sent to OpenRouter with your key." Stored in
-  `futo.experimental.chatEnabled`.
+  agent reads are sent to OpenRouter with your key. Web searches go through
+  OpenRouter to Exa, which keeps them under its own policy: zero-retention
+  routing does not cover them, and each search costs $0.007. Pages the agent
+  opens load straight from this device, so those sites see your IP address."
+  Stored in `futo.experimental.chatEnabled`. The caption is the whole
+  disclosure: there is no consent step, so someone who turned chat on before
+  the web tools existed is not asked again and finds the web part here.
 - With no key saved the section shows an **OpenRouter key** secure field and a
   Save button that stays disabled while the field is blank.
 - With a key saved the section shows "Key saved (…" plus its last four

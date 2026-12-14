@@ -17,6 +17,9 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   covers the model call only, not the search, so a query is not covered by ZDR.
   Fetched pages go straight from the device to the site, not through OpenRouter
   or Exa; what `fetch_page` returns is sent to OpenRouter like any tool result.
+  The Settings caption under the chat toggle says all of this, the $0.007
+  search charge included ([settings](settings-and-screen.md)); it is the only
+  disclosure, with no separate consent step.
 - Cost: OpenRouter charges each search (Exa: $0.007 for up to 10 results) in
   the same call's `usage.cost`, so a reply's cost includes its searches.
   → `tests/web.rs` `fetch_page_opens_only_urls_the_web_search_cited`

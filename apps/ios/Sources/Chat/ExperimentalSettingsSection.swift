@@ -21,9 +21,11 @@ struct ExperimentalSettingsSection: View {
                         NotificationCenter.default.post(name: .chatStopRequested, object: nil)
                         navigation.path.removeAll { $0 == .chat }
                     }
-                Text("Notes the agent reads are sent to OpenRouter with your key.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Notes the agent reads are sent to OpenRouter with your key. Web searches go through OpenRouter to Exa, which keeps them under its own policy: zero-retention routing does not cover them, and each search costs $0.007. Pages the agent opens load straight from this device, so those sites see your IP address."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
                 keyRow
                 promptEditor
                 if let failure {
