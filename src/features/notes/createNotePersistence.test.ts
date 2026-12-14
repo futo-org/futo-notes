@@ -3,6 +3,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/platform', () => ({ hasFileSystem: true }));
+// The rules' wasm can fail to load (an old WebKit refusing it); every rule then throws.
+const rules = vi.hoisted(() => ({ down: false }));
+vi.mock('$lib/rules', async (importOriginal) => {
+  const real = await importOriginal<typeof import('$lib/rules')>();
+  return {
+    ...real,
+    validateTitle: (title: string) => {
+      if (rules.down) throw new Error('the note rules are unavailable');
+      return real.validateTitle(title);
+    },
+  };
+});
 
 import { createNotePersistence } from './createNotePersistence';
 
@@ -37,6 +49,53 @@ const original = {
 };
 
 describe('createNotePersistence', () => {
+  it('saves the body of a note whose title is unchanged even when the rules cannot run', async () => {
+    rules.down = true;
+    try {
+      const { save, saveBody, renameNote } = persistence(original, {
+        hasDuplicateTitle: () => {
+          throw new Error('the note rules are unavailable');
+        },
+      });
+
+      await save();
+
+      expect(saveBody).toHaveBeenCalledOnce();
+      expect(renameNote).not.toHaveBeenCalled();
+    } finally {
+      rules.down = false;
+    }
+  });
+
+  it('renames a name of only spaces to the fallback title typed over it', async () => {
+    const blank = { originalId: ' ', savedTitle: ' ', title: 'Untitled' };
+    const { save, saveBody, renameNote } = persistence(blank);
+
+    await save();
+
+    expect(renameNote).toHaveBeenCalledExactlyOnceWith('Untitled');
+    expect(saveBody).not.toHaveBeenCalled();
+  });
+
+  it('neither checks nor renames an untouched filename with surrounding spaces', async () => {
+    rules.down = true;
+    try {
+      const trip = { originalId: 'Trip ', savedTitle: 'Trip ', title: 'Trip ' };
+      const { save, saveBody, renameNote } = persistence(trip, {
+        hasDuplicateTitle: () => {
+          throw new Error('the note rules are unavailable');
+        },
+      });
+
+      await save();
+
+      expect(saveBody).toHaveBeenCalledOnce();
+      expect(renameNote).not.toHaveBeenCalled();
+    } finally {
+      rules.down = false;
+    }
+  });
+
   it('saves nothing while a note switch is opening the next note', async () => {
     const { save, saveBody, renameNote } = persistence(
       { ...original, title: 'Outgoing' },

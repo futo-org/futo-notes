@@ -18,16 +18,18 @@ extension TextFirstEditorController {
     var commandRunning: Bool { engineJobs > 0 }
 
     /// Run `work` on the engine's queue when the selection is large (or `heavy`), else right here; then
-    /// apply its change.
+    /// apply its change, then call `then`.
     func runCommand(
         _ context: String,
         heavy: Bool = false,
+        then: (() -> Void)? = nil,
         _ work: @escaping @Sendable (NativeEditorSession, UInt64) throws -> EditorViewChange?
     ) {
         guard !closed, !engineBusy else { return }
         let expected = rev
         guard heavy || effectiveSelection.length >= Self.heavySelection else {
             finishCommand(context, Result { try work(self.session, expected) })
+            then?()
             return
         }
         engineJobs += 1
@@ -40,6 +42,7 @@ extension TextFirstEditorController {
                     self.engineJobs -= 1
                     self.finishCommand(context, result)
                     self.settleJobs()
+                    then?()
                 }
             }
         }

@@ -18,6 +18,7 @@ pub struct FindWork {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct FindReport {
     pub revision: Revision,
     pub open: bool,
@@ -43,6 +44,7 @@ pub struct FindReport {
 /// Owned snapshot a host may scan on any thread. A result is accepted only for
 /// the same session, revision and query generation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct FindScanRequest {
     /// The session that took the snapshot; another session's result is stale.
     pub incarnation: u64,
@@ -58,6 +60,7 @@ pub struct FindScanRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct FindScanResult {
     pub incarnation: u64,
     pub generation: u64,

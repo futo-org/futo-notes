@@ -21,6 +21,10 @@ tauri-build *args:
   # NO_STRIP: linuxdeploy's strip can't read newer binutils' AppImages locally
   cd apps/tauri && NO_STRIP=true cargo tauri build "$@"
 
+# Regenerate the transparent Linux and Windows icons; macOS icon.icns is left as it is.
+desktop-icons:
+  node scripts/generate-desktop-icons.mjs
+
 # Read the desktop instance journal (JSONL); native shells don't journal yet.
 journal *args:
   @node scripts/journal.mjs "$@"

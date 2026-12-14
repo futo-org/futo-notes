@@ -174,9 +174,10 @@
   capped at 200 characters instead, a paste trimmed to fit); a title that
   duplicates another note in the same folder (case-insensitively) shows "A note
   with this name already exists" and blocks the rename, never the body save; an empty title is left un-renamed. The rules + messages come from the
-  shared `validate_title` exposed over FFI (futo-notes-ffi) — the same
-  conformance-locked source as desktop's `validateTitle`; only the forbidden-char
-  input filter is mirrored locally per shell. → futo-notes-ffi `validate_title`,
+  shared `validate_title` exposed over FFI (futo-notes-ffi) — the same Rust
+  function desktop's `validateTitle` runs as wasm; each shell's live input filter
+  reads its forbidden characters and length cap from Rust too
+  (`forbidden_title_characters`, `max_title_length`). → futo-notes-ffi `validate_title`,
   TextFirstNoteScreen.swift, textfirst/TextFirstEditorScreen.kt;
   desktop NotesShell.svelte /
   noteSession.svelte.ts `handleTitleInput`
@@ -189,10 +190,9 @@
   de-reserved (`CON`→`CON_`, `CON.bak`→`CON_.bak`). No client therefore mints a
   name a Windows peer cannot hold, and the sync boundary reuses the exact same
   function to HEAL such names on ingress. It is deterministic + idempotent.
-  The reviewed goldens and broad differential corpus lock TS↔Rust
-  (`sanitizeTitle` / `sanitize_title`). → packages/editor `filename.ts`,
-  futo-notes-core `files::sanitize_title`;
-  tests/conformance/{filename.json,title-rules-differential.mjs}
+  Every surface runs the one Rust function (desktop as wasm through
+  `$lib/rules` `sanitizeFilename`), locked by the reviewed goldens.
+  → futo-notes-model `title::sanitize_title`; tests/conformance/filename.json
 - **Android native**'s top-bar New-folder action shows a name dialog that sanitizes
   via the shared rules and rejects case-insensitive sibling duplicates inline
   (verified on emulator 2026-06-09, as a FAB-menu item then). →

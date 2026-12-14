@@ -93,8 +93,12 @@ class NotesStore(
      *  `core` lazy defers that load to the first access — and every access is
      *  inside `withContext(Dispatchers.IO)`, so the native-lib load lands off the
      *  main thread instead of in the field initializer during `onCreate`. Mirrors
-     *  the iOS `NoteVault` actor (the handle only ever lives off-main). */
-    internal val core: NoteStore by lazy { NoteStore(rootPath) }
+     *  the iOS `NoteVault` actor (the handle only ever lives off-main). The
+     *  Rust panic hook goes in first, on the same off-main touch. */
+    internal val core: NoteStore by lazy {
+        CrashReporter.installRustPanicHook()
+        NoteStore(rootPath)
+    }
 
     /** Serializes every vault-root access, including image writes, with migration. */
     internal val storageMigrationGate = StorageMigrationGate()

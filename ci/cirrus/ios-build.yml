@@ -38,7 +38,7 @@ build_ios_native_task:
     # fails from January if the image above has not moved to the new Xcode.
     - node scripts/ios-sdk-floor.mjs "$(xcodebuild -version -sdk iphoneos SDKVersion)"
     - corepack enable
-    - corepack prepare pnpm@12.23.0 --activate
+    - corepack prepare pnpm@12.27.0 --activate
     - curl https://sh.rustup.rs -sSf | sh -s -- -y
     - export PATH="$HOME/.cargo/bin:$PATH"
     - rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios

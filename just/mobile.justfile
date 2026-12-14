@@ -302,6 +302,10 @@ app-icons:
 ios-remote *args: check-node-version
   @node scripts/ios-remote.mjs "$@"
 
+# Build on an explicitly configured Mac and open its simulator in a Qt window.
+ios-preview *args: check-node-version
+  @node scripts/ios-remote.mjs --preview "$@"
+
 # Build only the isolated #294 capture fixture + native test bundle (no device/signing/install/input).
 build-ios-capture-fixture:
   bash scripts/dev-env.sh node scripts/ios-capture-fixture.mjs

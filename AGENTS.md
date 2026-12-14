@@ -23,10 +23,10 @@ Comments cite rules as M1–M27 and §4–§12; `docs/rules.md` defines them and
 ## Single source for note rules
 
 - Rust owns every note rule (title and filename sanitizing, tags, note paths, note-tree changes).
-  TypeScript reaches its per-keystroke mirrors through `src/lib/rules.ts`; Swift and Kotlin call
-  through the FFI. Call the canonical function: never re-derive any part of a rule at a call site
-  (a forbidden-character regex, a trim, a fallback title). Changing a rule changes Rust, TypeScript
-  and the `tests/conformance/` goldens together.
+  The desktop page runs them as wasm through `src/lib/rules.ts`; Swift and Kotlin call through the
+  FFI. There is no TypeScript, Swift or Kotlin copy. Call the canonical function: never re-derive
+  any part of a rule at a call site (a forbidden-character regex, a trim, a fallback title).
+  Changing a rule changes Rust and the `tests/conformance/` goldens together.
 - Never hand-build a note path: use `safeNotePath` (`src/lib/platform/pathSafety.ts`) or Rust
   `safe_note_path`.
 

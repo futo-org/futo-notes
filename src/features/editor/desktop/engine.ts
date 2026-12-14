@@ -1,7 +1,14 @@
 /* The desktop page's editor engine: the `WasmSession` from crates/futo-notes-editor,
  * built into the gitignored ./wasm/ by scripts/build-editor-wasm.mjs. The JSON
- * payloads are typed by @futo-notes/editor/wasm-payloads; this file declares the
- * methods the desktop editor calls and parses their results. */
+ * payloads are typed by @futo-notes/editor/wasm-payloads (generated from the Rust types);
+ * this file declares the methods the desktop editor calls and parses their results.
+ *
+ * Every method returns a JSON string except `draft_text`/`copy_markdown` (plain strings) and
+ * `image_claim` (bigint). u64 parameters (token, revision, claim) are `bigint` at the call but
+ * plain JSON numbers in payloads; all are JS-safe (< 2^53). Offsets are UTF-8 bytes in display
+ * or source text unless a `_utf16` method takes UTF-16 code units. Failures throw the Rust
+ * `Debug` text of the error (`Paused`, `Editor(StaleRevision { .. })`): match on it only for
+ * logging; hosts branch on `HostError.kind`. */
 import type {
   Affinity,
   Applied,
@@ -24,11 +31,12 @@ import type {
   TableCommand,
   TableDescription,
   TableKey,
-  TableOutcome,
+  PortableTableStep,
 } from '@futo-notes/editor/wasm-payloads';
 import { EngineFind, type RawFind } from './engineFind';
+import { externalLinkUrl, loadModule, type EngineModule } from './engineModule';
 
-interface RawSession extends RawFind {
+export interface RawSession extends RawFind {
   display_len(): number;
   selection(): string;
   affinity(): string;
@@ -96,37 +104,7 @@ interface RawSession extends RawFind {
   free(): void;
 }
 
-interface EngineModule {
-  default: () => Promise<unknown>;
-  WasmSession: { restore(snapshot: string): RawSession; find_scan(request: string): string };
-  external_link_url(destination: string): string | undefined;
-  typed_code_block_language(typed: string): string;
-  typed_code_block_name(typed: string): string;
-}
-
-const builds = import.meta.glob<EngineModule>('./wasm/futo_notes_editor.js');
-let module: Promise<EngineModule> | undefined;
-/** The module once loaded: every engine's, so a line can be read without one at hand. */
-let loadedModule: EngineModule | undefined;
-
-function loadModule(): Promise<EngineModule> {
-  module ??= (async () => {
-    const load = builds['./wasm/futo_notes_editor.js'];
-    if (!load) throw new Error('editor engine not built: run node scripts/build-editor-wasm.mjs');
-    const loaded = await load();
-    await loaded.default();
-    loadedModule = loaded;
-    return loaded;
-  })();
-  return module;
-}
-
-/** The address a link's `destination` opens outside the app (the engine's
- *  `external_link_url`: the destination as written, with an allowed scheme); null when it opens
- *  none, or before any engine has loaded. */
-export function externalLinkUrl(destination: string): string | null {
-  return loadedModule?.external_link_url(destination) ?? null;
-}
+export { externalLinkUrl, toolbarManifest } from './engineModule';
 
 /** Why an outside source was not adopted: `later` once marked text is committed, `refused`
  *  for good (front matter, history bounds, an ambiguous step). */
@@ -171,8 +149,8 @@ export class Engine {
     return applied;
   }
 
-  private tableOutcome(json: string): TableOutcome | null {
-    const outcome = JSON.parse(json) as TableOutcome | null;
+  private tableOutcome(json: string): PortableTableStep | null {
+    const outcome = JSON.parse(json) as PortableTableStep | null;
     if (outcome && 'edited' in outcome) this.current = outcome.edited.change.revision;
     return outcome;
   }
@@ -307,14 +285,14 @@ export class Engine {
   }
 
   /** A table key at the engine's selection: null when the key is not the table's there. */
-  tableKey(key: TableKey): TableOutcome | null {
+  tableKey(key: TableKey): PortableTableStep | null {
     return this.tableOutcome(this.raw.table_key(this.rev, key));
   }
 
   /** The cell in 0-based `column` of the table row on the line UTF-16 `at` is on, the caret
    *  in it: the row given empty cells up to it (one edit) when it lacks it; null off a header
    *  or body row, or for a column past the table's. */
-  enterTableCell(at: number, column: number): TableOutcome | null {
+  enterTableCell(at: number, column: number): PortableTableStep | null {
     return this.tableOutcome(this.raw.enter_table_cell_utf16(this.rev, at, column));
   }
 

@@ -2,7 +2,8 @@
 import '$lib/platform/installDevConsoleForwarding';
 import { mount } from 'svelte';
 import { installPuppetInspector } from '$app/puppet/installPuppetInspector';
-import { installGlobalHandlers } from '$features/system/crashHandler';
+import { installGlobalHandlers, reportCaughtError } from '$features/system/crashHandler';
+import { rulesLoadError } from '$lib/rules';
 import { prefetchLocalNoteListing } from '$lib/localNoteStore';
 import { readPersistedNoteSortOrder } from '$features/notes/noteSortOrder';
 import App from './App.svelte';
@@ -16,5 +17,7 @@ prefetchLocalNoteListing(readPersistedNoteSortOrder());
 const app = mount(App, {
   target: document.getElementById('app')!,
 });
+// After the mount: a rules module the webview refused must not blank the shell.
+if (rulesLoadError !== null) reportCaughtError(rulesLoadError);
 
 export default app;

@@ -291,7 +291,8 @@ internal fun EditorEngine.openMissingCell(rowStart: Int, column: Int, viewSeq: I
 
 /**
  * The engine's selection is in a table cell but no field is open (Undo or Redo brought a table back; the keystroke that
- * finishes a hand-typed delimiter row put the caret in the first body cell): open the field there, as a tap would.
+ * finishes a hand-typed delimiter row put the caret in the first body cell; the picker's Add made a table with the caret
+ * in its first header cell): open the field there, as a tap would.
  */
 internal fun EditorEngine.openCellAtSelection(restoreRange: Boolean = false): Boolean {
     if (editingCell || mirror.overlay != null) return false

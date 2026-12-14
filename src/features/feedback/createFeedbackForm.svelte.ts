@@ -56,6 +56,7 @@ export function createFeedbackForm(onsent: () => void) {
 
   function setEmail(value: string): void {
     email = value;
+    error = '';
     saveOrClear(EMAIL_KEY, email);
   }
 
@@ -81,12 +82,11 @@ export function createFeedbackForm(onsent: () => void) {
       }
       attachments = [...attachments, ...added];
     } catch (cause) {
+      // No reason after it: the file plugin's and the image decoder's reasons are English text.
       error =
         cause instanceof ImageTooLargeError
           ? localizedText('feedback.screenshotsTooLarge')
-          : localizedText('feedback.attachFailed', {
-              reason: (cause as Error)?.message ?? String(cause),
-            });
+          : localizedText('feedback.attachFailedTryAnother');
     }
   }
 
@@ -116,10 +116,9 @@ export function createFeedbackForm(onsent: () => void) {
       message = '';
       saveOrClear(DRAFT_KEY, '');
       onsent();
-    } catch (cause) {
-      error = localizedText('feedback.sendFailed', {
-        reason: (cause as Error)?.message ?? String(cause),
-      });
+    } catch {
+      // No reason after it: the browser's and the server's reasons are English text.
+      error = localizedText('feedback.sendFailedRetry');
     } finally {
       sending = false;
     }

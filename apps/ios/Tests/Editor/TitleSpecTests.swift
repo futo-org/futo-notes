@@ -2,10 +2,10 @@ import Testing
 
 @testable import FutoNotesNative
 
-/// The generated live title filter must forbid exactly the canonical C0/DEL/C1
+/// The live title filter (read from the Rust rules) must forbid exactly the C0/DEL/C1
 /// control ranges — not Foundation's `.controlCharacters`, which also holds the
 /// Cf format characters (the U+200D joiner inside the family and rainbow-flag emoji).
-@Suite("Generated title filter")
+@Suite("Live title filter")
 struct TitleSpecTests {
     @Test("the C0, DEL and C1 range edges are forbidden")
     func controlRangeEdgesAreForbidden() {

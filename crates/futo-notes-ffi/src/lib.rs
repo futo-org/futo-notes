@@ -1,6 +1,7 @@
 mod editor;
 pub use editor::editor_find_scan;
 pub use editor::{editor_typed_code_block_language, editor_typed_code_block_name};
+pub use editor::{toolbar_dismiss, toolbar_groups, ToolbarItemAction, ToolbarItemSpec};
 pub use editor::{
     EditorAffinity, EditorBlockBoundary, EditorBlockCommand, EditorBlockDescription,
     EditorByteRange, EditorCodeBlockDescription, EditorCodeBlockHeader, EditorCodeLineDescription,
@@ -25,6 +26,7 @@ mod agent;
 mod license;
 mod localization;
 mod notes;
+mod panic_reporter;
 mod sync;
 
 pub use agent::{
@@ -45,12 +47,13 @@ pub use license::{
 };
 pub use localization::{localization_maximize_language_tag, localization_plural_category};
 pub use notes::{
-    extract_tags, extract_wikilinks, image_extensions, make_id, make_preview, make_rich_preview,
-    sanitize_title, split_id, validate_title, vault_image_path, FlushDisposition, FlushDraftResult,
-    MergedDraftResult, NoteBootstrap, NoteError, NoteIdParts, NoteMetadata, NoteMutation,
-    NoteSnapshot, NoteSortKey, NoteSortOrder, NoteStore, SearchHit, SortDirection, TitleIssue,
-    UpsertedNote,
+    extract_tags, extract_wikilinks, forbidden_title_characters, image_extensions, make_id,
+    make_preview, make_rich_preview, max_title_length, sanitize_title, split_id, validate_title,
+    vault_image_path, FlushDisposition, FlushDraftResult, MergedDraftResult, NoteBootstrap,
+    NoteError, NoteIdParts, NoteMetadata, NoteMutation, NoteSnapshot, NoteSortKey, NoteSortOrder,
+    NoteStore, SearchHit, SortDirection, TitleIssue, UpsertedNote,
 };
+pub use panic_reporter::install_rust_panic_reporter;
 pub use sync::{
     classify_open_note, hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri,
     hosted_return_uri, hosted_server_url, hosted_subscription_product_id, probe_sign_in_flow,

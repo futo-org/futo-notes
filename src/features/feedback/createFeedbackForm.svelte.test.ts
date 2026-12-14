@@ -90,6 +90,17 @@ describe('createFeedbackForm', () => {
     expect(form.message).toBe('reply please');
   });
 
+  it('drops the email error as soon as the address is edited', async () => {
+    const form = createFeedbackForm(() => {});
+    form.setMessage('reply please');
+    form.setEmail('foo');
+    await form.send();
+    expect(form.error).toBe("That email address doesn't look right.");
+
+    form.setEmail('foo@example.org');
+    expect(form.error).toBe('');
+  });
+
   it('keeps the message so the user can retry when the send fails', async () => {
     submitFeedback.mockRejectedValue(new Error('could not reach the server'));
     const onsent = vi.fn();
@@ -98,7 +109,8 @@ describe('createFeedbackForm', () => {
     await form.send();
 
     expect(form.message).toBe('still here');
-    expect(form.error).toContain('could not reach the server');
+    // The catalog's own sentence, with no system or server reason (English text) inside it.
+    expect(form.error).toBe('Could not send that. Check your connection and try again.');
     expect(onsent).not.toHaveBeenCalled();
     expect(savedDraft()).toBe('still here');
   });
@@ -146,8 +158,23 @@ describe('createFeedbackForm', () => {
     form.setMessage('kept');
     await form.attachImages();
 
-    expect(form.error).toContain('picker exploded');
+    // The catalog's own sentence, with no system reason (English text) inside it.
+    expect(form.error).toBe('Could not attach that image. Try a different one.');
     expect(form.message).toBe('kept');
+  });
+
+  it('reports an image that cannot be read or converted in the same sentence', async () => {
+    const form = createFeedbackForm(() => {});
+    // Tauri's file plugin rejects with a bare string.
+    pickImages.mockRejectedValueOnce('failed to open file: No such file or directory (os error 2)');
+    await form.attachImages();
+    expect(form.error).toBe('Could not attach that image. Try a different one.');
+
+    // A HEIC is converted to JPEG first; a decode failure is the browser's English text.
+    pickImages.mockResolvedValueOnce([{ bytes: new ArrayBuffer(8), extension: 'heic' }]);
+    await form.attachImages();
+    expect(form.error).toBe('Could not attach that image. Try a different one.');
+    expect(form.attachments).toHaveLength(0);
   });
 
   it('caps the message at the length the server accepts', () => {

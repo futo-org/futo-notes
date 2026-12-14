@@ -103,16 +103,28 @@ case "$OWNER" in /*) ;; *) OWNER="$REMOTE_DIR/$OWNER" ;; esac
 cd "$REMOTE_DIR"
 node "$RUN_DIR/space.mjs" target
 RUNNER_PID=''
+MONITOR_PID=''
+SESSION_ARGS=(--)
+if [ "$1" = ios-preview ]; then SESSION_ARGS=(--preview --); fi
 stop_run() {
+  if [ -n "$MONITOR_PID" ]; then kill -TERM "$MONITOR_PID" 2>/dev/null || :; fi
   if [ -n "$RUNNER_PID" ]; then kill -TERM "$RUNNER_PID" 2>/dev/null || :; wait "$RUNNER_PID" || :; fi
   exit 143
 }
 trap stop_run HUP INT TERM
 set +e
-python3 "$RUN_DIR/session.py" -- bash "$RUN_DIR/run.sh" "$REMOTE_DIR" "$RUN_DIR" "$@" &
+python3 "$RUN_DIR/session.py" "\${SESSION_ARGS[@]}" bash "$RUN_DIR/run.sh" "$REMOTE_DIR" "$RUN_DIR" "$@" &
 RUNNER_PID=$!
+if [ "$1" = ios-preview ]; then
+  # The controller renews the preview lease over stdin. Missing heartbeats
+  # cover a stalled network connection as well as an explicit stop (EOF).
+  exec 3<&0
+  (while IFS= read -r -t 45 line <&3; do :; done; kill -TERM "$RUNNER_PID" 2>/dev/null) &
+  MONITOR_PID=$!
+fi
 wait "$RUNNER_PID"
 result=$?
+if [ -n "$MONITOR_PID" ]; then kill -TERM "$MONITOR_PID" 2>/dev/null; wait "$MONITOR_PID"; fi
 trap - HUP INT TERM
 exit "$result"
 `;
@@ -124,7 +136,7 @@ from pathlib import Path
 import sys
 root=Path(sys.argv[1])
 if root.exists():
-    for name in ('source.tar.gz','source.bundle','manifest.json','session.py','apply.py','space.mjs','run.sh'):
+    for name in ('source.tar.gz','source.bundle','manifest.json','session.py','apply.py','space.mjs','run.sh','preview.json'):
         (root/name).unlink(missing_ok=True)
     root.rmdir()
 PY
@@ -146,23 +158,33 @@ if ! cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml; then
 fi
 node scripts/check-node-modules.mjs
 CLAIMED=0
+release_flags=(ios)
+if [ "$RECIPE" = ios-preview ]; then
+  release_flags+=(--shutdown)
+  trap 'exit 143' TERM INT
+fi
 release_device() {
   result=$?
   trap - EXIT
+  if [ "$RECIPE" = ios-preview ]; then trap '' TERM INT HUP; fi
   if [ "$CLAIMED" -eq 1 ]; then
-    if ! just qa-release ios; then [ "$result" -ne 0 ] || result=1; fi
+    just qa-release "\${release_flags[@]}" || { [ "$result" -ne 0 ] || result=1; }
   fi
   exit "$result"
 }
 trap release_device EXIT
 case "$RECIPE" in
-  test-ios-*)
+  test-ios-*|ios-preview)
     # A failed boot can still leave a pending claim owned by this worktree.
     CLAIMED=1
     claim_exports=$(just qa-claim ios)
     eval "$claim_exports"
     ;;
 esac
-just "$RECIPE" "$@"
+if [ "$RECIPE" = ios-preview ]; then
+  node scripts/ios-remote/preview-mac.mjs start "$RUN_DIR"
+else
+  just "$RECIPE" "$@"
+fi
 `;
 }

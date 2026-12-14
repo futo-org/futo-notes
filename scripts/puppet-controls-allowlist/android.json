@@ -2,7 +2,7 @@
   "computed": {
     "apps/android/app/src/main/java/com/futo/notes/ui/EditorToolbar.kt": {
       "count": 1,
-      "why": "the keyboard toolbar's items, labelled from ToolbarSpec (generated from packages/editor/src/toolbar.ts); each is an editor verb"
+      "why": "the keyboard toolbar's items, labelled from ToolbarSpec (the Rust toolbar manifest); each is an editor verb"
     },
     "apps/android/app/src/main/java/com/futo/notes/ui/FeedbackScreen.kt": {
       "count": 1,

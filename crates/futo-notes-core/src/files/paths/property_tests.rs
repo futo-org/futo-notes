@@ -3,10 +3,10 @@ use std::path::Component;
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 
-use super::super::filenames::property_tests::{
+use super::*;
+use futo_notes_model::title::test_strategies::{
     arbitrary_title, directory_reference_title, trailing_dot_space_title,
 };
-use super::*;
 
 const VAULT_ROOT: &str = "/vault";
 

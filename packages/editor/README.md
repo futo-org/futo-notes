@@ -1,29 +1,25 @@
 # @futo-notes/editor
 
-Shared note rules, toolbar/title manifests and the editor engine's payload types.
+The editor engine's WASM payload types and the well-formed-text guard.
 
 Desktop Tauri edits through the engine-backed desktop editor (`src/features/editor/desktop/`),
 a view over the Rust editor engine (`crates/futo-notes-editor`, compiled to WASM). iOS and
-Android use native views backed by Rust editor sessions and consume this package's generated
-toolbar/title manifests.
+Android use native views backed by Rust editor sessions and do not use this package. The toolbar
+items and title rules are Rust's (`crates/futo-notes-editor/src/host/toolbar_manifest.rs`,
+`futo-notes-model`), which every shell reads directly.
 
 Consumed as TypeScript source with no build step.
 Path alias: `@futo-notes/editor` → `packages/editor/src`.
 
-This package owns the sanctioned synchronous TypeScript mirrors of the Rust note rules needed
-in hot paths — filename/title (`filename.ts`), tags (`tags.ts`), image filename classification
-(`images.ts`) and note previews (`preview.ts`) — plus `wellFormed.ts` (no lone surrogate leaves
-the editor). Cross-language fixtures in `tests/conformance/` keep those mirrors aligned with Rust.
+The note rules (titles, folder names, tags, previews, image names) are not here: the desktop
+page asks the Rust rules themselves, compiled to wasm (`src/lib/rules.ts`,
+`crates/futo-notes-rules-wasm`). `wellFormed.ts` keeps lone surrogates from leaving the editor.
 
-## Manifests
-
-`toolbar.ts` (the toolbar items, order, grouping, labels, icons and visibility) and the title
-rules in `filename.ts` are the sources of truth for the native shells: `scripts/gen-toolbar-spec.ts`
-and `scripts/gen-title-spec.ts` generate `ToolbarSpec.*` / `TitleSpec.*` from them
-(`just toolbar-spec`, `just title-spec`).
+## Payload types
 
 `wasmPayloads.d.ts` (`@futo-notes/editor/wasm-payloads`) holds the TypeScript shapes of the engine's
-WASM payloads.
+WASM payloads, generated from the Rust types (`just editor-payload-types`; a stale copy fails
+`cargo test -p futo-notes-editor`). Never edit it by hand.
 
 ## Test
 

@@ -9,29 +9,30 @@
 //! iOS and Android via the UniFFI facade in `futo-notes-ffi`. UI code is
 //! presentation only.
 //!
-//! Low-level primitives (`sanitize_title`, `validate_title`, path safety,
-//! atomic writes, hashing) live in `futo-notes-core` and are reused here, not
-//! re-ported. The rule surface is pinned bit-for-bit against the TypeScript
-//! reference by the conformance fixtures in `tests/conformance/*.json`
+//! The title rules (`sanitize_title`, `validate_title`, `collision_key`) live
+//! here in [`title`]; `futo-notes-core` builds path safety on them. The crate
+//! depends on no I/O or crypto, so it also compiles to wasm32: the desktop page
+//! runs these exact rules through `futo-notes-rules-wasm`. The rule surface is
+//! pinned by the reviewed goldens in `tests/conformance/*.json`
 //! (`crates/futo-notes-model/tests/conformance.rs`).
 
 pub mod filename;
 pub mod note;
+pub mod title;
 pub use futo_notes_tags as tags;
 pub use futo_notes_wikilinks as wikilinks;
 
-// Re-export the title primitives reused from core so consumers have one import
-// surface for "the rules" regardless of which crate implements each rule.
-pub use futo_notes_core::files::{
-    collision_key, is_valid_title, sanitize_title, validate_title, FilenameIssue,
-    FilenameIssueKind, FALLBACK_TITLE, MAX_FOLDER_DEPTH, MAX_TITLE_LENGTH,
+pub use title::{
+    collides_but_differs, collision_key, forbidden_title_characters, is_forbidden_title_character,
+    is_valid_title, sanitize_title, strip_forbidden_title_characters, validate_title,
+    FilenameIssue, FilenameIssueKind, FALLBACK_TITLE, MAX_FOLDER_DEPTH, MAX_TITLE_LENGTH,
 };
 
 pub use filename::{
     has_case_insensitive_sibling_collision, is_valid_folder_name, is_valid_folder_path,
     is_windows_reserved_name, path_depth, validate_folder_name, validate_folder_path,
 };
-pub use futo_notes_core::image::{is_image_filename, IMAGE_EXTENSIONS};
+pub use futo_notes_image::{is_image_filename, IMAGE_EXTENSIONS};
 pub use note::{
     make_id, make_preview, make_rich_preview, note_tags, split_id, IMAGE_PLACEHOLDER, WELCOME_NOTE,
     WELCOME_NOTE_ID,

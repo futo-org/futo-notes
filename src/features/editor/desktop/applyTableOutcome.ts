@@ -1,4 +1,4 @@
-import type { TableOutcome } from '@futo-notes/editor/wasm-payloads';
+import type { PortableTableStep } from '@futo-notes/editor/wasm-payloads';
 import type { Engine } from './engine';
 import type { EditorView } from './view';
 
@@ -6,7 +6,7 @@ import type { EditorView } from './view';
  *  selection it moved; false, with nothing done, when the engine answered null. */
 export function applyTableOutcome(
   view: EditorView,
-  input: (engine: Engine) => TableOutcome | null,
+  input: (engine: Engine) => PortableTableStep | null,
 ): boolean {
   let answered = false;
   view.run((engine) => {
