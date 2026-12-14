@@ -138,6 +138,12 @@ targets:
         # sign with a real team (run-device.sh).
         CODE_SIGN_ENTITLEMENTS: FutoNotesNative.entitlements
         CODE_SIGNING_REQUIRED: 'NO'
+        # The CI archive names its distribution profile in FUTO_PROVISIONING_PROFILE
+        # instead of PROVISIONING_PROFILE_SPECIFIER: a command-line build setting
+        # applies to every target, and Swift package targets (FluidAudio) refuse a
+        # provisioning profile. Only this target picks it up. Empty locally.
+        FUTO_PROVISIONING_PROFILE: ''
+        PROVISIONING_PROFILE_SPECIFIER: $(FUTO_PROVISIONING_PROFILE)
         TARGETED_DEVICE_FAMILY: '1,2'
         # Hosted sync ("Log in with FUTO") is a build-time flag: on for debug
         # and for the internal TestFlight build, off for the store until launch

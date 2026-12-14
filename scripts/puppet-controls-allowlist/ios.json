@@ -81,8 +81,8 @@
       "why": "the Reasoning and tool-call disclosures and the Retry and Continue buttons (RetryChat); experimental screen, hardcoded English per its spec page"
     },
     "apps/ios/Sources/Chat/ProposalCard.swift": {
-      "count": 5,
-      "why": "the proposal card's Approve all, Reject, Send rejection and Undo buttons and reason field; experimental screen, hardcoded English per its spec page"
+      "count": 6,
+      "why": "the proposal card's Approve all, Reject, Send rejection, Dismiss and Undo buttons and reason field; experimental screen, hardcoded English per its spec page"
     },
     "apps/ios/Sources/Chat/ModelPicker.swift": {
       "count": 4,
@@ -152,7 +152,8 @@
     "ios:StartDictation": "experimental screen, hardcoded English per its spec page; no catalog key",
     "ios:StopDictation": "experimental screen, hardcoded English per its spec page; no catalog key",
     "ios:DownloadSpeechModel": "experimental screen, hardcoded English per its spec page; no catalog key",
-    "ios:DeleteSpeechModel": "experimental screen, hardcoded English per its spec page; no catalog key"
+    "ios:DeleteSpeechModel": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:DismissProposal": "experimental screen, hardcoded English per its spec page; no catalog key"
   },
   "unclaimed": {
     "ios:notes.actions.share": "hands the note to the OS share sheet; the app does nothing more",
