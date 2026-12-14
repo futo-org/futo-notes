@@ -10,7 +10,7 @@ use futo_notes_model::{find_wikilinks, link_targets_naming, rewrite_wikilinks, s
 
 use crate::{
     note_filename, paths, rename_journal, vault, FileChange, LocalNoteStore, MutationResult,
-    NoteRename,
+    NoteRename, RelinkedNote,
 };
 
 impl LocalNoteStore {
@@ -19,15 +19,31 @@ impl LocalNoteStore {
         old_id: &str,
         wanted_id: &str,
     ) -> Result<MutationResult, String> {
+        self.rename_raw_with(old_id, wanted_id, true, &mut None)
+            .map(|(mutation, _)| mutation)
+    }
+
+    /// `rename_raw`, with the backlink rewrite optional, and each note it
+    /// rewrote with its text either side. `own` is set, once the rewrite is
+    /// planned and before anything moves, to the moved note's own text with
+    /// its link to itself rewritten, when it has one.
+    pub(crate) fn rename_raw_with(
+        &self,
+        old_id: &str,
+        wanted_id: &str,
+        relink: bool,
+        own: &mut Option<String>,
+    ) -> Result<(MutationResult, Vec<RelinkedNote>), String> {
         if old_id == wanted_id {
             let upserted = vault::metadata(&self.root, old_id).into_iter().collect();
-            return Ok(self.finish_mutation(
+            let mutation = self.finish_mutation(
                 upserted,
                 MutationResult {
                     final_id: Some(old_id.to_owned()),
                     ..MutationResult::default()
                 },
-            ));
+            );
+            return Ok((mutation, Vec::new()));
         }
         let source = paths::note_path(&self.root, old_id)?;
         if !source.is_file() {
@@ -35,7 +51,8 @@ impl LocalNoteStore {
         }
         let final_id = paths::unique_note_id(&self.root, wanted_id, Some(old_id))?;
         let mappings = vec![(old_id.to_owned(), final_id.clone())];
-        let relinks = prepare_relinks(&self.root, &mappings)?;
+        let relinks = plan_relinks(&self.root, &mappings, true, relink)?;
+        own.clone_from(&relinks.rewritten.get(&final_id).cloned());
         let mut changes = rename_changes(&mappings);
         changes.extend(
             relinks
@@ -49,9 +66,15 @@ impl LocalNoteStore {
         if split_id(old_id).1 != split_id(&final_id).1 {
             self.stamp_note(&final_id, None)?;
         }
-        let mut result = self.finish_mappings(mappings, relinks, Some(final_id));
+        let texts = relinks.texts();
+        let mut result = self.finish_mappings(mappings, relinks, Some(final_id.clone()));
         self.commit_journaled(moved, &mut result);
-        Ok(result)
+        // Only the rewrites that were written; the moved note's own text is the caller's.
+        let relinked = texts
+            .into_iter()
+            .filter(|note| note.id != final_id && result.relinked.contains(&note.id))
+            .collect();
+        Ok((result, relinked))
     }
 
     /// Move notes (or one folder holding them) under the rename journal. The
@@ -111,6 +134,10 @@ impl LocalNoteStore {
         let mut relinked = Vec::new();
         for (id, content) in relinks.rewritten {
             match paths::note_path(&self.root, &id).and_then(|_| {
+                #[cfg(test)]
+                if FAIL_RELINK_WRITE.with(|fail| fail.borrow().as_deref() == Some(id.as_str())) {
+                    return Err("injected relink write failure".to_owned());
+                }
                 // Best effort: a failed restore must not drop a note whose bytes
                 // already changed from the mutation every shell renders from.
                 let relative = note_filename(&id);
@@ -180,6 +207,8 @@ impl LocalNoteStore {
 pub(crate) struct Relinks {
     /// Rewritten bodies to write, keyed by the note's FINAL id.
     pub(crate) rewritten: HashMap<String, String>,
+    /// Each rewritten note's body before the rewrite, by the same key.
+    originals: HashMap<String, String>,
     /// Final ids of notes whose links matched but whose bytes are not UTF-8.
     /// They are left byte-for-byte untouched: re-encoding one would destroy
     /// every byte it could not decode, and writing the new link into a file of
@@ -188,27 +217,57 @@ pub(crate) struct Relinks {
     attachments: Vec<crate::editor_session::IdentityTransition>,
 }
 
+impl Relinks {
+    fn texts(&self) -> Vec<RelinkedNote> {
+        let mut texts = self
+            .rewritten
+            .iter()
+            .filter_map(|(id, after)| {
+                Some(RelinkedNote {
+                    id: id.clone(),
+                    before: self.originals.get(id)?.clone(),
+                    after: after.clone(),
+                })
+            })
+            .collect::<Vec<_>>();
+        texts.sort_by(|a, b| a.id.cmp(&b.id));
+        texts
+    }
+}
+
 pub(crate) fn prepare_relinks(
     root: &Path,
     mappings: &[(String, String)],
 ) -> Result<Relinks, String> {
-    plan_relinks(root, mappings, true)
+    plan_relinks(root, mappings, true, true)
 }
 
 /// The same rewrite after the files already moved, for recovery: links still
 /// naming a source resolve against the pre-move ids (`rewrite_wikilinks`
 /// restores them), and notes already rewritten no longer name it.
 fn prepare_relinks_detached(root: &Path, mappings: &[(String, String)]) -> Result<Relinks, String> {
-    plan_relinks(root, mappings, false)
+    plan_relinks(root, mappings, false, true)
 }
 
+/// `relink` false plans no rewrite: only the moved notes' editor transitions.
 fn plan_relinks(
     root: &Path,
     mappings: &[(String, String)],
     attached: bool,
+    relink: bool,
 ) -> Result<Relinks, String> {
     if mappings.is_empty() {
         return Ok(Relinks::default());
+    }
+    if !relink {
+        return Ok(Relinks {
+            attachments: if attached {
+                transitions(root, mappings, &Relinks::default())?
+            } else {
+                Vec::new()
+            },
+            ..Relinks::default()
+        });
     }
     let raw = vault::bodies(root);
     // Every note counts toward link resolution, decodable or not.
@@ -277,12 +336,25 @@ fn plan_relinks(
         }
         let id = final_ids.get(&old_id).cloned().unwrap_or(old_id);
         if decodable {
+            relinks.originals.insert(id.clone(), original);
             relinks.rewritten.insert(id, body);
         } else {
             relinks.skipped.push(id);
         }
     }
     relinks.skipped.sort();
+    if attached {
+        relinks.attachments = transitions(root, mappings, &relinks)?;
+    }
+    Ok(relinks)
+}
+
+/// The editor identity transitions for the moved notes and every rewritten one.
+fn transitions(
+    root: &Path,
+    mappings: &[(String, String)],
+    relinks: &Relinks,
+) -> Result<Vec<crate::editor_session::IdentityTransition>, String> {
     let mut coordinated = mappings.to_vec();
     coordinated.extend(
         relinks
@@ -292,10 +364,7 @@ fn plan_relinks(
             .map(|id| (id.clone(), id.clone())),
     );
     coordinated.sort();
-    if !attached {
-        return Ok(relinks);
-    }
-    relinks.attachments = coordinated
+    Ok(coordinated
         .iter()
         .map(|(from, to)| {
             crate::editor_session::IdentityTransition::prepare(
@@ -308,8 +377,7 @@ fn plan_relinks(
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .flatten()
-        .collect();
-    Ok(relinks)
+        .collect())
 }
 
 pub(crate) fn rename_changes(mappings: &[(String, String)]) -> Vec<FileChange> {
@@ -350,4 +418,16 @@ pub(crate) fn same_physical(left: &Path, right: &Path) -> bool {
         .zip(fs::canonicalize(right).ok())
         .map(|(left, right)| left == right)
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+thread_local! {
+    static FAIL_RELINK_WRITE: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Backlink rewrites of note `id` on this thread fail, as a full disk would.
+#[cfg(test)]
+pub(crate) fn fail_relink_write(id: Option<&str>) {
+    FAIL_RELINK_WRITE.with(|fail| *fail.borrow_mut() = id.map(str::to_owned));
 }

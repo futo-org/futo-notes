@@ -7,6 +7,7 @@ struct FutoNotesApp: App {
     @StateObject private var sync = SyncManager()
     @StateObject private var license = LicenseModel()
     @StateObject private var licenseStorefront = LicenseStorefront()
+    @StateObject private var chatHub = ChatHub()
     @ObservedObject private var crash = CrashReporter.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var localization = Localization.system()
@@ -30,6 +31,11 @@ struct FutoNotesApp: App {
         setDeviceIdentity(
             name: UIDevice.current.name,
             id: UIDevice.current.identifierForVendor?.uuidString ?? "")
+        // A dictation the app was killed during leaves its audio behind. Swept on every launch,
+        // before anything can record, whether or not this build or install offers chat: an App
+        // Store install can inherit a TestFlight install's temporary files. A failed sweep is
+        // retried on the next launch; Full reset reports its own.
+        _ = try? ChatDictationFiles.sweepLeftovers()
     }
 
     var body: some Scene {
@@ -40,6 +46,7 @@ struct FutoNotesApp: App {
                 .environmentObject(sync)
                 .environmentObject(license)
                 .environmentObject(licenseStorefront)
+                .environmentObject(chatHub)
                 .task { await licenseStorefront.observe() }
                 // The App Store-only purchase (ADR-0009): transactions, refunds
                 // and the product, for the life of the app.

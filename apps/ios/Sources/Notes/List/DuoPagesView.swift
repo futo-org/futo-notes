@@ -55,7 +55,7 @@ enum PagesPath {
     static func noteId(_ route: Route?) -> String? {
         switch route {
         case .note(let id), .newNote(let id): id
-        case .folder, nil: nil
+        case .folder, .chat, nil: nil
         }
     }
 }
@@ -309,7 +309,7 @@ struct DuoPagesView: View {
             // makes the old screen disappear, which saves and closes it.
             TextFirstNoteScreen(noteId: id, autoFocus: route == .newNote(id), navPath: editorRoutes)
                 .id(id)
-        case .folder:
+        case .folder, .chat:
             EmptyView()
         }
     }

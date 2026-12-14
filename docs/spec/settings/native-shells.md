@@ -31,6 +31,10 @@ SettingsScreen.kt _(Android)_, SettingsView.swift _(iOS)_
   The screen scrolls, because the wizard's steps are taller than the self-hosted
   form it replaced. →
   HostedSyncSections.kt, SyncScreen.kt, HostedSyncBuild.kt
+- **Experimental** _(iOS)_: a section above Danger zone with the Chat with notes
+  toggle, the OpenRouter key and the system prompt, shown only on development,
+  ad-hoc and TestFlight installs. Behavior is specified once, in
+  [chat-with-notes.md](../chat-with-notes.md). → ExperimentalSettingsSection.swift
 - **Appearance**: the Theme Light/Dark/Auto control from "All platforms"
   applies immediately, including to the open Settings sheet the user changed it
   from, in both directions (iOS: the scene's windows get an

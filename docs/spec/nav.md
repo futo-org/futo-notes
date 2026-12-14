@@ -15,6 +15,9 @@ navigation below. Desktop multi-tab lives in [tabs.md](tabs.md).
   browser for a flat cross-folder result list; the nav-bar gear presents the
   Settings sheet and the cloud button presents the Sync sheet (see settings.md).
   → NoteListView.swift _(iOS)_
+  `Route` also has `chat`, pushed only from the root list's experimental **Chat
+  with notes** button (`nav-chat`), shown when the gate and the Settings toggle
+  allow; see [chat-with-notes.md](chat-with-notes.md). _(iOS)_ → `Route.chat`
   The list nav-bar controls are exposed to accessibility and to automation: the
   **gear** (Settings), **cloud** (Sync), **folder-badge-plus** (New folder), and
   **compose** (New note) buttons each carry an `accessibilityLabel` ("Settings" /

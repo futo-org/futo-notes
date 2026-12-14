@@ -1,5 +1,6 @@
 //! One durable owner for the local Markdown vault and its derived search index.
 
+mod batch_relinks;
 mod bootstrap;
 mod commit;
 mod crash_report;
@@ -7,6 +8,7 @@ mod editor_draft;
 mod editor_session;
 mod flush;
 mod folders;
+mod guarded;
 mod list_cache;
 mod notes;
 mod paths;
@@ -37,6 +39,9 @@ pub use editor_session::{
 };
 pub use futo_notes_model::{WELCOME_NOTE, WELCOME_NOTE_ID};
 pub use futo_notes_search::{SearchHit, SearchStatus};
+pub use guarded::{
+    ConsistentRead, GuardedBatch, GuardedChange, GuardedResult, OnRefusal, RelinkedNote,
+};
 pub use vault_migration::{
     VaultDestinationInspection, VaultDestinationState, VaultMigrationFinalization,
     VaultMigrationOutcome, VaultMigrationStatus,
@@ -457,7 +462,7 @@ impl LocalNoteStore {
         vault_migration::finalize(&self.root, destination, allow_source_removal)
     }
 
-    fn lock_gate(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
+    pub(crate) fn lock_gate(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
         #[cfg(test)]
         if let Some(hook) = self.gate_wait_hook.lock().unwrap().as_ref() {
             hook();
@@ -484,6 +489,11 @@ fn note_filename(id: &str) -> String {
 
 fn note_title(filename: &str) -> String {
     filename.strip_suffix(".md").unwrap_or(filename).to_owned()
+}
+
+/// The id `move_note` gives note `id` in `folder` ("" is the top level): same title.
+pub fn moved_note_id(id: &str, folder: &str) -> String {
+    join_id(folder, &split_id(id).1)
 }
 
 fn join_id(folder: &str, title: &str) -> String {

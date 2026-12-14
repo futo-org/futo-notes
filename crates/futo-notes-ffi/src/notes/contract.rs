@@ -92,6 +92,10 @@ impl From<store::UpsertedNote> for UpsertedNote {
 pub struct NoteMutation {
     pub upserted: Vec<UpsertedNote>,
     pub removed: Vec<String>,
+    /// Renames this workflow performed, as the engine reported them. A shell
+    /// follows these into an open editor; it never pairs `removed` with
+    /// `upserted` itself.
+    pub renamed: Vec<crate::RenamePair>,
     pub folders: Vec<String>,
     pub final_id: Option<String>,
     pub final_folder: Option<String>,
@@ -111,6 +115,14 @@ impl From<store::MutationResult> for NoteMutation {
         Self {
             upserted: mutation.upserted.into_iter().map(Into::into).collect(),
             removed: mutation.removed,
+            renamed: mutation
+                .renamed
+                .into_iter()
+                .map(|pair| crate::RenamePair {
+                    from_id: pair.from,
+                    to_id: pair.to,
+                })
+                .collect(),
             folders: mutation.folders,
             final_id: mutation.final_id,
             final_folder: mutation.final_folder,

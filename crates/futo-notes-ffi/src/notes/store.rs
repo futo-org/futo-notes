@@ -16,19 +16,26 @@ pub struct NoteStore {
     inner: Arc<store::LocalNoteStore>,
 }
 
+/// Project a workflow result for the shells. When the workflow rewrote the
+/// final note's own links, the shells also need the bytes it left: an open
+/// editor's baseline is what the file now holds, not what it last wrote.
+pub(crate) fn project_mutation(
+    store: &store::LocalNoteStore,
+    mutation: store::MutationResult,
+) -> NoteMutation {
+    let body = mutation
+        .final_id
+        .as_ref()
+        .filter(|id| mutation.relinked.contains(id))
+        .and_then(|id| store.read(id).ok());
+    let mut projected = NoteMutation::from(mutation);
+    projected.final_body = body;
+    projected
+}
+
 impl NoteStore {
-    /// Project a workflow result for the shells. When the workflow rewrote the
-    /// final note's own links, the shells also need the bytes it left: an open
-    /// editor's baseline is what the file now holds, not what it last wrote.
     fn project(&self, mutation: store::MutationResult) -> NoteMutation {
-        let body = mutation
-            .final_id
-            .as_ref()
-            .filter(|id| mutation.relinked.contains(id))
-            .and_then(|id| self.inner.read(id).ok());
-        let mut projected = NoteMutation::from(mutation);
-        projected.final_body = body;
-        projected
+        project_mutation(&self.inner, mutation)
     }
 }
 
@@ -46,6 +53,16 @@ impl NoteStore {
         id: String,
     ) -> Result<Arc<crate::NativeEditorSession>, crate::EditorSessionError> {
         crate::NativeEditorSession::open(&self.inner, &id)
+    }
+
+    /// Open a chat over this store. `None` starts a new conversation; `Some` resumes an
+    /// exported one. Callbacks run on an agent runtime thread.
+    pub fn open_chat(
+        &self,
+        conversation_json: Option<String>,
+        listener: Box<dyn crate::ChatListener>,
+    ) -> Result<Arc<crate::ChatSession>, crate::ChatError> {
+        crate::agent::open_chat_session(&self.inner, conversation_json, listener)
     }
 
     /// A long note's first screens, to show read-only while `open_editor`

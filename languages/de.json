@@ -1223,6 +1223,7 @@
     "permissions": {
       "ios": {
         "cameraUsageDescription": "Nimm ein Foto auf, um es an eine Notiz anzuhängen, und scanne einen Kopplungscode, wenn du die Synchronisierung auf einem anderen Gerät einrichtest.",
+        "microphoneUsageDescription": "FUTO Notes verwendet das Mikrofon nur, wenn du in „Mit Notizen chatten“ auf das Mikrofon tippst, um deine Sprache auf diesem Gerät in Text umzuwandeln.",
         "photoLibraryUsageDescription": "Hänge Fotos aus deiner Mediathek an Notizen an."
       }
     },

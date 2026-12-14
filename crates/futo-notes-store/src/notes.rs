@@ -6,12 +6,12 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
-use futo_notes_model::{make_id, split_id};
+use futo_notes_model::make_id;
 
 use crate::relink::prune_empty_parents;
 use crate::{
-    io_error, is_markdown_path, join_id, note_filename, paths, vault, FileChange, LocalNoteStore,
-    MutationResult, NoteRename, Snapshot, VaultFile,
+    io_error, is_markdown_path, moved_note_id, note_filename, paths, vault, FileChange,
+    LocalNoteStore, MutationResult, NoteRename, Snapshot, VaultFile,
 };
 
 impl LocalNoteStore {
@@ -225,8 +225,7 @@ impl LocalNoteStore {
 
     pub fn move_note(&self, id: &str, folder: &str) -> Result<MutationResult, String> {
         paths::validate_note_folder(&self.root, folder)?;
-        let (_, title) = split_id(id);
-        self.rename(id, &join_id(folder, &title))
+        self.rename(id, &moved_note_id(id, folder))
     }
 
     /// A pending rename that ended at the deleted `id` is over: a later note
@@ -275,6 +274,14 @@ impl LocalNoteStore {
         if !may_delete()? {
             return Ok(self.finish_mutation(Vec::new(), MutationResult::default()));
         }
+        self.delete_locked(id, remove)
+    }
+
+    /// The delete itself; the caller holds the gate and the vault guard and has decided.
+    pub(crate) fn delete_locked<F>(&self, id: &str, remove: F) -> Result<MutationResult, String>
+    where
+        F: FnOnce(&Path) -> Result<(), String>,
+    {
         let path = paths::note_path(&self.root, id)?;
         if !path.exists() {
             let journal_warning = self.forget_rename_into(id);

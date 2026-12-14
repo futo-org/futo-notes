@@ -110,8 +110,8 @@ import Testing
             // menus and swipe actions are the system's, reached by real touch.
             #expect(
                 names == [
-                    "OpenNote", "OpenFolder", "OpenSettings", "OpenSync", "SetSearchQuery",
-                    "ClearSearchQuery",
+                    "OpenNote", "OpenFolder", "OpenSettings", "OpenSync", "OpenChat",
+                    "SetSearchQuery", "ClearSearchQuery",
                 ])
             #expect(Set(names).isSubset(of: PuppetServerContract.nativeVerbs))
             // A pushed folder has no nav-bar buttons and no search field, only Back.
@@ -125,7 +125,8 @@ import Testing
             // An open editor is its own screen: no note list and no rows, so none of the list's
             // verbs are on it. What it does have, the editor screen registers for itself (the
             // title field, the find bar) through PuppetVerbs.
-            for editor in [Route.note("a"), Route.newNote("a")] {
+            for editor in [Route.note("a"), Route.newNote("a"), Route.chat] {
+                // The chat is a screen of its own the same way: ChatView and its cards register.
                 let inEditor = PuppetServerContract.nativeActions(path: [editor])
                 #expect(inEditor.compactMap { $0["name"] as? String } == ["GoBack"])
             }
@@ -135,6 +136,9 @@ import Testing
         func offScreenFromTheEditor() {
             #expect(
                 PuppetServerContract.offScreen("OpenNote", path: [.note("a")]).contains(
+                    "GoBack first"))
+            #expect(
+                PuppetServerContract.offScreen("OpenSettings", path: [.chat]).contains(
                     "GoBack first"))
             #expect(
                 PuppetServerContract.offScreen("Frobnicate", path: [.note("a")])

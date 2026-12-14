@@ -1223,6 +1223,7 @@
     "permissions": {
       "ios": {
         "cameraUsageDescription": "Take a photo to attach to a note, and scan a pairing code when you set up sync on another device.",
+        "microphoneUsageDescription": "FUTO Notes uses the microphone only when you tap the mic in Chat with notes, to turn your speech into text on this device.",
         "photoLibraryUsageDescription": "Attach photos from your library to notes."
       }
     },

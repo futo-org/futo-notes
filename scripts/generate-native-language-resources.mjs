@@ -164,10 +164,15 @@ function appleString(value) {
     .replaceAll('\t', '\\t');
 }
 
-export function iosInfoPlistStrings(catalog, englishCatalog, debug = false) {
+// `chat`: whether the build compiles chat in (FUTO_CHAT). Only such a build has a microphone
+// string: a stable archive, the one App Review gets, has neither the key nor its translations.
+export function iosInfoPlistStrings(catalog, englishCatalog, debug = false, chat = true) {
   const entries = [
     ['CFBundleDisplayName', debug ? 'app.ios.debugDisplayName' : 'app.ios.displayName'],
     ['NSCameraUsageDescription', 'permissions.ios.cameraUsageDescription'],
+    ...(chat
+      ? [['NSMicrophoneUsageDescription', 'permissions.ios.microphoneUsageDescription']]
+      : []),
     ['NSPhotoLibraryUsageDescription', 'permissions.ios.photoLibraryUsageDescription'],
   ];
   return `${entries
@@ -438,7 +443,12 @@ function generateIosResources(catalogs) {
   writeFileSync(iosRuntimeSourcePath, iosRuntimeCatalogSource(catalogs));
 }
 
-function generateBuiltIosInfoPlistStrings(catalogs, outputDirectory, configuration) {
+function generateBuiltIosInfoPlistStrings(
+  catalogs,
+  outputDirectory,
+  configuration,
+  chat = Boolean(process.env.FUTO_CHAT_CONDITION),
+) {
   const englishCatalog = catalogs.find((catalog) => catalog.languageTag === 'en');
   if (!englishCatalog) throw new Error('Cannot generate iOS language metadata without en.json');
   const debug = configuration === 'Debug';
@@ -447,7 +457,7 @@ function generateBuiltIosInfoPlistStrings(catalogs, outputDirectory, configurati
     mkdirSync(directory, { recursive: true });
     writeFileSync(
       path.join(directory, 'InfoPlist.strings'),
-      iosInfoPlistStrings(catalog, englishCatalog, debug),
+      iosInfoPlistStrings(catalog, englishCatalog, debug, chat),
     );
   }
 }

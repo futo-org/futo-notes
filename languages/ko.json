@@ -1210,6 +1210,7 @@
     "permissions": {
       "ios": {
         "cameraUsageDescription": "노트에 첨부할 사진을 찍고 다른 기기에서 동기화를 설정할 때 페어링 코드를 스캔합니다.",
+        "microphoneUsageDescription": "FUTO Notes는 노트와 채팅에서 마이크를 탭할 때만 마이크를 사용하며, 이 기기에서 음성을 텍스트로 변환합니다.",
         "photoLibraryUsageDescription": "보관함의 사진을 노트에 첨부합니다."
       }
     },

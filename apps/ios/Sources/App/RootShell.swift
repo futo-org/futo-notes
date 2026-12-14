@@ -111,7 +111,7 @@ struct RootShell: View {
             handoff.active = false
             // Only while nothing else navigated in between (a note created meanwhile wins).
             guard navigation.path == interim else { return }
-            navigation.path = path.map { route in
+            navigation.path = path.compactMap { route in
                 switch route {
                 case .note(let id): .note(places[id] ?? id)
                 // An untouched new note stays new, so the new shell still discards it if
@@ -119,6 +119,7 @@ struct RootShell: View {
                 case .newNote(let id):
                     places[id].map { $0 == id ? .newNote(id) : .note($0) } ?? .newNote(id)
                 case .folder: route
+                case .chat: nil
                 }
             }
         }

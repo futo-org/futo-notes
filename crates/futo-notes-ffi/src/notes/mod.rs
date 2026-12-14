@@ -12,4 +12,5 @@ pub use rules::{
     make_preview, make_rich_preview, max_title_length, sanitize_title, split_id, validate_title,
     vault_image_path, NoteIdParts, TitleIssue,
 };
+pub(crate) use store::project_mutation;
 pub use store::NoteStore;

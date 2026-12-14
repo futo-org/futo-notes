@@ -61,7 +61,7 @@ test-sync-integration *args:
 
 # Editor engine + store/core/model tests and the Rust conformance goldens.
 test-rust:
-  cargo test -p futo-notes-editor -p futo-notes-store -p futo-notes-core -p futo-notes-merge -p futo-notes-model
+  cargo test -p futo-notes-editor -p futo-notes-store -p futo-notes-core -p futo-notes-merge -p futo-notes-model -p futo-notes-agent
   cargo test -p futo-notes-license
 
 # Run a selected Cargo test target/filter (fails if it ran no test); owner gates remain test-rust/test-rust-full.

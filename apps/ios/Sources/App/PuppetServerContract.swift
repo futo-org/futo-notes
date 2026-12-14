@@ -22,7 +22,7 @@
         var editorNote: String? {
             switch self {
             case .note(let id), .newNote(let id): id
-            case .folder: nil
+            case .folder, .chat: nil
             }
         }
     }
@@ -211,6 +211,7 @@
             case .none: return "list"
             case .folder(let folder): return "folder:\(folder)"
             case .note(let id), .newNote(let id): return "editor:\(openNote ?? id)"
+            case .chat: return "chat"
             }
         }
 

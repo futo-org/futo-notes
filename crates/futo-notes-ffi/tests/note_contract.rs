@@ -325,6 +325,10 @@ fn raw_save_primitives_stay_off_the_note_store_ffi_surface() {
         !source.contains("fn create_if_absent"),
         "create_if_absent must not be re-exposed on NoteStore (ADR-0001)"
     );
+    assert!(
+        !source.contains("apply_guarded"),
+        "apply_guarded must not be re-exposed on NoteStore"
+    );
 }
 
 #[test]

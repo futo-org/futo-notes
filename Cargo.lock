@@ -2082,6 +2082,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "futo-notes-agent"
+version = "0.1.0"
+dependencies = [
+ "futo-notes-core",
+ "futo-notes-model",
+ "futo-notes-store",
+ "futo-notes-sync",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "similar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "futo-notes-cli"
 version = "0.1.0"
 dependencies = [
@@ -2156,6 +2173,7 @@ dependencies = [
 name = "futo-notes-ffi"
 version = "0.1.0"
 dependencies = [
+ "futo-notes-agent",
  "futo-notes-core",
  "futo-notes-editor",
  "futo-notes-license",

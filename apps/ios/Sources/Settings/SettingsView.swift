@@ -13,6 +13,7 @@ struct SettingsView: View {
     @EnvironmentObject private var sync: SyncManager
     @EnvironmentObject private var license: LicenseModel
     @EnvironmentObject private var licenseStorefront: LicenseStorefront
+    @EnvironmentObject private var chatHub: ChatHub
     @Environment(\.dismiss) private var dismiss
     @Environment(\.localization) private var localization
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -141,6 +142,10 @@ struct SettingsView: View {
                             .textSelection(.enabled)
                     }
                 }
+
+                #if FUTO_CHAT
+                    ExperimentalSettingsSection()
+                #endif
 
                 Section(localization.localizedText("settings.sections.dangerZone")) {
                     Button(role: .destructive) {
@@ -389,10 +394,12 @@ struct SettingsView: View {
         resetting = true
         defer {
             sync.finishReset()
+            chatHub.finishReset()
             resetting = false
         }
         do {
             try await performFullReset(
+                retireChat: { await chatHub.retireForReset() },
                 beginStoreReset: { store.beginFullReset() },
                 disconnectSync: { await sync.disconnectForReset() },
                 resetStore: { try await store.fullReset() },

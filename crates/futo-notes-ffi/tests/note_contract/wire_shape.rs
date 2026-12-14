@@ -2,7 +2,7 @@
 
 use futo_notes_ffi::{
     FlushDisposition, FlushDraftResult, NoteBootstrap, NoteMetadata, NoteMutation, NoteSnapshot,
-    NoteStore, SearchHit, TitleIssue,
+    NoteStore, RenamePair, SearchHit, TitleIssue,
 };
 
 /// Compile-time only: every record is built and destructured without `..`, so
@@ -35,6 +35,7 @@ fn note_records_and_threading_keep_the_full_semantic_shape() {
     let NoteMutation {
         upserted: _,
         removed: _,
+        renamed: _,
         folders: _,
         final_id: _,
         final_folder: _,
@@ -44,6 +45,10 @@ fn note_records_and_threading_keep_the_full_semantic_shape() {
     } = NoteMutation {
         upserted: Vec::new(),
         removed: vec!["before.md".to_owned()],
+        renamed: vec![RenamePair {
+            from_id: "before.md".to_owned(),
+            to_id: "after.md".to_owned(),
+        }],
         folders: vec!["folder".to_owned()],
         final_id: Some("after.md".to_owned()),
         final_folder: Some("folder".to_owned()),

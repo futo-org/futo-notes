@@ -18,7 +18,9 @@ editor resolve from the catalogs on desktop, Android, and iOS.
 - Note content, filenames, note titles, tags, URLs, identifiers, protocols, test
   data, diagnostics, logs, and crash payloads are not translated. Debug-only
   controls and other authored application UI are localized; errors thrown by
-  those controls remain fixed English diagnostics.
+  those controls remain fixed English diagnostics. **Exception:** the experimental
+  chat screens and Settings section are hardcoded English, with no catalog keys
+  ([chat-with-notes.md](chat-with-notes.md)). _(iOS)_
 - Right-to-left language metadata mirrors application chrome. It does not change
   the direction of user-authored note content.
 - _(Android)_ Catalog text keeps the interface's direction even when it starts

@@ -11,6 +11,8 @@ struct AppSheets: ViewModifier {
     @EnvironmentObject private var license: LicenseModel
     @EnvironmentObject private var licenseStorefront: LicenseStorefront
     @EnvironmentObject private var navigation: AppNavigation
+    /// Full reset retires the chats before it wipes the vault.
+    @EnvironmentObject private var chatHub: ChatHub
 
     /// Whether any UIKit-level modal (a sheet or cover from this list, a
     /// folder row, the crash report) is already over the root. SwiftUI drops a
@@ -54,6 +56,7 @@ struct AppSheets: ViewModifier {
                     .environmentObject(license)
                     .environmentObject(licenseStorefront)
                     .environmentObject(navigation)
+                    .environmentObject(chatHub)
             }
     }
 }

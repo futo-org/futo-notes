@@ -7,6 +7,14 @@ options:
     iOS: '18.0'
   createIntermediateGroups: true
 
+packages:
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    exactVersion: 0.18.6
+    # Drops NemoTextProcessing (its Rust staticlib collides with ours:
+    # FluidAudio #880), TTS and the diarizer.
+    traits: []
+
 settings:
   base:
     CODE_SIGNING_ALLOWED: 'NO'
@@ -55,6 +63,8 @@ targets:
       # may reference when linked into the app.
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
+      # On-device speech to text for chat voice input.
+      - package: FluidAudio
     postBuildScripts:
       - name: Project this worktree's developer collector port
         script: |
@@ -67,6 +77,16 @@ targets:
             --ios-built-resources \
             "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}" \
             "${CONFIGURATION}"
+      # The microphone key below expands to an empty string in a build without
+      # chat; an empty purpose string is still a key, so it is removed here.
+      - name: Drop the microphone string from a build without chat
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          if [ -z "${FUTO_CHAT_CONDITION:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Delete :NSMicrophoneUsageDescription" \
+              "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}" 2>/dev/null || true
+          fi
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.futo.notes
@@ -96,6 +116,13 @@ targets:
         # for App Store review hygiene; the camera path genuinely prompts.
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: 'Attach photos from your library to notes.'
         INFOPLIST_KEY_NSCameraUsageDescription: 'Take a photo to attach to a note, and scan a pairing code when you set up sync on another device.'
+        # Chat dictation's microphone string, only in builds that compile chat in
+        # (FUTO_CHAT below): the name is looked up through the condition, so an
+        # empty FUTO_CHAT_CONDITION expands to the empty FUTO_CHAT_MICROPHONE_,
+        # and the "Drop the microphone string" script removes the empty key.
+        FUTO_CHAT_MICROPHONE_FUTO_CHAT: 'FUTO Notes uses the microphone only when you tap the mic in Chat with notes, to turn your speech into text on this device.'
+        FUTO_CHAT_MICROPHONE_: ''
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: '$(FUTO_CHAT_MICROPHONE_$(FUTO_CHAT_CONDITION))'
         INFOPLIST_KEY_UISupportedInterfaceOrientations: 'UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight'
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: 'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight'
         GENERATE_INFOPLIST_FILE: 'YES'
@@ -121,6 +148,12 @@ targets:
         # xcodebuild line, because a command-line override of that replaces the
         # project's value instead of adding to it.
         FUTO_HOSTED_SYNC_CONDITION: ''
+        # Chat with notes, the same way: FUTO_CHAT for Debug and for the
+        # TestFlight dogfood archive (default branch or prerelease tag), empty
+        # for a stable vX.Y.Z archive, so no store build compiles chat's
+        # entry points in. A TestFlight-built binary still checks at launch that
+        # it really is a TestFlight install (ChatGate.swift).
+        FUTO_CHAT_CONDITION: ''
       # ── Dev/prod separation (mirrors the Tauri debug guard) ──
       # Debug builds get a SEPARATE bundle id + data root + keychain service so a
       # dev/debug install can never overwrite the production app or touch the
@@ -141,10 +174,11 @@ targets:
           # DEBUG already defined by Xcode's default Swift flags; FUTO_DEBUG_BUILD
           # is our own compile-time marker so the dev/prod split is explicit and
           # testable independent of the DEBUG macro.
-          SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) DEBUG FUTO_DEBUG_BUILD FUTO_HOSTED_SYNC'
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) DEBUG FUTO_DEBUG_BUILD FUTO_HOSTED_SYNC FUTO_CHAT'
+          FUTO_CHAT_CONDITION: FUTO_CHAT
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: com.futo.notes
-          SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) $(FUTO_HOSTED_SYNC_CONDITION)'
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) $(FUTO_HOSTED_SYNC_CONDITION) $(FUTO_CHAT_CONDITION)'
 
   # Swift Testing unit-test bundle. Hosted by FutoNotesNative (the app
   # dependency below) so `@testable import FutoNotesNative` reaches the app's
