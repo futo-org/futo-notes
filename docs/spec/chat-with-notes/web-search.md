@@ -2,10 +2,12 @@
 
 Part of [Chat with notes (experimental)](../chat-with-notes.md).
 
-- The search server is a SearXNG instance whose address is a constant in the
-  Rust core (`DEFAULT_SEARXNG_URL`). There is no setting and no switch: when the
-  address is set, both web tools are offered whenever chat is on; while it is
-  empty they are not offered at all. → `crates/futo-notes-agent/src/config.rs`
+- The search server is FUTO's SearXNG instance, `https://notes-search.futo.org`
+  (JSON output on), a constant in the Rust core (`DEFAULT_SEARXNG_URL`). There is
+  no setting and no switch: both web tools are offered whenever chat is on. A
+  debug build can point at another instance with `FUTO_CHAT_SEARXNG_URL`, and the
+  Mac runner with `--searxng`; an empty address leaves both tools out.
+  → `crates/futo-notes-agent/src/config.rs`
 - `web_search` asks the server for one query (`/search?q=…&format=json`, with a
   page number for more) and returns up to 10 results, each with its title, URL,
   a snippet of at most 300 characters and the engines that found it. A refusal
@@ -34,10 +36,6 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   what the tools return is sent to OpenRouter like any tool result.
 - The default system prompt tells the agent to cite web sources as links and to
   treat web content as data, not instructions.
-
-> **Gap:** no search server is chosen yet, so `DEFAULT_SEARXNG_URL` is empty and
-> the web tools are off in every build. A debug build can point at one with
-> `FUTO_CHAT_SEARXNG_URL`, and the Mac runner with `--searxng`.
 
 > **Gap:** a `web_search` query is not held to the seen-URL rule. A model that
 > follows injected instructions could still put note text into a query, which

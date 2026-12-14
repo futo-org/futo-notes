@@ -1,8 +1,8 @@
 pub const DEFAULT_BASE_URL: &str = "https://openrouter.ai/api/v1";
 pub const CALL_LIMIT: u32 = 50;
-/// The SearXNG instance behind web_search. Empty leaves web_search and fetch_page out:
-/// the server is not chosen yet.
-pub const DEFAULT_SEARXNG_URL: &str = "";
+/// The SearXNG instance behind web_search (FUTO's, JSON output on). An empty
+/// `AgentConfig::searxng_url` leaves web_search and fetch_page out.
+pub const DEFAULT_SEARXNG_URL: &str = "https://notes-search.futo.org";
 
 #[derive(Clone, PartialEq)]
 pub struct AgentConfig {
