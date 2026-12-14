@@ -10,7 +10,8 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   agent reads are sent to OpenRouter with your key. Web searches go through
   OpenRouter to Exa, which keeps them under its own policy: zero-retention
   routing does not cover them, and each search costs $0.007. Pages the agent
-  opens load straight from this device, so those sites see your IP address."
+  opens load straight from this device, so those sites see your IP address,
+  and what the agent reads from them is sent to OpenRouter like notes."
   Stored in `futo.experimental.chatEnabled`. The caption is the whole
   disclosure: there is no consent step, so someone who turned chat on before
   the web tools existed is not asked again and finds the web part here.

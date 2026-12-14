@@ -31,12 +31,20 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   A result is never longer than 15,500 characters: the page title is cut to 300
   characters and the address to 2,000 (each ending in "…" when cut), and the
   text part shrinks until the result fits.
-  → `web/fetch.rs`, `web/html.rs`, `web/tests.rs`
-  `fetch_keeps_the_result_under_its_cap_with_huge_metadata`
+  Error results obey the same cap; a URL quoted in an error is cut to 200
+  characters. A page nested deeper than 256 levels is read as plain text,
+  without links or Markdown, and never fully parsed, so a small hostile page
+  cannot exhaust the stack or the CPU; conversion runs off the async runtime.
+  → `web/fetch.rs`, `web/html/`, `web/tests/limits.rs`
+  `fetch_keeps_the_result_under_its_cap_with_huge_metadata`,
+  `errors_stay_under_the_result_cap`, `web/tests/nesting.rs`
 - Limits: http and https only, 20 seconds for the whole fetch (name lookups,
   every redirect and the body together, not 20 seconds a hop), the first 2 MB
   (the result then says the page was cut), at most 3 redirects. No proxy is
-  used. → `web/tests.rs` `fetch_deadline_covers_every_redirect_hop`
+  used. A URL carrying a user name or password is refused, and only ports 80,
+  443 and 8080 (or none) are allowed, on the first request and every redirect.
+  → `web/tests/limits.rs` `fetch_deadline_covers_every_redirect_hop`,
+  `tests/web.rs` `credentials_and_odd_ports_never_join_the_list`
 - It reaches only public addresses. A loopback, private, link-local, shared
   (100.64.0.0/10), multicast or reserved address is refused, whether written as a
   number or reached through a name, and on every redirect. The core resolves the
@@ -60,7 +68,7 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   → `conversation.rs` `rebuild_seen_urls`, `tests/web.rs`
   `a_file_without_the_url_list_rebuilds_it_on_reopening`
   → `tools/mod.rs` `Delivered::new`, `run/mod.rs` `commit_turn`, `tests/web.rs`,
-  `web/tests.rs` `fetch_shows_only_links_it_can_open`
+  `web/tests/pages.rs` `fetch_shows_only_links_it_can_open`
 - The default system prompt tells the agent to cite web sources as links and to
   treat web content as data, not instructions.
 
