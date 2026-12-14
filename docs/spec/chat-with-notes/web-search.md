@@ -50,7 +50,12 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   its own reply is not on the list. Any other URL, including one made by adding text to
   a seen URL, is refused with an error that explains the rule. This stops a page
   or a result from getting the model to send note text out inside a URL it makes
-  up. The list is saved in the conversation file, so it survives reopening.
+  up. The list is saved in the conversation file, so it survives reopening. A
+  file saved before the list existed (and so before the web tools) gets it
+  rebuilt on load from its user messages and the `read_note` parts it delivered,
+  by the same rules.
+  → `conversation.rs` `rebuild_seen_urls`, `tests/web.rs`
+  `a_file_without_the_url_list_rebuilds_it_on_reopening`
   → `tools/mod.rs` `Delivered::new`, `run/mod.rs` `commit_turn`, `tests/web.rs`,
   `web/tests.rs` `fetch_shows_only_links_it_can_open`
 - The default system prompt tells the agent to cite web sources as links and to

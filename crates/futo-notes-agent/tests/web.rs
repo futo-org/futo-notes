@@ -272,3 +272,51 @@ async fn fetch_page_opens_urls_only_from_the_part_of_a_note_it_read() {
     })
     .await;
 }
+
+/// A conversation saved before the seen-URL list existed: reopening rebuilds the list
+/// from its user messages and the read_note parts it delivered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_without_the_url_list_rebuilds_it_on_reopening() {
+    within_20s(async {
+        let notes = [("Links", "See http://127.0.0.1:9/in-note.")];
+        let stand1 = stand(vec![
+            tool_call("c1", "read_note", &[r#"{"id":"Links"}"#]),
+            text_reply(&["noted"]),
+        ])
+        .await;
+        let recorder = Arc::new(Recorder::default());
+        let (_dir, session) =
+            web_session_with(&notes, Conversation::new(1), &stand1, recorder.clone());
+        session
+            .send("Read Links and http://127.0.0.1:9/mine".into())
+            .unwrap();
+        recorder.wait_for(is_finished).await;
+        let mut saved: Value = serde_json::from_str(&session.export()).unwrap();
+        for url in ["http://127.0.0.1:9/mine", "http://127.0.0.1:9/in-note"] {
+            assert!(saved["seen_urls"].as_array().unwrap().contains(&json!(url)));
+        }
+        saved.as_object_mut().unwrap().remove("seen_urls");
+
+        let stand2 = stand(vec![
+            fetch_call("c2", "http://127.0.0.1:9/mine"),
+            fetch_call("c3", "http://127.0.0.1:9/in-note"),
+            fetch_call("c4", "http://127.0.0.1:9/other"),
+            text_reply(&["done"]),
+        ])
+        .await;
+        let recorder = Arc::new(Recorder::default());
+        let reopened = Conversation::from_json(&saved.to_string()).unwrap();
+        let (_dir, session) = web_session_with(&notes, reopened, &stand2, recorder.clone());
+        session.send("go on".into()).unwrap();
+        recorder.wait_for(is_finished).await;
+
+        let events = recorder.all();
+        for call_id in ["c2", "c3"] {
+            let allowed = tool_error(&events, call_id);
+            assert!(allowed.contains(LOCAL), "{call_id}: {allowed}");
+        }
+        let other = tool_error(&events, "c4");
+        assert!(other.contains(UNSEEN), "{other}");
+    })
+    .await;
+}

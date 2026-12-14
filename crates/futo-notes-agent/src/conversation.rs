@@ -35,7 +35,8 @@ pub struct Conversation {
     pub(crate) last_context_tokens: Option<u64>,
     pub(crate) next_proposal: u32,
     /// The URLs fetch_page may open: those in user messages, delivered read_note parts,
-    /// web search citations and links on fetched pages, normalized (`web::normalize`). Absent in older files.
+    /// web search citations and links on fetched pages, normalized (`web::normalize`).
+    /// Absent in older files, and then rebuilt on load (`rebuild_seen_urls`).
     #[serde(default)]
     pub(crate) seen_urls: BTreeSet<String>,
 }
@@ -89,7 +90,39 @@ impl Conversation {
     pub fn from_json(json: &str) -> Result<Self, AgentError> {
         let value: serde_json::Value = serde_json::from_str(json).map_err(invalid)?;
         check_version(value.get("version").and_then(serde_json::Value::as_u64))?;
-        serde_json::from_value(value).map_err(invalid)
+        let rebuild = value.get("seen_urls").is_none();
+        let mut conversation: Self = serde_json::from_value(value).map_err(invalid)?;
+        if rebuild {
+            conversation.rebuild_seen_urls();
+        }
+        Ok(conversation)
+    }
+
+    /// For a file saved before `seen_urls` existed (and so before fetch_page and web
+    /// search): the URLs in its user messages and in the read_note parts it delivered,
+    /// by the same rules as a live run.
+    fn rebuild_seen_urls(&mut self) {
+        for item in &self.transcript {
+            let text = match item {
+                TranscriptItem::User { text } => text.clone(),
+                TranscriptItem::ToolCall {
+                    name,
+                    result: Some(result),
+                    ..
+                } if name == crate::tools::READ => {
+                    let Ok(read) = serde_json::from_str::<serde_json::Value>(result) else {
+                        continue;
+                    };
+                    // A delivered part has the note's id and text; an error has neither.
+                    match (read.get("id"), read.get("text").and_then(|t| t.as_str())) {
+                        (Some(_), Some(part)) => part.to_owned(),
+                        _ => continue,
+                    }
+                }
+                _ => continue,
+            };
+            self.seen_urls.extend(crate::web::urls_in(&text));
+        }
     }
 
     pub fn to_json(&self) -> String {
