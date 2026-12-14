@@ -1,7 +1,8 @@
 //! The Mac command-line runner (dev tool): chat with a scratch folder of notes.
 //!
 //! `cargo run -p futo-notes-agent --example chat -- --notes <dir> [--model <id>] [--conversation <file.json>]`
-//! The key is read from `OPENROUTER_API_KEY`. The real vault is refused.
+//! The key is read from `OPENROUTER_API_KEY`. The real vault is refused, for notes and for
+//! conversation files (`--conversation`, `/save <file.json>`), which are saved atomically.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use std::io::Write;
@@ -14,6 +15,10 @@ use futo_notes_agent::{
 };
 use futo_notes_store::LocalNoteStore;
 use tokio::runtime::Handle;
+
+#[path = "chat_support/paths.rs"]
+mod paths;
+use paths::{checked_conversation_file, checked_notes_dir, save_atomically};
 
 macro_rules! say {
     ($($arg:tt)*) => {{
@@ -92,32 +97,6 @@ fn now_seconds() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs() as i64)
-}
-
-/// M3: the runner never touches the real vault. Returns the canonical notes path.
-fn checked_notes_dir(notes: &Path) -> Result<PathBuf, String> {
-    let notes = notes
-        .canonicalize()
-        .map_err(|error| format!("--notes {}: {error}", notes.display()))?;
-    let folded = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
-    let notes_folded = folded(&notes);
-    if let Some(home) = std::env::var_os("HOME") {
-        let vault = Path::new(&home).join("Documents").join("futo-notes");
-        if let Ok(vault) = vault.canonicalize() {
-            let vault = folded(&vault);
-            if notes_folded.starts_with(&vault) || vault.starts_with(&notes_folded) {
-                return Err("refusing the real vault (equal, inside or above it)".to_owned());
-            }
-        }
-    }
-    let named_vault = notes.components().any(|component| {
-        let name = component.as_os_str().to_string_lossy();
-        name.trim_end_matches(['.', ' ']).to_lowercase() == "futo-notes"
-    });
-    if named_vault {
-        return Err("refusing a path with a component named futo-notes".to_owned());
-    }
-    Ok(notes)
 }
 
 #[derive(PartialEq)]
@@ -347,8 +326,8 @@ async fn main() {
     let _ = tokio::task::spawn_blocking(move || waiting.wait_until_search_ready(60_000)).await;
 
     let conversation = match &args.conversation {
-        Some(path) => std::fs::read_to_string(path)
-            .map_err(|error| error.to_string())
+        Some(path) => checked_conversation_file(path)
+            .and_then(|path| std::fs::read_to_string(path).map_err(|error| error.to_string()))
             .and_then(|json| Conversation::from_json(&json).map_err(|error| error.to_string()))
             .unwrap_or_else(|error| die(1, &format!("--conversation: {error}"))),
         None => Conversation::new(now_seconds() * 1000),
@@ -398,7 +377,10 @@ async fn main() {
                 Ok(())
             }
             "/save" => {
-                if let Err(error) = std::fs::write(rest, session.export()) {
+                let saved = checked_conversation_file(Path::new(rest)).and_then(|path| {
+                    save_atomically(&path, &session.export()).map_err(|error| error.to_string())
+                });
+                if let Err(error) = saved {
                     say!("[error] {error}");
                 }
                 Ok(())
