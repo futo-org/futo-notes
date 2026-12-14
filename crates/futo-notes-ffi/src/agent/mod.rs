@@ -12,10 +12,10 @@ use crate::notes::project_mutation;
 use crate::NoteMutation;
 
 pub use contract::{
-    ChatConfig, ChatConversationSummary, ChatDiffKind, ChatDiffLine, ChatError, ChatEvent,
-    ChatFailure, ChatFailureKind, ChatItem, ChatModelInfo, ChatOperation, ChatOperationKind,
-    ChatPhase, ChatProposal, ChatProposalStatus, ChatReplyEnd, ChatRunEnd, ChatSkippedNote,
-    ChatUndoReport, ChatUsage,
+    ChatConfig, ChatConversationCost, ChatConversationSummary, ChatDiffKind, ChatDiffLine,
+    ChatError, ChatEvent, ChatFailure, ChatFailureKind, ChatItem, ChatModelInfo, ChatModelScores,
+    ChatModelSize, ChatModelSort, ChatOperation, ChatOperationKind, ChatPhase, ChatProposal,
+    ChatProposalStatus, ChatReplyEnd, ChatRunEnd, ChatSkippedNote, ChatUndoReport, ChatUsage,
 };
 
 /// The agent's own runtime: streaming stays off async-compat's single thread live sync uses.
@@ -216,6 +216,48 @@ impl ChatSession {
     pub fn resolve_link(&self, target: String) -> Option<String> {
         self.inner.resolve_link(&target)
     }
+}
+
+/// `models` in the picker's chosen order; see `futo_notes_agent::sort_models`.
+#[uniffi::export]
+pub fn chat_sort_models(models: Vec<ChatModelInfo>, sort: ChatModelSort) -> Vec<ChatModelInfo> {
+    let mut models: Vec<agent::ModelInfo> = models.into_iter().map(Into::into).collect();
+    agent::sort_models(&mut models, sort.into());
+    models.into_iter().map(Into::into).collect()
+}
+
+/// The parameter counts already in the cache file at `cache_path`. Reads a file only.
+#[uniffi::export]
+pub fn chat_cached_model_sizes(cache_path: String) -> Vec<ChatModelSize> {
+    agent::cached_model_sizes(std::path::Path::new(&cache_path))
+        .into_iter()
+        .map(Into::into)
+        .collect()
+}
+
+/// Looks up on Hugging Face the counts the cache does not have, saves them, and returns every
+/// known count for `hugging_face_ids`. Never fails: a count that could not be had is left out.
+/// Blocking (`AGENT_RUNTIME.block_on`): call from a background thread, never a runtime worker.
+#[uniffi::export]
+pub fn chat_fetch_model_sizes(
+    hugging_face_ids: Vec<String>,
+    cache_path: String,
+) -> Vec<ChatModelSize> {
+    let path = std::path::Path::new(&cache_path);
+    let Ok(client) = agent::http_client() else {
+        return chat_cached_model_sizes(cache_path);
+    };
+    AGENT_RUNTIME
+        .block_on(agent::fetch_model_sizes(
+            &client,
+            agent::HUGGING_FACE_BASE_URL,
+            &hugging_face_ids,
+            path,
+            now_ms() / 1000,
+        ))
+        .into_iter()
+        .map(Into::into)
+        .collect()
 }
 
 /// Blocking (`AGENT_RUNTIME.block_on`): call from a background thread, never a runtime worker.
