@@ -17,9 +17,9 @@ Settings. Nothing here exists on desktop or Android. → `ChatGate.swift`
 
 > **Gap (iOS):** the TestFlight-versus-App Store answer can only be seen on a real
 > TestFlight install and a real App Store install; locally only the verdict for
-> each answer is tested (`ChatGateTests`). The localized microphone text is still
-> in every build's `InfoPlist.strings`; with no `NSMicrophoneUsageDescription` in
-> a stable build's Info.plist it is never shown.
+> each answer is tested (`ChatGateTests`). The chat Swift types other than the
+> entry points (the chat screen's model, the Settings section's view) and the
+> Rust agent are still linked into a stable build, unreachable.
 
 All text on these screens is hardcoded English. They have no catalog keys and are
 not localized. `audit:languages` reads only `languages/*.json`, so it does not
@@ -241,6 +241,7 @@ see them. → [localization.md](localization.md)
   interrupting abandons a recording in progress.
 - The first time the microphone is used iOS asks for permission, with the
   `NSMicrophoneUsageDescription` text, which is localized in the six catalogs.
+  Only a build with chat has the key or its translations.
   If it is refused the error says Microphone access is off and points at Settings.
 - The speech model is not bundled. With no model, tapping the mic asks
   "Download the speech model (about 480 MB)?" with Download and Cancel. While it
