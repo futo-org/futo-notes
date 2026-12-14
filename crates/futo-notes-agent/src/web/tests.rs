@@ -467,3 +467,13 @@ fn convert_survives_deep_nesting_on_a_small_stack() {
         assert_eq!(links, vec!["https://example.com/near".to_owned()]);
     }
 }
+
+#[test]
+fn clip_stays_within_max_including_the_ellipsis() {
+    assert_eq!(clip("abcdef", 3), "ab…");
+    assert_eq!(clip("abc", 3), "abc");
+    assert_eq!(clip("ab", 3), "ab");
+    assert_eq!(clip("abcd", 1), "…");
+    assert_eq!(clip("abcd", 0), "");
+    assert_eq!(clip("ééééé", 4).chars().count(), 4);
+}

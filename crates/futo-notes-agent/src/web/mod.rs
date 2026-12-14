@@ -140,11 +140,17 @@ fn fit(cap: usize, mut take: usize, build: impl Fn(usize) -> String) -> (String,
     }
 }
 
-/// `text` cut to `max` characters, with an ellipsis when it was cut.
+/// `text` cut to at most `max` characters, the last of them an ellipsis when it was cut.
 fn clip(text: &str, max: usize) -> String {
-    match text.char_indices().nth(max) {
-        Some((at, _)) => format!("{}…", &text[..at]),
-        None => text.to_owned(),
+    if text.char_indices().nth(max).is_none() {
+        return text.to_owned();
+    }
+    match max.checked_sub(1) {
+        Some(keep) => {
+            let at = text.char_indices().nth(keep).map_or(text.len(), |(at, _)| at);
+            format!("{}…", &text[..at])
+        }
+        None => String::new(),
     }
 }
 
