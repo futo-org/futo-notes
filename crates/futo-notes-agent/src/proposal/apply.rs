@@ -70,14 +70,16 @@ fn run(
 ) -> Vec<GuardedResult> {
     store
         .apply_guarded(changes, on_refusal)
-        .unwrap_or_else(|reason| {
-            changes
-                .iter()
-                .map(|_| GuardedResult::Failed {
-                    reason: reason.clone(),
-                })
-                .collect()
+        .unwrap_or_else(|reason| failed_all(changes, &reason))
+}
+
+fn failed_all(changes: &[GuardedChange], reason: &str) -> Vec<GuardedResult> {
+    changes
+        .iter()
+        .map(|_| GuardedResult::Failed {
+            reason: reason.to_owned(),
         })
+        .collect()
 }
 
 /// The undo step for an applied operation; ids are the engine's final ids.
@@ -177,14 +179,22 @@ pub(super) fn apply_order(ops: &[Operation]) -> Vec<(usize, &Operation)> {
     content.into_iter().chain(renames).collect()
 }
 
-/// Apply via `LocalNoteStore::apply_guarded`, in `apply_order`. Blocking.
-pub(crate) fn apply(store: &LocalNoteStore, proposal: &Proposal) -> Applied {
+/// Apply via `LocalNoteStore::apply_guarded_with`, in `apply_order`. `landed(n)` runs after
+/// the first `n` operations in that order landed, before the next starts; Err from it stops
+/// the apply there. Blocking.
+pub(crate) fn apply(
+    store: &LocalNoteStore,
+    proposal: &Proposal,
+    landed: &mut dyn FnMut(usize) -> Result<(), String>,
+) -> Applied {
     let ordered = apply_order(&proposal.ops);
     let changes = ordered
         .iter()
         .map(|(_, op)| to_change(op))
         .collect::<Vec<_>>();
-    let results = run(store, &changes, OnRefusal::Stop);
+    let results = store
+        .apply_guarded_with(&changes, OnRefusal::Stop, landed)
+        .unwrap_or_else(|reason| failed_all(&changes, &reason));
 
     let mut mutations = Vec::new();
     let mut steps = Vec::new();

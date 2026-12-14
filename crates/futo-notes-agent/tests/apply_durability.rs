@@ -134,3 +134,58 @@ async fn a_run_interrupted_between_replies_saves_an_interrupted_marker() {
     })
     .await;
 }
+
+// Opus m4: a save after an operation landed fails: the apply stops there, reports it, and
+// what landed keeps its undo.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_progress_save_stops_the_apply_after_what_landed() {
+    within_20s(async {
+        let (dir, store) = vault(&[("Draft", "one two"), ("Old", "bye")]);
+        let stand = stand(vec![
+            tool_call("call_1", "read_note", &["{\"id\":\"Draft\"}"]),
+            proposal_script("call_2", draft_old_operations()),
+            text_reply(&["Done."]),
+        ])
+        .await;
+        let recorder = Arc::new(Recorder::default());
+        let session = session(store, &stand, recorder.clone());
+        session.send("tidy up".into()).unwrap();
+        recorder.wait_for(is_proposal).await;
+        // The save before the apply and the one after the edit are written; then the disk fills.
+        *recorder.saves_left.lock().unwrap() = Some(2);
+        session.approve().unwrap();
+        recorder.wait_for(is_finished).await;
+
+        let applied = recorder
+            .all()
+            .into_iter()
+            .find_map(|e| match e {
+                AgentEvent::ProposalApplied {
+                    applied,
+                    total,
+                    failure,
+                    ..
+                } => Some((applied, total, failure)),
+                _ => None,
+            })
+            .expect("ProposalApplied");
+        assert_eq!((applied.0, applied.1), (2, 3), "{applied:?}");
+        assert!(
+            applied.2.as_deref().unwrap_or("").contains("no space left"),
+            "{applied:?}"
+        );
+        assert_eq!(note_on_disk(dir.path(), "Draft").unwrap(), "one three");
+        assert!(note_on_disk(dir.path(), "Old").is_none());
+        assert!(note_on_disk(dir.path(), "Ideas/New").is_none());
+
+        let undoing = session.clone();
+        let report = tokio::task::spawn_blocking(move || undoing.undo("p1"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        assert_eq!(note_on_disk(dir.path(), "Draft").unwrap(), "one two");
+        assert_eq!(note_on_disk(dir.path(), "Old").unwrap(), "bye");
+    })
+    .await;
+}

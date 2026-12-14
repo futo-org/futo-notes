@@ -4,9 +4,14 @@
 //! An operation landed when its notes hold exactly the text the apply writes, and did not when
 //! they still hold exactly the approved text. Anything else changed since, and is left alone
 //! like undo leaves a note that no longer matches. A note that cannot be read proves nothing.
-//! The apply stops at its first refusal, so what landed is a prefix of the apply order: an
-//! operation that looks landed after one that plainly did not land is somebody else's doing
-//! (a note created meanwhile with the same text) and gets no undo.
+//!
+//! The snapshot says how many operations, in apply order, had landed (`landed`): those landed,
+//! the next one may have, and the rest were never attempted. The notes still decide the one
+//! that may have, but a missing note for a delete or a matching note for a create proves
+//! nothing (somebody else may have deleted or made it): it is Uncertain and gets no undo.
+//! A snapshot from before `landed` was kept has only the notes: the apply stops at its first
+//! refusal, so an operation that looks landed after one that plainly did not land is somebody
+//! else's doing, and a delete or create counts as landed only when a later operation did.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -152,11 +157,22 @@ fn find_rename(vault: &Vault, from: &str, to: &str, before: Option<&String>, own
 
 /// None when nothing landed and every note is as approved: the proposal can wait for
 /// approval again. Blocking (reads the proposal's notes).
-pub(crate) fn recover(store: &LocalNoteStore, proposal: &Proposal) -> Option<Recovered> {
+pub(crate) fn recover(
+    store: &LocalNoteStore,
+    proposal: &Proposal,
+    landed: Option<usize>,
+) -> Option<Recovered> {
     let ordered = apply_order(&proposal.ops);
     let found = match Vault::read(store, proposal) {
-        Ok(vault) => in_order(find_all(&vault, &ordered)),
-        Err(_) => ordered.iter().map(|_| Found::Uncertain).collect(),
+        Ok(vault) => settle(find_all(&vault, &ordered, landed), &ordered, landed),
+        Err(_) => ordered
+            .iter()
+            .enumerate()
+            .map(|(at, _)| match landed {
+                Some(landed) if at > landed => Found::NotLanded,
+                _ => Found::Uncertain,
+            })
+            .collect(),
     };
 
     let mut steps = Vec::new();
@@ -246,7 +262,7 @@ pub(crate) fn recover(store: &LocalNoteStore, proposal: &Proposal) -> Option<Rec
 
 /// Every operation's verdict, in apply order. The renames (last in that order) are read
 /// first: a landed rename rewrote links in the notes the content operations wrote.
-fn find_all(vault: &Vault, ordered: &[(usize, &Operation)]) -> Vec<Found> {
+fn find_all(vault: &Vault, ordered: &[(usize, &Operation)], landed: Option<usize>) -> Vec<Found> {
     let mut found: Vec<Option<Found>> = ordered.iter().map(|_| None).collect();
     let rename_ops: Vec<(usize, &str, &str, Option<&String>)> = ordered
         .iter()
@@ -281,7 +297,11 @@ fn find_all(vault: &Vault, ordered: &[(usize, &Operation)]) -> Vec<Found> {
             alone.landed.push(mapping.clone());
             alone.rewrite(before, from).0
         });
-        let verdict = find_rename(vault, from, to, before, &own);
+        let verdict = match landed {
+            // Never attempted: whatever is at `to` is not the apply's.
+            Some(landed) if at > landed => Found::NotLanded,
+            _ => find_rename(vault, from, to, before, &own),
+        };
         if matches!(verdict, Found::Landed(_)) {
             renames.landed.push(mapping);
             landed_at.push(at);
@@ -358,11 +378,37 @@ fn collect(relinks: &mut [Vec<Relinked>], changes: Vec<(usize, Relinked)>) {
     }
 }
 
-/// The apply stops at its first refusal, so an operation after one that plainly did not land
-/// was never attempted: if it looks landed, the note is not the apply's.
-fn in_order(found: Vec<Found>) -> Vec<Found> {
-    let mut gap = false;
+/// A delete found missing or a create found in place: somebody else could have done it.
+fn weak(op: &Operation) -> bool {
+    matches!(op, Operation::Delete { .. } | Operation::Create { .. })
+}
+
+/// The notes' verdicts, settled by what the snapshot says had landed (see the module doc).
+fn settle(found: Vec<Found>, ordered: &[(usize, &Operation)], landed: Option<usize>) -> Vec<Found> {
+    let Some(landed) = landed else {
+        return in_order(found, ordered);
+    };
     found
+        .into_iter()
+        .zip(ordered)
+        .enumerate()
+        .map(|(at, (verdict, (_, op)))| match verdict {
+            // It landed and its note was put back since.
+            Found::NotLanded if at < landed => Found::Changed,
+            Found::Landed(_) if at == landed && weak(op) => Found::Uncertain,
+            _ if at > landed => Found::NotLanded,
+            other => other,
+        })
+        .collect()
+}
+
+/// Without a recorded count. The apply stops at its first refusal, so an operation after one
+/// that plainly did not land was never attempted: if it looks landed, the note is not the
+/// apply's. A delete or create looks landed by itself only when a later operation proves
+/// the apply got past it.
+fn in_order(found: Vec<Found>, ordered: &[(usize, &Operation)]) -> Vec<Found> {
+    let mut gap = false;
+    let found: Vec<Found> = found
         .into_iter()
         .map(|verdict| match verdict {
             Found::NotLanded => {
@@ -370,6 +416,21 @@ fn in_order(found: Vec<Found>) -> Vec<Found> {
                 Found::NotLanded
             }
             Found::Landed(_) if gap => Found::Uncertain,
+            other => other,
+        })
+        .collect();
+    let proven = found
+        .iter()
+        .zip(ordered)
+        .rposition(|(verdict, (_, op))| matches!(verdict, Found::Landed(_)) && !weak(op));
+    found
+        .into_iter()
+        .zip(ordered)
+        .enumerate()
+        .map(|(at, (verdict, (_, op)))| match verdict {
+            Found::Landed(_) if weak(op) && proven.is_none_or(|proven| at > proven) => {
+                Found::Uncertain
+            }
             other => other,
         })
         .collect()

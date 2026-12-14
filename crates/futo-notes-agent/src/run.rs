@@ -195,6 +195,7 @@ async fn run_batch(
                     status: ProposalStatus::Pending,
                     call_id: call.id,
                     undo: None,
+                    landed: None,
                 });
                 st.conv.transcript.push(TranscriptItem::Proposal {
                     proposal: view.clone(),
@@ -269,21 +270,37 @@ async fn call_tool(
 
 /// The approve continuation: apply the pending proposal, record it, then continue or stop.
 async fn apply(inner: &Arc<Inner>) -> Flow {
-    let (proposal, conversation_id, snapshot) = {
+    let (proposal, snapshot) = {
         let mut st = inner.lock();
         let pending_id = st.conv.pending.as_ref().map(|p| p.proposal_id.clone());
         match pending_id.and_then(|id| st.conv.record_mut(&id).map(|r| r.proposal.clone())) {
-            Some(proposal) => (proposal, st.conv.id.clone(), st.conv.to_json()),
+            Some(proposal) => (proposal, st.conv.clone()),
             None => return fail(&mut st, None, other("no proposal is waiting for approval")),
         }
     };
     let (store, listener) = (inner.store.clone(), inner.listener.clone());
     let task = tokio::task::spawn_blocking(move || {
-        // Durable before the first change lands: a kill mid-apply reopens from this. No
-        // note changes unless it was written.
-        listener
-            .save_before_apply(conversation_id, snapshot)
-            .map(|()| (proposal.id.clone(), proposal::apply(&store, &proposal)))
+        let mut snapshot = snapshot;
+        let id = proposal.id.clone();
+        // Durable before the first change lands and after each one: a kill mid-apply
+        // reopens from the last, which says how many operations had landed. No note
+        // changes unless the first was written; a later failed save stops the apply.
+        let mut save = |landed: usize| {
+            if let Some(record) = snapshot.record_mut(&id) {
+                record.landed = Some(landed as u32);
+            }
+            listener.save_before_apply(snapshot.id.clone(), snapshot.to_json())
+        };
+        save(0)?;
+        let mut progress = |landed: usize| {
+            save(landed).map_err(|reason| {
+                format!("the conversation could not be saved, so applying stopped: {reason}")
+            })
+        };
+        Ok::<_, String>((
+            id.clone(),
+            proposal::apply(&store, &proposal, &mut progress),
+        ))
     });
     let saved = match task.await {
         Ok(done) => done,

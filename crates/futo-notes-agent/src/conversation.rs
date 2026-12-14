@@ -42,6 +42,10 @@ pub(crate) struct ProposalRecord {
     pub status: ProposalStatus,
     pub call_id: String,
     pub undo: Option<UndoRecord>,
+    /// Only in a snapshot saved while this proposal applied: how many of its operations, in
+    /// apply order, had landed when it was saved. None in a file saved before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landed: Option<u32>,
 }
 
 /// The tool results of the batch that holds the proposal, in call order. The proposal's own
@@ -196,7 +200,8 @@ impl Conversation {
         let Some(record) = self.record_mut(&id) else {
             return;
         };
-        let Some(found) = proposal::recover(store, &record.proposal) else {
+        let landed = record.landed.take().map(|n| n as usize);
+        let Some(found) = proposal::recover(store, &record.proposal, landed) else {
             return;
         };
         record.undo = (!found.undo.steps.is_empty()).then(|| found.undo.clone());

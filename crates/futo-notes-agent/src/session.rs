@@ -16,12 +16,14 @@ pub trait AgentListener: Send + Sync {
     /// state lock is held. Must not block.
     fn on_event(&self, event: AgentEvent);
 
-    /// Called once before an approved proposal changes the vault, with the conversation as
-    /// it stands then (applying), on a blocking thread, never while the state lock is held.
-    /// Write it where the conversation is kept and return Ok once it is written: if the app
-    /// dies mid-apply, reopening this snapshot finds what landed and keeps its undo. Err
-    /// (not written, or the conversation is gone) cancels the apply before any note
-    /// changes; the proposal waits for approval again. Must not call back into the session.
+    /// Called before an approved proposal changes the vault, with the conversation as it
+    /// stands then (applying), and again after each operation lands, with the count landed
+    /// recorded in it; on a blocking thread, never while the state lock is held. Write it
+    /// where the conversation is kept and return Ok once it is written: if the app dies
+    /// mid-apply, reopening the last snapshot finds what landed and keeps its undo. Err (not
+    /// written, or the conversation is gone) before the first change cancels the apply; the
+    /// proposal waits for approval again. Err later stops the apply there. The calls after a
+    /// change run under the note store's lock. Must not call back into the session or the store.
     fn save_before_apply(
         &self,
         conversation_id: String,

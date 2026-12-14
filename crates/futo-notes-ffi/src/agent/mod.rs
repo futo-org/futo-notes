@@ -36,12 +36,15 @@ pub trait ChatListener: Send + Sync {
     /// On an agent runtime thread: hop to the main thread, do not block.
     fn on_event(&self, event: ChatEvent);
 
-    /// Called once on a background thread before an approved proposal changes the vault.
+    /// Called on a background thread before an approved proposal changes the vault, and
+    /// again after each of its operations lands (the JSON then says how many had).
     /// Write `conversation_json` as conversation `conversation_id`'s file and return only once
     /// it is written: reopening it after a kill mid-apply finds what landed and keeps its undo.
-    /// Throw when it was not written (or the conversation was deleted): no note changes, a
-    /// `Failed` event reports the reason, and the proposal waits for approval again.
+    /// Throw when it was not written (or the conversation was deleted): before the first
+    /// change, no note changes, a `Failed` event reports the reason, and the proposal waits
+    /// for approval again; later, the apply stops there and reports it.
     /// Unlike `on_event`, this blocks the apply on purpose; do not hop to the main thread.
+    /// It runs while the note store is locked: do not call into the note store.
     fn save_before_apply(
         &self,
         conversation_id: String,

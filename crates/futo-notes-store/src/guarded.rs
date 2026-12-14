@@ -161,23 +161,51 @@ impl LocalNoteStore {
         changes: &[GuardedChange],
         on_refusal: OnRefusal,
     ) -> Result<Vec<GuardedResult>, String> {
+        self.apply_guarded_with(changes, on_refusal, &mut |_| Ok(()))
+    }
+
+    /// `apply_guarded`, calling `landed(n)` after each applied change, still under the
+    /// gate, with `n` the number of changes applied so far: the caller records progress
+    /// there. It must not call into this store. Err from it stops the batch: the next
+    /// change is Failed with that reason and the rest are not attempted.
+    pub fn apply_guarded_with(
+        &self,
+        changes: &[GuardedChange],
+        on_refusal: OnRefusal,
+        landed: &mut dyn FnMut(usize) -> Result<(), String>,
+    ) -> Result<Vec<GuardedResult>, String> {
         let _gate = self.lock_gate()?;
         let _vault_mutation = vault_mutation_guard()?;
         let mut results = Vec::with_capacity(changes.len());
-        let mut stopped = false;
+        let mut stopped: Option<Option<String>> = None;
         let mut rewritten = Rewritten::default();
+        let mut applied = 0;
         for change in changes {
-            if stopped {
-                results.push(GuardedResult::NotAttempted);
-                continue;
+            match stopped.as_mut() {
+                Some(Some(reason)) => {
+                    let reason = std::mem::take(reason);
+                    results.push(GuardedResult::Failed { reason });
+                    stopped = Some(None);
+                    continue;
+                }
+                Some(None) => {
+                    results.push(GuardedResult::NotAttempted);
+                    continue;
+                }
+                None => {}
             }
             let change = rewritten.carry(change);
             let result = self
                 .apply_one_locked(&change)
                 .unwrap_or_else(|reason| GuardedResult::Failed { reason });
             rewritten.record(&change, &result);
-            if on_refusal == OnRefusal::Stop && !matches!(result, GuardedResult::Applied { .. }) {
-                stopped = true;
+            if matches!(result, GuardedResult::Applied { .. }) {
+                applied += 1;
+                if let Err(reason) = landed(applied) {
+                    stopped = Some(Some(reason));
+                }
+            } else if on_refusal == OnRefusal::Stop {
+                stopped = Some(None);
             }
             results.push(result);
         }
