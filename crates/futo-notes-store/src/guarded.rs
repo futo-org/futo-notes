@@ -73,10 +73,89 @@ pub enum GuardedResult {
     NotAttempted,
 }
 
+/// Notes this batch's renames relinked: by id now, the text before the batch and the text
+/// now. A later change that expects a relinked note's text from before the batch expects the
+/// relinked text instead, so renaming two notes where one links the other lands both.
+#[derive(Default)]
+struct Rewritten(std::collections::HashMap<String, (String, String)>);
+
+impl Rewritten {
+    /// `change` with an `expected` text carried through this batch's relinks.
+    fn carry(&self, change: &GuardedChange) -> GuardedChange {
+        let carried = |id: &str, expected: &str| match self.0.get(id) {
+            Some((before, now)) if before == expected => now.clone(),
+            _ => expected.to_owned(),
+        };
+        match change.clone() {
+            GuardedChange::Replace {
+                id,
+                expected,
+                content,
+            } => GuardedChange::Replace {
+                expected: carried(&id, &expected),
+                id,
+                content,
+            },
+            GuardedChange::Delete { id, expected } => GuardedChange::Delete {
+                expected: carried(&id, &expected),
+                id,
+            },
+            GuardedChange::Rename {
+                from,
+                to,
+                expected,
+                relink,
+            } => GuardedChange::Rename {
+                expected: expected.map(|text| carried(&from, &text)),
+                from,
+                to,
+                relink,
+            },
+            create @ GuardedChange::Create { .. } => create,
+        }
+    }
+
+    fn record(&mut self, change: &GuardedChange, result: &GuardedResult) {
+        let GuardedResult::Applied {
+            mutation, relinked, ..
+        } = result
+        else {
+            return;
+        };
+        match change {
+            GuardedChange::Rename { from, to, .. } => {
+                // The note moved: what this batch did to it moves with it.
+                if let Some(entry) = self.0.remove(from) {
+                    let final_id = mutation.final_id.clone().unwrap_or_else(|| to.clone());
+                    self.0.insert(final_id, entry);
+                }
+                for note in relinked {
+                    let entry = self
+                        .0
+                        .entry(note.id.clone())
+                        .or_insert_with(|| (note.before.clone(), note.before.clone()));
+                    if entry.1 == note.before {
+                        entry.1 = note.after.clone();
+                    } else {
+                        *entry = (note.before.clone(), note.after.clone());
+                    }
+                }
+            }
+            GuardedChange::Create { id, .. }
+            | GuardedChange::Replace { id, .. }
+            | GuardedChange::Delete { id, .. } => {
+                self.0.remove(id);
+            }
+        }
+    }
+}
+
 impl LocalNoteStore {
     /// Apply `changes` in order as one workflow: the store gate and the vault
     /// mutation guard are held for the whole batch, and every precondition is
-    /// checked under them. Err only when the gate cannot be taken.
+    /// checked under them. An `expected` text is the note's text before the batch:
+    /// backlinks an earlier rename in the batch rewrote are carried into it.
+    /// Err only when the gate cannot be taken.
     pub fn apply_guarded(
         &self,
         changes: &[GuardedChange],
@@ -86,14 +165,17 @@ impl LocalNoteStore {
         let _vault_mutation = vault_mutation_guard()?;
         let mut results = Vec::with_capacity(changes.len());
         let mut stopped = false;
+        let mut rewritten = Rewritten::default();
         for change in changes {
             if stopped {
                 results.push(GuardedResult::NotAttempted);
                 continue;
             }
+            let change = rewritten.carry(change);
             let result = self
-                .apply_one_locked(change)
+                .apply_one_locked(&change)
                 .unwrap_or_else(|reason| GuardedResult::Failed { reason });
+            rewritten.record(&change, &result);
             if on_refusal == OnRefusal::Stop && !matches!(result, GuardedResult::Applied { .. }) {
                 stopped = true;
             }

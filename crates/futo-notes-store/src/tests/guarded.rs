@@ -108,3 +108,41 @@ fn a_guarded_rename_reports_its_backlink_rewrites_and_can_skip_them() {
     assert_eq!(store.read("A").unwrap(), "see [[C]]");
     assert_eq!(store.read("B").unwrap(), "bee");
 }
+
+// Opus N1: a rename's backlink rewrite in a note a later rename in the batch moves does not
+// fail that rename's guard; an edit outside the batch still does.
+#[test]
+fn a_batch_carries_its_own_backlink_rewrites_into_later_guards() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.create("", "A", "aye").unwrap();
+    store.create("", "B", "see [[A]]").unwrap();
+    let rename = |from: &str, to: &str, expected: &str| GuardedChange::Rename {
+        from: from.into(),
+        to: to.into(),
+        expected: Some(expected.into()),
+        relink: true,
+    };
+
+    let results = store
+        .apply_guarded(
+            &[rename("A", "A2", "aye"), rename("B", "B2", "see [[A]]")],
+            OnRefusal::Stop,
+        )
+        .unwrap();
+    assert!(
+        results
+            .iter()
+            .all(|r| matches!(r, GuardedResult::Applied { .. })),
+        "{results:?}"
+    );
+    assert_eq!(store.read("B2").unwrap(), "see [[A2]]");
+
+    let results = store
+        .apply_guarded(&[rename("B2", "B3", "see [[A]]")], OnRefusal::Stop)
+        .unwrap();
+    assert!(
+        matches!(&results[0], GuardedResult::Refused { .. }),
+        "{results:?}"
+    );
+}

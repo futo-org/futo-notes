@@ -311,3 +311,78 @@ async fn only_the_delivered_part_of_a_long_note_can_be_edited() {
     })
     .await;
 }
+
+fn applied_counts(recorder: &Recorder) -> (u32, u32, Option<String>) {
+    recorder
+        .all()
+        .into_iter()
+        .find_map(|e| match e {
+            AgentEvent::ProposalApplied {
+                applied,
+                total,
+                failure,
+                ..
+            } => Some((applied, total, failure)),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no ProposalApplied: {}", proposal_errors(recorder)))
+}
+
+// Opus N1: a rename relinks a note a later rename in the batch moves; both still land.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn renaming_a_note_and_one_that_links_to_it_both_apply_and_undo() {
+    within_20s(async {
+        let (dir, session, recorder) = approved(
+            &[("A", "aye"), ("B", "see [[A]]")],
+            &[],
+            json!([
+                {"op": "rename", "id": "A", "title": "A2"},
+                {"op": "rename", "id": "B", "title": "B2"},
+            ]),
+        )
+        .await;
+        assert_eq!(applied_counts(&recorder), (2, 2, None));
+        assert_eq!(note_on_disk(dir.path(), "A2").unwrap(), "aye");
+        assert_eq!(note_on_disk(dir.path(), "B2").unwrap(), "see [[A2]]");
+        assert!(note_on_disk(dir.path(), "B").is_none());
+
+        let report = undo_p1(&session).await;
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        assert_eq!(note_on_disk(dir.path(), "A").unwrap(), "aye");
+        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "see [[A]]");
+        assert!(note_on_disk(dir.path(), "A2").is_none());
+        assert!(note_on_disk(dir.path(), "B2").is_none());
+    })
+    .await;
+}
+
+// Opus N1: moving two notes that link each other into one folder moves both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn moving_two_notes_that_link_each_other_moves_both_and_undoes() {
+    within_20s(async {
+        let (dir, session, recorder) = approved(
+            &[("X", "to [[Y]]"), ("Y", "to [[X]]")],
+            &[],
+            json!([
+                {"op": "move", "id": "X", "folder": "P"},
+                {"op": "move", "id": "Y", "folder": "P"},
+            ]),
+        )
+        .await;
+        assert_eq!(applied_counts(&recorder), (2, 2, None));
+        assert!(note_on_disk(dir.path(), "X").is_none());
+        assert!(note_on_disk(dir.path(), "Y").is_none());
+        let x = note_on_disk(dir.path(), "P/X").unwrap();
+        let y = note_on_disk(dir.path(), "P/Y").unwrap();
+        assert!(x.starts_with("to [["), "{x}");
+        assert!(y.starts_with("to [["), "{y}");
+
+        let report = undo_p1(&session).await;
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        assert_eq!(note_on_disk(dir.path(), "X").unwrap(), "to [[Y]]");
+        assert_eq!(note_on_disk(dir.path(), "Y").unwrap(), "to [[X]]");
+        assert!(note_on_disk(dir.path(), "P/X").is_none());
+        assert!(note_on_disk(dir.path(), "P/Y").is_none());
+    })
+    .await;
+}
