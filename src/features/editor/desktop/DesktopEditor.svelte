@@ -8,6 +8,7 @@
   import { registerPuppetTextEditor } from '$app/puppet/puppetRegistry';
   import type { EditorLinkGesture } from '../editorLinkGesture';
   import { showGlobalToast } from '$shared/notifications/toastBus.svelte';
+  import { desktopLocalization } from '$shared/localization';
   import {
     onVaultImageSrcChange,
     requestVaultImageUrl,
@@ -267,6 +268,13 @@
       stopHotUpdates?.();
       uninstallVaultImageUrlResolver();
     };
+  });
+
+  // The host's language (editor/localization.md): what the view drew from the catalog follows
+  // it in place, the note left open as it is.
+  $effect(() => {
+    void desktopLocalization.effectiveLanguage.tag;
+    view?.relabel();
   });
 
   onDestroy(() => {

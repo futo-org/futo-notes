@@ -105,7 +105,13 @@ async fn tool_call_arguments_split_across_chunks_with_keepalives_are_assembled()
         let requests = stand.requests();
         assert_eq!(
             requests[0]["provider"],
-            json!({"zdr": true, "data_collection": "deny", "require_parameters": true})
+            json!({
+                "zdr": true,
+                "data_collection": "deny",
+                "require_parameters": true,
+                "only": ["strict-provider"],
+                "ignore": ["retaining-provider"],
+            })
         );
         let messages = requests[1]["messages"].as_array().unwrap();
         let assistant = messages

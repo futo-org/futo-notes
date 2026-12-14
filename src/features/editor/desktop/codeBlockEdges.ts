@@ -17,11 +17,22 @@ export function buildEdgeLabel(below: boolean): HTMLElement {
   const label = document.createElement('span');
   label.className = EDGE_LABEL_CLASS;
   label.setAttribute('role', 'button');
+  nameEdgeLabel(label, below);
+  return label;
+}
+
+function nameEdgeLabel(label: HTMLElement, below: boolean): void {
   label.setAttribute(
     'aria-label',
     localizedText(below ? 'editor.codeBlock.addLineBelow' : 'editor.codeBlock.addLineAbove'),
   );
-  return label;
+}
+
+/** Name every add-a-line label under `root` in the language now shown. */
+export function relabelEdgeLabels(root: HTMLElement): void {
+  for (const label of root.querySelectorAll<HTMLElement>(`.${EDGE_LABEL_CLASS}`)) {
+    nameEdgeLabel(label, codeEdgeBelowOf(label) !== null);
+  }
 }
 
 export function isCodeEdgeBelow(node: Node | null): node is HTMLElement {

@@ -8,6 +8,10 @@ native shells edit tags as text in the body, which is not a gap.
 - "+ Tag" opens an inline input with autocomplete over the vault's existing
   tags (case-insensitive); a non-matching entry shows a "Create #name" option.
   Enter or comma commits.
+- An entry is spelled by the store's own tag rule, so the tag bar takes what a
+  phone would: a pasted entry led by an invisible byte-order mark (U+FEFF) is
+  refused, and a next-line character (U+0085) inside one becomes `_`, as a space
+  does. → tests/conformance/tags.json
 - Committing a tag writes it into the note's **leading header tag block**
   (creating the block when absent) — the tag is note content, not metadata.
 - Removing a chip removes the tag; removing the last tag removes the entire

@@ -27,6 +27,7 @@ UDID=$(node scripts/ios-device-id.mjs)
 # FUTO_DEV_TEAM, else apps/ios/.signing-team here or in the primary checkout.
 TEAM=$(node scripts/ios-signing-team.mjs)
 echo "==> Signing team: $TEAM"
+source "$ROOT/apps/ios/signing-keychain.sh"
 
 echo "==> Building Rust note + sync core (UniFFI) -> FutoNotesFfi.xcframework"
 bash "$ROOT/scripts/build-rust-ios.sh"
@@ -49,6 +50,7 @@ if xcodebuild -project "$APP_DIR/FutoNotesNative.xcodeproj" \
   CODE_SIGNING_ALLOWED=YES \
   CODE_SIGNING_REQUIRED=YES \
   CODE_SIGN_IDENTITY="Apple Development" \
+  ${SIGNING_ARGS[@]+"${SIGNING_ARGS[@]}"} \
   -allowProvisioningUpdates \
   build > "$BUILD_LOG" 2>&1; then
   tail -3 "$BUILD_LOG"

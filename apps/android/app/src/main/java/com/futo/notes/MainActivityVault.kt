@@ -83,10 +83,14 @@ internal fun MainActivity.initVault(root: File) {
     // report is scrubbed through the store `s` already owns (no bootstrap
     // needed), taking its vault gate one report at a time.
     lifecycleScope.launch(Dispatchers.IO) {
+        // Recorded process deaths become report files first, whatever the
+        // setting, as an uncaught exception's report does.
+        val exitsImported = ProcessExitReports.importNewExits(this@initVault, root, prefs)
         if (!prefs.getBoolean(Prefs.CRASH_ENABLED, true)) return@launch
-        val pending = CrashReporter.loadPendingReports(root) { reportJson ->
+        val loaded = CrashReporter.loadPendingReports(root) { reportJson ->
             s.withCore { s.core.scrubCrashReport(reportJson) }
         }
+        val pending = ProcessExitReports.readyPendingReports(loaded, exitsImported)
         if (pending.isEmpty()) return@launch
         // Scrubbing took a while and Settings is usable meanwhile: decide on
         // what the user chose last, not on what they had at launch.

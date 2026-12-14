@@ -5,9 +5,9 @@ mobile behavior is specified in [mobile images](mobile/images.md).
 
 - Pasting an image into the editor (desktop) saves it to the notes directory
   and inserts `![](filename)`; supported types follow
-  `@futo-notes/editor` `IMAGE_EXTENSIONS`, conformance-locked to the canonical
-  Rust vault rule. Native Swift/Kotlin pickers receive that Rust list through
-  generated UniFFI bindings. Both clipboard shapes work: a raw
+  `$lib/rules` `IMAGE_EXTENSIONS`, the canonical Rust vault rule run as wasm.
+  Native Swift/Kotlin pickers receive that Rust list through generated UniFFI
+  bindings. Both clipboard shapes work: a raw
   bitmap (OS screenshot-to-clipboard) and a browser **Copy Image** (which the
   source app puts on the clipboard as an `<img>` `text/html` fragment plus a
   bitmap). When the paste event exposes an image file its bytes are saved by
@@ -134,10 +134,10 @@ mobile behavior is specified in [mobile images](mobile/images.md).
   → src/features/editor/imageInsert.ts `dropCarriesFiles` / `imageFilesIn` /
   `filePathsFromDrop` / `imagePathsIn`, tests/desktop-editor-paste-stories.mjs
 - Which dropped or picked files count as images is `isImageFilename` — the same
-  `IMAGE_EXTENSIONS` list paste uses, conformance-locked to the canonical Rust
-  vault rule, never a second list. A file's own extension decides the name it is
-  stored under, falling back to its MIME type when it carries no image
-  extension. → packages/editor/src/images.ts,
+  `IMAGE_EXTENSIONS` list paste uses, the canonical Rust vault rule, never a
+  second list. A file's own extension decides the name it is stored under,
+  falling back to its MIME type when it carries no image extension.
+  → crates/futo-notes-image/src/lib.rs, src/lib/rules.ts,
   src/features/editor/imageInsert.ts `imageExtensionFor`
 
   Verified on the real Linux desktop app (Fedora 44, WebKitGTK, dev build,

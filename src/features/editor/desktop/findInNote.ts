@@ -44,6 +44,11 @@ const CLOSED: FindBarState = {
   focusToken: 0,
 };
 
+/** The bar's count, "current of total", in the language now shown. */
+function matchCount(report: FindReport): string {
+  return localizedText('editor.find.matchCount', { current: report.current, total: report.total });
+}
+
 export class EditorFind {
   private readonly layer: FindLayer;
   private bar: FindBarState = CLOSED;
@@ -181,6 +186,11 @@ export class EditorFind {
     this.rescanTimer = setTimeout(() => this.rescan(), RESCAN_IDLE_MS);
   }
 
+  /** The language changed: the open bar's count says it in the new one. */
+  relabel(): void {
+    if (this.bar.open && this.report) this.emit({ label: matchCount(this.report) });
+  }
+
   /** Whether the selection toolbar stays down: find is open, and its steps select matches. */
   suppressesToolbar(): boolean {
     return this.bar.open;
@@ -241,10 +251,7 @@ export class EditorFind {
     this.emit({
       open: report.open,
       query: report.query,
-      label: localizedText('editor.find.matchCount', {
-        current: report.current,
-        total: report.total,
-      }),
+      label: matchCount(report),
       hasMatches: report.total > 0,
     });
     if (revealed) this.reveal(revealed);

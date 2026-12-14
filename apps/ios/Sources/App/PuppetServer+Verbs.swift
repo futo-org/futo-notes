@@ -119,17 +119,20 @@
                 case "OpenSync":
                     navigation.sheet = navigation.sheet == .settings ? .settingsSync : .sync
                     return receipt(name)
-                case "OpenChat":
-                    // The list's chat button is there only when the gate and the setting say so.
-                    guard ChatGate.shared.isAvailable, ChatSettings.enabled else {
-                        throw PuppetVerbRefusal(
-                            409,
-                            "the chat button is not on the list: open Settings, then "
-                                + "SetChatEnabled enabled=true (Experimental needs a development "
-                                + "or TestFlight install)")
-                    }
-                    navigation.path.append(.chat)
-                    return receipt(name)
+                #if FUTO_CHAT
+                    case "OpenChat":
+                        // The list's chat button is there only when the gate and the setting
+                        // say so.
+                        guard ChatGate.shared.isAvailable, ChatSettings.enabled else {
+                            throw PuppetVerbRefusal(
+                                409,
+                                "the chat button is not on the list: open Settings, then "
+                                    + "SetChatEnabled enabled=true (Experimental needs a "
+                                    + "development or TestFlight build)")
+                        }
+                        navigation.path.append(.chat)
+                        return receipt(name)
+                #endif
                 case "OpenFeedback":
                     navigation.sheet = .settingsFeedback
                     return receipt(name)

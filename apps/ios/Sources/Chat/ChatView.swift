@@ -6,7 +6,14 @@ struct ChatView: View {
     @EnvironmentObject private var chatHub: ChatHub
 
     var body: some View {
-        ChatScreen(model: chatHub.model(store: store))
+        if let model = chatHub.current {
+            ChatScreen(model: model)
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.background)
+                .task { await chatHub.openLast(store: store) }
+        }
     }
 }
 
@@ -173,10 +180,11 @@ private struct ChatScreen: View {
         }
     }
 
-    /// The last row is an interrupted reply, a failure or the call-limit pause: the rows that
-    /// carry a Retry or Continue button.
+    /// The session is paused at the call limit, or the last row is an interrupted reply or a
+    /// failure: the rows that carry a Continue or Retry button.
     private var canResume: Bool {
-        switch model.rows.last {
+        if model.continuableRowId != nil { return true }
+        return switch model.rows.last {
         case .reply(let reply): reply.end == .interrupted
         case .failure, .paused: true
         default: false
@@ -206,7 +214,12 @@ private struct ChatScreen: View {
                 )
                 .lineLimit(1...6)
                 .textFieldStyle(.roundedBorder)
-                MicButton(text: $model.draft)
+                #if FUTO_CHAT
+                    // Rebuilt per conversation: a transcript still being made when the chat
+                    // switches belongs to the old one and is dropped, not typed into this one.
+                    MicButton(text: $model.draft)
+                        .id(model.conversationId)
+                #endif
                 if model.working {
                     Button {
                         model.stop()

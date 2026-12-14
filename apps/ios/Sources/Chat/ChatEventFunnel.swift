@@ -19,13 +19,32 @@ final class ChatEventFunnel: ChatListener, @unchecked Sendable {
         continuation.yield(event)
     }
 
-    /// On the apply's own thread, before the vault changes: the file is written when this
-    /// returns, so a kill mid-apply reopens a conversation that knows what it was applying.
-    func saveBeforeApply(conversationId: String, conversationJson: String) {
+    /// On the apply's own thread, before the vault changes and after each operation lands
+    /// (under the note store's lock: touch only the conversation file). The file is written
+    /// when this returns, so a kill mid-apply reopens a conversation that knows what it was
+    /// applying and how far it got. Throwing stops the apply there.
+    func saveBeforeApply(conversationId: String, conversationJson: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !discarded else {
+            throw ChatError.Store(reason: "the conversation was deleted")
+        }
+        do {
+            try ChatConversationFiles.write(json: conversationJson, id: conversationId)
+        } catch let error as ChatError {
+            throw error
+        } catch {
+            throw ChatError.Store(reason: error.localizedDescription)
+        }
+    }
+
+    /// An ordinary save: `export` is taken and written in one turn with the apply's saves, so
+    /// an export taken before an apply's newer save is written before it, never after.
+    func write(id: String, export: () -> String) throws {
         lock.lock()
         defer { lock.unlock() }
         guard !discarded else { return }
-        ChatConversationFiles.write(json: conversationJson, id: conversationId)
+        try ChatConversationFiles.write(json: export(), id: id)
     }
 
     /// The conversation was deleted: a later save must not write it back. Waits for a save

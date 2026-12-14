@@ -2,6 +2,8 @@
 //! exports, the free functions and the listener adapter.
 
 mod contract;
+#[cfg(any(debug_assertions, test))]
+mod stand_in;
 
 use std::sync::{Arc, LazyLock};
 
@@ -15,7 +17,8 @@ pub use contract::{
     ChatConfig, ChatConversationCost, ChatConversationSummary, ChatDiffKind, ChatDiffLine,
     ChatError, ChatEvent, ChatFailure, ChatFailureKind, ChatItem, ChatModelInfo, ChatModelScores,
     ChatModelSize, ChatModelSort, ChatOperation, ChatOperationKind, ChatPhase, ChatProposal,
-    ChatProposalStatus, ChatReplyEnd, ChatRunEnd, ChatSkippedNote, ChatUndoReport, ChatUsage,
+    ChatProposalStatus, ChatRecoveredOperation, ChatRecoveredOutcome, ChatReplyEnd, ChatRunEnd,
+    ChatSkippedNote, ChatUndoReport, ChatUsage,
 };
 
 /// The agent's own runtime: streaming stays off async-compat's single thread live sync uses.
@@ -34,11 +37,20 @@ pub trait ChatListener: Send + Sync {
     /// On an agent runtime thread: hop to the main thread, do not block.
     fn on_event(&self, event: ChatEvent);
 
-    /// Called once on a background thread before an approved proposal changes the vault.
+    /// Called on a background thread before an approved proposal changes the vault, and
+    /// again after each of its operations lands (the JSON then says how many had).
     /// Write `conversation_json` as conversation `conversation_id`'s file and return only once
     /// it is written: reopening it after a kill mid-apply finds what landed and keeps its undo.
+    /// Throw when it was not written (or the conversation was deleted): before the first
+    /// change, no note changes, a `Failed` event reports the reason, and the proposal waits
+    /// for approval again; later, the apply stops there and reports it.
     /// Unlike `on_event`, this blocks the apply on purpose; do not hop to the main thread.
-    fn save_before_apply(&self, conversation_id: String, conversation_json: String);
+    /// It runs while the note store is locked: do not call into the note store.
+    fn save_before_apply(
+        &self,
+        conversation_id: String,
+        conversation_json: String,
+    ) -> Result<(), ChatError>;
 }
 
 /// Converts each agent event for the shell; mutations are projected with `project_mutation`.
@@ -102,9 +114,17 @@ impl agent::AgentListener for FfiChatListener {
         self.listener.on_event(event);
     }
 
-    fn save_before_apply(&self, conversation_id: String, conversation_json: String) {
+    fn save_before_apply(
+        &self,
+        conversation_id: String,
+        conversation_json: String,
+    ) -> Result<(), String> {
         self.listener
-            .save_before_apply(conversation_id, conversation_json);
+            .save_before_apply(conversation_id, conversation_json)
+            .map_err(|error| match error {
+                ChatError::Store { reason } => reason,
+                other => other.to_string(),
+            })
     }
 }
 
@@ -270,6 +290,32 @@ pub fn chat_models(today_iso: String) -> Result<Vec<ChatModelInfo>, ChatError> {
         &today_iso,
     ))?;
     Ok(models.into_iter().map(Into::into).collect())
+}
+
+/// A `[[...]]` link in a reply. `start`/`end` are UTF-16 offsets of the whole link (an
+/// NSRange). `target` is what to resolve, exactly as written; `label` is what to show, as
+/// literal text, never as Markdown.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatReplyLink {
+    pub start: u32,
+    pub end: u32,
+    pub target: String,
+    pub label: String,
+}
+
+/// The links in a reply's text, in order, by the note rule.
+#[uniffi::export]
+pub fn chat_reply_links(text: String) -> Vec<ChatReplyLink> {
+    let utf16 = |byte: usize| text[..byte].encode_utf16().count() as u32;
+    agent::reply_links(&text)
+        .into_iter()
+        .map(|link| ChatReplyLink {
+            start: utf16(link.start),
+            end: utf16(link.end),
+            target: link.target,
+            label: link.label,
+        })
+        .collect()
 }
 
 #[uniffi::export]

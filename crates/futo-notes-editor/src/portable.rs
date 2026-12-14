@@ -22,15 +22,18 @@ use crate::{
 
 /// Host-issued incarnation, unique across note switches and page reloads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct SessionToken(pub u64);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum HostOperation {
     Append(SourceEdit),
     Resume,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct HostRequest {
     pub token: SessionToken,
     pub sequence: u64,
@@ -38,6 +41,7 @@ pub struct HostRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct HostAck {
     pub token: SessionToken,
     pub sequence: u64,
@@ -51,6 +55,7 @@ pub struct HostAck {
 /// Why the host refused or failed a request. The kind is for control flow;
 /// the message is for logs only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub enum HostErrorKind {
     /// The note was deleted; the attachment is terminal.
     Deleted,
@@ -61,6 +66,7 @@ pub enum HostErrorKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct HostError {
     pub kind: HostErrorKind,
     pub message: String,
@@ -79,6 +85,7 @@ impl HostError {
 /// holds its exact acknowledged source revision. Adoption uses normal append
 /// acceptance before releasing its view change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct RelinkOffer {
     pub revision: Revision,
     /// The store's exact rewritten note bytes.
@@ -88,12 +95,14 @@ pub struct RelinkOffer {
 /// One applied input: the view change to show now and the request the caller
 /// must send to the worker.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct Applied {
     pub change: ViewChange,
     pub request: HostRequest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct PortableStatus {
     /// The page's current revision.
     pub local: Revision,
@@ -122,6 +131,7 @@ impl From<EditorError> for PortableError {
 
 /// Worker-issued opening state, including a pause that the page must preserve. Materialize source once at attach, never with each small edit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(specta::Type))]
 pub struct HostSnapshot {
     pub token: SessionToken,
     pub source: String,

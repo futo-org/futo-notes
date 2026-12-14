@@ -25,7 +25,8 @@ struct FullResetTests {
             resetStore: {
                 await recorder.append("reset")
             },
-            clearLicense: {}
+            clearLicense: {},
+            clearChat: {}
         )
 
         #expect(
@@ -47,6 +48,7 @@ struct FullResetTests {
             disconnectSync: { trail.events.append("disconnect") },
             resetStore: { trail.events.append("reset") },
             clearLicense: { trail.events.append("license") },
+            clearChat: {},
             resetIcon: { trail.events.append("icon") }
         )
 
@@ -66,6 +68,7 @@ struct FullResetTests {
                     throw ResetFailure.disk
                 },
                 clearLicense: { events.append("license") },
+                clearChat: {},
                 resetIcon: { events.append("icon") }
             )
             Issue.record("reset failure was swallowed")

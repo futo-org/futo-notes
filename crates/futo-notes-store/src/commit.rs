@@ -95,29 +95,56 @@ impl LocalNoteStore {
     ) -> Result<NoteMetadata, String> {
         for _ in 0..1000 {
             let id = paths::unique_note_id(&self.root, wanted, None)?;
-            paths::note_path(&self.root, &id)?;
-            #[cfg(test)]
-            if let Some(hook) = self.install_window_hook.lock().unwrap().as_ref() {
-                hook(&id);
+            // None: a writer outside this store's serialization took the id; the
+            // write did not happen. Re-allocate against the now-larger tree and
+            // retry — no suppression to unwind.
+            if let Some(metadata) = self.try_install(&id, content, modified_ms, create_parents)? {
+                return Ok(metadata);
             }
-            let create = if create_parents {
-                vault_fs::create_new
-            } else {
-                vault_fs::create_new_in_existing_parent
-            };
-            if !create(&self.root, &note_filename(&id), content.as_bytes())? {
-                // A writer outside this store's serialization took the id; the
-                // write did not happen. Re-allocate against the now-larger tree
-                // and retry — no suppression to unwind.
-                continue;
-            }
-            self.stamp_note(&id, modified_ms)?;
-            let metadata = vault::metadata(&self.root, &id)
-                .ok_or_else(|| "note metadata unavailable after create".to_owned())?;
-            self.search.notify(&FileChange::Changed(note_filename(&id)));
-            return Ok(metadata);
         }
         Err("could not allocate a free note id after repeated collisions".to_owned())
+    }
+
+    /// Install a brand-new note at exactly `id` and never a suffixed one, for a
+    /// caller that approved that name. None when `id` or a collision twin of it
+    /// is taken, including by a writer outside the store after the check.
+    pub(crate) fn install_exact(
+        &self,
+        id: &str,
+        content: &str,
+    ) -> Result<Option<NoteMetadata>, String> {
+        if paths::unique_note_id(&self.root, id, None)? != id {
+            return Ok(None);
+        }
+        self.try_install(id, content, None, true)
+    }
+
+    /// One no-replace install at `id`; None when a file is already there.
+    fn try_install(
+        &self,
+        id: &str,
+        content: &str,
+        modified_ms: Option<i64>,
+        create_parents: bool,
+    ) -> Result<Option<NoteMetadata>, String> {
+        paths::note_path(&self.root, id)?;
+        #[cfg(test)]
+        if let Some(hook) = self.install_window_hook.lock().unwrap().as_ref() {
+            hook(id);
+        }
+        let create = if create_parents {
+            vault_fs::create_new
+        } else {
+            vault_fs::create_new_in_existing_parent
+        };
+        if !create(&self.root, &note_filename(id), content.as_bytes())? {
+            return Ok(None);
+        }
+        self.stamp_note(id, modified_ms)?;
+        let metadata = vault::metadata(&self.root, id)
+            .ok_or_else(|| "note metadata unavailable after create".to_owned())?;
+        self.search.notify(&FileChange::Changed(note_filename(id)));
+        Ok(Some(metadata))
     }
 
     /// Park a divergent recovered backup (see

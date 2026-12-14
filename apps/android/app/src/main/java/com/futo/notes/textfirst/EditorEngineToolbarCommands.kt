@@ -19,7 +19,10 @@ internal fun EditorEngine.toggleToolbarFormat(format: EditorInlineFormat) = tool
 
 internal fun EditorEngine.blockCommand(command: EditorBlockCommand) = toolbarCommands.post {
     if (mirror.overlay != null) commitComposition(null)
-    session?.blockCommandUtf16(rev, EditorUtf16Range(mirror.selStart.toULong(), mirror.selEnd.toULong()), command)?.let(::accept)
+    val change = session?.blockCommandUtf16(rev, EditorUtf16Range(mirror.selStart.toULong(), mirror.selEnd.toULong()), command) ?: return@post
+    accept(change)
+    // A new table puts the caret in its header's first cell: it is edited there, as after a tap on that cell.
+    if (command is EditorBlockCommand.Table) openCellAtSelection()
 }
 
 /** [onNoChange] hears, on the UI thread, that there was nothing to undo. */

@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 
 use super::{scrub_crash_report, CrashReportScrubContext};
 
-fn context() -> CrashReportScrubContext {
+pub(super) fn context() -> CrashReportScrubContext {
     CrashReportScrubContext {
         vault_root: "/Users/mason/Documents/My Notés".into(),
         home_directory: Some("/Users/mason".into()),
@@ -17,14 +17,14 @@ fn context() -> CrashReportScrubContext {
     }
 }
 
-fn scrub(report: Value, context: &CrashReportScrubContext) -> Value {
+pub(super) fn scrub(report: Value, context: &CrashReportScrubContext) -> Value {
     let scrubbed = scrub_crash_report(&report.to_string(), context).expect("an object scrubs");
     let again = scrub_crash_report(&scrubbed, context).unwrap();
     assert_eq!(scrubbed, again, "scrubbing is idempotent");
     serde_json::from_str(&scrubbed).unwrap()
 }
 
-fn scrub_error(error: &str, context: &CrashReportScrubContext) -> String {
+pub(super) fn scrub_error(error: &str, context: &CrashReportScrubContext) -> String {
     scrub(json!({ "error": error }), context)["error"]
         .as_str()
         .unwrap()
@@ -442,4 +442,19 @@ fn a_known_folder_does_not_cut_a_percent_encoded_longer_name_short() {
         ),
         "fetch file://<vault>/<file>.png failed"
     );
+}
+
+/// Android's recorded-exit report: numbers and an empty stack, nothing to hide.
+#[test]
+fn a_reason_only_exit_report_passes_through_whole() {
+    let report = json!({
+        "type": "native_crash",
+        "exit_reason": "native crash",
+        "exit_status": 11,
+        "exit_importance": 100,
+        "error": "Android ended the app: native crash (status 11, importance 100)",
+        "stack": "",
+        "session_id": "session-1",
+    });
+    assert_eq!(scrub(report.clone(), &context()), report);
 }

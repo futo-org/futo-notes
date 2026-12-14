@@ -133,6 +133,7 @@ fun FeedbackScreen(picker: ImagePicker, onBack: () -> Unit, onSent: () -> Unit) 
 
     fun setEmail(text: String) {
         email = text
+        error = ""
         prefs.edit().putString(Prefs.FEEDBACK_EMAIL, email).apply()
     }
 

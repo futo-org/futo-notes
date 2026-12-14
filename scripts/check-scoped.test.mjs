@@ -15,6 +15,11 @@ const packages = [
   { name: 'futo-notes-core', dir: 'crates/futo-notes-core', deps: ['futo-notes-merge'] },
   { name: 'futo-notes-model', dir: 'crates/futo-notes-model', deps: ['futo-notes-core'] },
   {
+    name: 'futo-notes-rules-wasm',
+    dir: 'crates/futo-notes-rules-wasm',
+    deps: ['futo-notes-model'],
+  },
+  {
     name: 'futo-notes-tauri',
     dir: 'apps/tauri/src-tauri',
     deps: ['futo-notes-core', 'futo-notes-license'],
@@ -26,11 +31,10 @@ function plan(...paths) {
   const changed = paths.map((p) =>
     p.startsWith('-') ? { path: p.slice(1), deleted: true } : { path: p, deleted: false },
   );
-  const differentialInputs = ['packages/editor/src/tags.ts'];
   const globs = [
     { dir: 'languages', module: 'src/shared/localization/bundledLanguageCatalogs.ts' },
   ];
-  const { full, steps } = planCheck({ changed, rust, differentialInputs, globs });
+  const { full, steps } = planCheck({ changed, rust, globs });
   return {
     full,
     run: steps.filter((s) => s.run).map((s) => s.id),
@@ -50,7 +54,7 @@ describe('planCheck', () => {
     (paths, why) => {
       const { full, run } = plan(...paths);
       expect(full).toContain(why);
-      expect(run).toHaveLength(15);
+      expect(run).toHaveLength(14);
     },
   );
 
@@ -82,9 +86,18 @@ describe('planCheck', () => {
 
   it('a change deep in the graph reaches every test-rust crate it feeds', () => {
     const { step } = plan('crates/futo-notes-merge/src/lib.rs');
-    expect(step('test-rust').args).toEqual(['futo-notes-core', 'futo-notes-merge']);
+    expect(step('test-rust').args).toEqual([
+      'futo-notes-core',
+      'futo-notes-merge',
+      'futo-notes-model',
+    ]);
     expect(step('rust-conformance').run).toBe(true);
-    expect(step('differential').run).toBe(true);
+  });
+
+  it('a Rust change the page runs as wasm reruns the tests of the page note rules', () => {
+    expect(plan('crates/futo-notes-model/src/lib.rs').step('vitest').args).toContain(
+      'src/lib/rules.ts',
+    );
   });
 
   it('a non-Rust file a crate reads makes that crate affected', () => {
@@ -120,27 +133,12 @@ describe('planCheck', () => {
     ]);
     expect(step('prettier').args).toEqual(['src/features/sync/qrCode.ts']);
   });
-
-  it('a TS file the differential imports runs the differential', () => {
-    expect(plan('packages/editor/src/tags.ts').step('differential')).toMatchObject({
-      run: true,
-      why: 'it imports or reads packages/editor/src/tags.ts',
-    });
-  });
 });
 
 describe('importClosure', () => {
-  // A miss here skips the TS↔Rust differential for a rule it compares.
-  it('reaches every TS rule mirror the differential compares', () => {
-    const closure = importClosure(ROOT, 'tests/conformance/title-rules-differential.mjs');
-    expect(closure).toEqual(
-      expect.arrayContaining([
-        'packages/editor/src/filename.ts',
-        'packages/editor/src/tags.ts',
-        'packages/editor/src/preview.ts',
-        'packages/editor/src/images.ts',
-      ]),
-    );
+  // A miss here would skip the tests of a module whose dependency changed.
+  it('follows the $lib alias to the page note rules', () => {
+    expect(importClosure(ROOT, 'src/features/notes/notesIndex.ts')).toContain('src/lib/rules.ts');
   });
 });
 

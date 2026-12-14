@@ -38,7 +38,7 @@ build_ios_native_task:
     # fails from January if the image above has not moved to the new Xcode.
     - node scripts/ios-sdk-floor.mjs "$(xcodebuild -version -sdk iphoneos SDKVersion)"
     - corepack enable
-    - corepack prepare pnpm@12.23.0 --activate
+    - corepack prepare pnpm@12.27.0 --activate
     - curl https://sh.rustup.rs -sSf | sh -s -- -y
     - export PATH="$HOME/.cargo/bin:$PATH"
     - rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
@@ -119,11 +119,18 @@ build_ios_native_task:
         # RELEASE_TAG), per ADR 0003 decision 13. project.yml's Release config
         # expands this setting into SWIFT_ACTIVE_COMPILATION_CONDITIONS; empty
         # compiles none of it in.
+        # Chat with notes follows the same split (docs/spec/chat-with-notes.md):
+        # only the dogfood archive compiles it in, and a stable archive, which
+        # goes to App Review and the App Store, has none of its entry points and
+        # no microphone string.
         HOSTED_SYNC_CONDITION=""
+        CHAT_CONDITION=""
         if ! echo "${RELEASE_TAG:-}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
           HOSTED_SYNC_CONDITION="FUTO_HOSTED_SYNC"
+          CHAT_CONDITION="FUTO_CHAT"
         fi
         echo "Hosted sync condition: '${HOSTED_SYNC_CONDITION:-<off>}'"
+        echo "Chat condition: '${CHAT_CONDITION:-<off>}'"
         ARCHIVE="apps/ios/.build-release/FutoNotesNative.xcarchive"
         xcodebuild -project apps/ios/FutoNotesNative.xcodeproj \
           -scheme FutoNotesNative -configuration Release \
@@ -139,6 +146,7 @@ build_ios_native_task:
           MARKETING_VERSION="$VERSION" \
           CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
           FUTO_HOSTED_SYNC_CONDITION="$HOSTED_SYNC_CONDITION" \
+          FUTO_CHAT_CONDITION="$CHAT_CONDITION" \
           archive | tail -5
 
         cat > /tmp/ExportOptionsNative.plist << PLISTEOF

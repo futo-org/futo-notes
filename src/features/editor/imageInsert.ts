@@ -40,8 +40,8 @@
  *     bytes, so a pick goes through `saveImageBytes` like a file drop does.
  *
  * WHICH files count as images is `isImageFilename` from the shared media rules,
- * never a second list: the vault's accepted extensions are conformance-locked
- * to the canonical Rust rule (packages/editor/src/images.ts).
+ * never a second list: it is the canonical Rust rule, run as wasm by
+ * `$lib/rules`.
  */
 import { registerVaultImageUrl } from '$features/images/vaultImageSrc';
 import { localizedText } from '$shared/localization';

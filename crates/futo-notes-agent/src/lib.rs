@@ -4,6 +4,7 @@ mod config;
 mod conversation;
 mod error;
 mod event;
+mod links;
 mod model_sizes;
 pub mod openrouter;
 mod prompt;
@@ -20,8 +21,10 @@ pub use conversation::{
 pub use error::AgentError;
 pub use event::{
     AgentEvent, DiffKind, DiffLine, Failure, FailureKind, OperationKind, OperationView,
-    ProposalStatus, ProposalView, ReplyEnd, RunEnd, SkippedNote, TranscriptItem, UndoReport, Usage,
+    ProposalStatus, ProposalView, RecoveredOperation, RecoveredOutcome, ReplyEnd, RunEnd,
+    SkippedNote, TranscriptItem, UndoReport, Usage,
 };
+pub use links::{reply_links, ReplyLink};
 pub use model_sizes::{
     cached_model_sizes, fetch_model_sizes, format_parameter_count, ModelSize, HUGGING_FACE_BASE_URL,
 };

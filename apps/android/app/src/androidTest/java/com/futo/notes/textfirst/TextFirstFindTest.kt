@@ -14,9 +14,11 @@ import java.io.File
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 import uniffi.futo_notes_ffi.NoteStore
@@ -25,14 +27,14 @@ import uniffi.futo_notes_ffi.NoteStore
 class TextFirstFindTest {
     private val source = "Alpha café 😀 Beta\r\n\r\n**bold** alpha\r\n\r\n| 名称 | Value |\r\n| :--- | ---: |\r\n| ALPHA cell | x |\r\n\r\nend alpha\r\n"
 
-    private fun <T> withNote(block: suspend (TextFirstController) -> T): T = runBlocking {
+    private fun <T> withNote(text: String = source, block: suspend (TextFirstController) -> T): T = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "find-${UUID.randomUUID()}").apply { check(mkdirs()) }
         val scenario = ActivityScenario.launch(ComponentActivity::class.java)
         val store = NoteStore(root.path)
         lateinit var controller: TextFirstController
         try {
-            store.createNote("find", "", source)
+            store.createNote("find", "", text)
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine<Unit> { done -> scenario.onActivity { activity ->
                     controller = createTextFirstController(activity, { store }, root)
@@ -126,6 +128,32 @@ class TextFirstFindTest {
         assertEquals("zz$source", c.sourceText())
         c.findClose()
         assertEquals("zz$source", c.sourceText())
+    }
+
+    @Test fun undoAfterASettledRescanLandsOnTheRestoredMatch() = withNote("cat cat cat") { c ->
+        c.findSetQuery("cat")
+        repeat(3) { c.findStep(true) }
+        assertEquals(8 to 11, selection(c))
+        c.select(9)
+        c.sourceText()
+        val connection = c.view.onCreateInputConnection(EditorInfo())!!
+        suspendCancellableCoroutine<Unit> { done ->
+            connection.handler!!.post { connection.commitText("X", 1); done.resume(Unit) }
+        }
+        assertEquals("cat cat cXat", c.sourceText())
+        withTimeout(5_000) {
+            while (c.find?.total != 2 || c.find?.stale != false) delay(10)
+        }
+        c.undo()
+        assertEquals("cat cat cat", c.sourceText())
+        withTimeout(5_000) {
+            while (c.find?.total != 3 || c.find?.stale != false) delay(10)
+        }
+        c.findStep(true)
+        assertEquals("Next lands on the restored match before advancing", 8 to 11, selection(c))
+        c.findStep(true)
+        assertEquals(0 to 3, selection(c))
+        assertEquals("cat cat cat", c.sourceText())
     }
 
     @Test fun aQueryEnterRequestsOneStepWithItsDirection() {

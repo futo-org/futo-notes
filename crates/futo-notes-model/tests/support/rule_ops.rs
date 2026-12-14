@@ -1,26 +1,15 @@
-// The language-neutral note-rule op dispatcher, shared by BOTH Rust-side
-// conformance consumers via `include!`:
+// The language-neutral note-rule op dispatcher that `tests/conformance.rs`
+// `include!`s to assert the hand-reviewed goldens (`tests/conformance/*.json`)
+// against this crate. It is test scaffolding that must not leak into the
+// shipped lib.
 //
-//   * `tests/conformance.rs`            — asserts the hand-reviewed goldens
-//     (`tests/conformance/*.json`) against this crate.
-//   * `examples/title_rule_oracle.rs`   — answers the batched TS↔Rust
-//     differential (`tests/conformance/title-rules-differential.mjs`).
-//
-// One dispatcher, two callers, on purpose: an op that the goldens exercise but
-// the differential cannot reach (or vice versa) would be a silent coverage
-// hole, and two hand-maintained `match op` blocks is exactly how that hole
-// appears. `include!` rather than a `mod` because an example and an
-// integration test are separate compilation units that cannot share a module,
-// and this is test scaffolding that must not leak into the shipped lib.
-//
-// `op` names are the cross-language verbs the fixtures and every other binding
-// (TS, Swift, Kotlin) dispatch on — never rename one without updating the
-// fixtures, the differential, and the native specs together.
+// `op` names are the verbs the fixtures are written in — never rename one
+// without updating the fixtures in the same commit.
 
 use futo_notes_model as model;
 use serde_json::Value;
 
-/// Issue kinds as snake_case strings, matching the TS `kind` union.
+/// Issue kinds as snake_case strings, as the fixtures spell them.
 fn kinds(issues: &[model::FilenameIssue]) -> Vec<String> {
     issues.iter().map(|i| i.kind.as_str().to_string()).collect()
 }
@@ -35,12 +24,8 @@ fn string_vec(input: &Value, key: &str) -> Vec<String> {
 }
 
 /// Dispatch a language-neutral op + input → a JSON value comparable to the
-/// fixture's `expected` (and to the TypeScript copy's answer).
-///
-/// `extractHeaderTagBlock`'s `endOffset` is a BYTE offset here and a UTF-16
-/// offset in TypeScript, so the representation-independent `remainder` is
-/// carried alongside it; callers comparing across languages must ignore
-/// `endOffset` for non-ASCII input (the differential does).
+/// fixture's `expected`. `extractHeaderTagBlock`'s `endOffset` is a UTF-8 byte
+/// offset; `remainder` is carried alongside it.
 fn run_op(op: &str, input: &Value) -> Value {
     let s = || input.as_str().unwrap_or_default().to_string();
     match op {

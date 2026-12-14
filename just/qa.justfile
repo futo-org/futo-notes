@@ -166,9 +166,11 @@ physical-fixture-lease operation manifest:
 # Drive and read the running debug app (crates/futo-puppet)
 #   just puppet   with no arguments, every command and its arguments
 #   FUTO_PUPPET_TARGET=desktop (default) | ios | android
+#   FUTO_PUPPET_SESSION selects a running remote iOS preview.
 [unix]
 puppet *args:
-  @bin=target/debug/futo-puppet stamp=target/debug/futo-puppet.stamp; \
+  @if [ -n "${FUTO_PUPPET_SESSION+x}" ]; then exec node scripts/ios-remote/puppet.mjs "$@"; fi; \
+  bin=target/debug/futo-puppet stamp=target/debug/futo-puppet.stamp; \
   if [ -n "${CARGO_TARGET_DIR:-}" ]; then exec cargo run -q -p futo-puppet -- "$@"; fi; \
   if [ -x "$bin" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$PWD" ] && [ -z "$(find crates/futo-puppet \
     Cargo.toml Cargo.lock rust-toolchain.toml .cargo -newer "$stamp" -print -quit)" ]; then \
@@ -183,6 +185,10 @@ puppet *args:
 [windows]
 puppet *args:
   #!node
+  if (process.env.FUTO_PUPPET_SESSION !== undefined) {
+    console.error('Remote iOS previews require a Unix checkout.');
+    process.exit(1);
+  }
   const run = ['run', '-q', '-p', 'futo-puppet', '--', ...process.argv.slice(2)];
   const { status } = require('node:child_process').spawnSync('cargo', run, { stdio: 'inherit' });
   process.exit(status ?? 1);

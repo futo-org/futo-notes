@@ -1,33 +1,32 @@
-//! A proposal whose apply was cut off (the app was killed or crashed): which operations landed,
-//! read from the vault.
-//! An operation landed when its note holds exactly the text the apply writes; it did not when
-//! its note still holds exactly the approved text. Anything else changed since, and is left
-//! alone like undo leaves a note that no longer matches.
-
-use std::collections::BTreeSet;
+//! A proposal whose apply was cut off (the app was killed or crashed): which operations landed.
+//!
+//! Nothing is inferred from the notes. After each operation lands, the apply saves how many
+//! had. Those are applied. The one that was under way is not applied only if it is a create,
+//! edit or delete whose one note plainly shows it never ran (still as approved, or a create's
+//! name still free); a rename or move under way may already have rewritten backlinks, so it,
+//! like anything else, is "could not tell". The rest were never attempted. A file saved
+//! without that count tells nothing: every operation is "could not tell". Once applying
+//! began the proposal never waits for approval again: it is always this report.
+//!
+//! A recovered proposal offers no Undo. Undo's guard is exact text, and after a crash text
+//! cannot prove a note is still only the agent's: another device or the user may have put
+//! back an earlier text, or written the same one, while the app was down.
 
 use futo_notes_store::LocalNoteStore;
 use serde::Serialize;
 
-use super::apply::{apply_order, seen_updates};
-use super::{to_json, Operation, Proposal, UndoRecord, UndoStep};
+use super::apply::apply_order;
+use super::{to_json, Operation, Proposal};
+use crate::event::{RecoveredOperation, RecoveredOutcome};
 
-enum Found {
-    Landed(UndoStep),
-    NotLanded,
-    Changed,
-}
-
-/// What the vault says about an interrupted apply.
+/// What the saved progress says about an interrupted apply.
 pub(crate) struct Recovered {
-    pub undo: UndoRecord,
-    pub applied: u32,
-    pub total: u32,
-    /// Set unless every operation landed.
-    pub failure: Option<String>,
+    /// Every operation, in proposal order.
+    pub operations: Vec<RecoveredOperation>,
+    /// Every note an operation that landed, or may have, names (both names of a move).
+    pub touched: Vec<String>,
     pub tool_result: String,
     pub notice: String,
-    pub seen: Vec<(String, Option<String>)>,
 }
 
 #[derive(Serialize)]
@@ -41,147 +40,134 @@ struct Interrupted<'a> {
     status: &'static str,
     results: &'a [OpRef<'a>],
     not_applied: &'a [OpRef<'a>],
-    changed_since: &'a [OpRef<'a>],
+    uncertain: &'a [OpRef<'a>],
     note: &'static str,
 }
 
-fn text(store: &LocalNoteStore, id: &str) -> Option<String> {
-    store.read_existing(id).ok().flatten()
-}
-
-/// `ids`: the vault's note ids, exact case, so a case-only rename reads right on a
-/// case-insensitive file system.
-fn find(store: &LocalNoteStore, ids: &BTreeSet<String>, op: &Operation) -> Found {
+/// The notes `op` names: its note, or both names of a rename or move.
+fn names(op: &Operation) -> Vec<String> {
     match op {
-        Operation::Create { id, content } => match text(store, id) {
-            None => Found::NotLanded,
-            Some(now) if now == *content => Found::Landed(UndoStep::Created {
-                id: id.clone(),
-                after: now,
-            }),
-            Some(_) => Found::Changed,
-        },
-        Operation::Edit { id, before, after } => match text(store, id) {
-            Some(now) if now == *after => Found::Landed(UndoStep::Edited {
-                id: id.clone(),
-                before: before.clone(),
-                after: now,
-            }),
-            Some(now) if now == *before => Found::NotLanded,
-            _ => Found::Changed,
-        },
-        Operation::Delete { id, before } => match text(store, id) {
-            None => Found::Landed(UndoStep::Deleted {
-                id: id.clone(),
-                before: before.clone(),
-            }),
-            Some(now) if now == *before => Found::NotLanded,
-            Some(_) => Found::Changed,
-        },
-        Operation::Rename { from, to } | Operation::Move { from, to } => {
-            match (
-                ids.contains(from),
-                ids.contains(to).then(|| text(store, to)),
-            ) {
-                (false, Some(Some(after))) => Found::Landed(UndoStep::Renamed {
-                    from: from.clone(),
-                    to: to.clone(),
-                    after,
-                }),
-                (true, None) => Found::NotLanded,
-                _ => Found::Changed,
-            }
+        Operation::Rename { from, to, .. } | Operation::Move { from, to, .. } => {
+            vec![from.clone(), to.clone()]
         }
+        other => vec![other.id().to_owned()],
     }
 }
 
-/// None when nothing landed and every note is as approved: the proposal can wait for
-/// approval again. Blocking (reads the proposal's notes).
-pub(crate) fn recover(store: &LocalNoteStore, proposal: &Proposal) -> Option<Recovered> {
-    let mut steps = Vec::new();
-    let mut done = Vec::new();
-    let mut not_applied = Vec::new();
-    let mut changed = Vec::new();
-    let renames = proposal
-        .ops
-        .iter()
-        .any(|op| matches!(op, Operation::Rename { .. } | Operation::Move { .. }));
-    let ids = if renames {
-        store
-            .snapshot()
-            .notes
-            .into_iter()
-            .map(|note| note.id)
-            .collect()
-    } else {
-        BTreeSet::new()
+/// Whether `op` plainly never ran, in one consistent read: a create's name is still free, or
+/// an edit's or delete's note still holds exactly the approved text. A note that cannot be
+/// read proves nothing, and neither does a rename or move (its backlinks may be rewritten).
+/// A note is present only under its exact id.
+fn never_ran(store: &LocalNoteStore, op: &Operation) -> bool {
+    if matches!(op, Operation::Rename { .. } | Operation::Move { .. }) {
+        return false;
+    }
+    let ids = [op.id().to_owned()];
+    let Ok(read) = store.read_consistent(&ids) else {
+        return false;
     };
-    for (_, op) in apply_order(&proposal.ops) {
-        let entry = OpRef {
-            op: op.name(),
-            id: op.id(),
-        };
-        match find(store, &ids, op) {
-            Found::Landed(step) => {
-                steps.push(step);
-                done.push(entry);
-            }
-            Found::NotLanded => not_applied.push(entry),
-            Found::Changed => changed.push(entry),
+    let present = read.ids.contains(&ids[0]);
+    match (op, &read.texts[0]) {
+        (Operation::Create { .. }, Ok(None)) => !present,
+        (Operation::Edit { before, .. } | Operation::Delete { before, .. }, Ok(Some(text))) => {
+            present && text == before
+        }
+        _ => false,
+    }
+}
+
+/// `landed`: how many operations, in apply order, the last saved snapshot recorded as landed
+/// (None in a file saved without it). Blocking (reads the notes of the operation under way).
+pub(crate) fn recover(
+    store: &LocalNoteStore,
+    proposal: &Proposal,
+    landed: Option<u32>,
+) -> Recovered {
+    let ordered = apply_order(&proposal.ops);
+    let mut outcomes = vec![RecoveredOutcome::Uncertain; proposal.ops.len()];
+    if let Some(landed) = landed {
+        let next = landed as usize;
+        let under_way_never_ran = ordered.get(next).is_none_or(|(_, op)| never_ran(store, op));
+        for (at, (index, _)) in ordered.iter().enumerate() {
+            outcomes[*index] = match at.cmp(&next) {
+                std::cmp::Ordering::Less => RecoveredOutcome::Applied,
+                std::cmp::Ordering::Equal if !under_way_never_ran => RecoveredOutcome::Uncertain,
+                _ => RecoveredOutcome::NotApplied,
+            };
         }
     }
-    if done.is_empty() && changed.is_empty() {
-        return None;
-    }
+    let refs = |wanted: RecoveredOutcome| {
+        ordered
+            .iter()
+            .filter(|(index, _)| outcomes[*index] == wanted)
+            .map(|(_, op)| OpRef {
+                op: op.name(),
+                id: op.id(),
+            })
+            .collect::<Vec<_>>()
+    };
+    let (done, not_applied, uncertain) = (
+        refs(RecoveredOutcome::Applied),
+        refs(RecoveredOutcome::NotApplied),
+        refs(RecoveredOutcome::Uncertain),
+    );
     let list = |ops: &[OpRef]| {
+        if ops.is_empty() {
+            return "nothing".to_owned();
+        }
         ops.iter()
             .map(|op| format!("{} {}", op.op, op.id))
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let mut gaps = Vec::new();
-    if !not_applied.is_empty() {
-        gaps.push(format!("Not applied: {}.", list(&not_applied)));
-    }
-    if !changed.is_empty() {
-        gaps.push(format!("Changed since, not undoable: {}.", list(&changed)));
-    }
-    let gaps = gaps.join(" ");
-    let failure = (!gaps.is_empty()).then(|| format!("applying was cut off. {gaps}"));
-    let applied_list = if done.is_empty() {
-        "nothing".to_owned()
-    } else {
+    let mut notice = format!(
+        "Applying proposal {} was cut off. Applied: {}.",
+        proposal.id,
         list(&done)
-    };
-    let notice = format!(
-        "Applying proposal {} was cut off. Applied: {applied_list}. {gaps}",
-        proposal.id
-    )
-    .trim_end()
-    .to_owned();
+    );
+    if !not_applied.is_empty() {
+        notice.push_str(&format!(" Not applied: {}.", list(&not_applied)));
+    }
+    if !uncertain.is_empty() {
+        notice.push_str(&format!(
+            " Could not tell whether these were applied: {}.",
+            list(&uncertain)
+        ));
+    }
+    notice.push_str(" Undo is not offered after a crash.");
     let tool_result = to_json(&Interrupted {
-        status: if failure.is_none() {
+        status: if not_applied.is_empty() && uncertain.is_empty() {
             "applied"
         } else {
             "partially_applied"
         },
         results: &done,
         not_applied: &not_applied,
-        changed_since: &changed,
-        note: "Applying was cut off (the app closed). What was applied stays; the user can \
-               undo it. Nothing more was applied.",
+        uncertain: &uncertain,
+        note: "Applying was cut off (the app closed). What was applied stays and cannot be \
+               undone from here. Nothing more was applied.",
     });
-    let seen = steps.iter().flat_map(seen_updates).collect();
-    Some(Recovered {
-        applied: done.len() as u32,
-        total: proposal.ops.len() as u32,
-        undo: UndoRecord {
-            summary: proposal.summary.clone(),
-            steps,
-        },
-        failure,
+    let operations = proposal
+        .ops
+        .iter()
+        .zip(&outcomes)
+        .map(|(op, outcome)| RecoveredOperation {
+            op: op.name().to_owned(),
+            id: op.id().to_owned(),
+            outcome: *outcome,
+        })
+        .collect();
+    let touched = proposal
+        .ops
+        .iter()
+        .zip(&outcomes)
+        .filter(|(_, outcome)| **outcome != RecoveredOutcome::NotApplied)
+        .flat_map(|(op, _)| names(op))
+        .collect();
+    Recovered {
+        operations,
+        touched,
         tool_result,
         notice,
-        seen,
-    })
+    }
 }

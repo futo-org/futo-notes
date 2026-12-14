@@ -47,7 +47,7 @@ import com.futo.notes.moveNote
 import com.futo.notes.rename
 import com.futo.notes.ui.EditorToolbar
 import com.futo.notes.ui.TitleFieldState
-import com.futo.notes.ui.ToolbarItemAction
+import uniffi.futo_notes_ffi.ToolbarItemAction
 import com.futo.notes.ui.affectsOpenNote
 import com.futo.notes.ui.collidesWithOtherNote
 import com.futo.notes.ui.components.ConfirmDialog

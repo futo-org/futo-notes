@@ -84,7 +84,7 @@ pub async fn fetch_models(
 
 /// The listing join behind `fetch_models`, on the two parsed bodies.
 fn list_models(zdr: &Value, models: &Value, today_iso: &str) -> Result<Vec<ModelInfo>, Failure> {
-    let tags = zdr_tags(zdr)?;
+    let tags = zdr_tags(zdr, false)?;
     let mut out: Vec<ModelInfo> = data_rows(models)?
         .iter()
         .filter_map(|model| model_info(model, &tags, today_iso))
@@ -93,7 +93,7 @@ fn list_models(zdr: &Value, models: &Value, today_iso: &str) -> Result<Vec<Model
     Ok(out)
 }
 
-async fn get_json(client: &reqwest::Client, url: String) -> Result<Value, Failure> {
+pub(super) async fn get_json(client: &reqwest::Client, url: String) -> Result<Value, Failure> {
     let response = client
         .get(&url)
         .header("Accept", "application/json")
@@ -133,15 +133,20 @@ fn data_rows(listing: &Value) -> Result<&Vec<Value>, Failure> {
         .ok_or_else(|| failure(FailureKind::Protocol, None, "listing has no data array"))
 }
 
-/// model_id -> sorted unique endpoint tags, from tool-capable non-safety-retention rows.
-fn zdr_tags(listing: &Value) -> Result<BTreeMap<String, BTreeSet<String>>, Failure> {
+/// model_id -> sorted unique endpoint tags: from tool-capable rows without Safety Retention,
+/// or with `retained`, from every row that does not say it has none.
+pub(super) fn zdr_tags(
+    listing: &Value,
+    retained: bool,
+) -> Result<BTreeMap<String, BTreeSet<String>>, Failure> {
     let mut tags: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for row in data_rows(listing)? {
         let tools = row
             .get("supported_parameters")
             .and_then(Value::as_array)
             .is_some_and(|params| params.iter().any(|param| param.as_str() == Some("tools")));
-        let kept = tools && row.get("safety_retention").and_then(Value::as_bool) == Some(false);
+        let strict = row.get("safety_retention").and_then(Value::as_bool) == Some(false);
+        let kept = if retained { !strict } else { tools && strict };
         let Some(model_id) = row.get("model_id").and_then(Value::as_str) else {
             continue;
         };

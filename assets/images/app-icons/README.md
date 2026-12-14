@@ -47,3 +47,7 @@ and texture.
 
 Scanlines retains the stable `website` / `Website` asset identity for saved selections.
 iOS picker previews use rounded corners. Android's picker draws each launcher icon itself, in a circle.
+
+The Linux and Windows desktop icons (`apps/tauri/src-tauri/icons/`, all but `icon.icns`) are
+`ios/light-standard.svg`'s mole on a transparent background, its goggles and snout filled white.
+Regenerate them with `just desktop-icons`. The macOS `icon.icns` keeps its tile.

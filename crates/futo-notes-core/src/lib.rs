@@ -6,6 +6,7 @@ pub mod hash;
 pub use futo_notes_image as image;
 pub mod journal;
 pub mod merge;
+pub mod panic_reporter;
 mod stderr_log;
 
 #[doc(hidden)]

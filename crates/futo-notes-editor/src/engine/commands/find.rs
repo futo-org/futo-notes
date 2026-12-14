@@ -166,6 +166,18 @@ impl Find {
             .partition_point(|found| found.start.0 < self.anchor);
         (!self.matches.is_empty()).then(|| at % self.matches.len())
     }
+
+    /// A host landing on a reported match accepts it as the next step's origin.
+    /// A background scan only proposes a fallback and must not move that origin.
+    pub(crate) fn selected(&mut self, range: DisplayRange) {
+        if self.open
+            && !self.invalid
+            && self.log.is_empty()
+            && self.current.map(|at| self.matches[at]) == Some(range)
+        {
+            self.anchor = range.start.0;
+        }
+    }
 }
 
 /// Where a display position goes when `start..end` becomes `inserted` bytes.
@@ -214,6 +226,9 @@ impl Engine {
             self.find_apply_scan(&request.run());
         }
         let reveal = self.find.current.map(|at| self.find.matches[at]);
+        if let Some(range) = reveal {
+            self.find.anchor = range.start.0;
+        }
         Ok(self.find_report_with(reveal))
     }
 
@@ -368,9 +383,6 @@ impl Engine {
         find.work.scanned_bytes += result.scanned_bytes;
         find.work.checked_lines += checked_lines;
         find.current = find.choose();
-        if let Some(at) = find.current {
-            find.anchor = find.matches[at].start.0;
-        }
         Some(self.find_report_with(None))
     }
 

@@ -105,7 +105,8 @@ export function validateReferences(refs, { justRecipes, pnpmScripts, pathExists 
 }
 
 const VERIFY_SKILL_PATH = '.claude/skills/verify/SKILL.md';
-const SHARED_NOTE_RULE_COMMANDS = ['just test-unit packages/editor', 'just test-rust'];
+// The Rust goldens, then the page's binding of them (src/lib/rules.test.ts).
+const SHARED_NOTE_RULE_COMMANDS = ['just test-rust', 'just test-unit src/lib'];
 
 export function validateRequiredVerificationChains(file, text) {
   if (file.replaceAll(path.sep, '/') !== VERIFY_SKILL_PATH) return [];

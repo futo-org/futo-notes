@@ -115,6 +115,10 @@ describe('native language resources', () => {
     expect(iosInfoPlistStrings(simplifiedChinese, english)).toContain(
       '"NSMicrophoneUsageDescription" = "FUTO 笔记仅在你点按“与笔记聊天”中的麦克风时使用麦克风，在此设备上将你的语音转换为文字。";',
     );
+    // A build without chat (a stable archive) carries no microphone text at all.
+    expect(iosInfoPlistStrings(simplifiedChinese, english, false, false)).not.toContain(
+      'NSMicrophoneUsageDescription',
+    );
     expect(iosInfoPlistStrings(simplifiedChinese, english, true)).toContain(
       '"CFBundleDisplayName" = "FUTO 笔记开发版";',
     );

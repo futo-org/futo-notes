@@ -6,6 +6,10 @@
       "reason": "Lockfile written by cargo; never hand-edited."
     },
     {
+      "path": "packages/editor/src/wasmPayloads.d.ts",
+      "reason": "Written whole by Specta from the editor's Rust types (just editor-payload-types); never hand-edited, and a stale copy fails cargo test. Specta's per-module layout emits an import of a directory index it never writes."
+    },
+    {
       "path": "pnpm-lock.yaml",
       "reason": "Lockfile written by pnpm; never hand-edited."
     },

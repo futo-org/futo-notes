@@ -66,6 +66,16 @@ enum ChatSettings {
         UserDefaults.standard.set(isDefault || blank ? "" : text, forKey: systemPromptKey)
     }
 
+    /// Full reset: every chat preference goes, the switch and the custom prompt included.
+    static func clearAll() {
+        for key in [
+            enabledKey, modelKey, modelContextKey, systemPromptKey, recentModelsKey,
+            conversationKey,
+        ] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
     static func resetSystemPrompt() {
         UserDefaults.standard.set("", forKey: systemPromptKey)
     }

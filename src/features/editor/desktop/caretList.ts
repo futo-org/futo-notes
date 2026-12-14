@@ -15,8 +15,9 @@ export interface CaretListOptions {
   /** The list's class; its rows' label and detail take `<className>-label` and
    *  `<className>-detail`. */
   className: string;
-  /** The listbox's accessible name; none for an unnamed list. */
-  name?: string;
+  /** The listbox's accessible name, read at each show so it follows the language; none for an
+   *  unnamed list. */
+  name?: () => string;
   onPick: (index: number) => void;
 }
 
@@ -24,13 +25,14 @@ export class CaretList {
   private readonly dom: HTMLDivElement;
   private readonly list: HTMLUListElement;
   private readonly className: string;
+  private readonly name: (() => string) | undefined;
 
   constructor({ className, name, onPick }: CaretListOptions) {
     this.className = className;
+    this.name = name;
     this.dom = document.createElement('div');
     this.dom.className = className;
     this.dom.setAttribute('role', 'listbox');
-    if (name) this.dom.setAttribute('aria-label', name);
     this.list = document.createElement('ul');
     this.dom.append(this.list);
     this.dom.addEventListener('mousedown', (event) => {
@@ -59,6 +61,7 @@ export class CaretList {
       return element;
     });
     this.list.replaceChildren(...elements);
+    if (this.name) this.dom.setAttribute('aria-label', this.name());
     if (!this.dom.isConnected) document.body.append(this.dom);
     const height = this.dom.offsetHeight;
     const below = caret.bottom + GAP;

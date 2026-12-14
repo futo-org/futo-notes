@@ -16,12 +16,19 @@ pub trait AgentListener: Send + Sync {
     /// state lock is held. Must not block.
     fn on_event(&self, event: AgentEvent);
 
-    /// Called once before an approved proposal changes the vault, with the conversation as
-    /// it stands then (applying), on a blocking thread, never while the state lock is held.
-    /// Write it where the conversation is kept and return once it is written: if the app
-    /// dies mid-apply, reopening this snapshot finds what landed and keeps its undo. Must
-    /// not call back into the session.
-    fn save_before_apply(&self, conversation_id: String, conversation_json: String);
+    /// Called before an approved proposal changes the vault, with the conversation as it
+    /// stands then (applying), and again after each operation lands, with how many had
+    /// recorded in it; on a blocking thread, never while the state lock is held. Write it
+    /// where the conversation is kept and return Ok once it is written: if the app dies
+    /// mid-apply, reopening the last snapshot reports what landed. Err (not
+    /// written, or the conversation is gone) before the first change cancels the apply; the
+    /// proposal waits for approval again. Err later stops the apply there. The calls after a
+    /// change run under the note store's lock. Must not call back into the session or the store.
+    fn save_before_apply(
+        &self,
+        conversation_id: String,
+        conversation_json: String,
+    ) -> Result<(), String>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,12 +50,22 @@ pub(crate) struct Inner {
     pub(crate) listener: Arc<dyn AgentListener>,
     runtime: tokio::runtime::Handle,
     pub(crate) client: OnceLock<reqwest::Client>,
+    pub(crate) routing: crate::openrouter::routing::RoutingCache,
     state: Mutex<State>,
+    /// While a proposal applies: its id and how many operations had landed at the newest save
+    /// the apply asked for. `export` writes it into the proposal's record, so a shell save of
+    /// the live conversation during the apply never drops it. Its own lock,
+    /// never held while taking the state lock, since the apply sets it under the store gate.
+    landed: Mutex<Option<(String, u32)>>,
 }
 
 impl Inner {
     pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn set_landed(&self, landed: Option<(String, u32)>) {
+        *self.landed.lock().unwrap_or_else(PoisonError::into_inner) = landed;
     }
 }
 
@@ -85,6 +102,9 @@ impl State {
     pub(crate) fn end_run(&mut self, phase: Phase, end: Option<RunEnd>) {
         self.conv.phase = phase;
         self.run = None;
+        if end == Some(RunEnd::Interrupted) {
+            self.conv.mark_interrupted();
+        }
         self.conv.touch();
         if let Some(end) = end {
             self.emit(AgentEvent::Finished { end });
@@ -135,7 +155,9 @@ impl AgentSession {
                 listener,
                 runtime,
                 client: OnceLock::new(),
+                routing: Default::default(),
                 state: Mutex::new(state),
+                landed: Mutex::new(None),
             }),
         }
     }
@@ -276,9 +298,30 @@ impl AgentSession {
         self.inner.lock().conv.transcript.clone()
     }
 
-    /// Conversation JSON, version 1.
+    /// Conversation JSON, version 1. During an apply it carries the operations landed so far,
+    /// as the apply's own saves do. A shell that saves both must write this export and the
+    /// apply's saves (`save_before_apply`) one at a time, taking the export inside that turn:
+    /// then a save never replaces a newer count.
     pub fn export(&self) -> String {
-        self.inner.lock().conv.to_json()
+        let mut st = self.inner.lock();
+        let landed = self
+            .inner
+            .landed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let Some((id, landed)) = landed.filter(|_| st.conv.phase == Phase::Applying) else {
+            return st.conv.to_json();
+        };
+        let Some(record) = st.conv.record_mut(&id) else {
+            return st.conv.to_json();
+        };
+        record.landed = Some(landed);
+        let json = st.conv.to_json();
+        if let Some(record) = st.conv.record_mut(&id) {
+            record.landed = None;
+        }
+        json
     }
 
     pub fn summary(&self) -> ConversationSummary {

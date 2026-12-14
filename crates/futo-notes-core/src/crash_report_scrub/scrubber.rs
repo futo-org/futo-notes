@@ -2,6 +2,7 @@
 //! spellings in text and applies the rules in order.
 
 use super::relative_path::{extension_ends, render_relative_path, PathKind};
+use super::spellings::every_spelling;
 use super::text_matching::{
     component_encode, continues_name, decode_component_encoded_urls, is_separator,
     is_token_character, is_token_character_before, is_windows_path, match_at, match_at_url,
@@ -45,7 +46,9 @@ pub(super) struct Scrubber {
 }
 
 impl Scrubber {
-    pub(super) fn new(context: &CrashReportScrubContext) -> Self {
+    /// `report_text` is the whole report, searched for other spellings of
+    /// the vault and home (`spellings`).
+    pub(super) fn new(context: &CrashReportScrubContext, report_text: &str) -> Self {
         let case_insensitive = is_windows_path(&context.vault_root);
         let mut known_paths: Vec<KnownPath> = context
             .note_ids
@@ -77,26 +80,35 @@ impl Scrubber {
         }
         bare_names.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
 
-        let vault_root_spellings =
-            std::iter::once(&context.vault_root).chain(&context.vault_root_aliases);
-        let home_spellings = context
-            .home_directory
-            .iter()
-            .chain(&context.home_directory_aliases);
+        let vault_root_spellings = every_spelling(
+            std::iter::once(&context.vault_root).chain(&context.vault_root_aliases),
+            report_text,
+        );
+        let home_spellings = every_spelling(
+            context
+                .home_directory
+                .iter()
+                .chain(&context.home_directory_aliases),
+            report_text,
+        );
 
         Self {
             case_insensitive,
             vault_roots: vault_root_spellings
-                .clone()
+                .iter()
                 .flat_map(|root| root_forms(root))
                 .collect(),
-            home_roots: home_spellings.flat_map(|root| root_forms(root)).collect(),
+            home_roots: home_spellings
+                .iter()
+                .flat_map(|root| root_forms(root))
+                .collect(),
             os_username: context
                 .os_username
                 .clone()
                 .filter(|name| !name.is_empty() && !name.contains(is_separator)),
             known_paths,
             component_encoded_vault_roots: vault_root_spellings
+                .iter()
                 .map(|root| root.trim_end_matches(is_separator))
                 .filter(|root| !root.is_empty())
                 .filter_map(component_encode)
@@ -118,7 +130,7 @@ impl Scrubber {
         self.scrub_bare_names(&self.scrub_paths(text))
     }
 
-    pub(super) fn scrub_paths(&self, text: &str) -> String {
+    fn scrub_paths(&self, text: &str) -> String {
         let text = self.scrub_vault_paths(text);
         let text = self.replace_roots(&text, &self.home_roots, HOME_PLACEHOLDER);
         self.scrub_username_segments(&text)

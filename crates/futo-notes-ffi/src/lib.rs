@@ -1,6 +1,7 @@
 mod editor;
 pub use editor::editor_find_scan;
 pub use editor::{editor_typed_code_block_language, editor_typed_code_block_name};
+pub use editor::{toolbar_dismiss, toolbar_groups, ToolbarItemAction, ToolbarItemSpec};
 pub use editor::{
     EditorAffinity, EditorBlockBoundary, EditorBlockCommand, EditorBlockDescription,
     EditorByteRange, EditorCodeBlockDescription, EditorCodeBlockHeader, EditorCodeLineDescription,
@@ -25,15 +26,17 @@ mod agent;
 mod license;
 mod localization;
 mod notes;
+mod panic_reporter;
 mod sync;
 
 pub use agent::{
     chat_cached_model_sizes, chat_conversation_summary, chat_default_system_prompt,
-    chat_fetch_model_sizes, chat_models, chat_sort_models, ChatConfig, ChatConversationCost,
-    ChatConversationSummary, ChatDiffKind, ChatDiffLine, ChatError, ChatEvent, ChatFailure,
-    ChatFailureKind, ChatItem, ChatListener, ChatModelInfo, ChatModelScores, ChatModelSize,
-    ChatModelSort, ChatOperation, ChatOperationKind, ChatPhase, ChatProposal, ChatProposalStatus,
-    ChatReplyEnd, ChatRunEnd, ChatSession, ChatSkippedNote, ChatUndoReport, ChatUsage,
+    chat_fetch_model_sizes, chat_models, chat_reply_links, chat_sort_models, ChatConfig,
+    ChatConversationCost, ChatConversationSummary, ChatDiffKind, ChatDiffLine, ChatError,
+    ChatEvent, ChatFailure, ChatFailureKind, ChatItem, ChatListener, ChatModelInfo,
+    ChatModelScores, ChatModelSize, ChatModelSort, ChatOperation, ChatOperationKind, ChatPhase,
+    ChatProposal, ChatProposalStatus, ChatRecoveredOperation, ChatRecoveredOutcome, ChatReplyEnd,
+    ChatReplyLink, ChatRunEnd, ChatSession, ChatSkippedNote, ChatUndoReport, ChatUsage,
 };
 pub use license::{
     license_app_icons_every_install_has, license_app_store_product_id, license_deep_link_scheme,
@@ -46,12 +49,13 @@ pub use license::{
 };
 pub use localization::{localization_maximize_language_tag, localization_plural_category};
 pub use notes::{
-    extract_tags, extract_wikilinks, image_extensions, make_id, make_preview, make_rich_preview,
-    sanitize_title, split_id, validate_title, vault_image_path, FlushDisposition, FlushDraftResult,
-    MergedDraftResult, NoteBootstrap, NoteError, NoteIdParts, NoteMetadata, NoteMutation,
-    NoteSnapshot, NoteSortKey, NoteSortOrder, NoteStore, SearchHit, SortDirection, TitleIssue,
-    UpsertedNote,
+    extract_tags, extract_wikilinks, forbidden_title_characters, image_extensions, make_id,
+    make_preview, make_rich_preview, max_title_length, sanitize_title, split_id, validate_title,
+    vault_image_path, FlushDisposition, FlushDraftResult, MergedDraftResult, NoteBootstrap,
+    NoteError, NoteIdParts, NoteMetadata, NoteMutation, NoteSnapshot, NoteSortKey, NoteSortOrder,
+    NoteStore, SearchHit, SortDirection, TitleIssue, UpsertedNote,
 };
+pub use panic_reporter::install_rust_panic_reporter;
 pub use sync::{
     classify_open_note, hosted_portal_surface, hosted_purchase_surface, hosted_redirect_uri,
     hosted_return_uri, hosted_server_url, hosted_subscription_product_id, probe_sign_in_flow,

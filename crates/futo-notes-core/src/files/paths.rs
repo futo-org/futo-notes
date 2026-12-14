@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use super::filenames::{forbidden_path_character, sanitize_title};
+use futo_notes_model::title::{sanitize_title, MAX_FOLDER_DEPTH};
 
-pub const MAX_FOLDER_DEPTH: usize = 10;
+fn forbidden_path_character(character: char) -> bool {
+    matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*') || character.is_control()
+}
 pub const NAME_MAX: usize = 255;
 
 /// A path segment that names a directory instead of a file: empty, `.`, or `..`.

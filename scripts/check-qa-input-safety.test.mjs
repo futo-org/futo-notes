@@ -68,7 +68,7 @@ describe('scanText — the banned shapes', () => {
 describe('scanText — what it must leave alone', () => {
   it('does not fire on ordinary prose about keystrokes', () => {
     const prose = [
-      '**M5 — Background jank.** Typing is sacred: only sanctioned hot-path TS runs per keystroke;',
+      '**M5 — Background jank.** Typing is sacred: only sanctioned hot-path code runs per keystroke;',
       'destructive latch is DROPPED on Android after a dropped-keystroke divergence',
       'tapping placeholder title selects the whole title for next-keystroke replace',
     ].join('\n');

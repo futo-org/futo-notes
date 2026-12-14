@@ -44,6 +44,7 @@ struct ProposalCard: View {
                 if let banner = model.banner { throw PuppetVerbRefusal(409, banner) }
                 return [:]
             },
+            PuppetVerbs.Verb("DismissProposal") { model.stop() },
         ]
     }
 
@@ -77,10 +78,27 @@ struct ProposalCard: View {
                     Text("Skipped \(note.id): \(note.reason)").font(.footnote)
                 }
             }
+        case .recovered(let operations):
+            // No Undo after a crash: nothing proves a note still holds only the agent's change.
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Applying was cut off. Undo is not available.").foregroundStyle(.secondary)
+                ForEach(Array(operations.enumerated()), id: \.offset) { _, operation in
+                    Text("\(Self.outcome(operation.outcome)): \(operation.op) \(operation.id)")
+                        .font(.footnote)
+                }
+            }
         case .rejected(let reason):
             Text(reason.map { "Rejected: \($0)" } ?? "Rejected").foregroundStyle(.secondary)
         case .dismissed:
             Text("Dismissed").foregroundStyle(.secondary)
+        }
+    }
+
+    private static func outcome(_ outcome: ChatRecoveredOutcome) -> String {
+        switch outcome {
+        case .applied: return "Applied"
+        case .notApplied: return "Not applied"
+        case .uncertain: return "Could not tell"
         }
     }
 
@@ -94,6 +112,9 @@ struct ProposalCard: View {
                 Button("Reject") { rejecting = true }
                     .buttonStyle(.bordered)
                     .disabled(rejecting)
+                // Ends the run without an answer to the model, as Stop does while it streams.
+                Button("Dismiss") { model.stop() }
+                    .buttonStyle(.bordered)
             }
             .disabled(model.working)
             if rejecting {
@@ -122,14 +143,18 @@ private struct ProposalOperationView: View {
                     mono(content)
                 }
             case .edit:
-                Text("Edit \(Text(operation.title).bold())")
+                Text("Edit \(Text(operation.title).bold()) in \(folderName(operation.folder))")
                 diff
             case .delete:
-                Text("Delete \(Text(operation.title).bold())").foregroundStyle(Theme.danger)
+                Text("Delete \(Text(operation.title).bold()) in \(folderName(operation.folder))")
+                    .foregroundStyle(Theme.danger)
+                if let content = operation.content {
+                    mono(content.isEmpty ? "(empty note)" : content)
+                }
             case .rename:
                 let old = Text(operation.title).bold()
                 let new = Text(operation.newTitle ?? operation.title).bold()
-                Text("Rename \(old) → \(new)")
+                Text("Rename \(old) → \(new) in \(folderName(operation.folder))")
             case .move:
                 let title = Text(operation.title).bold()
                 let from = folderName(operation.folder)
