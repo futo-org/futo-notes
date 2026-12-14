@@ -37,7 +37,7 @@ struct Batch {
 }
 
 enum Outcome {
-    Text(String, Option<(String, String)>),
+    Text(String, Option<tools::Delivered>),
     Proposal(Proposal),
 }
 
@@ -167,8 +167,8 @@ async fn run_batch(
         };
         match outcome {
             Outcome::Text(result, seen) => {
-                if let Some((id, text)) = seen {
-                    st.conv.seen.insert(id, text);
+                if let Some(read) = seen {
+                    tools::record_read(&mut st.conv.seen, read);
                 }
                 batch.results[slot] = Some(result.clone());
                 st.conv.set_tool_result(&call.id, &result);
@@ -279,14 +279,9 @@ async fn apply(inner: &Arc<Inner>) -> Flow {
         Err(error) => std::panic::resume_unwind(error.into_panic()),
     };
     let mut st = inner.lock();
+    proposal::update_seen(&mut st.conv.seen, &applied.undo.steps);
     if let Some(record) = st.conv.record_mut(&id) {
         record.undo = Some(applied.undo);
-    }
-    for (note, text) in applied.seen {
-        match text {
-            Some(text) => st.conv.seen.insert(note, text),
-            None => st.conv.seen.remove(&note),
-        };
     }
     st.emit(AgentEvent::ProposalApplied {
         proposal_id: id,

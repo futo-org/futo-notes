@@ -1,0 +1,110 @@
+//! `apply_guarded` paths that need the in-crate install hook or failure injection.
+use super::*;
+
+fn create(id: &str, content: &str) -> GuardedChange {
+    GuardedChange::Create {
+        id: id.into(),
+        content: content.into(),
+    }
+}
+
+// A writer outside the store landing at the approved id between the check and the
+// install: the guarded create refuses rather than installing under a suffixed name.
+#[test]
+fn a_guarded_create_refuses_a_name_taken_in_the_install_window() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.set_install_window_hook(plant_once(&root, "peer wrote here"));
+
+    let results = store
+        .apply_guarded(&[create("Plan", "mine")], OnRefusal::Stop)
+        .unwrap();
+
+    assert!(
+        matches!(&results[0], GuardedResult::Refused { reason } if reason.contains("Plan")),
+        "{results:?}"
+    );
+    assert_eq!(store.read("Plan").unwrap(), "peer wrote here");
+    assert!(!root.0.join("Plan-2.md").exists());
+    assert_eq!(vault::note_paths(&root.0).len(), 1);
+}
+
+// An engine error after the bytes landed still changed the vault: the change is
+// applied (with the error as a warning), so the caller records its undo.
+#[test]
+fn a_create_delete_or_rename_that_errs_after_landing_is_applied() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.create("", "Old", "bye").unwrap();
+    store.create("", "Draft", "keep").unwrap();
+    let changes = [
+        create("New", "fresh"),
+        GuardedChange::Delete {
+            id: "Old".into(),
+            expected: "bye".into(),
+        },
+        GuardedChange::Rename {
+            from: "Draft".into(),
+            to: "Final".into(),
+            expected: Some("keep".into()),
+            relink: true,
+        },
+    ];
+    for (index, change) in changes.iter().enumerate() {
+        crate::guarded::fail_after_landing();
+        let results = store
+            .apply_guarded(std::slice::from_ref(change), OnRefusal::Stop)
+            .unwrap();
+        let GuardedResult::Applied { mutation, .. } = &results[0] else {
+            panic!("change {index}: {results:?}");
+        };
+        assert!(
+            mutation.warnings.iter().any(|w| w.contains("injected")),
+            "change {index}: {mutation:?}"
+        );
+    }
+    assert_eq!(store.read("New").unwrap(), "fresh");
+    assert!(!root.0.join("Old.md").exists());
+    assert_eq!(store.read("Final").unwrap(), "keep");
+}
+
+// A rename without relinking leaves every other note's bytes alone; with relinking,
+// the result carries each rewritten note's text before and after.
+#[test]
+fn a_guarded_rename_reports_its_backlink_rewrites_and_can_skip_them() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.create("", "A", "see [[B]]").unwrap();
+    store.create("", "B", "bee").unwrap();
+
+    let rename = |from: &str, to: &str, relink| GuardedChange::Rename {
+        from: from.into(),
+        to: to.into(),
+        expected: Some("bee".into()),
+        relink,
+    };
+    let results = store
+        .apply_guarded(&[rename("B", "C", true)], OnRefusal::Stop)
+        .unwrap();
+    let GuardedResult::Applied { relinked, .. } = &results[0] else {
+        panic!("{results:?}");
+    };
+    assert_eq!(
+        relinked,
+        &[RelinkedNote {
+            id: "A".into(),
+            before: "see [[B]]".into(),
+            after: "see [[C]]".into(),
+        }]
+    );
+
+    let results = store
+        .apply_guarded(&[rename("C", "B", false)], OnRefusal::Stop)
+        .unwrap();
+    let GuardedResult::Applied { relinked, .. } = &results[0] else {
+        panic!("{results:?}");
+    };
+    assert!(relinked.is_empty());
+    assert_eq!(store.read("A").unwrap(), "see [[C]]");
+    assert_eq!(store.read("B").unwrap(), "bee");
+}

@@ -9,7 +9,7 @@ mod diff;
 mod recover;
 mod validate;
 
-pub(crate) use apply::{apply, undo};
+pub(crate) use apply::{apply, undo, update_seen};
 pub(crate) use recover::recover;
 pub(crate) use validate::validate;
 
@@ -35,13 +35,19 @@ pub(crate) enum Operation {
         id: String,
         before: String,
     },
+    /// `before`: the note's text when proposed (None in a conversation saved before it
+    /// was recorded). The apply is refused if the text changed since.
     Rename {
         from: String,
         to: String,
+        #[serde(default)]
+        before: Option<String>,
     },
     Move {
         from: String,
         to: String,
+        #[serde(default)]
+        before: Option<String>,
     },
 }
 
@@ -89,11 +95,26 @@ pub(crate) enum UndoStep {
         id: String,
         before: String,
     },
+    /// `before`/`after`: the moved note's own text either side (a link to itself is
+    /// rewritten too); `before` is None in a record saved before it was kept.
+    /// `relinked`: the other notes whose backlinks the rename rewrote, exactly.
     Renamed {
         from: String,
         to: String,
         after: String,
+        #[serde(default)]
+        before: Option<String>,
+        #[serde(default)]
+        relinked: Vec<Relinked>,
     },
+}
+
+/// A note whose backlinks a rename rewrote, by its id after the rename.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Relinked {
+    pub id: String,
+    pub before: String,
+    pub after: String,
 }
 
 impl Proposal {
@@ -191,8 +212,6 @@ pub(crate) struct Applied {
     pub total: u32,
     pub failure: Option<String>,
     pub tool_result: String,
-    /// id -> new seen text, None = forget.
-    pub seen: Vec<(String, Option<String>)>,
 }
 
 pub(crate) struct Undone {

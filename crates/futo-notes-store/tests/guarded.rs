@@ -61,6 +61,7 @@ fn a_replace_whose_bytes_landed_before_the_directory_sync_failed_is_applied() {
         mutation,
         prior,
         after,
+        ..
     } = &results[0]
     else {
         panic!("{results:?}");

@@ -121,8 +121,14 @@ see them. → [localization.md](localization.md)
   with "+ ", removed red with "− ", a gap as "⋯"). Delete is in the danger colour.
   Rename shows "old → new". Move shows "folder → new folder".
 - The agent may only edit a note it has read in this conversation, and not one
-  that changed since it read it. The proposal is refused back to the agent
-  otherwise.
+  that changed since it read it. "Read" means the text `read_note` delivered:
+  for a long note read in parts, the edit's find text must lie in a part it was
+  given; a read past the end gives nothing; approving a rename or move does not
+  count as reading the note. The proposal is refused back to the agent
+  otherwise. A rename or move is refused at apply time if the note changed since
+  it was proposed, like an edit or a delete.
+- A create is made at exactly the proposed name, or refused if that name was
+  taken meanwhile; it never becomes "title-2".
 - A pending card has **Approve all** and **Reject**. Reject reveals an optional
   reason and **Send rejection**, which gives the agent the reason.
 - Before approving, the app waits up to five seconds for note editors to finish
@@ -133,7 +139,11 @@ see them. → [localization.md](localization.md)
   — failed: reason". An applied card has **Undo**.
 - Undo restores what the proposal changed, skips any note changed since, and adds a
   notice "Undone: …; skipped: … (changed since)". The card reads "Undone" with a
-  skipped list.
+  skipped list. Undoing a rename or move puts the note back under its old name
+  and restores exactly the notes whose links the rename rewrote; it rewrites no
+  other link, so a link the user wrote to the new name stays. A rewritten note
+  changed since is skipped. A step whose write landed but reported an error
+  still has its undo.
 - A rejected card reads "Rejected" with the reason when there was one.
 
 > **Gap (iOS):** approved changes on an install that uses the real vault edit
@@ -154,12 +164,23 @@ see them. → [localization.md](localization.md)
   on the chat screen still being open. → `ChatEventFunnel.swift`
 - Reopening a conversation saved while a proposal was applying (the app was
   killed or crashed mid-apply) checks each operation against the vault by exact
-  text, and nothing is applied again. Operations that landed read as applied and
-  keep **Undo**: the card reads "Applied", or "Applied 1 of 3 — failed: applying
-  was cut off. Not applied: …", and a notice lists what was applied. A note that
-  holds neither the approved text nor the proposal's is listed as "Changed since,
-  not undoable" and Undo leaves it. If nothing had landed, the card waits for
-  approval again. The settled conversation is saved straight away.
+  text, in one consistent read, and nothing is applied again. Operations that
+  landed read as applied and keep **Undo**: the card reads "Applied", or
+  "Applied 1 of 3 — failed: applying was cut off. Not applied: …", and a notice
+  lists what was applied. A rename counts as landed only when its old name is
+  gone and the new one holds the note's own text. A note that holds neither the
+  approved text nor the proposal's is listed as "Changed since, not undoable"
+  and Undo leaves it. A note that cannot be read, or an operation that looks
+  landed after one that plainly did not (the apply stops at its first refusal,
+  so a match there is somebody else's note), is listed as "Could not tell
+  whether these were applied, not undoable". If nothing had landed, the card
+  waits for approval again. The settled conversation is saved straight away.
+
+> **Gap (iOS):** after a crash, undoing a recovered rename restores the links it
+> rewrote only in notes the same proposal created or edited; links it rewrote in
+> other notes keep the new name, and the notice says so. Progress is not saved
+> per operation, so a create whose exact text appeared meanwhile at its name,
+> with nothing before it in the proposal, is still read as landed.
 - Launch reopens the last conversation (`futo.experimental.chatConversation`). A
   file the core refuses (a newer version, a corrupt file) opens as a new chat.
 - **Conversations** is a sheet listing saved chats, newest first, each with its

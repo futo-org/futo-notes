@@ -1,21 +1,28 @@
 //! A proposal whose apply was cut off (the app was killed or crashed): which operations landed,
-//! read from the vault.
-//! An operation landed when its note holds exactly the text the apply writes; it did not when
-//! its note still holds exactly the approved text. Anything else changed since, and is left
-//! alone like undo leaves a note that no longer matches.
+//! read from the vault in one consistent read.
+//!
+//! An operation landed when its notes hold exactly the text the apply writes, and did not when
+//! they still hold exactly the approved text. Anything else changed since, and is left alone
+//! like undo leaves a note that no longer matches. A note that cannot be read proves nothing.
+//! The apply stops at its first refusal, so what landed is a prefix of the apply order: an
+//! operation that looks landed after one that plainly did not land is somebody else's doing
+//! (a note created meanwhile with the same text) and gets no undo.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use futo_notes_model::rewrite_wikilinks;
 use futo_notes_store::LocalNoteStore;
 use serde::Serialize;
 
-use super::apply::{apply_order, seen_updates};
-use super::{to_json, Operation, Proposal, UndoRecord, UndoStep};
+use super::apply::apply_order;
+use super::{to_json, Operation, Proposal, Relinked, UndoRecord, UndoStep};
 
 enum Found {
     Landed(UndoStep),
     NotLanded,
     Changed,
+    /// Its notes could not be read, or it looked landed out of order: no undo.
+    Uncertain,
 }
 
 /// What the vault says about an interrupted apply.
@@ -27,7 +34,6 @@ pub(crate) struct Recovered {
     pub failure: Option<String>,
     pub tool_result: String,
     pub notice: String,
-    pub seen: Vec<(String, Option<String>)>,
 }
 
 #[derive(Serialize)]
@@ -42,95 +48,136 @@ struct Interrupted<'a> {
     results: &'a [OpRef<'a>],
     not_applied: &'a [OpRef<'a>],
     changed_since: &'a [OpRef<'a>],
+    uncertain: &'a [OpRef<'a>],
     note: &'static str,
 }
 
-fn text(store: &LocalNoteStore, id: &str) -> Option<String> {
-    store.read_existing(id).ok().flatten()
+/// The vault as one read: every id, and the text of each note the proposal names.
+struct Vault {
+    ids: BTreeSet<String>,
+    texts: BTreeMap<String, Result<Option<String>, String>>,
 }
 
-/// `ids`: the vault's note ids, exact case, so a case-only rename reads right on a
-/// case-insensitive file system.
-fn find(store: &LocalNoteStore, ids: &BTreeSet<String>, op: &Operation) -> Found {
-    match op {
-        Operation::Create { id, content } => match text(store, id) {
-            None => Found::NotLanded,
-            Some(now) if now == *content => Found::Landed(UndoStep::Created {
-                id: id.clone(),
-                after: now,
-            }),
-            Some(_) => Found::Changed,
-        },
-        Operation::Edit { id, before, after } => match text(store, id) {
-            Some(now) if now == *after => Found::Landed(UndoStep::Edited {
-                id: id.clone(),
-                before: before.clone(),
-                after: now,
-            }),
-            Some(now) if now == *before => Found::NotLanded,
-            _ => Found::Changed,
-        },
-        Operation::Delete { id, before } => match text(store, id) {
-            None => Found::Landed(UndoStep::Deleted {
-                id: id.clone(),
-                before: before.clone(),
-            }),
-            Some(now) if now == *before => Found::NotLanded,
-            Some(_) => Found::Changed,
-        },
-        Operation::Rename { from, to } | Operation::Move { from, to } => {
-            match (
-                ids.contains(from),
-                ids.contains(to).then(|| text(store, to)),
-            ) {
-                (false, Some(Some(after))) => Found::Landed(UndoStep::Renamed {
-                    from: from.clone(),
-                    to: to.clone(),
-                    after,
-                }),
-                (true, None) => Found::NotLanded,
-                _ => Found::Changed,
+impl Vault {
+    fn read(store: &LocalNoteStore, proposal: &Proposal) -> Result<Self, String> {
+        let mut wanted = Vec::new();
+        for op in &proposal.ops {
+            match op {
+                Operation::Rename { from, to, .. } | Operation::Move { from, to, .. } => {
+                    wanted.extend([from.clone(), to.clone()]);
+                }
+                other => wanted.push(other.id().to_owned()),
             }
         }
+        let read = store.read_consistent(&wanted)?;
+        Ok(Self {
+            ids: read.ids.into_iter().collect(),
+            texts: wanted.into_iter().zip(read.texts).collect(),
+        })
+    }
+
+    /// Ok(None) when the note is missing; Err when it cannot be read. A note is present only
+    /// under its exact id, so a case-only rename reads right on a case-insensitive disk.
+    fn text(&self, id: &str) -> Result<Option<String>, ()> {
+        let read = self.texts.get(id);
+        if !self.ids.contains(id) {
+            return match read {
+                Some(Err(_)) => Err(()),
+                _ => Ok(None),
+            };
+        }
+        match read {
+            Some(Ok(Some(text))) => Ok(Some(text.clone())),
+            _ => Err(()),
+        }
+    }
+}
+
+/// The landed renames in apply order, and the vault's ids as the first of them found it.
+struct Renames {
+    landed: Vec<(String, String)>,
+    ids_before: Vec<String>,
+}
+
+impl Renames {
+    /// `text` (note `id`'s) as the landed renames rewrote it, one rename at a time as the
+    /// engine does, and each rename's change to it by its index in `landed`.
+    fn rewrite(&self, text: &str, id: &str) -> (String, Vec<(usize, Relinked)>) {
+        let mut ids = self.ids_before.clone();
+        let mut text = text.to_owned();
+        let mut changes = Vec::new();
+        for (index, (old, new)) in self.landed.iter().enumerate() {
+            let (next, count) = rewrite_wikilinks(&text, old, new, &ids);
+            if count > 0 && next != text {
+                changes.push((
+                    index,
+                    Relinked {
+                        id: id.to_owned(),
+                        before: text.clone(),
+                        after: next.clone(),
+                    },
+                ));
+                text = next;
+            }
+            if let Some(at) = ids.iter().position(|known| known == old) {
+                ids[at] = new.clone();
+            }
+        }
+        (text, changes)
+    }
+}
+
+/// A rename, from its two notes. `own`: its text with a link to itself rewritten.
+fn find_rename(vault: &Vault, from: &str, to: &str, before: Option<&String>, own: &str) -> Found {
+    let (Ok(source), Ok(destination)) = (vault.text(from), vault.text(to)) else {
+        return Found::Uncertain;
+    };
+    match (source, destination, before) {
+        (Some(now), None, Some(before)) if now == *before => Found::NotLanded,
+        (Some(_), None, _) => Found::Changed,
+        (None, Some(now), Some(before)) if now == *before || now == own => {
+            Found::Landed(UndoStep::Renamed {
+                from: from.to_owned(),
+                to: to.to_owned(),
+                after: now,
+                before: Some(before.clone()),
+                relinked: Vec::new(),
+            })
+        }
+        // Saved before the source text was kept: whose note sits at `to` cannot be told.
+        (None, Some(_), None) => Found::Uncertain,
+        _ => Found::Changed,
     }
 }
 
 /// None when nothing landed and every note is as approved: the proposal can wait for
 /// approval again. Blocking (reads the proposal's notes).
 pub(crate) fn recover(store: &LocalNoteStore, proposal: &Proposal) -> Option<Recovered> {
-    let mut steps = Vec::new();
-    let mut done = Vec::new();
-    let mut not_applied = Vec::new();
-    let mut changed = Vec::new();
-    let renames = proposal
-        .ops
-        .iter()
-        .any(|op| matches!(op, Operation::Rename { .. } | Operation::Move { .. }));
-    let ids = if renames {
-        store
-            .snapshot()
-            .notes
-            .into_iter()
-            .map(|note| note.id)
-            .collect()
-    } else {
-        BTreeSet::new()
+    let ordered = apply_order(&proposal.ops);
+    let found = match Vault::read(store, proposal) {
+        Ok(vault) => in_order(find_all(&vault, &ordered)),
+        Err(_) => ordered.iter().map(|_| Found::Uncertain).collect(),
     };
-    for (_, op) in apply_order(&proposal.ops) {
+
+    let mut steps = Vec::new();
+    let (mut done, mut not_applied, mut changed, mut uncertain) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for ((_, op), found) in ordered.iter().zip(found) {
         let entry = OpRef {
             op: op.name(),
             id: op.id(),
         };
-        match find(store, &ids, op) {
+        match found {
             Found::Landed(step) => {
                 steps.push(step);
                 done.push(entry);
             }
             Found::NotLanded => not_applied.push(entry),
             Found::Changed => changed.push(entry),
+            Found::Uncertain => uncertain.push(entry),
         }
     }
-    if done.is_empty() && changed.is_empty() {
+    if done.is_empty() && changed.is_empty() && uncertain.is_empty() {
         return None;
     }
     let list = |ops: &[OpRef]| {
@@ -146,6 +193,12 @@ pub(crate) fn recover(store: &LocalNoteStore, proposal: &Proposal) -> Option<Rec
     if !changed.is_empty() {
         gaps.push(format!("Changed since, not undoable: {}.", list(&changed)));
     }
+    if !uncertain.is_empty() {
+        gaps.push(format!(
+            "Could not tell whether these were applied, not undoable: {}.",
+            list(&uncertain)
+        ));
+    }
     let gaps = gaps.join(" ");
     let failure = (!gaps.is_empty()).then(|| format!("applying was cut off. {gaps}"));
     let applied_list = if done.is_empty() {
@@ -153,12 +206,18 @@ pub(crate) fn recover(store: &LocalNoteStore, proposal: &Proposal) -> Option<Rec
     } else {
         list(&done)
     };
-    let notice = format!(
+    let mut notice = format!(
         "Applying proposal {} was cut off. Applied: {applied_list}. {gaps}",
         proposal.id
     )
     .trim_end()
     .to_owned();
+    if steps
+        .iter()
+        .any(|step| matches!(step, UndoStep::Renamed { .. }))
+    {
+        notice.push_str(" Undo leaves links to a renamed note in other notes as they are.");
+    }
     let tool_result = to_json(&Interrupted {
         status: if failure.is_none() {
             "applied"
@@ -168,10 +227,10 @@ pub(crate) fn recover(store: &LocalNoteStore, proposal: &Proposal) -> Option<Rec
         results: &done,
         not_applied: &not_applied,
         changed_since: &changed,
+        uncertain: &uncertain,
         note: "Applying was cut off (the app closed). What was applied stays; the user can \
                undo it. Nothing more was applied.",
     });
-    let seen = steps.iter().flat_map(seen_updates).collect();
     Some(Recovered {
         applied: done.len() as u32,
         total: proposal.ops.len() as u32,
@@ -182,6 +241,136 @@ pub(crate) fn recover(store: &LocalNoteStore, proposal: &Proposal) -> Option<Rec
         failure,
         tool_result,
         notice,
-        seen,
     })
+}
+
+/// Every operation's verdict, in apply order. The renames (last in that order) are read
+/// first: a landed rename rewrote links in the notes the content operations wrote.
+fn find_all(vault: &Vault, ordered: &[(usize, &Operation)]) -> Vec<Found> {
+    let mut found: Vec<Option<Found>> = ordered.iter().map(|_| None).collect();
+    let rename_ops: Vec<(usize, &str, &str, Option<&String>)> = ordered
+        .iter()
+        .enumerate()
+        .filter_map(|(at, (_, op))| match op {
+            Operation::Rename { from, to, before } | Operation::Move { from, to, before } => {
+                Some((at, from.as_str(), to.as_str(), before.as_ref()))
+            }
+            _ => None,
+        })
+        .collect();
+    // The ids before the renames: each moved note back at its source.
+    let mut renames = Renames {
+        landed: Vec::new(),
+        ids_before: vault.ids.iter().cloned().collect(),
+    };
+    for &(_, from, to, _) in rename_ops.iter().rev() {
+        if !vault.ids.contains(from) {
+            if let Some(at) = renames.ids_before.iter().position(|id| id == to) {
+                renames.ids_before[at] = from.to_owned();
+            }
+        }
+    }
+    let mut landed_at = Vec::new();
+    for &(at, from, to, before) in &rename_ops {
+        let mapping = (from.to_owned(), to.to_owned());
+        let own = before.map_or_else(String::new, |before| {
+            let mut alone = Renames {
+                landed: renames.landed.clone(),
+                ids_before: renames.ids_before.clone(),
+            };
+            alone.landed.push(mapping.clone());
+            alone.rewrite(before, from).0
+        });
+        let verdict = find_rename(vault, from, to, before, &own);
+        if matches!(verdict, Found::Landed(_)) {
+            renames.landed.push(mapping);
+            landed_at.push(at);
+        }
+        found[at] = Some(verdict);
+    }
+
+    let mut relinks: Vec<Vec<Relinked>> = landed_at.iter().map(|_| Vec::new()).collect();
+    for (at, (_, op)) in ordered.iter().enumerate() {
+        let verdict = match op {
+            Operation::Create { id, content } => match vault.text(id) {
+                Err(()) => Found::Uncertain,
+                Ok(None) => Found::NotLanded,
+                Ok(Some(now)) => {
+                    let (expected, changes) = renames.rewrite(content, id);
+                    if now == expected {
+                        collect(&mut relinks, changes);
+                        Found::Landed(UndoStep::Created {
+                            id: id.clone(),
+                            after: content.clone(),
+                        })
+                    } else {
+                        Found::Changed
+                    }
+                }
+            },
+            Operation::Edit { id, before, after } => match vault.text(id) {
+                Err(()) => Found::Uncertain,
+                Ok(Some(now)) => {
+                    let (expected, changes) = renames.rewrite(after, id);
+                    if now == expected {
+                        collect(&mut relinks, changes);
+                        Found::Landed(UndoStep::Edited {
+                            id: id.clone(),
+                            before: before.clone(),
+                            after: after.clone(),
+                        })
+                    } else if now == *before {
+                        Found::NotLanded
+                    } else {
+                        Found::Changed
+                    }
+                }
+                Ok(None) => Found::Changed,
+            },
+            Operation::Delete { id, before } => match vault.text(id) {
+                Err(()) => Found::Uncertain,
+                Ok(None) => Found::Landed(UndoStep::Deleted {
+                    id: id.clone(),
+                    before: before.clone(),
+                }),
+                Ok(Some(now)) if now == *before => Found::NotLanded,
+                Ok(Some(_)) => Found::Changed,
+            },
+            Operation::Rename { .. } | Operation::Move { .. } => continue,
+        };
+        found[at] = Some(verdict);
+    }
+    for (rename, notes) in landed_at.iter().zip(relinks) {
+        if let Some(Found::Landed(UndoStep::Renamed { relinked, .. })) = &mut found[*rename] {
+            *relinked = notes;
+        }
+    }
+    found
+        .into_iter()
+        .map(|verdict| verdict.unwrap_or(Found::Uncertain))
+        .collect()
+}
+
+/// Hands each rename's rewrite of a note to that rename.
+fn collect(relinks: &mut [Vec<Relinked>], changes: Vec<(usize, Relinked)>) {
+    for (rename, change) in changes {
+        relinks[rename].push(change);
+    }
+}
+
+/// The apply stops at its first refusal, so an operation after one that plainly did not land
+/// was never attempted: if it looks landed, the note is not the apply's.
+fn in_order(found: Vec<Found>) -> Vec<Found> {
+    let mut gap = false;
+    found
+        .into_iter()
+        .map(|verdict| match verdict {
+            Found::NotLanded => {
+                gap = true;
+                Found::NotLanded
+            }
+            Found::Landed(_) if gap => Found::Uncertain,
+            other => other,
+        })
+        .collect()
 }

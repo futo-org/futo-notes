@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::openrouter::Message;
 use crate::proposal::{self, Proposal, UndoRecord};
+use crate::tools::SeenTexts;
 use crate::{AgentError, Phase, ProposalStatus, ReplyEnd, TranscriptItem};
 
 pub const CONVERSATION_VERSION: u32 = 1;
@@ -28,7 +29,7 @@ pub struct Conversation {
     pub(crate) proposals: Vec<ProposalRecord>,
     pub(crate) pending: Option<PendingApproval>,
     pub(crate) notes_for_model: Vec<String>,
-    pub(crate) seen: BTreeMap<String, String>,
+    pub(crate) seen: SeenTexts,
     pub(crate) calls_this_run: u32,
     pub(crate) phase: Phase,
     pub(crate) last_context_tokens: Option<u64>,
@@ -198,13 +199,8 @@ impl Conversation {
         let Some(found) = proposal::recover(store, &record.proposal) else {
             return;
         };
-        record.undo = (!found.undo.steps.is_empty()).then_some(found.undo);
-        for (note, text) in found.seen {
-            match text {
-                Some(text) => self.seen.insert(note, text),
-                None => self.seen.remove(&note),
-            };
-        }
+        record.undo = (!found.undo.steps.is_empty()).then(|| found.undo.clone());
+        proposal::update_seen(&mut self.seen, &found.undo.steps);
         let status = ProposalStatus::Applied {
             applied: found.applied,
             total: found.total,

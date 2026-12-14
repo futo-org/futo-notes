@@ -1,8 +1,11 @@
 use futo_notes_model::split_id;
-use futo_notes_store::{GuardedChange, GuardedResult, LocalNoteStore, OnRefusal};
+use futo_notes_store::{
+    GuardedChange, GuardedResult, LocalNoteStore, MutationResult, OnRefusal, RelinkedNote,
+};
 use serde::Serialize;
 
-use super::{to_json, Applied, Operation, Proposal, UndoRecord, UndoStep, Undone};
+use super::{to_json, Applied, Operation, Proposal, Relinked, UndoRecord, UndoStep, Undone};
+use crate::tools::{SeenNote, SeenTexts};
 use crate::{SkippedNote, UndoReport};
 
 #[derive(Serialize)]
@@ -48,11 +51,14 @@ fn to_change(op: &Operation) -> GuardedChange {
             id,
             expected: before,
         },
-        Operation::Rename { from, to } | Operation::Move { from, to } => GuardedChange::Rename {
-            from,
-            to,
-            expected: None,
-        },
+        Operation::Rename { from, to, before } | Operation::Move { from, to, before } => {
+            GuardedChange::Rename {
+                from,
+                to,
+                expected: before,
+                relink: true,
+            }
+        }
     }
 }
 
@@ -80,6 +86,7 @@ fn undo_step(
     final_id: Option<String>,
     prior: Option<String>,
     after: String,
+    relinked: Vec<RelinkedNote>,
 ) -> UndoStep {
     match op {
         Operation::Create { id, .. } => UndoStep::Created {
@@ -95,22 +102,66 @@ fn undo_step(
             id: id.clone(),
             before: prior.unwrap_or_else(|| before.clone()),
         },
-        Operation::Rename { from, to } | Operation::Move { from, to } => UndoStep::Renamed {
-            from: from.clone(),
-            to: final_id.unwrap_or_else(|| to.clone()),
-            after,
-        },
+        Operation::Rename { from, to, .. } | Operation::Move { from, to, .. } => {
+            UndoStep::Renamed {
+                from: from.clone(),
+                to: final_id.unwrap_or_else(|| to.clone()),
+                after,
+                before: prior,
+                relinked: relinked
+                    .into_iter()
+                    .map(|note| Relinked {
+                        id: note.id,
+                        before: note.before,
+                        after: note.after,
+                    })
+                    .collect(),
+            }
+        }
     }
 }
 
-/// What the agent has now seen of the notes an applied step touched (None = forget).
-pub(super) fn seen_updates(step: &UndoStep) -> Vec<(String, Option<String>)> {
-    match step.clone() {
-        UndoStep::Created { id, after } | UndoStep::Edited { id, after, .. } => {
-            vec![(id, Some(after))]
+/// What the model knows of the notes after `steps` applied, in order. It wrote created
+/// notes and edits whole, so those count as read when it had the whole note; a renamed
+/// note keeps what was read of it under its new id. Anything else is forgotten, so the
+/// next edit needs a fresh read. A relinked note keeps its old text: it no longer matches.
+pub(crate) fn update_seen(seen: &mut SeenTexts, steps: &[UndoStep]) {
+    for step in steps {
+        match step {
+            UndoStep::Created { id, after } => {
+                seen.insert(id.clone(), SeenNote::whole(after.clone()));
+            }
+            UndoStep::Edited { id, before, after } => {
+                match seen.remove(id) {
+                    Some(note) if note.text == *before && note.is_whole() => {
+                        seen.insert(id.clone(), SeenNote::whole(after.clone()));
+                    }
+                    _ => {}
+                };
+            }
+            UndoStep::Deleted { id, .. } => {
+                seen.remove(id);
+            }
+            UndoStep::Renamed {
+                from,
+                to,
+                after,
+                before,
+                ..
+            } => {
+                let Some(note) = seen.remove(from) else {
+                    continue;
+                };
+                if before.as_ref() != Some(&note.text) {
+                    continue;
+                }
+                if note.text == *after {
+                    seen.insert(to.clone(), note);
+                } else if note.is_whole() {
+                    seen.insert(to.clone(), SeenNote::whole(after.clone()));
+                }
+            }
         }
-        UndoStep::Deleted { id, .. } => vec![(id, None)],
-        UndoStep::Renamed { from, to, after } => vec![(from, None), (to, Some(after))],
     }
 }
 
@@ -137,17 +188,17 @@ pub(crate) fn apply(store: &LocalNoteStore, proposal: &Proposal) -> Applied {
 
     let mut mutations = Vec::new();
     let mut steps = Vec::new();
-    let mut seen = Vec::new();
     let mut done = Vec::new();
     let mut failed: Option<(usize, &Operation, String)> = None;
     let mut not_applied = Vec::new();
     for ((index, op), result) in ordered.into_iter().zip(results) {
-        let (mutation, prior, after) = match result {
+        let (mutation, prior, after, relinked) = match result {
             GuardedResult::Applied {
                 mutation,
                 prior,
                 after,
-            } if failed.is_none() => (mutation, prior, after),
+                relinked,
+            } if failed.is_none() => (mutation, prior, after, relinked),
             GuardedResult::Refused { reason } | GuardedResult::Failed { reason }
                 if failed.is_none() =>
             {
@@ -168,13 +219,13 @@ pub(crate) fn apply(store: &LocalNoteStore, proposal: &Proposal) -> Applied {
             mutation.final_id.clone(),
             prior,
             after.unwrap_or_default(),
+            relinked,
         );
         mutations.push(mutation);
         let reported_final = match &step {
             UndoStep::Renamed { to, .. } => Some(to.clone()),
             _ => None,
         };
-        seen.extend(seen_updates(&step));
         steps.push(step);
         done.push(OpRef {
             op: op.name(),
@@ -221,10 +272,11 @@ pub(crate) fn apply(store: &LocalNoteStore, proposal: &Proposal) -> Applied {
         total,
         failure,
         tool_result,
-        seen,
     }
 }
 
+/// The change that reverses a step. A rename goes back without rewriting any backlink:
+/// the notes it relinked are put back exactly, one by one, by `restores`.
 fn inverse(step: &UndoStep) -> GuardedChange {
     match step.clone() {
         UndoStep::Created { id, after } => GuardedChange::Delete {
@@ -240,12 +292,47 @@ fn inverse(step: &UndoStep) -> GuardedChange {
             id,
             content: before,
         },
-        UndoStep::Renamed { from, to, after } => GuardedChange::Rename {
+        UndoStep::Renamed {
+            from, to, after, ..
+        } => GuardedChange::Rename {
             from: to,
             to: from,
             expected: Some(after),
+            relink: false,
         },
     }
+}
+
+/// After a rename went back: its own text (a link to itself), then each relinked note.
+fn restores(step: &UndoStep) -> Vec<(String, GuardedChange)> {
+    let UndoStep::Renamed {
+        from,
+        after,
+        before,
+        relinked,
+        ..
+    } = step
+    else {
+        return Vec::new();
+    };
+    let own = before
+        .as_ref()
+        .filter(|before| *before != after)
+        .map(|before| (from.clone(), after.clone(), before.clone()));
+    let others = relinked
+        .iter()
+        .map(|note| (note.id.clone(), note.after.clone(), note.before.clone()));
+    own.into_iter()
+        .chain(others)
+        .map(|(id, expected, content)| {
+            let change = GuardedChange::Replace {
+                id: id.clone(),
+                expected,
+                content,
+            };
+            (id, change)
+        })
+        .collect()
 }
 
 /// The id the note has now (before undo), and the id it has once undone.
@@ -255,6 +342,15 @@ fn ids(step: &UndoStep) -> (&str, &str) {
         | UndoStep::Edited { id, .. }
         | UndoStep::Deleted { id, .. } => (id, id),
         UndoStep::Renamed { from, to, .. } => (to, from),
+    }
+}
+
+fn refusal(result: GuardedResult) -> Result<MutationResult, String> {
+    match result {
+        GuardedResult::Applied { mutation, .. } => Ok(mutation),
+        GuardedResult::Refused { reason } => Err(plain(&reason)),
+        GuardedResult::Failed { reason } => Err(reason),
+        GuardedResult::NotAttempted => Err("not attempted".to_owned()),
     }
 }
 
@@ -273,37 +369,47 @@ fn plain(reason: &str) -> String {
     }
 }
 
-/// Blocking.
+/// Blocking. Each step is reversed under its own guarded batch, last step first.
 pub(crate) fn undo(store: &LocalNoteStore, proposal_id: &str, record: &UndoRecord) -> Undone {
-    let steps = record.steps.iter().rev().collect::<Vec<_>>();
-    let inverses = steps.iter().map(|step| inverse(step)).collect::<Vec<_>>();
-    let results = run(store, &inverses, OnRefusal::Skip);
-
     let mut mutations = Vec::new();
     let mut undone_ids = Vec::new();
     let mut skipped = Vec::new();
     let mut forget = Vec::new();
-    for (step, result) in steps.iter().zip(results) {
+    for step in record.steps.iter().rev() {
         let (now, restored) = ids(step);
         for id in [now, restored] {
             if !forget.iter().any(|known| known == id) {
                 forget.push(id.to_owned());
             }
         }
-        let reason = match result {
-            GuardedResult::Applied { mutation, .. } => {
+        let result = run(store, &[inverse(step)], OnRefusal::Stop).remove(0);
+        match refusal(result) {
+            Ok(mutation) => {
                 mutations.push(mutation);
                 undone_ids.push(restored.to_owned());
+            }
+            Err(reason) => {
+                skipped.push(SkippedNote {
+                    id: now.to_owned(),
+                    reason,
+                });
                 continue;
             }
-            GuardedResult::Refused { reason } => plain(&reason),
-            GuardedResult::Failed { reason } => reason,
-            GuardedResult::NotAttempted => "not attempted".to_owned(),
-        };
-        skipped.push(SkippedNote {
-            id: now.to_owned(),
-            reason,
-        });
+        }
+        let restores = restores(step);
+        let changes = restores
+            .iter()
+            .map(|(_, change)| change.clone())
+            .collect::<Vec<_>>();
+        for ((id, _), result) in restores.iter().zip(run(store, &changes, OnRefusal::Skip)) {
+            match refusal(result) {
+                Ok(mutation) => mutations.push(mutation),
+                Err(reason) => skipped.push(SkippedNote {
+                    id: id.clone(),
+                    reason: format!("its links were not restored: {reason}"),
+                }),
+            }
+        }
     }
 
     let list = |ids: &[String]| {
