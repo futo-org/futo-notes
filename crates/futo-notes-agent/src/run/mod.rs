@@ -181,8 +181,8 @@ async fn run_batch(
         };
         match outcome {
             Outcome::Text(result, seen) => {
-                if let Some(read) = seen {
-                    st.conv.seen_urls.extend(read.urls());
+                if let Some(mut read) = seen {
+                    st.conv.seen_urls.extend(std::mem::take(&mut read.urls));
                     tools::record_read(&mut st.conv.seen, read);
                 }
                 finish_call(&mut st, &mut batch, slot, call.id, result);

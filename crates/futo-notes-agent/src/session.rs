@@ -171,6 +171,8 @@ impl AgentSession {
 
     /// Idle or Paused only. Appends the user message and starts a run. Returns at once.
     pub fn send(&self, text: String) -> Result<(), AgentError> {
+        // Scanned before the lock: a long message must not hold up the session.
+        let urls: Vec<String> = crate::web::urls_in(&text).collect();
         let mut st = self.inner.lock();
         if !matches!(st.conv.phase, Phase::Idle | Phase::Paused) {
             return Err(AgentError::Busy);
@@ -178,7 +180,7 @@ impl AgentSession {
         configured(&st)?;
         st.conv.flush_notes();
         st.conv.title_from_first_message(&text);
-        st.conv.seen_urls.extend(crate::web::urls_in(&text));
+        st.conv.seen_urls.extend(urls);
         st.conv.history.push(Message::User {
             content: text.clone(),
         });

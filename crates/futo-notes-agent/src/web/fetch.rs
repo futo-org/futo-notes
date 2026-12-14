@@ -235,7 +235,7 @@ pub(crate) async fn fetch_page(
         Kind::Text => (
             None,
             raw.trim().to_owned(),
-            super::urls_in(&raw).into_iter().take(300).collect(),
+            super::urls_in(&raw).take(300).collect(),
         ),
     };
     let final_url = page.url.to_string();

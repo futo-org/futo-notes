@@ -36,7 +36,7 @@ fn urls_in_finds_urls_and_drops_trailing_punctuation() {
     let text = "See https://example.com/a. Also (HTTP://Example.com/b) and \
                 [x](https://en.wikipedia.org/wiki/Rust_(language)), not ftp://x.org or https://";
     assert_eq!(
-        urls_in(text),
+        urls_in(text).collect::<Vec<_>>(),
         vec![
             "https://example.com/a",
             "https://example.com/a.",
@@ -282,4 +282,26 @@ async fn fetch_refuses_local_addresses_by_name_and_by_number() {
         "{error}"
     );
     assert!(server.paths().is_empty());
+}
+
+/// A large sitemap and a long run of closing brackets: linear work, not quadratic.
+#[test]
+fn urls_in_is_linear_on_a_large_sitemap() {
+    let sitemap: String = (0..20_000)
+        .map(|n| format!("<url><loc>http://example.com/page/{n}</loc></url>\n"))
+        .collect();
+    let brackets = format!("https://example.com/a{}", ")".repeat(200_000));
+    let started = std::time::Instant::now();
+    let urls: Vec<String> = urls_in(&sitemap).collect();
+    let trimmed: Vec<String> = urls_in(&brackets).collect();
+    let elapsed = started.elapsed();
+    assert_eq!(urls.len(), 20_000);
+    assert_eq!(urls[19_999], "http://example.com/page/19999");
+    assert_eq!(trimmed[0], "https://example.com/a");
+    assert!(elapsed.as_secs_f64() < 2.0, "took {elapsed:?}");
+
+    let started = std::time::Instant::now();
+    let first: Vec<String> = urls_in(&sitemap.repeat(5)).take(300).collect();
+    assert_eq!(first.len(), 300);
+    assert!(started.elapsed().as_secs_f64() < 1.0, "took {:?}", started.elapsed());
 }

@@ -96,20 +96,28 @@ impl SeenNote {
     }
 }
 
-/// One read_note answer: the note's id and text, and the char range of it delivered.
+/// One read_note answer: the note's id and text, the char range of it delivered, and the
+/// URLs written in that part, which fetch_page may then open. Built off the session lock.
 pub(crate) struct Delivered {
     pub id: String,
     pub text: String,
     pub start: usize,
     pub end: usize,
+    pub urls: Vec<String>,
 }
 
 impl Delivered {
-    /// The URLs written in the part delivered, which fetch_page may then open.
-    pub(crate) fn urls(&self) -> Vec<String> {
-        let len = self.end.saturating_sub(self.start);
-        let part: String = self.text.chars().skip(self.start).take(len).collect();
-        crate::web::urls_in(&part)
+    pub(crate) fn new(id: String, text: String, start: usize, end: usize) -> Self {
+        let len = end.saturating_sub(start);
+        let part: String = text.chars().skip(start).take(len).collect();
+        let urls = crate::web::urls_in(&part).collect();
+        Self {
+            id,
+            text,
+            start,
+            end,
+            urls,
+        }
     }
 }
 

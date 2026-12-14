@@ -6,7 +6,7 @@
 //! fetch it. fetch_page therefore takes only a URL that appeared in a user message, in
 //! the part of a note read_note delivered, in a web search citation or as a link on a
 //! page already fetched; the conversation keeps that list (`Conversation::seen_urls`).
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use reqwest::Url;
 
@@ -42,53 +42,57 @@ pub(crate) fn normalize(text: &str) -> Option<String> {
     Some(url.into())
 }
 
-/// Every http(s) URL written in `text`, normalized: as written, and without trailing
-/// punctuation or a closing bracket the URL did not open.
-pub(crate) fn urls_in(text: &str) -> Vec<String> {
+/// Every http(s) URL written in `text`, normalized and without repeats, in the order
+/// written: as written, and without trailing punctuation or a closing bracket the URL did
+/// not open. Lazy and linear in `text`, so `take(n)` stops the scan at the nth URL.
+pub(crate) fn urls_in(text: &str) -> impl Iterator<Item = String> + '_ {
+    // ASCII lowercasing keeps every byte offset, so offsets in `lower` index `text`.
     let lower = text.to_ascii_lowercase();
-    let mut found = Vec::new();
     let mut from = 0;
-    while let Some(at) = find_scheme(&lower[from..]).map(|at| from + at) {
+    let mut seen = HashSet::new();
+    let mut queued: Vec<String> = Vec::with_capacity(2);
+    std::iter::from_fn(move || loop {
+        if let Some(url) = queued.pop() {
+            return Some(url);
+        }
+        let at = from + lower[from..].find("http")?;
+        let rest = &lower[at..];
+        if !(rest.starts_with("https://") || rest.starts_with("http://")) {
+            from = at + "http".len();
+            continue;
+        }
         let candidate = &text[at..];
         let end = candidate
             .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '`'))
             .unwrap_or(candidate.len());
+        from = at + end;
         let raw = &candidate[..end];
-        for url in [trim_url(raw), raw].into_iter().filter_map(normalize) {
-            if !found.contains(&url) {
-                found.push(url);
+        // Popped last-in first: the trimmed form comes out before the raw one.
+        for url in [raw, trim_url(raw)].into_iter().filter_map(normalize) {
+            if seen.insert(url.clone()) {
+                queued.push(url);
             }
         }
-        from = at + end.max(1);
-    }
-    found
+    })
 }
 
-fn find_scheme(lower: &str) -> Option<usize> {
-    [lower.find("https://"), lower.find("http://")]
-        .into_iter()
-        .flatten()
-        .min()
-}
-
-fn trim_url(mut url: &str) -> &str {
-    loop {
-        let Some(last) = url.chars().last() else {
-            return url;
-        };
-        let unbalanced = |open: char, close: char| {
-            last == close && url.matches(open).count() < url.matches(close).count()
-        };
-        if matches!(last, '.' | ',' | ';' | ':' | '!' | '?')
-            || unbalanced('(', ')')
-            || unbalanced('[', ']')
-            || unbalanced('{', '}')
-        {
-            url = &url[..url.len() - last.len_utf8()];
-        } else {
-            return url;
+/// `url` without trailing punctuation or closing brackets it did not open. Counts the
+/// brackets once, so a long run of them stays linear.
+fn trim_url(url: &str) -> &str {
+    let count = |c: char| url.matches(c).count();
+    let open = [count('('), count('['), count('{')];
+    let mut close = [count(')'), count(']'), count('}')];
+    let mut end = url.len();
+    for last in url.chars().rev() {
+        let bracket = [')', ']', '}'].iter().position(|&c| c == last);
+        match bracket {
+            Some(kind) if open[kind] < close[kind] => close[kind] -= 1,
+            None if matches!(last, '.' | ',' | ';' | ':' | '!' | '?') => {}
+            _ => break,
         }
+        end -= last.len_utf8();
     }
+    &url[..end]
 }
 
 /// The fetch_page arguments, checked against the URLs this conversation has seen.
