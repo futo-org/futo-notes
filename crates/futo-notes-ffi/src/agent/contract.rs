@@ -298,6 +298,11 @@ impl From<ChatConfig> for agent::AgentConfig {
         if let Ok(url) = std::env::var("FUTO_CHAT_BASE_URL") {
             out.base_url = url;
         }
+        // Debug builds only: a SearXNG instance for web_search while the default is empty.
+        #[cfg(debug_assertions)]
+        if let Ok(url) = std::env::var("FUTO_CHAT_SEARXNG_URL") {
+            out.searxng_url = url;
+        }
         out
     }
 }
