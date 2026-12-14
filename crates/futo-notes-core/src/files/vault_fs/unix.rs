@@ -4,6 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -390,6 +391,15 @@ fn install_temp(parent: &Parent, temp: &OsStr, relative: &str, strict: bool) -> 
             Ok(())
         }
         Err(error) => Err(context("install temporary file for", relative, error)),
+    }
+}
+
+/// Compares stat identities and never opens either path: opening a pipe waits
+/// for a writer.
+pub(super) fn same_file(left: &Path, right: &Path) -> bool {
+    match (std::fs::metadata(left), std::fs::metadata(right)) {
+        (Ok(left), Ok(right)) => left.dev() == right.dev() && left.ino() == right.ino(),
+        _ => false,
     }
 }
 

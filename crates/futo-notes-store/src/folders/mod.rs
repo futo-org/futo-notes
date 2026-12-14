@@ -1,20 +1,42 @@
 //! Folder workflows: create, rename, move, and delete a folder.
 
-use std::collections::HashSet;
+mod twin_subfolders;
+
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
 use futo_notes_model::{make_id, split_id};
 
-use crate::relink::{prepare_relinks, rename_changes, same_physical};
+use crate::relink::{prepare_relinks, rename_changes};
 use crate::{
-    note_filename, paths, remove_empty_source_warning, vault, vault_name, FileChange,
-    LocalNoteStore, MutationResult,
+    join_id, note_filename, paths, vault, vault_name, FileChange, LocalNoteStore, MutationResult,
 };
+use twin_subfolders::numbered_twin_subfolders;
 
 fn sanitize_typed_folder_name(path: &str) -> String {
     let (parent, name) = split_id(path);
     make_id(&parent, &name)
+}
+
+fn validate_rebased_folders(
+    root: &Path,
+    folders: &BTreeSet<String>,
+    from: &str,
+    to: &str,
+) -> Result<(), String> {
+    for folder in folders
+        .iter()
+        .filter(|folder| *folder == from || folder.starts_with(&format!("{from}/")))
+    {
+        let rebased = if folder == from {
+            to.to_owned()
+        } else {
+            format!("{to}/{}", &folder[from.len() + 1..])
+        };
+        paths::folder_path(root, &rebased)?;
+    }
+    Ok(())
 }
 
 impl LocalNoteStore {
@@ -31,6 +53,8 @@ impl LocalNoteStore {
 
     pub fn rename_folder(&self, from: &str, to: &str) -> Result<MutationResult, String> {
         let _gate = self.lock_gate()?;
+        let _vault_mutation = vault_mutation_guard()?;
+        self.recover_renames_locked()?;
         paths::folder_path(&self.root, to)?;
         self.relocate_folder(from, &sanitize_typed_folder_name(to))
     }
@@ -41,58 +65,47 @@ impl LocalNoteStore {
         destination_parent: &str,
     ) -> Result<MutationResult, String> {
         let _gate = self.lock_gate()?;
+        let _vault_mutation = vault_mutation_guard()?;
+        self.recover_renames_locked()?;
         paths::folder_path(&self.root, from)?;
-        if destination_parent == from || destination_parent.starts_with(&format!("{from}/")) {
-            return Err("cannot move a folder into itself or a descendant".to_owned());
-        }
-        if !destination_parent.is_empty()
-            && !paths::folder_path(&self.root, destination_parent)?.is_dir()
-        {
-            return Err("destination folder does not exist".to_owned());
-        }
-
         let leaf = from.rsplit('/').next().unwrap_or(from);
-        let wanted = if destination_parent.is_empty() {
-            leaf.to_owned()
-        } else {
-            format!("{destination_parent}/{leaf}")
-        };
+        let wanted = join_id(destination_parent, leaf);
         let to = paths::unique_folder_path(&self.root, &wanted, Some(from))?;
         self.relocate_folder(from, &to)
     }
 
+    /// Vault mutation guard held, interrupted renames recovered: its checks
+    /// and backlink plan read the vault a recovery would still change.
     fn relocate_folder(&self, from: &str, to: &str) -> Result<MutationResult, String> {
-        let _vault_mutation = vault_mutation_guard()?;
         let source = paths::folder_path(&self.root, from)?;
         let destination = paths::folder_path(&self.root, to)?;
-        if !source.is_dir() {
+        let (note_ids, folders) = vault::note_ids_and_folders(&self.root);
+        if !folders.contains(from) {
             return Err("source folder does not exist".to_owned());
+        }
+        if to.starts_with(&format!("{from}/")) {
+            return Err("cannot move a folder into itself or a descendant".to_owned());
+        }
+        let parent = split_id(to).0;
+        if !parent.is_empty() && !folders.contains(&parent) {
+            return Err("destination folder does not exist".to_owned());
         }
         if source == destination {
             let mut mutation = self.finish_mutation(Vec::new(), MutationResult::default());
             mutation.final_folder = Some(from.to_owned());
             return Ok(mutation);
         }
-        if destination.exists() && !same_physical(&source, &destination) {
+        let case_only = vault_fs::same_file(&self.root, from, to);
+        if destination.exists() && !case_only {
             return Err("target folder already exists".to_owned());
         }
 
-        for folder in vault::folders(&self.root)
-            .into_iter()
-            .filter(|folder| folder == from || folder.starts_with(&format!("{from}/")))
-        {
-            let rebased = if folder == from {
-                to.to_owned()
-            } else {
-                format!("{to}/{}", &folder[from.len() + 1..])
-            };
-            paths::folder_path(&self.root, &rebased)?;
-        }
+        validate_rebased_folders(&self.root, &folders, from, to)?;
 
         let prefix = format!("{from}/");
-        let mappings = vault::note_paths(&self.root)
+        let mappings = note_ids
             .into_iter()
-            .filter_map(|(id, _)| {
+            .filter_map(|id| {
                 id.strip_prefix(&prefix)
                     .map(|tail| (id.clone(), format!("{to}/{tail}")))
             })
@@ -117,16 +130,17 @@ impl LocalNoteStore {
         let mut mutation = self.finish_mappings(mappings, relinks, None);
         self.commit_journaled(moved, &mut mutation);
         mutation.final_folder = Some(to.to_owned());
-        mutation
-            .warnings
-            .extend(remove_empty_source_warning(&source));
+        if mutation.folders.iter().any(|folder| folder == from) {
+            mutation
+                .warnings
+                .push(format!("old folder remains at {}", source.display()));
+        }
         Ok(mutation)
     }
 
     pub fn delete_folder(&self, folder: &str) -> Result<MutationResult, String> {
         self.delete_folder_with(folder, |path| {
-            move_remaining_folder_files_up(&self.root, path)?;
-            remove_empty_folder_tree(&self.root, path)
+            remove_folder_moving_files_up(&self.root, path)
         })
     }
 
@@ -136,14 +150,16 @@ impl LocalNoteStore {
     pub fn delete_folder_and_notes(&self, folder: &str) -> Result<MutationResult, String> {
         let _gate = self.lock_gate()?;
         let _vault_mutation = vault_mutation_guard()?;
+        // An interrupted move must not put notes back after the inventory.
+        self.recover_renames_locked()?;
         let target = paths::folder_path(&self.root, folder)?;
-        if !target.exists() {
+        let (note_ids, folders) = vault::note_ids_and_folders(&self.root);
+        if !folders.contains(folder) {
             return Ok(self.finish_mutation(Vec::new(), MutationResult::default()));
         }
         let prefix = format!("{folder}/");
-        let ids = vault::note_paths(&self.root)
+        let ids = note_ids
             .into_iter()
-            .map(|(id, _)| id)
             .filter(|id| id.starts_with(&prefix))
             .collect::<Vec<_>>();
         let changes = ids
@@ -166,14 +182,16 @@ impl LocalNoteStore {
             self.search.notify(change);
             removed.push(id.clone());
         }
+        let mut twin_moves = Vec::new();
         if failure.is_none() {
-            let cleanup = move_remaining_folder_files_up(&self.root, &target)
-                .and_then(|()| remove_empty_folder_tree(&self.root, &target));
+            let cleanup = numbered_twin_subfolders(&self.root, folder)
+                .and_then(|twins| self.move_up_twin_subfolders(folder, twins, &mut twin_moves))
+                .and_then(|()| remove_folder_moving_files_up(&self.root, &target));
             if let Err(error) = cleanup {
                 warnings.push(format!("notes deleted, but folder cleanup failed: {error}"));
             }
         }
-        let mutation = self.finish_mutation(
+        let deleted = self.finish_mutation(
             Vec::new(),
             MutationResult {
                 removed,
@@ -181,6 +199,7 @@ impl LocalNoteStore {
                 ..MutationResult::default()
             },
         );
+        let mutation = self.merge_twin_moves(deleted, twin_moves);
         match failure {
             Some(error) => Err(format!(
                 "deleted {} of {} notes before failing: {error}",
@@ -204,33 +223,37 @@ impl LocalNoteStore {
     {
         let _gate = self.lock_gate()?;
         let _vault_mutation = vault_mutation_guard()?;
+        // An interrupted move must not put notes back after the inventory.
+        self.recover_renames_locked()?;
         let target = paths::folder_path(&self.root, folder)?;
-        if !target.exists() {
+        let (note_ids, folders) = vault::note_ids_and_folders(&self.root);
+        if !folders.contains(folder) {
             return Ok(self.finish_mutation(Vec::new(), MutationResult::default()));
         }
-        let parent = folder
-            .rsplit_once('/')
-            .map(|(parent, _)| parent)
-            .unwrap_or("");
+        let parent = split_id(folder).0;
+        let twins = numbered_twin_subfolders(&self.root, folder)?;
+        for (twin, numbered) in &twins {
+            paths::folder_path(&self.root, &join_id(folder, twin))?;
+            validate_rebased_folders(
+                &self.root,
+                &folders,
+                &join_id(folder, twin),
+                &join_id(&parent, numbered),
+            )?;
+        }
         let prefix = format!("{folder}/");
-        let source_ids = vault::note_paths(&self.root)
-            .into_iter()
-            .map(|(id, _)| id)
-            .filter(|id| id.starts_with(&prefix))
+        let twin_prefixes = twins
+            .iter()
+            .map(|(twin, _)| format!("{prefix}{twin}/"))
             .collect::<Vec<_>>();
-        let mut occupied = vault::note_paths(&self.root)
+        let (source_ids, other_ids): (Vec<_>, Vec<_>) = note_ids
             .into_iter()
-            .map(|(id, _)| id)
-            .filter(|id| !source_ids.contains(id))
-            .collect::<HashSet<_>>();
+            .filter(|id| !twin_prefixes.iter().any(|twin| id.starts_with(twin)))
+            .partition(|id| id.starts_with(&prefix));
+        let mut occupied = other_ids.into_iter().collect::<HashSet<_>>();
         let mut mappings = Vec::with_capacity(source_ids.len());
         for old in source_ids {
-            let tail = &old[prefix.len()..];
-            let wanted = if parent.is_empty() {
-                tail.to_owned()
-            } else {
-                format!("{parent}/{tail}")
-            };
+            let wanted = join_id(&parent, &old[prefix.len()..]);
             let destination = paths::unique_against(&wanted, &occupied);
             occupied.insert(destination.clone());
             mappings.push((old, destination));
@@ -246,24 +269,46 @@ impl LocalNoteStore {
         );
         self.before_write.before_write(&changes);
         let moved = self.move_journaled(&mappings, None)?;
-        let cleanup_warning = remove_tree(&target)
-            .err()
-            .map(|error| format!("notes moved, but folder cleanup failed: {error}"));
-        let mut mutation = self.finish_mappings(mappings, relinks, None);
-        self.commit_journaled(moved, &mut mutation);
-        mutation.warnings.extend(cleanup_warning);
-        Ok(mutation)
+        let finish = || {
+            let mut mutation = self.finish_mappings(mappings, relinks, None);
+            self.commit_journaled(moved, &mut mutation);
+            mutation
+        };
+        // Twins move after this step's backlink rewrites land, so theirs read the
+        // final text; without twins the tree goes first, so one projection sees it.
+        let mut twin_moves = Vec::new();
+        let (cleanup, mut mutation) = if twins.is_empty() {
+            let cleanup = remove_tree(&target);
+            (cleanup, finish())
+        } else {
+            let mutation = finish();
+            let cleanup = self
+                .move_up_twin_subfolders(folder, twins, &mut twin_moves)
+                .and_then(|()| remove_tree(&target));
+            (cleanup, mutation)
+        };
+        mutation.warnings.extend(
+            cleanup
+                .err()
+                .map(|error| format!("notes moved, but folder cleanup failed: {error}")),
+        );
+        Ok(self.merge_twin_moves(mutation, twin_moves))
     }
 }
 
-/// Native folder deletion keeps attachments in the vault. Notes have already
-/// moved through the normal collision/relink workflow; move every remaining
-/// regular file to the same relative location under the parent. A collision
-/// gets a numbered name and never replaces existing bytes. If an unusual
-/// entry cannot move, leave the source tree in place for manual recovery.
-fn move_remaining_folder_files_up(root: &Path, folder: &Path) -> Result<(), String> {
+/// Native folder deletion keeps attachments in the vault, and leaves a tree
+/// holding a symlink whole for manual recovery.
+fn remove_folder_moving_files_up(root: &Path, folder: &Path) -> Result<(), String> {
+    if !is_left_in_place(folder)? {
+        return Ok(());
+    }
     let parent = folder.parent().ok_or("folder has no parent")?;
-    let mut files = Vec::new();
+    refuse_symlinks_in(folder)?;
+    move_remaining_files(root, folder, parent)?;
+    remove_empty_folder_tree(root, folder)
+}
+
+fn refuse_symlinks_in(folder: &Path) -> Result<(), String> {
     for entry in walkdir::WalkDir::new(folder) {
         let entry = entry.map_err(|error| error.to_string())?;
         if entry.file_type().is_symlink() {
@@ -272,6 +317,19 @@ fn move_remaining_folder_files_up(root: &Path, folder: &Path) -> Result<(), Stri
                 entry.path().display()
             ));
         }
+    }
+    Ok(())
+}
+
+/// Notes have already moved through the normal collision/relink workflow;
+/// move every remaining regular file under `from` to the same relative
+/// location under `to`. A collision gets a numbered name and never replaces
+/// existing bytes. If an unusual entry cannot move, leave the source tree in
+/// place for manual recovery.
+fn move_remaining_files(root: &Path, from: &Path, to: &Path) -> Result<(), String> {
+    let mut files = Vec::new();
+    for entry in walkdir::WalkDir::new(from) {
+        let entry = entry.map_err(|error| error.to_string())?;
         if entry.file_type().is_file() {
             files.push(entry.path().to_owned());
         }
@@ -282,9 +340,9 @@ fn move_remaining_folder_files_up(root: &Path, folder: &Path) -> Result<(), Stri
         // leaves the folder in place for manual recovery.
         let source_relative = vault_name(root, &source)?;
         let tail = source
-            .strip_prefix(folder)
+            .strip_prefix(from)
             .map_err(|error| error.to_string())?;
-        let wanted = parent.join(tail);
+        let wanted = to.join(tail);
         let name = wanted
             .file_name()
             .and_then(|name| name.to_str())
@@ -335,4 +393,9 @@ fn remove_empty_folder_tree(root: &Path, folder: &Path) -> Result<(), String> {
         vault_fs::remove_dir(root, &vault_name(root, &directory)?, false)?;
     }
     Ok(())
+}
+
+/// The journal prunes a folder its moved notes left empty.
+fn is_left_in_place(folder: &Path) -> Result<bool, String> {
+    folder.try_exists().map_err(|error| error.to_string())
 }

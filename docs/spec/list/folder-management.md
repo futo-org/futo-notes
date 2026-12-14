@@ -9,7 +9,11 @@
   sanitized, never the folder it goes into, so a real folder whose name the
   sanitize rules would change (a leading space) is never confused with its
   cleaned twin. A folder path that is not a valid folder name (a leading `.`)
-  fails instead of putting the note where the listing cannot show it. →
+  fails instead of putting the note where the listing cannot show it. A folder
+  that is renamed, moved, deleted, or receives a renamed or moved folder must
+  be one the listing shows under exactly that path: a case variant that a
+  case-insensitive volume also opens names no folder, so the operation fails or,
+  for a delete, does nothing. A case-only rename of a folder still works. →
   futo-notes-store `folders.rs`, `paths.rs`, futo-notes-model `make_id`
 - Folder names must be unique among siblings (case-insensitive) and
   filesystem-safe; the shared sanitize rules apply. Enforced on Tauri
@@ -73,10 +77,15 @@
   **one converged semantic on every surface**: non-destructive move-up —
   contained notes move to the parent folder (the deleted path segment is
   removed, deeper structure shifts up; name collisions resolve with the
-  `-2`/`-3` suffix), wikilinks pointing at moved notes are rewritten, and
+  `-2`/`-3` suffix, and a subfolder named like the deleted folder, ignoring
+  case, moves up whole, in one rename, under the first free `<name>-N`, so
+  it never lands back inside the folder being removed), wikilinks pointing at
+  moved notes are rewritten, and
   only then is the empty folder removed. Sync sees note moves, not
   tombstones. If any note fails to move, the delete bails and nothing is
-  removed. (An earlier note here describing an iOS-native recursive-destroy
+  removed. The same-named subfolder moves last: if its rename fails, the
+  other notes stay moved, the subfolder stays whole inside the folder, the
+  delete warns, and deleting again finishes it. (An earlier note here describing an iOS-native recursive-destroy
   delete was stale — no native folder delete existed in code until this
   one.) Verified on emulator + simulator 2026-06-09.
   - **Tauri**: folder context menu → Delete. One Rust store workflow moves and

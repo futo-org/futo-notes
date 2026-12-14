@@ -412,14 +412,6 @@ pub(crate) fn prune_empty_parents(root: &Path, note_path: &Path) {
     }
 }
 
-pub(crate) fn same_physical(left: &Path, right: &Path) -> bool {
-    fs::canonicalize(left)
-        .ok()
-        .zip(fs::canonicalize(right).ok())
-        .map(|(left, right)| left == right)
-        .unwrap_or(false)
-}
-
 #[cfg(test)]
 thread_local! {
     static FAIL_RELINK_WRITE: std::cell::RefCell<Option<String>> =

@@ -85,6 +85,7 @@ mod external_changes;
 mod flush_draft;
 mod flush_draft_durability;
 mod flush_draft_parking;
+mod folder_aliases;
 mod guarded;
 mod modified_times;
 mod rename_and_folders;

@@ -246,7 +246,7 @@ pub fn exists(root: &Path, relative: &str) -> Result<bool, String> {
 /// volume that folds them, and is a second file on one that does not. False
 /// when either is missing.
 pub fn same_file(root: &Path, left: &str, right: &str) -> bool {
-    ::same_file::is_same_file(root.join(left), root.join(right)).unwrap_or(false)
+    platform::same_file(&root.join(left), &root.join(right))
 }
 
 pub fn set_mtime_ms(root: &Path, relative: &str, modified_at_ms: i64) -> Result<(), String> {
