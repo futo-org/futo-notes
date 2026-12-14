@@ -1,4 +1,5 @@
 use futo_notes_store::LocalNoteStore;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 mod read;
@@ -10,7 +11,116 @@ pub(crate) const PROPOSE: &str = "propose_changes";
 pub(crate) const WEB_SEARCH: &str = "web_search";
 pub(crate) const FETCH_PAGE: &str = "fetch_page";
 
-pub(crate) type SeenTexts = std::collections::BTreeMap<String, String>;
+/// What the model has been given of each note, by id.
+pub(crate) type SeenTexts = std::collections::BTreeMap<String, SeenNote>;
+
+/// A note's text as the model last read it, and the char ranges of it the model was given.
+/// An edit needs the note unchanged since and its find text inside a delivered range.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "SeenWire")]
+pub(crate) struct SeenNote {
+    pub text: String,
+    /// Sorted, disjoint, non-adjacent `[start, end)` char ranges.
+    pub ranges: Vec<(usize, usize)>,
+}
+
+/// Conversations saved before ranges were kept hold the text alone, which was read whole.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SeenWire {
+    Whole(String),
+    Parts {
+        text: String,
+        ranges: Vec<(usize, usize)>,
+    },
+}
+
+impl From<SeenWire> for SeenNote {
+    fn from(wire: SeenWire) -> Self {
+        match wire {
+            SeenWire::Whole(text) => Self::whole(text),
+            SeenWire::Parts { text, ranges } => {
+                let mut note = Self {
+                    text,
+                    ranges: Vec::new(),
+                };
+                for (start, end) in ranges {
+                    note.add(start, end);
+                }
+                note
+            }
+        }
+    }
+}
+
+impl SeenNote {
+    /// All of `text`: the model wrote it, or was given all of it.
+    pub(crate) fn whole(text: String) -> Self {
+        let len = text.chars().count();
+        Self {
+            text,
+            ranges: vec![(0, len)],
+        }
+    }
+
+    pub(crate) fn add(&mut self, start: usize, end: usize) {
+        let len = self.text.chars().count();
+        let (mut start, mut end) = (start.min(len), end.min(len));
+        if start >= end && len > 0 {
+            return;
+        }
+        self.ranges.retain(|&(from, to)| {
+            let overlaps = from <= end && start <= to;
+            if overlaps {
+                start = start.min(from);
+                end = end.max(to);
+            }
+            !overlaps
+        });
+        let at = self.ranges.partition_point(|&(from, _)| from < start);
+        self.ranges.insert(at, (start, end));
+    }
+
+    /// Whether the model was given chars `[start, end)`.
+    pub(crate) fn covers(&self, start: usize, end: usize) -> bool {
+        self.ranges
+            .iter()
+            .any(|&(from, to)| from <= start && end <= to)
+    }
+
+    pub(crate) fn is_whole(&self) -> bool {
+        self.covers(0, self.text.chars().count())
+    }
+}
+
+/// One read_note answer: the note's id and text, and the char range of it delivered.
+pub(crate) struct Delivered {
+    pub id: String,
+    pub text: String,
+    pub start: usize,
+    pub end: usize,
+}
+
+/// Records what a read_note call gave the model. A read of other text replaces what was
+/// known; an empty part of a non-empty note gives nothing.
+pub(crate) fn record_read(seen: &mut SeenTexts, read: Delivered) {
+    if read.start >= read.end && !read.text.is_empty() {
+        return;
+    }
+    let entry = seen
+        .entry(read.id)
+        .and_modify(|note| {
+            if note.text != read.text {
+                note.ranges.clear();
+            }
+        })
+        .or_insert_with(|| SeenNote {
+            text: String::new(),
+            ranges: Vec::new(),
+        });
+    entry.text = read.text;
+    entry.add(read.start, read.end);
+}
 
 /// The `tools` array sent on every request. `web` adds web_search and fetch_page.
 pub(crate) fn definitions(web: bool) -> serde_json::Value {
@@ -81,7 +191,7 @@ fn web_definitions() -> [serde_json::Value; 2] {
 
 pub(crate) struct ReadOutcome {
     pub result: String,
-    pub seen: Option<(String, String)>,
+    pub seen: Option<Delivered>,
 }
 
 /// Blocking. Unknown name -> {"error":"unknown tool <name>"}.

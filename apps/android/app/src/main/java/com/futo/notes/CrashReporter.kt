@@ -24,13 +24,17 @@ import kotlinx.coroutines.CancellationException
  */
 object CrashReporter {
     private const val TAG = "CrashReporter"
-    private const val CRASHLOGS_DIR = ".crashlogs"
-
+    const val CRASHLOGS_DIR = ".crashlogs"
 
     /** Per-launch session id — mirrors the desktop `sessionId` UUID. */
     val sessionId: String = UUID.randomUUID().toString()
 
+    val deviceInfo: String
+        get() = "${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE}"
+
     @Volatile private var installed = false
+    @Volatile private var installedVaultRoot: File? = null
+    @Volatile private var installedVersion = ""
 
     /** Install the uncaught-exception handler. Chains to the previous handler
      *  (the platform default = rethrow semantics: Android still logs the crash
@@ -40,11 +44,28 @@ object CrashReporter {
     fun install(vaultRoot: File, version: String) {
         if (installed) return
         installed = true
+        installedVaultRoot = vaultRoot
+        installedVersion = version
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
             runCatching { writeReport(vaultRoot, version, e) }
             previous?.uncaughtException(thread, e)
         }
+    }
+
+    /** Install the shared Rust panic hook (`installRustPanicReporter`) into the
+     *  folder [install] chose; a no-op before [install]. Both the store's first
+     *  core access and sync restoration install it off-main before their Rust
+     *  work. PlatformTrust has already loaded the library at application startup. */
+    fun installRustPanicHook() {
+        val vaultRoot = installedVaultRoot ?: return
+        uniffi.futo_notes_ffi.installRustPanicReporter(
+            File(vaultRoot, CRASHLOGS_DIR).path,
+            installedVersion,
+            "android-native",
+            deviceInfo,
+            sessionId,
+        )
     }
 
     private fun writeReport(vaultRoot: File, version: String, e: Throwable) {
@@ -63,7 +84,7 @@ object CrashReporter {
             put("platform", "android-native")
             put("version", version)
             put("app_version", version) // desktop schema name
-            put("device_info", "${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE}")
+            put("device_info", deviceInfo)
             put("os_version", Build.VERSION.RELEASE)
         }
         File(dir, "crash-$ts.json").writeText(report.toString())

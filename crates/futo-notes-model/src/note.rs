@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use futo_notes_core::files::sanitize_title;
+use crate::title::sanitize_title;
 
 pub const WELCOME_NOTE_ID: &str = "Welcome";
 
@@ -57,9 +57,8 @@ pub const IMAGE_PLACEHOLDER: &str = "🖼️";
 /// Borrowed unchanged when the content has no image construct, which is the
 /// common case on the list hot path.
 ///
-/// Mirrored in TypeScript by `packages/editor/src/preview.ts`
-/// (`IMAGE_MARKDOWN_PATTERN`), whose `/!\[[^\]]*\]\([^)]*\)/g` this scanner
-/// reproduces exactly: a non-`]` alt run, then a non-`)` target run. A
+/// The scanner matches what the regex `/!\[[^\]]*\]\([^)]*\)/g` would: a
+/// non-`]` alt run, then a non-`)` target run. A
 /// construct missing either terminator is left alone, and `[link](url)`
 /// without the leading `!` is not an image.
 fn replace_images(content: &str) -> Cow<'_, str> {
@@ -127,10 +126,7 @@ fn image_construct_end(bytes: &[u8], start: usize) -> Option<usize> {
 /// `<br/>`) and an author's own, and matches nothing with attributes.
 const LINE_BREAK_TAG: &[u8] = b"br";
 
-/// Replace every `<br>`-family tag with a single space.
-///
-/// Mirrored in TypeScript by `packages/editor/src/preview.ts`
-/// (`LINE_BREAK_TAG_PATTERN`, `/<br[ \t]*\/?[ \t]*>/giu`).
+/// Replace every `<br>`-family tag (`/<br[ \t]*\/?[ \t]*>/giu`) with a single space.
 fn replace_line_break_tags(content: &str) -> Cow<'_, str> {
     if !content.contains('<') {
         return Cow::Borrowed(content);

@@ -21,6 +21,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,16 +47,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -102,6 +108,7 @@ internal class TableSizePickerState {
  * and a dot on its last cell's corner. Drag the dot (or touch anywhere on the grid) to resize; the grid shows
  * a row and a column past the selection and scrolls while the finger holds near its edge. The iOS picker
  * (TableSizePicker.swift) is the same design; its feel constants are mirrored in [TablePickerFeel].
+ * [height] is the picker's height with its one-row footer; a footer stacked for large text adds to it.
  */
 @Composable
 internal fun TableSizePicker(
@@ -154,58 +161,143 @@ internal fun TableSizePicker(
         )
     }
     val localization = LocalLocalization.current
-    Column(
-        Modifier.fillMaxWidth().height(height).background(MaterialTheme.colorScheme.background),
-    ) {
+    // The grid keeps the keyboard's height; a footer taller than its one row makes the picker taller instead.
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
         TableSizeGrid(
             state = state,
             accent = accent,
             reduceMotion = reduceMotion,
             sweepMillis = { sweep.value },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.height(height - FOOTER_ROW - DividerDefaults.Thickness).fillMaxWidth(),
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            TextButton(onClick = onCancel, enabled = !state.committing) {
-                Text(localization.localizedText("common.actions.cancel"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PickerFooter(
+            cancel = {
+                TextButton(onClick = onCancel, enabled = !state.committing) {
+                    Text(
+                        localization.localizedText("common.actions.cancel"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            },
+            add = {
+                val press = remember { MutableInteractionSource() }
+                val pressed by press.collectIsPressedAsState()
+                val bounce by animateFloatAsState(
+                    if (pressed) 0.9f else 1f,
+                    if (pressed) tween(120) else spring(dampingRatio = 0.45f, stiffness = 500f),
+                    label = "addBounce",
+                )
+                Button(
+                    onClick = ::commit,
+                    enabled = !state.committing,
+                    interactionSource = press,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.graphicsLayer { scaleX = bounce; scaleY = bounce },
+                ) { Text(localization.localizedText("editor.tablePicker.add"), maxLines = 1) }
+            },
+            label = { twoLines -> SizeLabel(state.size, accent, twoLines) },
+            widest = { twoLines ->
+                Box(Modifier.clearAndSetSemantics {}) {
+                    SizeLabel(TableSize(TableSize.MAX_ROWS, TableSize.MAX_COLUMNS), accent, twoLines)
+                }
+            },
+        )
+    }
+}
+
+/** The footer's one row, as tall as it always was; a stacked footer has one of these per line of buttons. */
+private val FOOTER_ROW = 56.dp
+
+/** A label too wide for the picker even on two lines is drawn smaller to fit, but never below this share of its size. */
+private const val MIN_LABEL_SCALE = 0.85f
+
+/**
+ * Cancel, the size label and Add, laid out for the widest label (40 × 20, in this language at this text size) so a
+ * drag never reflows it. One row while that label fits between the buttons, as at the stock size (Cancel's own
+ * padding parts it from the label; Add's is trimmed). Else the label goes above the buttons, on two lines when one is
+ * wider than the picker, and Cancel goes above Add once the two do not fit side by side (text-size.md: at large sizes
+ * rows stack rather than clip). Only a label too wide even then is drawn smaller, never below [MIN_LABEL_SCALE].
+ */
+@Composable
+private fun PickerFooter(
+    cancel: @Composable () -> Unit,
+    add: @Composable () -> Unit,
+    label: @Composable (twoLines: Boolean) -> Unit,
+    widest: @Composable (twoLines: Boolean) -> Unit,
+) {
+    SubcomposeLayout(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) { constraints ->
+        val width = constraints.maxWidth
+        val free = Constraints()
+        val gap = 8.dp.roundToPx()
+        val row = FOOTER_ROW.roundToPx()
+        val c = subcompose("cancel", cancel).single().measure(free)
+        val a = subcompose("add", add).single().measure(free)
+        val oneLine = subcompose("widest") { widest(false) }.single().measure(free)
+        // The label's room on the one row: between the buttons, short of Add by a gap.
+        val between = width - c.width - a.width - gap
+        val inRow = oneLine.width <= between
+        val twoLines = !inRow && oneLine.width > width
+        val l = subcompose("label") { label(twoLines) }.single().measure(free)
+        fun Placeable.PlacementScope.placeLabel(x: Int, y: Int, room: Int) {
+            val scale = if (l.width > room) maxOf(room.toFloat() / l.width, MIN_LABEL_SCALE) else 1f
+            // The layer scales about the content's centre, so centring the unscaled content centres the drawn label.
+            l.placeWithLayer(x + (room - l.width) / 2, y) { scaleX = scale; scaleY = scale }
+        }
+        if (inRow) {
+            val h = maxOf(row, c.height, a.height, l.height)
+            return@SubcomposeLayout layout(width, h) {
+                c.place(0, (h - c.height) / 2)
+                placeLabel(c.width, (h - l.height) / 2, between)
+                a.place(width - a.width, (h - a.height) / 2)
             }
-            SizeLabel(state.size, accent)
-            val press = remember { MutableInteractionSource() }
-            val pressed by press.collectIsPressedAsState()
-            val bounce by animateFloatAsState(
-                if (pressed) 0.9f else 1f,
-                if (pressed) tween(120) else spring(dampingRatio = 0.45f, stiffness = 500f),
-                label = "addBounce",
-            )
-            Button(
-                onClick = ::commit,
-                enabled = !state.committing,
-                interactionSource = press,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = accent),
-                modifier = Modifier.graphicsLayer { scaleX = bounce; scaleY = bounce },
-            ) { Text(localization.localizedText("editor.tablePicker.add")) }
+        }
+        val widestHeight = if (twoLines) subcompose("widest2") { widest(true) }.single().measure(free).height else oneLine.height
+        val labelHeight = maxOf(widestHeight, l.height) + gap
+        val sideBySide = c.width + gap + a.width <= width
+        val cancelRow = maxOf(row, c.height)
+        val addRow = maxOf(row, a.height)
+        val buttons = if (sideBySide) maxOf(cancelRow, addRow) else cancelRow + addRow
+        layout(width, labelHeight + buttons) {
+            placeLabel(0, gap + (labelHeight - gap - l.height) / 2, width)
+            if (sideBySide) {
+                c.place(0, labelHeight + (buttons - c.height) / 2)
+                a.place(width - a.width, labelHeight + (buttons - a.height) / 2)
+            } else {
+                c.place((width - c.width) / 2, labelHeight + (cancelRow - c.height) / 2)
+                a.place((width - a.width) / 2, labelHeight + cancelRow + (addRow - a.height) / 2)
+            }
         }
     }
 }
 
-/** "3 rows × 4 columns", each number rolling up or down to its new value. */
+/** "3 rows × 4 columns", each number rolling up or down to its new value; [twoLines] puts the columns under the rows. */
 @Composable
-private fun SizeLabel(size: TableSize, accent: androidx.compose.ui.graphics.Color) {
+private fun SizeLabel(size: TableSize, accent: androidx.compose.ui.graphics.Color, twoLines: Boolean = false) {
     val localization = LocalLocalization.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val rows = @Composable {
         RollingNumber(size.rows, accent)
         Text(localization.localizedText("editor.tablePicker.rows", mapOf("count" to size.rows)), fontWeight = FontWeight.SemiBold)
         Text("×", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val columns = @Composable {
         RollingNumber(size.columns, accent)
         Text(
             localization.localizedText("editor.tablePicker.columns", mapOf("count" to size.columns)),
             fontWeight = FontWeight.SemiBold,
         )
+    }
+    val spaced = Arrangement.spacedBy(4.dp)
+    if (twoLines) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spaced) { rows() }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spaced) { columns() }
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spaced) { rows(); columns() }
     }
 }
 

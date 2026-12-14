@@ -1,6 +1,6 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { readFile } from '@tauri-apps/plugin-fs';
-import { IMAGE_EXTENSIONS } from '@futo-notes/editor';
+import { IMAGE_EXTENSIONS } from '$lib/rules';
 
 import { validateImageExtension } from '$shared/media/imageFiles';
 

@@ -64,8 +64,10 @@ struct NoteListView: View {
     /// Path, presented sheet and search query live here, not in `@State`, so
     /// the debug puppet listener reads and drives the same values (AppNavigation).
     @EnvironmentObject private var navigation: AppNavigation
-    @ObservedObject private var gate = ChatGate.shared
-    @AppStorage(ChatSettings.enabledKey) private var chatEnabled = false
+    #if FUTO_CHAT
+        @ObservedObject private var gate = ChatGate.shared
+        @AppStorage(ChatSettings.enabledKey) private var chatEnabled = false
+    #endif
     /// Note ids pending the search-results delete confirmation.
     @State private var searchDeleteIds: [String] = []
     @State private var showSearchDelete = false
@@ -129,19 +131,21 @@ struct NoteListView: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier("nav-sync")
                 }
-                if gate.isAvailable && chatEnabled {
-                    ToolbarItem(id: "chat", placement: .topBarLeading) {
-                        Button {
-                            navigation.path.append(.chat)
-                        } label: {
-                            Image(systemName: "bubble.left.and.text.bubble.right")
+                #if FUTO_CHAT
+                    if gate.isAvailable && chatEnabled {
+                        ToolbarItem(id: "chat", placement: .topBarLeading) {
+                            Button {
+                                navigation.path.append(.chat)
+                            } label: {
+                                Image(systemName: "bubble.left.and.text.bubble.right")
+                            }
+                            .tint(Theme.primary)
+                            .accessibilityLabel("Chat with notes")
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityIdentifier("nav-chat")
                         }
-                        .tint(Theme.primary)
-                        .accessibilityLabel("Chat with notes")
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityIdentifier("nav-chat")
                     }
-                }
+                #endif
             }
             .appSheets()
             // Centered fullScreenCover, not a .confirmationDialog — see
@@ -176,7 +180,12 @@ struct NoteListView: View {
                 case .newNote(let id):
                     noteScreen(id: id, autoFocus: true)
                 case .chat:
-                    ChatView()
+                    // Only the chat button pushes this route, and only a chat build has one.
+                    #if FUTO_CHAT
+                        if ChatGate.shared.isAvailable { ChatView() }
+                    #else
+                        EmptyView()
+                    #endif
                 }
             }
         }

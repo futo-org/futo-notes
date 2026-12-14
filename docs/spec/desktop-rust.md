@@ -39,7 +39,7 @@ owners.
 | `sync/*`                                   | Tauri wiring for the shared sync session/orchestrator.                                                                                                                                                                                                                                                                                                   |
 | `platform_integration.rs`                  | Linux integration, single-instance behavior, and process setup.                                                                                                                                                                                                                                                                                          |
 | `portal_vault.rs`                          | Document-portal vaults: path recognition, grant persistence, host-path display, and the watcher-backend reliability probe.                                                                                                                                                                                                                               |
-| `updater_commands.rs`, `panic_reporter.rs` | Updater policy and crash persistence.                                                                                                                                                                                                                                                                                                                    |
+| `updater_commands.rs`                      | Updater policy. Rust panics persist through `futo_notes_core::panic_reporter`. |
 
 ## Local-note IPC
 
@@ -152,7 +152,7 @@ compatibility requirements and must not be reintroduced.
   a Rust panic report is dropped rather than recreating a vanished vault for its
   `.crashlogs`. →
   `vault_location::tests::a_default_root_that_cannot_be_created_is_reported_unavailable`,
-  `panic_reporter::tests::a_crash_never_recreates_a_missing_vault`
+  `futo_notes_core::panic_reporter::tests::a_crash_never_recreates_a_missing_vault`
 - A root that is a directory but refused to let a file or folder be created
   directly in it for want of permission (Controlled Folder Access over an existing
   folder, a read-only mount, a folder owned by another user) is also unavailable.

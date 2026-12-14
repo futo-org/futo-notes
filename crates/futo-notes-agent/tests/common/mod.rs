@@ -31,6 +31,18 @@ pub struct Stand {
     pub base_url: String,
     requests: Arc<Mutex<Vec<Value>>>,
     closed: Arc<AtomicBool>,
+    /// What GET /endpoints/zdr answers; served without using a script.
+    pub zdr: Arc<Mutex<Value>>,
+}
+
+/// The zero-retention listing the stand serves by default: test/model has one strict
+/// endpoint and one with Safety Retention.
+pub fn zdr_listing() -> Value {
+    let row = |tag: &str, retained: bool| {
+        json!({"model_id": "test/model", "tag": tag, "safety_retention": retained,
+               "supported_parameters": ["tools"]})
+    };
+    json!({"data": [row("strict-provider", false), row("retaining-provider", true)]})
 }
 
 impl Stand {
@@ -51,29 +63,37 @@ pub async fn stand(scripts: Vec<Script>) -> Stand {
     let base_url = format!("http://{}", listener.local_addr().unwrap());
     let requests = Arc::new(Mutex::new(Vec::new()));
     let closed = Arc::new(AtomicBool::new(false));
+    let zdr = Arc::new(Mutex::new(zdr_listing()));
     let scripts = Arc::new(Mutex::new(VecDeque::from(scripts)));
-    let (seen, flag) = (requests.clone(), closed.clone());
+    let (seen, flag, listing) = (requests.clone(), closed.clone(), zdr.clone());
     tokio::spawn(async move {
         loop {
             let Ok((socket, _)) = listener.accept().await else {
                 return;
             };
-            let script = scripts.lock().unwrap().pop_front();
-            tokio::spawn(serve(socket, script, seen.clone(), flag.clone()));
+            tokio::spawn(serve(
+                socket,
+                scripts.clone(),
+                seen.clone(),
+                flag.clone(),
+                listing.clone(),
+            ));
         }
     });
     Stand {
         base_url,
         requests,
         closed,
+        zdr,
     }
 }
 
 async fn serve(
     mut socket: TcpStream,
-    script: Option<Script>,
+    scripts: Arc<Mutex<VecDeque<Script>>>,
     requests: Arc<Mutex<Vec<Value>>>,
     closed: Arc<AtomicBool>,
+    zdr: Arc<Mutex<Value>>,
 ) {
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 4096];
@@ -89,6 +109,16 @@ async fn serve(
             continue;
         };
         let head = String::from_utf8_lossy(&buffer[..end]).to_lowercase();
+        if head.starts_with("get ") && head.lines().next().unwrap_or("").contains("/endpoints/zdr")
+        {
+            let body = zdr.lock().unwrap().to_string();
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = socket.write_all(reply.as_bytes()).await;
+            return;
+        }
         let length = head
             .lines()
             .find_map(|line| line.strip_prefix("content-length:"))
@@ -96,6 +126,7 @@ async fn serve(
             .unwrap_or(0);
         break (end + 4, length);
     };
+    let script = scripts.lock().unwrap().pop_front();
     while buffer.len() < head_len + body_len {
         let Ok(read) = socket.read(&mut chunk).await else {
             return;
@@ -216,7 +247,7 @@ pub fn tool_call(id: &str, name: &str, fragments: &[&str]) -> Script {
 pub fn vault(files: &[(&str, &str)]) -> (TempDir, Arc<LocalNoteStore>) {
     let dir = tempfile::tempdir().unwrap();
     for (id, text) in files {
-        let path = dir.path().join(format!("{id}.md"));
+        let path = note_path(dir.path(), id);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
@@ -224,8 +255,13 @@ pub fn vault(files: &[(&str, &str)]) -> (TempDir, Arc<LocalNoteStore>) {
     (dir, store)
 }
 
+/// Where note `id` lives under `root`, by the canonical rule.
+pub fn note_path(root: &Path, id: &str) -> std::path::PathBuf {
+    futo_notes_core::files::safe_note_path(root, id).unwrap()
+}
+
 pub fn note_on_disk(root: &Path, id: &str) -> Option<String> {
-    std::fs::read_to_string(root.join(format!("{id}.md"))).ok()
+    std::fs::read_to_string(note_path(root, id)).ok()
 }
 
 #[derive(Default)]
@@ -234,6 +270,12 @@ pub struct Recorder {
     notify: Notify,
     /// What a shell would have on disk: every save-before-apply JSON, in order.
     saved: Mutex<Vec<String>>,
+    /// Set: save-before-apply fails, as a full disk would.
+    pub fail_save: AtomicBool,
+    /// Some(n): every save after the first n fails.
+    pub saves_left: Mutex<Option<usize>>,
+    /// Milliseconds save-before-apply takes, to stop a run while it applies.
+    pub save_delay_ms: std::sync::atomic::AtomicU64,
 }
 
 impl AgentListener for Recorder {
@@ -242,8 +284,25 @@ impl AgentListener for Recorder {
         self.notify.notify_one();
     }
 
-    fn save_before_apply(&self, _conversation_id: String, conversation_json: String) {
+    fn save_before_apply(
+        &self,
+        _conversation_id: String,
+        conversation_json: String,
+    ) -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(
+            self.save_delay_ms.load(Ordering::SeqCst),
+        ));
+        if self.fail_save.load(Ordering::SeqCst) {
+            return Err("no space left on device".to_owned());
+        }
+        if let Some(left) = self.saves_left.lock().unwrap().as_mut() {
+            if *left == 0 {
+                return Err("no space left on device".to_owned());
+            }
+            *left -= 1;
+        }
         self.saved.lock().unwrap().push(conversation_json);
+        Ok(())
     }
 }
 

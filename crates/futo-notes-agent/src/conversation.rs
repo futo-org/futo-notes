@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::openrouter::Message;
 use crate::proposal::{self, Proposal, UndoRecord};
+use crate::tools::SeenTexts;
 use crate::{AgentError, Phase, ProposalStatus, ReplyEnd, TranscriptItem};
 
 pub const CONVERSATION_VERSION: u32 = 1;
@@ -28,7 +29,7 @@ pub struct Conversation {
     pub(crate) proposals: Vec<ProposalRecord>,
     pub(crate) pending: Option<PendingApproval>,
     pub(crate) notes_for_model: Vec<String>,
-    pub(crate) seen: BTreeMap<String, String>,
+    pub(crate) seen: SeenTexts,
     pub(crate) calls_this_run: u32,
     pub(crate) phase: Phase,
     pub(crate) last_context_tokens: Option<u64>,
@@ -45,6 +46,10 @@ pub(crate) struct ProposalRecord {
     pub status: ProposalStatus,
     pub call_id: String,
     pub undo: Option<UndoRecord>,
+    /// Only in a snapshot saved while this proposal applied: how many operations, in apply
+    /// order, had landed when it was saved. None in a file saved without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landed: Option<u32>,
 }
 
 /// The tool results of the batch that holds the proposal, in call order. The proposal's own
@@ -187,9 +192,9 @@ impl Conversation {
     }
 
     /// A snapshot saved while a proposal was applying (the app was killed or crashed
-    /// mid-apply): the vault says what landed. The landed operations are recorded as applied,
-    /// with their undo, and the run ends. When nothing landed, `repair` leaves the proposal
-    /// waiting for approval again. Blocking (reads the proposal's notes).
+    /// mid-apply): the saved count says what landed. The card reports each operation, with
+    /// no Undo, and the run ends, even when nothing landed: once applying began the proposal
+    /// never waits for approval again. Blocking (reads the proposal's notes).
     pub(crate) fn recover_apply(&mut self, store: &LocalNoteStore) {
         if self.phase != Phase::Applying {
             return;
@@ -200,26 +205,41 @@ impl Conversation {
         let Some(record) = self.record_mut(&id) else {
             return;
         };
-        let Some(found) = proposal::recover(store, &record.proposal) else {
-            return;
-        };
-        record.undo = (!found.undo.steps.is_empty()).then_some(found.undo);
-        for (note, text) in found.seen {
-            match text {
-                Some(text) => self.seen.insert(note, text),
-                None => self.seen.remove(&note),
-            };
+        let landed = record.landed.take();
+        let found = proposal::recover(store, &record.proposal, landed);
+        record.undo = None;
+        // What the agent read of these notes may be stale now: it reads them again.
+        for id in &found.touched {
+            self.seen.remove(id);
         }
-        let status = ProposalStatus::Applied {
-            applied: found.applied,
-            total: found.total,
-            failure: found.failure,
+        let status = ProposalStatus::Recovered {
+            operations: found.operations,
         };
         self.decide(status, &found.tool_result);
         self.transcript
             .push(TranscriptItem::Notice { text: found.notice });
+        self.mark_interrupted();
         self.phase = Phase::Idle;
         self.touch();
+    }
+
+    /// The transcript ends on an Interrupted reply, which carries Retry: an empty one is
+    /// added when the run was cut off between replies.
+    pub(crate) fn mark_interrupted(&mut self) {
+        if !matches!(
+            self.transcript.last(),
+            Some(TranscriptItem::Reply {
+                end: ReplyEnd::Interrupted,
+                ..
+            })
+        ) {
+            self.transcript.push(TranscriptItem::Reply {
+                text: String::new(),
+                reasoning: String::new(),
+                usage: None,
+                end: ReplyEnd::Interrupted,
+            });
+        }
     }
 
     pub(crate) fn record_mut(&mut self, proposal_id: &str) -> Option<&mut ProposalRecord> {
@@ -228,25 +248,34 @@ impl Conversation {
             .find(|record| record.proposal.id == proposal_id)
     }
 
-    /// Makes a snapshot taken in any phase resumable: Applying (after `recover_apply` found
-    /// nothing landed) waits for approval again;
+    /// Makes a snapshot taken in any phase resumable: Applying (left only when
+    /// `recover_apply` found no record for the pending proposal) waits for approval again;
     /// Running ends with every open tool call answered as cancelled.
     pub(crate) fn repair(&mut self) {
+        for item in &mut self.transcript {
+            if let TranscriptItem::Reply { end, .. } = item {
+                if *end == ReplyEnd::Streaming {
+                    *end = ReplyEnd::Interrupted;
+                }
+            }
+        }
         match self.phase {
             Phase::Applying | Phase::AwaitingApproval if self.pending.is_some() => {
                 self.phase = Phase::AwaitingApproval;
             }
             Phase::Paused => {}
-            _ => {
+            phase => {
+                // Saved mid-run, or (an older file) idle after a run cut off in a tool batch.
+                let cut_off = phase == Phase::Running
+                    || matches!(
+                        self.transcript.last(),
+                        Some(TranscriptItem::ToolCall { .. })
+                    );
                 self.phase = Phase::Idle;
                 self.pending = None;
                 self.answer_open_calls();
-            }
-        }
-        for item in &mut self.transcript {
-            if let TranscriptItem::Reply { end, .. } = item {
-                if *end == ReplyEnd::Streaming {
-                    *end = ReplyEnd::Interrupted;
+                if cut_off {
+                    self.mark_interrupted();
                 }
             }
         }

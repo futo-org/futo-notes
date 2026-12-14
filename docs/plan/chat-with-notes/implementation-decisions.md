@@ -7,11 +7,12 @@
 
 ### Gating
 
-- The gate is a runtime check of the install's distribution channel. There is one build; nothing is compiled out. The chat code, the speech library and the Rust agent code are present but unreachable in App Store installs.
-- The Experimental section is shown on TestFlight installs and on debug builds. If the channel cannot be determined, the section is hidden.
+- The gate has two parts, both required. A compile condition, `FUTO_CHAT`, set the way the hosted-sync condition is: on for Debug and for the TestFlight dogfood archives (default branch, prerelease tags), empty for stable `vX.Y.Z` archives. A stable archive, which is what App Review and the App Store get, compiles none of chat's entry points, none of the dictation code and no microphone usage string.
+- A release build with the condition must also be a TestFlight install: MarketplaceKit's `AppDistributor.current` must answer `.testFlight`. Anything else, or an error, hides the feature. The earlier `embedded.mobileprovision` and `AppTransaction` sandbox checks are gone: the first admitted ad hoc and re-signed installs, the second App Review.
+- The Experimental section is shown on debug builds and on TestFlight installs of dogfood archives.
 - The feature toggle is off by default and stored with the other app settings.
 - There is no confirmation dialog when enabling. The toggle has a one-line caption.
-- This deliberately differs from the hosted-sync gate, which is a compile condition set only on main-branch builds. A compile condition would hide the feature on release-candidate builds installed from TestFlight.
+- Accepted cost: a stable release candidate installed from TestFlight has no chat, because its archive is the one submitted to the store. The maintainer's requirement is that no one outside TestFlight and debug builds can reach chat, App Review included.
 
 ### Platform and layout
 
@@ -70,6 +71,7 @@
 - An applied proposal keeps the prior source text of every note it changed or deleted, stored with the conversation.
 - Undo reverses the operations in reverse order: an edit is restored, a created note is deleted, a deleted note is recreated, a rename or move is reversed.
 - Undo skips any note whose current state no longer matches what the agent left, and reports which notes were skipped.
+- A proposal whose apply was cut off by a crash is recovered as a report only: each operation is applied, not applied or "could not tell", and it offers no Undo. Exact text cannot prove a note is still only the agent's after the app was down (an outside writer may have restored an earlier text, written the same one, or replaced the note under another case); every recovery that inferred or replayed ownership let Undo overwrite or delete someone else's note. The apply saves only how many operations had landed.
 - A note recreated by Undo is a new note to sync. Links rewritten by a rename are not guaranteed to be restored exactly.
 
 ### OpenRouter and zero retention

@@ -100,7 +100,10 @@ DOM, one element per display line; it holds no Markdown rules of its own.
   (by character, word and line), Enter and Shift+Enter, Tab and Shift+Tab, Undo and Redo
   (Mod+Z, Shift+Mod+Z, and Ctrl+Y off Apple). The browser changes the note's DOM only while
   an input method composes; the composed text is committed through the engine when
-  composition ends, so dead keys (Option-E, E for é) and IMEs type as natively. Backspace at
+  composition ends, so dead keys (Option-E, E for é) and IMEs type as natively. Text an
+  input method commits with no composition begun (WebKitGTK's `insertFromComposition` alone,
+  how a French AZERTY ^ then E reaches the page under IBus on Ubuntu) is typed through the
+  engine the same way. Backspace at
   the note's start, where the browser sends no input, goes to the engine from the key itself.
   → src/features/editor/desktop/input.ts `beforeInput`, src/features/editor/desktop/composition.ts,
   keys.ts

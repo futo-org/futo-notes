@@ -14,7 +14,9 @@ replaced the "Report an issue" link to the GitHub issue tracker.
 - An optional **email** field below the message, so the team can reply. Blank
   sends no email. A malformed address (whitespace, no `@`, no dot after it, or
   over 254 characters) blocks Send with "That email address doesn't look
-  right." and keeps both fields; the server applies the same rule. The email
+  right." and keeps both fields; the server applies the same rule. Any edit to
+  the email removes that message (or any other error shown); the address is
+  checked again only at the next Send. The email
   **stays after a send** and survives a restart, so a repeat sender never
   retypes it. → `createFeedbackForm.svelte.ts`, `FeedbackSubmission.swift`,
   `FeedbackSubmission.kt`

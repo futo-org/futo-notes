@@ -43,8 +43,8 @@ final class CrashReporter: ObservableObject {
     private static var crashApiUrl: URL { CrashlogEndpoint.url("/api/crash") }
     private static var crashBatchApiUrl: URL { CrashlogEndpoint.url("/api/crashes") }
 
-    /// Install the NSException + fatal-signal hooks. Call EARLY (FutoNotesApp
-    /// init) — everything crash time needs (dir, session id, version, the
+    /// Install the NSException, fatal-signal and Rust panic hooks. Call EARLY
+    /// (FutoNotesApp init) — everything crash time needs (dir, session id, version, the
     /// per-signal payloads, the loaded-image table) is pre-computed here so the
     /// handlers stay minimal.
     nonisolated static func install() {
@@ -60,6 +60,11 @@ final class CrashReporter: ObservableObject {
             Bundle.main.object(
                 forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
         futoCrashDeviceInfo = currentDeviceInfo()
+        // A Rust panic — usually recovered by UniFFI into a thrown error, so no
+        // handler below sees it — writes its own report into the same folder.
+        installRustPanicReporter(
+            crashlogDir: dir.path, appVersion: futoCrashVersion, platform: "ios-native",
+            deviceInfo: futoCrashDeviceInfo, sessionId: futoCrashSessionId)
 
         // Pre-render one payload per fatal signal, split around the stack the
         // handler fills in. The timestamp is install time — a crash-time clock

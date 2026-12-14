@@ -45,15 +45,14 @@ enum ChatConversationFiles {
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    static func write(json: String, id: String) {
-        guard let url = fileURL(id: id) else { return }
-        do {
-            try FileManager.default.createDirectory(
-                at: directory(), withIntermediateDirectories: true)
-            try Data(json.utf8).write(to: url, options: .atomic)
-        } catch {
-            // A failed save leaves the previous file; the next event saves again.
+    /// Throws when the file was not written; the previous file, if any, is left as it was.
+    static func write(json: String, id: String) throws {
+        guard let url = fileURL(id: id) else {
+            throw ChatError.Store(reason: "\(id) is not a conversation id")
         }
+        try FileManager.default.createDirectory(
+            at: directory(), withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: url, options: .atomic)
     }
 
     static func delete(id: String) {
@@ -62,11 +61,19 @@ enum ChatConversationFiles {
         if currentId == id { currentId = nil }
     }
 
-    /// Full reset: every conversation goes, and the open one is forgotten.
-    static func clearAll() {
-        try? FileManager.default.removeItem(at: directory())
+    /// Full reset: every conversation goes, and the open one is forgotten. Throws when the
+    /// directory is still there afterwards.
+    static func clearAll() throws {
+        let directory = directory()
+        var failure: Error?
+        do {
+            try FileManager.default.removeItem(at: directory)
+        } catch {
+            if FileManager.default.fileExists(atPath: directory.path) { failure = error }
+        }
         currentId = nil
         NotificationCenter.default.post(name: .chatConversationsCleared, object: nil)
+        if let failure { throw failure }
     }
 
     /// Every readable conversation, newest first. Reads files, so call it off the main thread.

@@ -14,8 +14,6 @@ pub struct AgentConfig {
     pub today: String,
     pub base_url: String,
     pub call_limit: u32,
-    /// Endpoint slugs for provider.only; empty = field not sent.
-    pub provider_only: Vec<String>,
     /// SearXNG base URL for web_search; empty = no web tools.
     pub searxng_url: String,
 }
@@ -29,7 +27,6 @@ impl AgentConfig {
             today,
             base_url: DEFAULT_BASE_URL.to_owned(),
             call_limit: CALL_LIMIT,
-            provider_only: Vec::new(),
             searxng_url: DEFAULT_SEARXNG_URL.to_owned(),
         }
     }
@@ -45,7 +42,6 @@ impl std::fmt::Debug for AgentConfig {
             .field("today", &self.today)
             .field("base_url", &self.base_url)
             .field("call_limit", &self.call_limit)
-            .field("provider_only", &self.provider_only)
             .field("searxng_url", &self.searxng_url)
             .finish()
     }

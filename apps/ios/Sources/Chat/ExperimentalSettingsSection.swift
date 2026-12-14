@@ -29,7 +29,9 @@ struct ExperimentalSettingsSection: View {
                 if let failure {
                     Text(failure).font(.footnote).foregroundStyle(.red)
                 }
-                SpeechModelRows()
+                #if FUTO_CHAT
+                    SpeechModelRows()
+                #endif
             }
         }
     }
@@ -73,9 +75,16 @@ struct ExperimentalSettingsSection: View {
                 editing = true
             }
             Button("Clear", role: .destructive) {
-                ChatKeychain.clear()
-                self.savedKey = nil
+                // Stop the run first: it read the key when it started.
                 NotificationCenter.default.post(name: .chatStopRequested, object: nil)
+                do {
+                    try ChatKeychain.clear()
+                    failure = nil
+                } catch {
+                    failure = "\(error)"
+                }
+                // What the Keychain holds now, so a failed clear still shows the saved key.
+                self.savedKey = ChatKeychain.key()
             }
         } else {
             SecureField("OpenRouter key", text: $draft)

@@ -21,7 +21,8 @@ struct ChatTranscriptRows: View {
                     failure: failure.failure, canRetry: row.id == model.rows.last?.id, model: model)
             case .paused(let paused):
                 ChatPausedView(
-                    calls: paused.calls, canContinue: row.id == model.rows.last?.id, model: model)
+                    calls: paused.calls, canContinue: row.id == model.continuableRowId,
+                    model: model)
             case .notice(let notice):
                 Text(notice.text)
                     .font(.footnote)

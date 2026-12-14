@@ -2,6 +2,7 @@
 /* The `/` menu on the real engine: what it lists, its keys, and each item's saved result. */
 import { afterEach, expect, it, vi } from 'vitest';
 import { registeredVerbs, type PuppetOutcome } from '$app/puppet/puppetRegistry';
+import { desktopLocalization } from '$shared/localization';
 import { mountView, type MountedView } from './__test__/mountView';
 
 const { vault } = vi.hoisted(() => ({
@@ -65,6 +66,23 @@ it('lists every item it has a command for, and narrows by the query', async () =
   document.body.replaceChildren();
   await typed('/head');
   expect(rows()).toEqual(['Heading 1', 'Heading 2', 'Heading 3']);
+});
+
+it('is named in the language shown when it opens, not the one the editor started in', async () => {
+  const mounted = await mountView('/');
+  mountedViews.push(mounted);
+  vi.spyOn(mounted.view.caretSide, 'clientRect').mockReturnValue(new DOMRect(10, 10, 0, 16));
+  try {
+    desktopLocalization.setSelectedLanguageTag('fr');
+    mounted.view.selection.selectRange(1, 1);
+    mounted.view.slashMenu.update();
+    expect(document.querySelector('.desktop-slash-menu')?.getAttribute('aria-label')).toBe(
+      'Insérer un bloc',
+    );
+    expect(rows()[0]).toBe('Texte');
+  } finally {
+    desktopLocalization.setSelectedLanguageTag(null);
+  }
 });
 
 it('hides for a query nothing matches, and outside a run', async () => {

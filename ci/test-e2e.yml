@@ -39,6 +39,12 @@ test:e2e:rest:
         - src/**/*
         - packages/editor/**/*
         - crates/futo-notes-editor/**/*
+        # The page runs the note rules as wasm from these crates at startup.
+        - crates/futo-notes-rules-wasm/**/*
+        - crates/futo-notes-model/**/*
+        - crates/futo-notes-tags/**/*
+        - crates/futo-notes-image/**/*
+        - scripts/build-editor-wasm.mjs
         - tests/**/*.spec.ts
         - tests/lib/**/*
         - playwright.config.ts
