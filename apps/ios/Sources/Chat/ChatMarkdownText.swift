@@ -112,46 +112,37 @@ struct ChatMarkdownText: View {
         return nil
     }
 
+    /// Inline markdown, with each `[[...]]` Rust finds (`chatReplyLinks`) made a link to
+    /// `futo-chat-note:` whose text is Rust's label, shown literally: a title such as `_draft_`
+    /// keeps its underscores. Markdown runs only between links.
     private static func inline(_ line: String) -> AttributedString {
+        guard line.contains("[[") else { return markdown(line) }
+        let source = line as NSString
+        var result = AttributedString()
+        var last = 0
+        for link in chatReplyLinks(text: line) {
+            let start = Int(link.start)
+            let end = Int(link.end)
+            guard start >= last, end <= source.length, start < end else { continue }
+            let before = NSRange(location: last, length: start - last)
+            result += markdown(source.substring(with: before))
+            var label = AttributedString(link.label)
+            let encoded =
+                link.target.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+                ?? link.target
+            label.link = URL(string: noteScheme + encoded)
+            result += label
+            last = end
+        }
+        result += markdown(source.substring(from: last))
+        return result
+    }
+
+    private static func markdown(_ text: String) -> AttributedString {
+        guard !text.isEmpty else { return AttributedString() }
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace,
             failurePolicy: .returnPartiallyParsedIfPossible)
-        return (try? AttributedString(markdown: linkWikilinks(line), options: options))
-            ?? AttributedString(line)
-    }
-
-    /// `[[target]]` and `[[target|alias]]` become markdown links to `futo-chat-note:`.
-    ///
-    /// PENDING (AGENTS.md, single source for note rules): the span, target and label rules
-    /// below are a Swift copy of Rust's. Replace this function with the Rust FFI
-    /// `chatReplyLinks(text:)` from branch chat-fix-core once it lands, and render its label as
-    /// literal text rather than splicing it into markdown.
-    private static func linkWikilinks(_ line: String) -> String {
-        guard line.contains("[["),
-            let pattern = try? NSRegularExpression(
-                pattern: #"\[\[([^\[\]|]+)(?:\|([^\[\]]*))?\]\]"#)
-        else { return line }
-        let source = line as NSString
-        var result = ""
-        var last = 0
-        for match in pattern.matches(in: line, range: NSRange(location: 0, length: source.length)) {
-            result += source.substring(
-                with: NSRange(location: last, length: match.range.location - last))
-            let target = source.substring(with: match.range(at: 1)).trimmingCharacters(
-                in: .whitespaces)
-            var label =
-                match.range(at: 2).location == NSNotFound
-                ? ""
-                : source.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespaces)
-            if label.isEmpty {
-                label = target.split(separator: "/").last.map(String.init) ?? target
-            }
-            let encoded =
-                target.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? target
-            result += "[\(label)](\(noteScheme)\(encoded))"
-            last = match.range.location + match.range.length
-        }
-        result += source.substring(from: last)
-        return result
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 }
