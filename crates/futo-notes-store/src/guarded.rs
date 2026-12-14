@@ -231,7 +231,7 @@ impl LocalNoteStore {
         content: &str,
     ) -> Result<GuardedResult, String> {
         let refuse = |reason: String| Ok(GuardedResult::Refused { reason });
-        let current = match self.read_existing(id)? {
+        let current = match self.read_exact(id)? {
             None => return refuse(format!("{id} no longer exists")),
             Some(current) if current != expected => {
                 return refuse(format!("{id} changed since it was read"))
@@ -262,7 +262,7 @@ impl LocalNoteStore {
 
     fn delete_guarded(&self, id: &str, expected: &str) -> Result<GuardedResult, String> {
         let refuse = |reason: String| Ok(GuardedResult::Refused { reason });
-        let current = match self.read_existing(id)? {
+        let current = match self.read_exact(id)? {
             None => return refuse(format!("{id} no longer exists")),
             Some(current) if current != expected => {
                 return refuse(format!("{id} changed since it was read"))
@@ -305,7 +305,7 @@ impl LocalNoteStore {
         relink: bool,
     ) -> Result<GuardedResult, String> {
         let refuse = |reason: String| Ok(GuardedResult::Refused { reason });
-        let current = match self.read_existing(from)? {
+        let current = match self.read_exact(from)? {
             None => return refuse(format!("{from} no longer exists")),
             Some(current) => current,
         };
@@ -362,6 +362,20 @@ impl LocalNoteStore {
             after: Some(after),
             relinked,
         })
+    }
+
+    /// The note stored under exactly `id`. On a case- or normalization-insensitive disk a
+    /// read of `Draft` opens `draft`, a different note: that reads as missing.
+    fn read_exact(&self, id: &str) -> Result<Option<String>, String> {
+        let text = self.read_existing(id)?;
+        if text.is_some()
+            && !crate::vault::collision_candidates(&self.root, id)
+                .iter()
+                .any(|c| c == id)
+        {
+            return Ok(None);
+        }
+        Ok(text)
     }
 
     /// An attached editor may hold a draft newer than the file; replacing or deleting the

@@ -324,3 +324,48 @@ fn a_rename_whose_self_link_rewrite_failed_keeps_the_undo_of_the_move() {
     );
     assert_eq!(store.read("Draft").unwrap(), "see [[Draft]]");
 }
+
+// Codex round 5: a guarded change names a note by its exact id. On a case-insensitive disk
+// `Draft` opens `draft`, a different note; replacing, deleting or moving it is refused.
+#[test]
+fn a_guarded_change_refuses_a_note_stored_under_another_case() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    std::fs::write(root.0.join("draft.md"), "").unwrap();
+    let changes = [
+        GuardedChange::Delete {
+            id: "Draft".into(),
+            expected: String::new(),
+        },
+        GuardedChange::Replace {
+            id: "Draft".into(),
+            expected: String::new(),
+            content: "mine".into(),
+        },
+        GuardedChange::Rename {
+            from: "Draft".into(),
+            to: "Final".into(),
+            expected: Some(String::new()),
+            relink: false,
+        },
+    ];
+
+    let results = store.apply_guarded(&changes, OnRefusal::Skip).unwrap();
+
+    for result in &results {
+        assert!(
+            matches!(result, GuardedResult::Refused { reason } if reason.contains("no longer exists")),
+            "{results:?}"
+        );
+    }
+    let names: Vec<_> = std::fs::read_dir(&root.0)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".md"))
+        .collect();
+    assert_eq!(names, ["draft.md"]);
+    assert_eq!(
+        std::fs::read_to_string(root.0.join("draft.md")).unwrap(),
+        ""
+    );
+}
