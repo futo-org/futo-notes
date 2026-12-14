@@ -50,6 +50,8 @@ pub(crate) struct Inner {
     pub(crate) listener: Arc<dyn AgentListener>,
     runtime: tokio::runtime::Handle,
     pub(crate) client: OnceLock<reqwest::Client>,
+    /// fetch_page's client: its own resolver and redirect handling.
+    pub(crate) web_client: OnceLock<reqwest::Client>,
     pub(crate) routing: crate::openrouter::routing::RoutingCache,
     state: Mutex<State>,
     /// While a proposal applies: its id and how many operations had landed at the newest save
@@ -155,6 +157,7 @@ impl AgentSession {
                 listener,
                 runtime,
                 client: OnceLock::new(),
+                web_client: OnceLock::new(),
                 routing: Default::default(),
                 state: Mutex::new(state),
                 landed: Mutex::new(None),
@@ -168,6 +171,8 @@ impl AgentSession {
 
     /// Idle or Paused only. Appends the user message and starts a run. Returns at once.
     pub fn send(&self, text: String) -> Result<(), AgentError> {
+        // Scanned before the lock: a long message must not hold up the session.
+        let urls: Vec<String> = crate::web::urls_in(&text).collect();
         let mut st = self.inner.lock();
         if !matches!(st.conv.phase, Phase::Idle | Phase::Paused) {
             return Err(AgentError::Busy);
@@ -175,6 +180,7 @@ impl AgentSession {
         configured(&st)?;
         st.conv.flush_notes();
         st.conv.title_from_first_message(&text);
+        st.conv.seen_urls.extend(urls);
         st.conv.history.push(Message::User {
             content: text.clone(),
         });

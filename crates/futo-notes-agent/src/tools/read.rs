@@ -196,11 +196,11 @@ pub(super) fn read(store: &LocalNoteStore, args: &Value) -> ReadOutcome {
     };
     ReadOutcome {
         result,
-        seen: Some(super::Delivered {
+        seen: Some(super::Delivered::new(
             id,
             text,
-            start: offset.min(total),
-            end: next.min(total),
-        }),
+            offset.min(total),
+            next.min(total),
+        )),
     }
 }

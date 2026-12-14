@@ -16,6 +16,8 @@ use crate::{
     RunEnd, TranscriptItem,
 };
 
+mod web_tools;
+
 const NOT_SHOWN: &str = r#"{"status":"not_shown","reason":"Only one proposal can wait for approval at a time. Propose this again after the user has decided on the first one."}"#;
 
 /// What a run task does first.
@@ -38,6 +40,8 @@ struct Batch {
 
 enum Outcome {
     Text(String, Option<tools::Delivered>),
+    /// fetch_page's result and the URLs it showed the model.
+    Web(String, Vec<String>),
     Proposal(Proposal),
 }
 
@@ -177,15 +181,15 @@ async fn run_batch(
         };
         match outcome {
             Outcome::Text(result, seen) => {
-                if let Some(read) = seen {
+                if let Some(mut read) = seen {
+                    st.conv.seen_urls.extend(std::mem::take(&mut read.urls));
                     tools::record_read(&mut st.conv.seen, read);
                 }
-                batch.results[slot] = Some(result.clone());
-                st.conv.set_tool_result(&call.id, &result);
-                st.emit(AgentEvent::ToolCallFinished {
-                    call_id: call.id,
-                    result,
-                });
+                finish_call(&mut st, &mut batch, slot, call.id, result);
+            }
+            Outcome::Web(result, urls) => {
+                st.conv.seen_urls.extend(urls);
+                finish_call(&mut st, &mut batch, slot, call.id, result);
             }
             Outcome::Proposal(proposal) => {
                 let view = proposal.view();
@@ -223,6 +227,13 @@ async fn run_batch(
     Flow::End
 }
 
+/// Records a text result in the batch and the transcript.
+fn finish_call(st: &mut State, batch: &mut Batch, slot: usize, call_id: String, result: String) {
+    batch.results[slot] = Some(result.clone());
+    st.conv.set_tool_result(&call_id, &result);
+    st.emit(AgentEvent::ToolCallFinished { call_id, result });
+}
+
 /// One tool call's result. None when the run was cancelled while it ran.
 async fn call_tool(
     inner: &Arc<Inner>,
@@ -249,6 +260,7 @@ async fn call_tool(
             let outcome = blocking(cancel, read).await?;
             Some(Outcome::Text(outcome.result, outcome.seen))
         }
+        tools::FETCH_PAGE => web_tools::fetch_page(inner, cancel, &arguments).await,
         tools::PROPOSE if proposal_pending => Some(Outcome::Text(NOT_SHOWN.to_owned(), None)),
         tools::PROPOSE => {
             let (seen, number) = {
@@ -389,6 +401,8 @@ fn commit_turn(st: &mut State, reply: usize, turn: ModelTurn) -> Vec<ToolCall> {
         *usage = Some(turn.usage.clone());
         *end = ReplyEnd::Complete;
     }
+    // The web search's citations: fetch_page may open these, in this turn's batch too.
+    st.conv.seen_urls.extend(turn.cited_urls);
     st.conv.last_context_tokens = Some(turn.usage.prompt_tokens + turn.usage.completion_tokens);
     st.conv.calls_this_run += 1;
     st.emit(AgentEvent::Usage(turn.usage));
@@ -474,6 +488,21 @@ fn client(inner: &Inner) -> Result<reqwest::Client, Failure> {
     let client = openrouter::http_client()?;
     let _ = inner.client.set(client.clone());
     Ok(client)
+}
+
+/// Awaits `work` unless the run is cancelled first (None).
+async fn cancellable<T>(
+    cancel: &mut watch::Receiver<bool>,
+    work: impl std::future::Future<Output = T>,
+) -> Option<T> {
+    if *cancel.borrow() {
+        return None;
+    }
+    tokio::select! {
+        biased;
+        _ = cancel.changed() => None,
+        done = work => Some(done),
+    }
 }
 
 /// Runs blocking store work off the runtime; None when the run is cancelled first.

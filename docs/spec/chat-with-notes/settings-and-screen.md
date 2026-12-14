@@ -7,8 +7,14 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
 - Settings has an **Experimental** section, above Danger zone, shown only when
   the gate allows. → `ExperimentalSettingsSection.swift`
 - A **Chat with notes** toggle, off by default, with the caption "Notes the
-  agent reads are sent to OpenRouter with your key." Stored in
-  `futo.experimental.chatEnabled`.
+  agent reads are sent to OpenRouter with your key. Web searches go through
+  OpenRouter to Exa, which keeps them under its own policy: zero-retention
+  routing does not cover them, and each search costs $0.007. Pages the agent
+  opens load straight from this device, so those sites see your IP address,
+  and what the agent reads from them is sent to OpenRouter like notes."
+  Stored in `futo.experimental.chatEnabled`. The caption is the whole
+  disclosure: there is no consent step, so someone who turned chat on before
+  the web tools existed is not asked again and finds the web part here.
 - With no key saved the section shows an **OpenRouter key** secure field and a
   Save button that stays disabled while the field is blank.
 - With a key saved the section shows "Key saved (…" plus its last four
@@ -62,6 +68,8 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   `search_notes` (keyword, not semantic), `list_notes` (folders, and the notes in
   one folder, newest first), `read_note` (full text by id, in parts when long) and
   `propose_changes` (the only write tool). → `crates/futo-notes-agent`
+- Two web tools are always offered: OpenRouter's web search (Exa) and
+  `fetch_page` (see [Web search and pages](web-search.md)).
 - Every request asks for zero data retention (`zdr`, `data_collection: deny`,
   `require_parameters`) and is never retried without it. Before a model call the
   core reads OpenRouter's zero-retention endpoint list (kept ten minutes) and

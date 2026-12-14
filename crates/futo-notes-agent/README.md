@@ -22,6 +22,10 @@ call uses. Sync must never depend on this crate.
 - **`openrouter/`**: `request.rs` builds the body, `stream.rs` parses the SSE stream and classifies
   failures, `models.rs` lists the zero-retention models, `mod.rs` holds the wire types and the client.
 - **`tools/`**: tool schemas and the three read tools. Each result is capped by construction.
+- **`web/`**: `fetch_page` (one page as text). `address.rs` is the public-address rule, `html.rs`
+  the HTML-to-text step (`htmd`), `mod.rs` the seen-URL rule. Web search is OpenRouter's
+  `openrouter:web_search` server tool pinned to Exa (`tools/mod.rs`); the core sees its results only
+  as the reply's `url_citation` annotations (`openrouter/stream.rs`).
 - **`proposal/`**: `validate.rs` turns the model's arguments into operations (every error collected),
   `apply.rs` applies and undoes through the store, `diff.rs` makes the card's line diff.
 - **`examples/chat.rs`**: the Mac command-line runner (see below).
@@ -34,6 +38,10 @@ call uses. Sync must never depend on this crate.
   then a separate write has no gate. Never write files from this crate.
 - **The API key lives in `AgentConfig` only.** It is never serialized, logged or put in an error.
 - **Every request carries the zero-retention `provider` block** and is never retried without it.
+- **`fetch_page` opens only a URL already seen** in the conversation (user message, note read,
+  web search citation, link on a fetched page; `Conversation::seen_urls`), and connects only to
+  public addresses: its client resolves names itself and every redirect hop is checked. Never relax either to make a page
+  load; they are what keeps injected page text from sending notes out in a URL.
 - **An edit needs a prior read.** `propose_changes` refuses an edit of a note the model has not
   read in this conversation, or one that changed since. Proposals show the user a diff and change
   nothing until `approve`.

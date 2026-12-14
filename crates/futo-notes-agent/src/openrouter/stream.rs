@@ -1,4 +1,4 @@
-//! SSE line framing, chunk decoding, tool-call assembly, reasoning merge, usage, and
+//! SSE line framing, chunk decoding, tool-call assembly, reasoning merge, citations, usage, and
 //! HTTP/stream error classification.
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -116,6 +116,7 @@ struct Decoder {
     detail_reasoning: String,
     details: Vec<Value>,
     calls: BTreeMap<u64, PartialCall>,
+    cited_urls: Vec<String>,
     finish_reason: Option<String>,
     model: Option<String>,
     usage: Option<Value>,
@@ -218,6 +219,12 @@ impl Decoder {
         if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
             self.finish_reason = Some(reason.to_owned());
         }
+        if let Some(annotations) = choice
+            .pointer("/delta/annotations")
+            .and_then(Value::as_array)
+        {
+            self.cite(annotations);
+        }
         let Some(delta) = choice.get("delta") else {
             return Ok(());
         };
@@ -240,6 +247,24 @@ impl Decoder {
             }
         }
         Ok(())
+    }
+
+    /// `url_citation` annotations, as Chat Completions nests them (`url_citation.url`) or
+    /// flat (`url`). Anything else, or a URL that is not http(s), is ignored.
+    fn cite(&mut self, annotations: &[Value]) {
+        for annotation in annotations {
+            if annotation.get("type").and_then(Value::as_str) != Some("url_citation") {
+                continue;
+            }
+            let url = annotation
+                .pointer("/url_citation/url")
+                .or_else(|| annotation.get("url"))
+                .and_then(Value::as_str)
+                .and_then(crate::web::normalize);
+            if let Some(url) = url.filter(|url| !self.cited_urls.contains(url)) {
+                self.cited_urls.push(url);
+            }
+        }
     }
 
     fn merge_detail(&mut self, detail: &Value, on_delta: &mut (dyn FnMut(StreamDelta) + Send)) {
@@ -342,9 +367,11 @@ impl Decoder {
         };
         // Ids must be unique: a result is matched to its call by id.
         let mut ids: Vec<String> = Vec::new();
+        // A server tool (`openrouter:…`) already ran on OpenRouter's side: never run here.
         let tool_calls = self
             .calls
             .into_iter()
+            .filter(|(_, call)| !call.name.starts_with("openrouter:"))
             .map(|(index, call)| ToolCall {
                 id: {
                     let mut id = call.id;
@@ -370,6 +397,7 @@ impl Decoder {
             reasoning,
             reasoning_details: self.details,
             tool_calls,
+            cited_urls: self.cited_urls,
             usage: Usage {
                 model: self.model.unwrap_or_else(|| requested_model.to_owned()),
                 prompt_tokens: count("/prompt_tokens"),

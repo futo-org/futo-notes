@@ -27,5 +27,6 @@ see them. → [localization.md](localization.md)
 
 - [Settings, the list button and what the agent does](chat-with-notes/settings-and-screen.md)
 - [Transcript and proposals](chat-with-notes/transcript-and-proposals.md)
+- [Web search and pages](chat-with-notes/web-search.md)
 - [Conversations, backgrounding and the model picker](chat-with-notes/conversations.md)
 - [Voice input, puppet verbs and FFI exports](chat-with-notes/voice-and-tooling.md)
