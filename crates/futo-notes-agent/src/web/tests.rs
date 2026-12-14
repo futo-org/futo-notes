@@ -408,3 +408,62 @@ async fn fetch_shows_only_links_it_can_open() {
     let last = fetch(&format!("{base}/list"), next, mock_or_public).await;
     assert!(last.urls.contains(&"http://example.com/999".to_owned()));
 }
+
+/// Deeply nested HTML must not overflow the stack: the HTML-to-Markdown walk recurses
+/// once per level, so a page nested past the limit is read as plain text instead. Runs on
+/// a 2 MiB thread, the stack of a tokio worker.
+#[test]
+fn convert_survives_deep_nesting_on_a_small_stack() {
+    let page = Url::parse("https://example.com/").unwrap();
+    let cases = [
+        "<table><tr><td>".repeat(500) + "deep text",
+        "<span>".repeat(1_000) + "deep text",
+        "<ul><li>".repeat(1_000) + "deep text",
+        "<div>".repeat(2_000) + "deep text",
+        "<b>".repeat(2_000) + "deep text",
+        "<blockquote>".repeat(5_000) + "deep text",
+        "<div>".repeat(20_000) + "deep text",
+        "<div>".repeat(300) + "<script>steal()</script><div hidden>secret</div><p>deep text</p>",
+    ];
+    let handle = std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(move || {
+            cases
+                .iter()
+                .map(|html| html::convert(html, &page))
+                .map(|converted| (converted.text, converted.links))
+                .collect::<Vec<_>>()
+        })
+        .unwrap();
+    for (text, links) in handle.join().unwrap() {
+        assert!(text.contains("deep text"), "{text}");
+        assert!(
+            !text.contains("steal") && !text.contains("secret"),
+            "{text}"
+        );
+        assert!(links.is_empty(), "{links:?}");
+    }
+
+    // Just under the limit, every kind of nesting still converts to Markdown, links and all.
+    let link = "<a href=\"/near\">near</a>";
+    let near = [
+        "<div>".repeat(250) + link,
+        "<b>".repeat(250) + link,
+        "<span>".repeat(250) + link,
+        "<blockquote>".repeat(250) + link,
+        "<ul><li>".repeat(125) + link,
+        "<table><tr><td>".repeat(62) + link,
+    ];
+    let page = Url::parse("https://example.com/").unwrap();
+    let handle = std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(move || {
+            near.iter()
+                .map(|html| html::convert(html, &page).links)
+                .collect::<Vec<_>>()
+        })
+        .unwrap();
+    for links in handle.join().unwrap() {
+        assert_eq!(links, vec!["https://example.com/near".to_owned()]);
+    }
+}
