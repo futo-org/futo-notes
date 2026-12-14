@@ -30,6 +30,7 @@ const TEST_RUST_PACKAGES = [
   'futo-notes-store',
   'futo-notes-core',
   'futo-notes-merge',
+  'futo-notes-agent',
 ];
 
 /**
