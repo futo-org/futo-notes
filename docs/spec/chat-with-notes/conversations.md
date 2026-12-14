@@ -48,7 +48,8 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   A saved conversation opens off the main thread (settling an interrupted apply
   reads the vault and can wait behind sync); the chat screen shows a spinner
   until it is open. One deleted, or wiped by Full reset, while it opened is
-  dropped, not written back.
+  dropped, not written back, and so is one opened before a later choice (New
+  chat, another conversation) that it would otherwise replace.
 - **Conversations** is a sheet listing saved chats, newest first, each with its
   title and last-updated time. Tapping a row opens it. A swipe deletes it. **New
   chat** starts one. **Done** closes the sheet.

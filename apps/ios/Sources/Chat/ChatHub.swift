@@ -10,8 +10,9 @@ import UIKit
 final class ChatHub: ObservableObject {
     /// The conversation on screen; nil until `openLast` has opened it.
     private(set) var current: ChatModel?
-    /// A saved conversation is being opened off the main actor: another open waits its turn.
-    private var opening = false
+    /// Bumped by every choice of conversation (open, New chat, delete, reset), so an open
+    /// still in flight from an earlier choice is dropped rather than replacing a later one.
+    private var selection: UInt64 = 0
     /// The open model and every closed one still working, by conversation id.
     private var writers: [String: ChatModel] = [:]
     /// Set by Full reset until it ends: no model admits an apply or undo.
@@ -40,6 +41,7 @@ final class ChatHub: ObservableObject {
                 for writer in hub.writers.values { writer.stop() }
             },
             note(.chatConversationsCleared) { hub in
+                hub.selection &+= 1
                 for writer in hub.writers.values { writer.close(discarding: true) }
                 hub.current = nil
                 hub.prune()
@@ -50,7 +52,7 @@ final class ChatHub: ObservableObject {
 
     /// Opens the last conversation, or a new chat when there is none; once per app session.
     func openLast(store: NotesStore) async {
-        guard current == nil, !opening else { return }
+        guard current == nil else { return }
         let id = ChatConversationFiles.currentId
         if let id, let writer = writers[id] {
             writer.reopen()
@@ -69,13 +71,15 @@ final class ChatHub: ObservableObject {
     }
 
     func startNew(store: NotesStore) {
+        selection &+= 1
         closeCurrent()
         install(ChatModel(newIn: store))
         objectWillChange.send()
     }
 
     func openConversation(id: String, store: NotesStore) async {
-        if current?.conversationId == id || opening { return }
+        if current?.conversationId == id { return }
+        selection &+= 1
         if let writer = writers[id] {
             // Still finishing work from when it was last open: that model is the conversation.
             closeCurrent()
@@ -89,14 +93,16 @@ final class ChatHub: ObservableObject {
     }
 
     /// Opens a saved conversation off the main actor, then shows it in place of the current one.
-    /// False, with nothing changed, if the conversation was deleted or a Full reset happened
-    /// while it opened: it is dropped unsaved rather than written back.
+    /// False, with nothing changed, if another conversation was chosen, the conversation was
+    /// deleted, or a Full reset happened while it opened: it is dropped unsaved.
     private func open(id: String, json: String, store: NotesStore) async -> Bool {
-        opening = true
-        defer { opening = false }
+        selection &+= 1
+        let chosen = selection
         let epoch = store.resetEpoch
         let model = await ChatModel.open(store: store, conversationJson: json)
-        guard store.resetEpoch == epoch, ChatConversationFiles.read(id: id) != nil else {
+        guard selection == chosen, store.resetEpoch == epoch,
+            ChatConversationFiles.read(id: id) != nil
+        else {
             model.close(discarding: true)
             model.endStream()
             return false
@@ -110,6 +116,7 @@ final class ChatHub: ObservableObject {
     }
 
     func deleteConversation(id: String, store: NotesStore) {
+        selection &+= 1
         // Discarded before the delete: no late event from this conversation's model, open or
         // closed, may write the file back.
         writers[id]?.close(discarding: true)
@@ -134,6 +141,7 @@ final class ChatHub: ObservableObject {
     /// and chat works again.
     func retireForReset(timeout: Duration = .seconds(30)) async -> Bool {
         retired = true
+        selection &+= 1
         for writer in writers.values { writer.retire() }
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
