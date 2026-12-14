@@ -1,5 +1,5 @@
 //! A plain HTTP/1.1 server on 127.0.0.1 for the web tools: one reply per request, chosen
-//! by path and query. Also compiled into the crate's own unit tests (`src/web/tests.rs`).
+//! by path and query. Also compiled into the crate's own unit tests (`src/web/tests/mod.rs`).
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
