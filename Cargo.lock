@@ -2096,6 +2096,7 @@ dependencies = [
  "futo-notes-store",
  "futo-notes-sync",
  "htmd",
+ "html5ever 0.40.1",
  "reqwest",
  "serde",
  "serde_json",

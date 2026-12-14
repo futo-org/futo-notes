@@ -266,8 +266,15 @@ pub(super) async fn fetch_page_within(
     });
     let (title, text, mut links) = match kind {
         Kind::Html => {
-            let converted = html::convert(&raw, &page.url);
-            (converted.title, converted.text, converted.links)
+            // Off the async worker: a 2 MB page takes a while to convert, and a stopped
+            // run must not wait on it.
+            let (html, url) = (raw.into_owned(), page.url.clone());
+            match tokio::task::spawn_blocking(move || html::convert(&html, &url)).await {
+                Ok(converted) => (converted.title, converted.text, converted.links),
+                Err(error) => {
+                    return WebOutcome::error(format!("could not read {asked}: {error}"));
+                }
+            }
         }
         // A text page's URLs are taken from the part returned, below.
         Kind::Text => (None, raw.trim().to_owned(), Vec::new()),

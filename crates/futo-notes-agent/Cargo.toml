@@ -22,6 +22,8 @@ similar = { version = "3.2", default-features = false, features = ["text"] }
 thiserror = "2"
 # fetch_page: HTML to Markdown-ish text (html5ever underneath).
 htmd = "0.7"
+# The tokenizer alone, for a linear depth scan before htmd parses (htmd's own version).
+html5ever = "0.40"
 
 [dev-dependencies]
 tempfile = "3"

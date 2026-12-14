@@ -8,12 +8,15 @@ use htmd::options::Options;
 use htmd::HtmlToMarkdown;
 use reqwest::Url;
 
+mod scan;
+
 /// Links kept per page, for the seen-URL list.
 const LINK_CAP: usize = 300;
 
 /// The deepest element nesting the Markdown conversion takes. htmd's walk recurses once
 /// per level, and a few thousand levels (a few KB of HTML) overflow a 2 MiB thread stack
-/// and abort the app; a page nested deeper is read as plain text, without links.
+/// and abort the app; html5ever's tree builder slows with the square of the depth. A page
+/// nested deeper is read as plain text, without links (`scan`).
 const MAX_DEPTH: usize = 256;
 
 /// Elements that end a line in the plain-text reading.
@@ -78,6 +81,10 @@ pub(super) struct Converted {
 }
 
 pub(super) fn convert(html: &str, page: &Url) -> Converted {
+    let scan = scan::scan(html);
+    if scan.deepest > MAX_DEPTH {
+        return plain(scan);
+    }
     let Ok(tree) = HtmlToMarkdown::new().html_to_tree(html) else {
         return Converted {
             title: None,
@@ -97,12 +104,9 @@ pub(super) fn convert(html: &str, page: &Url) -> Converted {
 
     let main = root.find(|node| node.tag_name() == Some("main"));
     let start = main.unwrap_or_else(|| root.clone());
+    // The scan only estimates the depth; the tree has the real one.
     if nested_deeper_than(&root, MAX_DEPTH) {
-        return Converted {
-            title,
-            text: squeeze_blank_lines(&plain_text(&start)),
-            links: Vec::new(),
-        };
+        return plain(scan);
     }
 
     let links = Arc::new(Mutex::new(Vec::<String>::new()));
@@ -158,42 +162,13 @@ fn nested_deeper_than(root: &Node<'_>, limit: usize) -> bool {
     false
 }
 
-/// The text under `start`, a line per block element, without the elements the Markdown
-/// conversion drops. Walks with its own stack, for a page too deeply nested to convert.
-fn plain_text(start: &Node<'_>) -> String {
-    let mut out = String::new();
-    // `None` marks the end of a block element.
-    let mut stack = vec![Some(start.clone())];
-    while let Some(entry) = stack.pop() {
-        let Some(node) = entry else {
-            out.push('\n');
-            continue;
-        };
-        if let Some(text) = node.text() {
-            out.push_str(&text);
-            continue;
-        }
-        if let Some(tag) = node.tag_name() {
-            if DROPPED.contains(&tag) || (CONTAINERS.contains(&tag) && is_hidden(&node)) {
-                continue;
-            }
-            if BLOCKS.contains(&tag) {
-                out.push('\n');
-                stack.push(None);
-            }
-        }
-        let mut children = Vec::new();
-        let mut child = node.first_child();
-        while let Some(node) = child {
-            child = node.next_sibling();
-            children.push(Some(node));
-        }
-        stack.extend(children.into_iter().rev());
+/// A page too deeply nested to convert, as the scan's plain text.
+fn plain(scan: scan::Scan) -> Converted {
+    Converted {
+        title: scan.title,
+        text: squeeze_blank_lines(&scan.text),
+        links: Vec::new(),
     }
-    out.lines()
-        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn is_hidden(node: &Node<'_>) -> bool {
