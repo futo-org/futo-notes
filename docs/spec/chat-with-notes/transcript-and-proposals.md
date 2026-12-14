@@ -88,3 +88,6 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
 > **Gap (iOS):** approved changes on an install that uses the real vault edit
 > that vault and sync to the user's other devices. Deletes are permanent. Undo
 > and the user's backups are the only safety net.
+> A writer outside the app (the Files app, another app) that replaces a note in
+> the instant between a guarded check and its write is not seen: applying and
+> Undo share this race with the app's own sync writes.

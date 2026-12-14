@@ -28,13 +28,15 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   applied again. The card reads "Applying was cut off. Undo is not available."
   and lists every operation as "Applied", "Not applied" or "Could not tell", and
   a notice says the same. Operations the saved count covers are applied. The one
-  in progress is "Not applied" only if its notes, in one consistent read, plainly
-  show it never ran (each note it changes still holds the approved text; a
-  create's or a move's destination is still free); otherwise "Could not tell".
-  Those after it were never attempted. A file saved without the count lists every
-  operation as "Could not tell". If nothing had landed, the card waits for
-  approval again. The settled conversation is saved straight away, and the agent
-  reads the notes those operations name again before changing them.
+  in progress is "Not applied" only if it is a create, edit or delete whose one
+  note plainly shows it never ran in one consistent read (the note still holds
+  the approved text, or a create's name is still free); a rename or move in
+  progress may already have rewritten backlinks, so it is always "Could not
+  tell", as is anything else. Those after it were never attempted. A file saved
+  without the count lists every operation as "Could not tell". Once applying
+  began the card never waits for approval again, even if nothing landed. The
+  settled conversation is saved straight away, and the agent reads the notes
+  those operations name again before changing them.
 - A recovered proposal offers no Undo. Undo's only guard is exact text, and
   after a crash text cannot prove a note is still only the agent's: while the app
   was down another device or the user may have put back an earlier text, written

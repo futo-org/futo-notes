@@ -1,11 +1,12 @@
 //! A proposal whose apply was cut off (the app was killed or crashed): which operations landed.
 //!
 //! Nothing is inferred from the notes. After each operation lands, the apply saves how many
-//! had. Those are applied. The one that was under way is not applied only if its notes
-//! plainly show it never ran (each note it would change is still as approved, a create's or
-//! a move's destination still free); otherwise nobody can tell. The rest were never
-//! attempted. A file saved without that count tells nothing: every operation is "could not
-//! tell".
+//! had. Those are applied. The one that was under way is not applied only if it is a create,
+//! edit or delete whose one note plainly shows it never ran (still as approved, or a create's
+//! name still free); a rename or move under way may already have rewritten backlinks, so it,
+//! like anything else, is "could not tell". The rest were never attempted. A file saved
+//! without that count tells nothing: every operation is "could not tell". Once applying
+//! began the proposal never waits for approval again: it is always this report.
 //!
 //! A recovered proposal offers no Undo. Undo's guard is exact text, and after a crash text
 //! cannot prove a note is still only the agent's: another device or the user may have put
@@ -53,37 +54,35 @@ fn names(op: &Operation) -> Vec<String> {
     }
 }
 
-/// Whether `op`'s notes plainly show it never ran, in one consistent read. A note that cannot
-/// be read proves nothing. A note is present only under its exact id, so a case-only rename
-/// reads right on a case-insensitive disk.
+/// Whether `op` plainly never ran, in one consistent read: a create's name is still free, or
+/// an edit's or delete's note still holds exactly the approved text. A note that cannot be
+/// read proves nothing, and neither does a rename or move (its backlinks may be rewritten).
+/// A note is present only under its exact id.
 fn never_ran(store: &LocalNoteStore, op: &Operation) -> bool {
-    let ids = names(op);
+    if matches!(op, Operation::Rename { .. } | Operation::Move { .. }) {
+        return false;
+    }
+    let ids = [op.id().to_owned()];
     let Ok(read) = store.read_consistent(&ids) else {
         return false;
     };
-    let text = |at: usize| match &read.texts[at] {
-        Ok(Some(text)) if read.ids.contains(&ids[at]) => Some(text.as_str()),
-        _ => None,
-    };
-    let free = |at: usize| !read.ids.contains(&ids[at]) && matches!(read.texts[at], Ok(None));
-    match op {
-        Operation::Create { .. } => free(0),
-        Operation::Edit { before, .. } | Operation::Delete { before, .. } => {
-            text(0) == Some(before.as_str())
+    let present = read.ids.contains(&ids[0]);
+    match (op, &read.texts[0]) {
+        (Operation::Create { .. }, Ok(None)) => !present,
+        (Operation::Edit { before, .. } | Operation::Delete { before, .. }, Ok(Some(text))) => {
+            present && text == before
         }
-        Operation::Rename { .. } | Operation::Move { .. } => text(0).is_some() && free(1),
+        _ => false,
     }
 }
 
-/// None when nothing landed and the operation under way never ran: the proposal can wait for
-/// approval again. `landed`: how many operations, in apply order, the last saved snapshot
-/// recorded as landed (None in a file saved without it). Blocking (reads the notes of the
-/// operation under way).
+/// `landed`: how many operations, in apply order, the last saved snapshot recorded as landed
+/// (None in a file saved without it). Blocking (reads the notes of the operation under way).
 pub(crate) fn recover(
     store: &LocalNoteStore,
     proposal: &Proposal,
     landed: Option<u32>,
-) -> Option<Recovered> {
+) -> Recovered {
     let ordered = apply_order(&proposal.ops);
     let mut outcomes = vec![RecoveredOutcome::Uncertain; proposal.ops.len()];
     if let Some(landed) = landed {
@@ -97,10 +96,6 @@ pub(crate) fn recover(
             };
         }
     }
-    if outcomes.iter().all(|o| *o == RecoveredOutcome::NotApplied) {
-        return None;
-    }
-
     let refs = |wanted: RecoveredOutcome| {
         ordered
             .iter()
@@ -169,10 +164,10 @@ pub(crate) fn recover(
         .filter(|(_, outcome)| **outcome != RecoveredOutcome::NotApplied)
         .flat_map(|(op, _)| names(op))
         .collect();
-    Some(Recovered {
+    Recovered {
         operations,
         touched,
         tool_result,
         notice,
-    })
+    }
 }

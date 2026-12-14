@@ -188,8 +188,8 @@ impl Conversation {
 
     /// A snapshot saved while a proposal was applying (the app was killed or crashed
     /// mid-apply): the saved count says what landed. The card reports each operation, with
-    /// no Undo, and the run ends. When nothing landed, `repair` leaves the proposal
-    /// waiting for approval again. Blocking (reads the proposal's notes).
+    /// no Undo, and the run ends, even when nothing landed: once applying began the proposal
+    /// never waits for approval again. Blocking (reads the proposal's notes).
     pub(crate) fn recover_apply(&mut self, store: &LocalNoteStore) {
         if self.phase != Phase::Applying {
             return;
@@ -201,9 +201,7 @@ impl Conversation {
             return;
         };
         let landed = record.landed.take();
-        let Some(found) = proposal::recover(store, &record.proposal, landed) else {
-            return;
-        };
+        let found = proposal::recover(store, &record.proposal, landed);
         record.undo = None;
         // What the agent read of these notes may be stale now: it reads them again.
         for id in &found.touched {
@@ -245,8 +243,8 @@ impl Conversation {
             .find(|record| record.proposal.id == proposal_id)
     }
 
-    /// Makes a snapshot taken in any phase resumable: Applying (after `recover_apply` found
-    /// nothing landed) waits for approval again;
+    /// Makes a snapshot taken in any phase resumable: Applying (left only when
+    /// `recover_apply` found no record for the pending proposal) waits for approval again;
     /// Running ends with every open tool call answered as cancelled.
     pub(crate) fn repair(&mut self) {
         for item in &mut self.transcript {

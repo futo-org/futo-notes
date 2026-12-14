@@ -219,8 +219,10 @@ async fn killed_mid_batch_reports_each_operation_and_never_applies_the_rest() {
     .await;
 }
 
+// Codex round 6: once applying began, the proposal never waits for approval again, even
+// when nothing landed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn killed_before_the_first_change_reopens_awaiting_approval() {
+async fn killed_before_the_first_change_reports_nothing_applied() {
     within_20s(async {
         let (dir, saved) = approved_then_killed().await;
         write_note(dir.path(), "Draft", "one two");
@@ -228,8 +230,16 @@ async fn killed_before_the_first_change_reopens_awaiting_approval() {
         std::fs::remove_file(note_path(dir.path(), "Ideas/New")).unwrap();
 
         let reopened = reopen(dir.path(), &saved[0]);
-        assert_eq!(card(&reopened), ProposalStatus::Pending);
-        assert_eq!(reopened.phase(), Phase::AwaitingApproval);
+        assert_eq!(
+            outcomes(&reopened),
+            [
+                outcome("edit", "Draft", NotApplied),
+                outcome("delete", "Old", NotApplied),
+                outcome("create", "Ideas/New", NotApplied),
+            ]
+        );
+        assert_eq!(reopened.phase(), Phase::Idle);
+        assert_eq!(reopened.approve(), Err(AgentError::NotAwaitingApproval));
     })
     .await;
 }
@@ -273,8 +283,7 @@ async fn a_file_without_the_count_reports_every_operation_as_could_not_tell() {
 }
 
 // Codex B3: the apply never reached a create, and a note with the same text was made
-// meanwhile: nothing landed, so the proposal waits again; an older file without the count
-// claims nothing either.
+// meanwhile: the create is not claimed; an older file without the count claims nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_matching_note_after_an_unlanded_operation_is_not_claimed() {
     within_20s(async {
@@ -290,7 +299,14 @@ async fn a_matching_note_after_an_unlanded_operation_is_not_claimed() {
         write_note(dir.path(), "Old", "bye");
 
         let reopened = reopen(dir.path(), &saved[0]);
-        assert_eq!(card(&reopened), ProposalStatus::Pending);
+        assert_eq!(
+            outcomes(&reopened),
+            [
+                outcome("delete", "Old", NotApplied),
+                outcome("create", "Todo", NotApplied),
+            ]
+        );
+        assert_no_undo(&reopened).await;
 
         let reopened = reopen(dir.path(), &without_progress(&saved[0]));
         assert!(outcomes(&reopened).iter().all(|(_, _, o)| *o == Uncertain));

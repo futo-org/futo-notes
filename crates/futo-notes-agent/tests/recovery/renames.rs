@@ -78,11 +78,11 @@ async fn a_link_written_outside_before_the_apply_is_left_alone() {
             |root| write_note(root, "B", "see [[A2]]"),
         )
         .await;
-        // Killed after the first rename. The second (refused: B changed since it was read)
-        // plainly never ran: B is still there and B2 is free.
+        // Killed after the first rename, with the second under way: a rename in progress is
+        // always could-not-tell.
         let expected = [
             outcome("rename", "A", Applied),
-            outcome("rename", "B", NotApplied),
+            outcome("rename", "B", Uncertain),
         ];
         reopened_reports(dir.path(), &saved[1], &expected).await;
     })
@@ -175,6 +175,27 @@ async fn a_rename_cut_off_after_relinking_is_could_not_tell() {
             outcome("rename", "A", Uncertain),
         ];
         reopened_reports(dir.path(), &saved[1], &expected).await;
+    })
+    .await;
+}
+
+// Codex round 6: killed after a rename relinked a backlink but before it was recorded, then
+// the note was moved back by hand. The rename is could-not-tell (a rename in progress always
+// is), and the proposal does not go back to awaiting approval.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rename_moved_back_after_the_kill_is_could_not_tell_not_pending() {
+    within_20s(async {
+        let (dir, saved) = applied_then_killed(
+            &[("A", "aye"), ("B", "see [[A]]")],
+            &[],
+            json!([{"op": "rename", "id": "A", "title": "A2"}]),
+        )
+        .await;
+        assert_eq!(note_on_disk(dir.path(), "B").unwrap(), "see [[A2]]");
+        std::fs::rename(note_path(dir.path(), "A2"), note_path(dir.path(), "A")).unwrap();
+
+        let expected = [outcome("rename", "A", Uncertain)];
+        reopened_reports(dir.path(), &saved[0], &expected).await;
     })
     .await;
 }
