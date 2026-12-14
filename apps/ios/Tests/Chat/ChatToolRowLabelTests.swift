@@ -30,6 +30,23 @@ struct ChatToolRowLabelTests {
         #expect(ChatToolRowView.label(for: Self.fetch("not json")) == "Could not read example.com")
     }
 
+    @Test("fetch_page with arguments it cannot read still says what happened")
+    func fetchPageWithoutAHost() {
+        let error = #"{"error":"url is required"}"#
+        for arguments in ["{}", #"{"url":"no host"}"#, "not json", #"{"url":"https://"}"#] {
+            func row(_ result: String?) -> ChatToolRow {
+                ChatToolRow(
+                    id: "row", callId: "c1", name: "fetch_page", arguments: arguments,
+                    result: result)
+            }
+            #expect(ChatToolRowView.label(for: row(nil)) == "Reading page…")
+            #expect(ChatToolRowView.label(for: row(error)) == "Could not read page")
+            #expect(
+                ChatToolRowView.label(for: row(#"{"status":"cancelled"}"#))
+                    == "Stopped reading page")
+        }
+    }
+
     @Test("other tools show name(args)")
     func otherTools() {
         let row = ChatToolRow(
