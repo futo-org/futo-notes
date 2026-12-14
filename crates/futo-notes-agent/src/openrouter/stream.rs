@@ -82,12 +82,21 @@ pub(crate) fn http_failure(status: u16, body: &str) -> Failure {
     failure(kind, Some(status), format!("HTTP {status}: {body}"))
 }
 
+/// An in-stream `error`: `code` is a number or a string ("429", or a word such as
+/// "rate_limit_exceeded" when `metadata.error_type` is absent).
 fn chunk_error_failure(error: &Value, raw: &str) -> Failure {
-    let status = error
-        .get("code")
-        .and_then(Value::as_u64)
+    let code = error.get("code");
+    let status = code
+        .and_then(|code| {
+            code.as_u64()
+                .or_else(|| code.as_str().and_then(|text| text.trim().parse().ok()))
+        })
         .and_then(|code| u16::try_from(code).ok());
-    failure(classify(status, error_type(error)), status, raw)
+    let kind_word = error_type(error).or_else(|| {
+        code.and_then(Value::as_str)
+            .filter(|text| text.parse::<u64>().is_err())
+    });
+    failure(classify(status, kind_word), status, raw)
 }
 
 #[derive(Default)]
@@ -184,11 +193,15 @@ impl Decoder {
         if let Some(error) = chunk.get("error").filter(|error| !error.is_null()) {
             return Err(chunk_error_failure(error, &data));
         }
-        self.chunk(&chunk, on_delta);
-        Ok(())
+        self.chunk(&chunk, on_delta)
+            .map_err(|detail| failure(FailureKind::Protocol, None, format!("{detail}: {data}")))
     }
 
-    fn chunk(&mut self, chunk: &Value, on_delta: &mut (dyn FnMut(StreamDelta) + Send)) {
+    fn chunk(
+        &mut self,
+        chunk: &Value,
+        on_delta: &mut (dyn FnMut(StreamDelta) + Send),
+    ) -> Result<(), String> {
         if self.model.is_none() {
             self.model = chunk
                 .get("model")
@@ -200,13 +213,13 @@ impl Decoder {
             self.usage = Some(usage.clone());
         }
         let Some(choice) = chunk.pointer("/choices/0") else {
-            return;
+            return Ok(());
         };
         if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
             self.finish_reason = Some(reason.to_owned());
         }
         let Some(delta) = choice.get("delta") else {
-            return;
+            return Ok(());
         };
         if let Some(text) = non_empty(delta.get("content")) {
             self.content.push_str(text);
@@ -223,9 +236,10 @@ impl Decoder {
         }
         if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
             for call in calls {
-                self.merge_call(call);
+                self.merge_call(call)?;
             }
         }
+        Ok(())
     }
 
     fn merge_detail(&mut self, detail: &Value, on_delta: &mut (dyn FnMut(StreamDelta) + Send)) {
@@ -268,18 +282,29 @@ impl Decoder {
         }
     }
 
-    fn merge_call(&mut self, call: &Value) {
-        let index = call.get("index").and_then(Value::as_u64).unwrap_or(0);
+    /// One tool-call fragment, joined to the call its `index` names. A fragment with no
+    /// index, or naming a different id or function than its call already has, would mix
+    /// two calls' arguments: the stream is refused instead.
+    fn merge_call(&mut self, call: &Value) -> Result<(), String> {
+        let index = call
+            .get("index")
+            .and_then(Value::as_u64)
+            .ok_or("a tool call fragment has no index")?;
         let held = self.calls.entry(index).or_default();
-        if held.id.is_empty() {
-            if let Some(id) = non_empty(call.get("id")) {
-                id.clone_into(&mut held.id);
-            }
-        }
         let function = call.get("function");
-        if held.name.is_empty() {
-            if let Some(name) = non_empty(function.and_then(|function| function.get("name"))) {
-                name.clone_into(&mut held.name);
+        let name = non_empty(function.and_then(|function| function.get("name")));
+        for (field, given, held) in [
+            ("id", non_empty(call.get("id")), &mut held.id),
+            ("name", name, &mut held.name),
+        ] {
+            match given {
+                Some(given) if held.is_empty() => given.clone_into(held),
+                Some(given) if given != held => {
+                    return Err(format!(
+                        "tool call {index} has two {field}s, {held} and {given}"
+                    ))
+                }
+                _ => {}
             }
         }
         if let Some(fragment) = function
@@ -288,6 +313,7 @@ impl Decoder {
         {
             held.arguments.push_str(fragment);
         }
+        Ok(())
     }
 
     fn into_turn(self, requested_model: &str, elapsed: Duration) -> ModelTurn {
@@ -438,12 +464,33 @@ pub(crate) async fn run(
         }
     }
     decoder.finish_input(on_delta).map_err(TurnError::Failed)?;
-    if !decoder.done && decoder.finish_reason.is_none() {
-        return Err(TurnError::Failed(failure(
-            FailureKind::Network,
-            None,
-            "stream ended before it finished",
-        )));
-    }
+    decoder.check_end().map_err(TurnError::Failed)?;
     Ok(decoder.into_turn(&requested_model, started.elapsed()))
 }
+
+impl Decoder {
+    /// A stream that stopped short, or that the provider ended with `finish_reason:
+    /// "error"` (with or without an error object), is a failure: neither its text nor its
+    /// tool calls are kept.
+    fn check_end(&self) -> Result<(), Failure> {
+        if self.finish_reason.as_deref() == Some("error") {
+            return Err(failure(
+                FailureKind::Provider,
+                None,
+                "the provider ended the reply with finish_reason \"error\"",
+            ));
+        }
+        if !self.done && self.finish_reason.is_none() {
+            return Err(failure(
+                FailureKind::Network,
+                None,
+                "stream ended before it finished",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "stream_tests.rs"]
+mod tests;
