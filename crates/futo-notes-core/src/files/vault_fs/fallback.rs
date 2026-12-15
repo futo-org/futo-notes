@@ -336,16 +336,82 @@ pub(super) fn clear(root: &Path) -> Result<(), String> {
     if super::is_link(&std::fs::symlink_metadata(root).map_err(|e| e.to_string())?) {
         return Err("vault root symlink rejected".into());
     }
-    for entry in std::fs::read_dir(root).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
-            std::fs::remove_dir_all(entry.path())
-        } else {
-            std::fs::remove_file(entry.path())
+    let mut failures = Vec::new();
+    clear_directory(root, root, "", &mut failures);
+    super::cleared(failures)
+}
+
+/// Removes every entry of `directory`, the vault folder `folder`, that it can.
+/// Returns whether it removed them all; what it kept is in `failures`.
+fn clear_directory(
+    root: &Path,
+    directory: &Path,
+    folder: &str,
+    failures: &mut Vec<String>,
+) -> bool {
+    let entries = match std::fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) => {
+            failures.push(context("list", folder, error));
+            return false;
         }
-        .map_err(|e| e.to_string())?;
+    };
+    let mut emptied = true;
+    for entry in entries {
+        // A failed listing is not trusted to move on: stop with what failed.
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                failures.push(context("list", folder, error));
+                return false;
+            }
+        };
+        let relative = super::entry_path(folder, &entry.file_name().to_string_lossy());
+        emptied &= clear_entry(root, &entry, &relative, failures);
     }
-    Ok(())
+    emptied
+}
+
+/// Removes `entry`, the vault path `relative`: a folder after everything in it,
+/// and not at all once it keeps an entry. Returns whether it is gone; what kept
+/// it is in `failures`.
+fn clear_entry(
+    root: &Path,
+    entry: &std::fs::DirEntry,
+    relative: &str,
+    failures: &mut Vec<String>,
+) -> bool {
+    let path = entry.path();
+    let writable = super::writable(root, "remove", &[relative]);
+    let removed = entry
+        .file_type()
+        .map_err(|error| context("remove", relative, error))
+        .and_then(|kind| {
+            if !kind.is_dir() {
+                writable?;
+                std::fs::remove_file(&path).map_err(|error| context("remove", relative, error))?;
+                return Ok(true);
+            }
+            // std's remove_dir_all is the hardened Windows removal (it never
+            // follows a link inside the folder), but it stops at its first
+            // failure: what it leaves is then removed entry by entry.
+            let whole = writable
+                .clone()
+                .and_then(|()| super::writable_tree(root, "remove", relative));
+            if whole.is_ok() && std::fs::remove_dir_all(&path).is_ok() {
+                return Ok(true);
+            }
+            if !clear_directory(root, &path, relative, failures) {
+                return Ok(false);
+            }
+            writable?;
+            std::fs::remove_dir(&path).map_err(|error| context("remove", relative, error))?;
+            Ok(true)
+        });
+    removed.unwrap_or_else(|error| {
+        failures.push(error);
+        false
+    })
 }
 
 pub(super) fn remove_local(root: &Path, relative: &str) -> Result<bool, String> {

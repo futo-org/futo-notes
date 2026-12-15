@@ -35,8 +35,9 @@ import com.futo.notes.finishReset
 
 /**
  * Full reset [settings.md]: close writer admission, join sync and discard its
- * stored credential, then drain old work before wiping the vault. Failures are
- * shown through [toast] as catalog paths.
+ * stored credential, then drain old work before wiping the vault. The app-icon
+ * failure is shown through [toast] as a catalog path; a failed reset returns
+ * what its dialog tells.
  */
 internal suspend fun fullReset(
     store: NotesStore,
@@ -44,21 +45,22 @@ internal suspend fun fullReset(
     license: LicenseModel,
     appIcons: AppIconController,
     toast: (String) -> Unit,
-) {
+): FullResetFailure? {
     store.suppressAutoPush = true
-    try {
+    return try {
         withContext(NonCancellable) {
             store.deleteAll { sync.disconnectForReset() }
             // The license is a preference, and Full reset wipes preferences
             // (docs/spec/license.md § Storage). Last, because it touches nothing
             // the step above needs — and silently, since the user is already
             // looking at the result of a reset. A throwing deleteAll skips it:
-            // nothing was wiped.
+            // the reset did not finish.
             license.clearForFullReset()
             try { appIcons.reset() } catch (_: Exception) { toast("settings.appIcon.resetFailed") }
         }
+        null
     } catch (e: Exception) {
-        toast("settings.danger.failed")
+        FullResetFailure.from(e)
     } finally {
         sync.finishReset()
         store.suppressAutoPush = false

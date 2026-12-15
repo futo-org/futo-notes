@@ -25,7 +25,7 @@ func performFullReset(
     // The license is a preference, and Full reset wipes preferences
     // (docs/spec/license.md § Storage). Last because it touches nothing the
     // two steps above depend on, and it cannot fail. A throwing resetStore
-    // skips it: the reset did not happen, so the preferences it wipes stay.
+    // skips it: the reset did not finish, so the preferences it wipes stay.
     clearLicense()
     // The saved chats, the OpenRouter key and any dictation audio are app data outside the
     // vault, so the vault reset does not reach them. A failure here (the Keychain refused)

@@ -123,7 +123,8 @@ SettingsScreen.kt _(Android)_, SettingsView.swift _(iOS)_
   sync shutdown and draining admitted mutations. Reset retires all live and
   retained draft owners, queued flushes, and stale projections; callbacks from
   retired editors cannot recreate wiped notes after admission resumes. Wipe
-  failures are visible. → `FullResetTests`, `TextFirstLeaveTests`,
+  failures are shown in an alert that stays up until closed (see
+  [all-platforms.md](all-platforms.md)). → `FullResetTests`, `TextFirstLeaveTests`,
   `EditorDraftOwnershipTest`, native `NotesStore`.
   iOS presents a `.confirmationDialog`; Android presents the shared
   `ConfirmDialog` (Material 3 `AlertDialog`). (Modal confirm verified on both

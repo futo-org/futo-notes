@@ -34,6 +34,25 @@ fn suppression_is_one_shot() {
     assert!(!suppression.consume("note.md"));
 }
 
+/// Issue #32: a full reset registers every note before it clears the vault. A
+/// note it could not remove is never echoed, so its entry must not swallow the
+/// next real change there; a removed note's entry still hides its echo.
+#[test]
+fn a_path_still_on_disk_after_a_failed_reset_is_no_longer_suppressed() {
+    let root = temp_vault("failed-reset");
+    std::fs::create_dir(root.join("Locked")).unwrap();
+    std::fs::write(root.join("Locked/kept.md"), "body").unwrap();
+    let suppression = WatcherSuppression::default();
+    suppression.register("Locked/kept.md");
+    suppression.register("gone.md");
+
+    suppression.forget_paths_still_on_disk(&root);
+
+    assert!(!suppression.consume("Locked/kept.md"));
+    assert!(suppression.consume("gone.md"));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn expired_suppression_is_not_consumed() {
     let suppression = WatcherSuppression::default();

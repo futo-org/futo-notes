@@ -4,7 +4,10 @@
 //! built on one runs on neither (the Linux CI runs as root).
 //!
 //! The refusal is decided before an operation runs: an armed operation never
-//! reaches the platform code and changes nothing on disk. Every operand is
+//! reaches the platform code and changes nothing on disk. `clear` decides it
+//! for each entry as it removes it, so an entry of a refused folder fails, a
+//! subfolder of one is still emptied, and every other entry is removed. Every
+//! operand is
 //! validated first, so a bad path reports its own error, not a denial. What a
 //! real read-only folder lets through stays allowed: folders that exist, and a
 //! no-replace move onto a name already there (the OS answers "exists" before it
@@ -12,7 +15,7 @@
 //! directory-syncing ones, and nothing touches the filesystem while no folder
 //! is refused. A folder is matched the way the platform resolves it (the same
 //! directory, so `LOCKED` is `locked` on a case-insensitive volume); the tree
-//! rules for recursive removal and `clear` compare spelled paths.
+//! rule for removing a folder whole compares spelled paths.
 //!
 //! Without the `test-support` feature (no shipped build has it) every entry
 //! point here is a pass-through.
@@ -61,17 +64,12 @@ pub(super) fn check_dir_creation(root: &Path, relative: &str) -> Result<(), Stri
     Ok(())
 }
 
-/// Fails a recursive removal under `relative` (`""` for the whole vault) when
-/// it would delete entries inside a refused folder.
+/// Fails a recursive removal under `relative` when it would delete entries
+/// inside a refused folder.
 #[cfg(any(test, feature = "test-support"))]
 pub(super) fn writable_tree(root: &Path, operation: &str, relative: &str) -> Result<(), String> {
     if refused_tree(&root.join(relative)) {
-        let (name, operands) = if relative.is_empty() {
-            (".", vec![])
-        } else {
-            (relative, vec![relative])
-        };
-        return Err(deny(root, operation, name, &operands));
+        return Err(deny(root, operation, relative, &[relative]));
     }
     Ok(())
 }

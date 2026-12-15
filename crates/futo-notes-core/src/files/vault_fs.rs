@@ -407,9 +407,33 @@ pub fn remove_dir(root: &Path, relative: &str, recursive: bool) -> Result<(), St
     }
     platform::remove_dir(root, relative, recursive)
 }
+/// Removes every entry in the vault root that it can, at any depth: an entry
+/// that cannot be removed stops none of the others, and the folders holding it
+/// stay. The first failure is reported after them all.
 pub fn clear(root: &Path) -> Result<(), String> {
-    writable_tree(root, "remove", "")?;
     platform::clear(root)
+}
+
+/// The vault path of `folder`'s entry `name`, for `clear`'s refusal check and
+/// its messages; `folder` is empty for the vault root.
+fn entry_path(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        return name.to_owned();
+    }
+    format!("{folder}/{name}")
+}
+
+/// `clear`'s answer once it has tried every entry: the first failure, and how
+/// many more entries it could not remove.
+fn cleared(failures: Vec<String>) -> Result<(), String> {
+    match failures.as_slice() {
+        [] => Ok(()),
+        [only] => Err(only.clone()),
+        [first, rest @ ..] => Err(format!(
+            "{first} (and {} more vault entries not removed)",
+            rest.len()
+        )),
+    }
 }
 
 pub fn remove_local(root: &Path, relative: &str) -> Result<bool, String> {

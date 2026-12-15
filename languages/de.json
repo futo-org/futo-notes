@@ -127,7 +127,30 @@
         "confirmation": "Alle Notizen und App-Daten endgültig löschen? Das kann nicht rückgängig gemacht werden.",
         "deleteEverything": "Alles löschen",
         "deleting": "Alle Notizen werden gelöscht…",
-        "failed": "Zurücksetzen fehlgeschlagen. Deine Notizen und Einstellungen wurden möglicherweise nicht vollständig entfernt."
+        "failed": "Zurücksetzen fehlgeschlagen. Deine Notizen und Einstellungen wurden möglicherweise nicht vollständig entfernt.",
+        "incomplete": {
+          "title": "Vollständiges Zurücksetzen nicht abgeschlossen",
+          "notesLeft": {
+            "plural": "count",
+            "variants": {
+              "=0": "Einige Dateien in deinem Notizordner konnten nicht gelöscht werden.",
+              "one": "{count} Notiz konnte nicht gelöscht werden. Sie ist noch in deinen Notizen.",
+              "other": "{count} Notizen konnten nicht gelöscht werden. Sie sind noch in deinen Notizen."
+            }
+          },
+          "desktop": {
+            "cause": "Eine andere App, etwa eine Sync- oder Backup-App, verwendet diese Dateien vielleicht, oder der Notizordner ist schreibgeschützt.",
+            "steps": "Schließe die andere App oder mache den Ordner beschreibbar und setze dann erneut vollständig zurück."
+          },
+          "ios": {
+            "cause": "Einige Dateien sind vielleicht gesperrt oder schreibgeschützt, etwa aus einer anderen App hineinkopierte.",
+            "steps": "Lösche sie in der Dateien-App aus dem Ordner FUTO Notes und setze dann erneut vollständig zurück."
+          },
+          "android": {
+            "cause": "FUTO Notes hat vielleicht keinen Zugriff mehr auf seinen Notizordner.",
+            "steps": "Wenn deine Notizen im Gerätespeicher liegen, prüfe in den Android-Einstellungen, ob „Zugriff auf alle Dateien“ für FUTO Notes aktiviert ist, und setze dann erneut vollständig zurück."
+          }
+        }
       },
       "debug": {
         "heading": "Debugging",

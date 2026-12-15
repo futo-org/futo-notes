@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use futo_notes_store::{
     BeforeWrite, BootstrapResult, FileChange, ListingSnapshot, LocalNoteStore, MutationResult,
-    NoteRename, NoteSortOrder, SearchHit, Snapshot, VaultFile,
+    NoteRename, NoteSortOrder, ResetError, SearchHit, Snapshot, VaultFile,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
@@ -372,18 +372,53 @@ pub async fn local_notes_delete_folder(
     .await
 }
 
+/// Why a full reset failed, on the wire. `incomplete` carries the count the
+/// failure message shows; `reason` in either is only for the log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ResetFailure {
+    Failed {
+        reason: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Incomplete {
+        notes_left: Option<usize>,
+        reason: String,
+    },
+}
+
+impl From<String> for ResetFailure {
+    fn from(reason: String) -> Self {
+        Self::Failed { reason }
+    }
+}
+
 #[tauri::command]
-pub async fn local_notes_reset(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn local_notes_reset(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), ResetFailure> {
     let store = store(&app, &state)?;
     let editor = state.editor.clone();
+    let suppression = state.watcher.suppression();
     // In this order: the reset ends the attachment under its gate, discarding the
     // draft, so dropping the worker afterwards closes it without writing (M4).
-    blocking(move || {
-        store.reset()?;
-        editor.close_all();
-        Ok(())
+    let reset = blocking(move || {
+        let reset = store.reset();
+        if reset.is_err() {
+            suppression.forget_paths_still_on_disk(store.root());
+        } else {
+            editor.close_all();
+        }
+        Ok(reset)
     })
-    .await
+    .await?;
+    reset.map_err(|error| match error {
+        ResetError::Incomplete { notes_left, reason } => {
+            ResetFailure::Incomplete { notes_left, reason }
+        }
+        ResetError::Failed(reason) => ResetFailure::Failed { reason },
+    })
 }
 
 #[tauri::command]

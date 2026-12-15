@@ -34,3 +34,33 @@
   Danger-zone confirm clears the stored license with the vault. →
   `apps/android/app/src/main/java/com/futo/notes/ui/LicenseSettingsSection.kt`,
   `SettingsScreen.kt`, `license/LicenseModel.clearForFullReset`
+- A Full reset that cannot remove an entry in the vault folder, at any depth,
+  still removes every other entry it can; the folders holding what it could not
+  remove stay, and nothing is rolled back. → `LocalNoteStore::reset`,
+  `vault_fs::clear`
+- After a Full reset that failed partway, a message says it didn't finish
+  ("Full reset didn't finish"), counts the notes still in the vault ("3 notes
+  couldn't be deleted. They're still in your notes."; "Some files in your notes
+  folder couldn't be deleted." when only other files are left, or when a folder
+  left cannot be read so no count is exact), then the likely cause and, as its
+  own paragraph, what to do, ending "then run Full reset again". The cause is
+  per platform: _(desktop)_ another app using the files or a read-only notes
+  folder; _(iOS)_ locked or read-only files, deleted from the FUTO Notes folder
+  in the Files app; _(Android)_ lost access to the notes folder, with
+  "All files access" to check for Device storage. Rust counts the notes left
+  (`ResetError::Incomplete`). → `LocalNoteStore::reset`,
+  fullResetFailureMessage.ts, iOS `FullResetFailureAlert`, Android
+  `FullResetFailureDialog`
+- A Full reset that fails before removing anything shows the generic message
+  ("Full reset failed. Your notes and settings may not have been fully
+  removed.").
+- The message is a dialog with a Close button that stays up until closed:
+  _(native shells)_ an alert; _(desktop)_ the app's standard dialog over
+  Settings. → SettingsFailureDialog.svelte
+- _(native shells)_ Before that message, the note list and folders show the
+  notes that survived. → iOS `NotesStore.fullReset`, Android
+  `NotesStore.deleteAll`
+- _(desktop)_ Leaving that message, whichever way (its Close,
+  Escape or the backdrop), reloads the app, as a finished reset does, so tabs,
+  the open editor and the note list restart on what survived. →
+  SettingsScreen.svelte (`close`), app/resetAllNotes.ts `reloadAfterFullReset`

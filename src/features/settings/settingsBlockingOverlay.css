@@ -32,35 +32,3 @@
   /* Lock digit width so X/Y doesn't shimmy as the counter advances. */
   font-variant-numeric: tabular-nums;
 }
-
-.connect-sync-error {
-  font-size: 14px;
-  color: var(--color-danger);
-  text-align: center;
-  padding: 0 24px;
-  line-height: 1.4;
-}
-
-.connect-sync-cancel {
-  border: none;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: 14px;
-  font-weight: 500;
-  font-family: inherit;
-  padding: 10px 24px;
-  border-radius: 10px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* Pointer-only so a touch shell never leaves this stuck in its hover state. */
-@media (hover: hover) and (pointer: fine) {
-  .connect-sync-cancel:hover {
-    background: color-mix(in srgb, var(--color-surface) 90%, var(--color-text));
-  }
-}
-
-.connect-sync-cancel:active {
-  opacity: 0.7;
-}

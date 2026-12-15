@@ -218,7 +218,17 @@ class NotesStore(
             disconnectSync()
             localTreeChangeTail?.join()
             mutationGate.withLock {
-                withContext(Dispatchers.IO) { storageMigrationGate.runMigration { core.reset() } }
+                try {
+                    withContext(Dispatchers.IO) { storageMigrationGate.runMigration { core.reset() } }
+                } catch (e: Exception) {
+                    // An incomplete reset removed what it could: list what survived.
+                    // Not applySnapshot, which ignores a projection while resetting.
+                    val survivors = withContext(Dispatchers.IO) {
+                        storageMigrationGate.runMigration { core.scan() }
+                    }
+                    showSnapshot(survivors.notes, survivors.folders)
+                    throw e
+                }
                 notes = emptyList()
                 folders = emptyList()
             }
@@ -295,6 +305,10 @@ class NotesStore(
 
     private fun applySnapshot(metadata: List<NoteMetadata>, folderPaths: List<String>, epoch: Long) {
         if (resetting || epoch != vaultEpoch) return
+        showSnapshot(metadata, folderPaths)
+    }
+
+    private fun showSnapshot(metadata: List<NoteMetadata>, folderPaths: List<String>) {
         notes = metadata.map { it.toItem() }
         folders = folderPaths
     }

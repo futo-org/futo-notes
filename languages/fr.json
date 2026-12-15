@@ -127,7 +127,30 @@
         "confirmation": "Supprimer définitivement toutes les notes et les données de l’application ? Cette action est irréversible.",
         "deleteEverything": "Tout supprimer",
         "deleting": "Suppression de toutes les notes…",
-        "failed": "La réinitialisation complète a échoué. Vos notes et paramètres n’ont peut-être pas été entièrement supprimés."
+        "failed": "La réinitialisation complète a échoué. Vos notes et paramètres n’ont peut-être pas été entièrement supprimés.",
+        "incomplete": {
+          "title": "La réinitialisation complète n’est pas terminée",
+          "notesLeft": {
+            "plural": "count",
+            "variants": {
+              "=0": "Certains fichiers de votre dossier de notes n’ont pas pu être supprimés.",
+              "one": "{count} note n’a pas pu être supprimée. Elle est toujours dans vos notes.",
+              "other": "{count} notes n’ont pas pu être supprimées. Elles sont toujours dans vos notes."
+            }
+          },
+          "desktop": {
+            "cause": "Une autre app, comme une app de synchronisation ou de sauvegarde, utilise peut-être ces fichiers, ou le dossier de notes est peut-être en lecture seule.",
+            "steps": "Fermez l’autre app ou rendez le dossier modifiable, puis relancez la réinitialisation complète."
+          },
+          "ios": {
+            "cause": "Certains fichiers sont peut-être verrouillés ou en lecture seule, comme ceux copiés depuis une autre app.",
+            "steps": "Supprimez-les du dossier FUTO Notes dans l’app Fichiers, puis relancez la réinitialisation complète."
+          },
+          "android": {
+            "cause": "FUTO Notes a peut-être perdu l’accès à son dossier de notes.",
+            "steps": "Si vos notes sont dans le Stockage de l’appareil, vérifiez dans les paramètres Android que « Accès à tous les fichiers » est activé pour FUTO Notes, puis relancez la réinitialisation complète."
+          }
+        }
       },
       "debug": {
         "heading": "Débogage",

@@ -40,7 +40,7 @@
   import { installNotesShellTestHook } from './installNotesShellTestHook';
   import { registerNotesShellPuppet } from './registerNotesShellPuppet';
   import { registerNotesShellShortcuts } from './registerNotesShellShortcuts';
-  import { resetAllNotes } from './resetAllNotes';
+  import { reloadAfterFullReset, resetAllNotes } from './resetAllNotes';
   import { hashForNoteId, noteIdFromPath, parseNoteIdFromHash } from './router';
   import { startNativeShell } from './startNativeShell';
   import { SIDEBAR_COLLAPSED_KEY, startTabsPersistence } from './startTabsPersistence';
@@ -550,5 +550,6 @@
     syncReconnecting={sync.reconnecting}
     onsimulatesync={sync.handleSyncComplete}
     onreset={resetAllNotes}
+    onfailedresetdismiss={reloadAfterFullReset}
   />
 {/if}
