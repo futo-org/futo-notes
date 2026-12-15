@@ -22,7 +22,7 @@ extension NotesStore {
             return .committed(())
         } catch {
             print("write failed for \(id): \(error)")
-            showTransient(LocalizedMessage("notes.save.failedPending"))
+            reportSaveFailure(error)
             return .failed
         }
     }

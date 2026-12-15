@@ -100,8 +100,6 @@
       "storage": {
         "notesFolder": "Notizordner",
         "storageLocation": "Speicherort",
-        "folder": "Ordner",
-        "sharedFolderDescription": "Freigegebener Ordner · in „Dateien“ sichtbar",
         "appFolderDescription": "App-Ordner · privat",
         "legacyInternalDescription": "Intern · privat (veraltet)",
         "unreachableCurrentWarning": "Dieser Ordner ist nicht mehr erreichbar. Wähle ihn erneut aus oder setze den Speicherort auf den Standard zurück.",
@@ -1157,46 +1155,87 @@
         "appStorage": "App-Speicher",
         "appStoragePrivacy": "Deine Notizen bleiben privat in FUTO Notes.",
         "appStorageUninstallWarning": "Android löscht deine Notizen, wenn du die App deinstallierst.",
-        "recommended": "EMPFOHLEN"
+        "recommended": "EMPFOHLEN",
+        "current": "AKTUELL",
+        "chooseFolder": "Ordner für deine Notizen wählen",
+        "changeFolder": "Ordner ändern"
+      },
+      "folderPicker": {
+        "title": "Ordner wählen",
+        "currentFolder": "Aktueller Ordner",
+        "storageSpaces": "Speicher",
+        "folders": "Ordner",
+        "noFolders": "Keine Ordner vorhanden",
+        "use": "„{folderName}“ verwenden",
+        "useThisFolder": "Diesen Ordner verwenden",
+        "useDefault": "Standardordner verwenden",
+        "openSpaceFirst": "Öffne zuerst einen Speicher.",
+        "isCurrent": "Das ist dein aktueller Ordner.",
+        "otherApps": "Gehört anderen Apps",
+        "unreadable": "Dieser Ordner kann nicht geöffnet werden",
+        "refusal": {
+          "volumeRoot": "Wähle einen Ordner in diesem Speicher, nicht den gesamten Speicher.",
+          "androidFolder": "Dieser Ordner gehört zu Android. Wähle einen anderen Ordner.",
+          "notWritable": "FUTO Notes kann in diesem Ordner keine Dateien speichern.",
+          "productionNotes": "Entwicklungs-Builds können den Notizordner der Produktionsversion nicht verwenden."
+        }
+      },
+      "missingFolder": {
+        "heading": "Notizordner nicht gefunden",
+        "tryAgain": "Erneut versuchen",
+        "android": {
+          "openFailed": "Der Notizordner konnte nicht geöffnet werden",
+          "body": "FUTO Notes findet deinen Notizordner unter {folderPath} nicht. Falls er sich auf einer SD-Karte befindet, setze die Karte wieder ein."
+        },
+        "ios": {
+          "body": "FUTO Notes findet seinen Notizordner {folderName} in der Dateien-App nicht. Falls du ihn gelöscht hast, stelle ihn aus „Zuletzt gelöscht“ wieder her und versuche es dann erneut.",
+          "startEmpty": "Mit einem leeren Ordner beginnen"
+        }
       },
       "android": {
         "permission": {
           "heading": "Zugriff auf deine Dateien erlauben",
           "explanation": "Damit deine Notizen in einem Ordner liegen, den du in der Dateien-App öffnen, sichern und mit anderen Apps synchronisieren kannst, benötigt FUTO Notes die Android-Berechtigung „Zugriff auf alle Dateien“.\n\nAktiviere auf dem nächsten Bildschirm „Zugriff zum Verwalten aller Dateien zulassen“.",
           "privacy": "FUTO Notes greift nur auf den eigenen Notizordner zu. Deine Notizen verlassen dein Gerät nie, es sei denn, du richtest die Synchronisierung ein.",
+          "regrantExplanation": "Deine Notizen liegen in {path}, aber FUTO Notes benötigt die Android-Berechtigung „Zugriff auf alle Dateien“, um sie zu öffnen.\n\nAktiviere auf dem nächsten Bildschirm „Zugriff zum Verwalten aller Dateien zulassen“.",
           "grantAccess": "Zugriff gewähren",
           "usePrivateStorage": "Stattdessen privaten App-Speicher verwenden",
           "denied": "FUTO Notes benötigt „Zugriff auf alle Dateien“, um einen freigegebenen Ordner zu verwenden.",
           "unsupported": "Gerätespeicher erfordert Android 11 oder neuer."
         },
-        "movingNotes": "Notizen werden verschoben…",
-        "openExistingHeading": "Die dort vorhandenen Notizen öffnen?",
-        "openExistingAction": "Diesen Ordner öffnen",
-        "adoption": {
-          "plural": "destinationNotes",
+        "copyingNotes": "Notizen werden kopiert…",
+        "openingNotes": "Notizen werden geöffnet…",
+        "switchHeading": "Zu „{folderName}“ wechseln?",
+        "switchKeepsNotes": "Deine aktuellen Notizen bleiben, wo sie sind.",
+        "copyKeepsSource": "Deine Notizen werden in den App-Speicher kopiert. Sie bleiben auch in „{folderName}“.",
+        "copyRemovesSource": "Deine Notizen werden nach „{folderName}“ kopiert und dann aus dem App-Speicher entfernt.",
+        "noteCount": {
+          "plural": "count",
           "variants": {
-            "=0": "Dieser Ordner enthält bereits Dateien, aber keine Notizen.\n\nFUTO Notes öffnet ihn. Anzahl der Notizen in deinem aktuellen Ordner: {currentNotes}. Diese Notizen werden weder verschoben noch gelöscht; sie bleiben in {currentPath}.",
-            "one": "Dieser Ordner enthält bereits {destinationNotes} Notiz.\n\nFUTO Notes öffnet ihn. Anzahl der Notizen in deinem aktuellen Ordner: {currentNotes}. Diese Notizen werden weder verschoben noch gelöscht; sie bleiben in {currentPath}.",
-            "other": "Dieser Ordner enthält bereits {destinationNotes} Notizen.\n\nFUTO Notes öffnet ihn. Anzahl der Notizen in deinem aktuellen Ordner: {currentNotes}. Diese Notizen werden weder verschoben noch gelöscht; sie bleiben in {currentPath}."
+            "one": "{count} Notiz",
+            "other": "{count} Notizen"
           }
         },
-        "adoptionWithLastChanged": {
-          "plural": "destinationNotes",
+        "folderCount": {
+          "plural": "count",
           "variants": {
-            "one": "Dieser Ordner enthält bereits {destinationNotes} Notiz. Zuletzt geändert: {lastChanged}.\n\nFUTO Notes öffnet ihn. Anzahl der Notizen in deinem aktuellen Ordner: {currentNotes}. Diese Notizen werden weder verschoben noch gelöscht; sie bleiben in {currentPath}.",
-            "other": "Dieser Ordner enthält bereits {destinationNotes} Notizen. Zuletzt geändert: {lastChanged}.\n\nFUTO Notes öffnet ihn. Anzahl der Notizen in deinem aktuellen Ordner: {currentNotes}. Diese Notizen werden weder verschoben noch gelöscht; sie bleiben in {currentPath}."
+            "one": "{count} Ordner",
+            "other": "{count} Ordner"
           }
         },
-        "saveInProgress": "Eine Notiz oder ein Bild wird noch gespeichert. Versuche erneut, den Speicher zu wechseln.",
-        "disconnectSyncFirst": "Trenne die Synchronisierung, bevor du zu einem Ordner wechselst, der bereits Notizen enthält.",
+        "folderContents": "{noteCount} · {folderCount}",
+        "lastChanged": "Zuletzt geändert: {lastChanged}",
+        "syncEnds": "Die Synchronisierung wird getrennt und ihr Passwort vergessen.",
+        "syncEndFailed": "Die Synchronisierung konnte nicht getrennt werden, daher wurde der Notizordner nicht geändert.",
         "folderUnavailable": "Dieser Notizordner kann nicht verwendet werden. Stelle sicher, dass nichts anderes diesen Pfad verwendet.",
+        "folderNested": "Du kannst keinen Ordner verwenden, der in deinem aktuellen Notizordner liegt oder ihn enthält.",
         "migrationFailed": "Der Notizordner konnte nicht verschoben werden. Die ursprünglichen Notizen sind unverändert.",
         "activationFailed": "Der Speicherwechsel konnte nicht aktiviert werden. Die ursprünglichen Notizen bleiben aktiv.",
         "recoveryFailed": "Der vorherige Speicherwechsel konnte nicht wiederhergestellt werden. Beide Notizordner wurden beibehalten.",
         "recoverySourceUnavailable": "Der vorherige Notizordner kann nicht geprüft werden. Verbinde seinen Speicher erneut und starte neu.",
         "recoverySaveFailed": "Der wiederhergestellte Notizordner konnte nicht gespeichert werden. Beide Notizordner wurden beibehalten.",
         "recoveryRecordFailed": "Der wiederhergestellte Speicherzustand konnte nicht festgehalten werden. Beide Notizordner wurden beibehalten.",
-        "adoptionSaveFailed": "Deine Notizen konnten nicht zuerst gespeichert werden, daher wurde der Notizordner nicht geändert.",
+        "discardUnsavedEdit": "Diese ungespeicherte Änderung geht verloren.",
         "adoptionRecordFailed": "Der vorherige Wechsel konnte nicht abgeschlossen werden, daher wurde der Notizordner nicht geändert.",
         "adoptionPreferenceFailed": "Dieser Ordner konnte nicht als Speicherort für Notizen gespeichert werden, daher wurde er nicht geändert."
       }

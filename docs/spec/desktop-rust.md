@@ -94,11 +94,13 @@ compatibility requirements and must not be reintroduced.
   and images alike. →
   `vault_fs::contract_tests::*::a_temp_file_taken_before_install_is_written_again`
 - A crash mid-save can leave its hidden `.sf-wtmp-*` temp in the vault. Opening
-  the vault, under the vault guard, deletes those older than 10 minutes in every
-  folder; a younger one may belong to a save in another process. Rename hops
-  (`.sf-hop-*`, and the older `.sf-tmp-*`) hold the only copy of a note and are
-  never swept. →
+  the vault, under the vault guard, deletes those older than 10 minutes at the
+  root and in non-dot note folders. A younger one may belong to a save in
+  another process. Rename hops (`.sf-hop-*` and the older `.sf-tmp-*`) hold the
+  only copy of a note and are never swept. →
   `files::parked_backup::tests::recover_sweeps_the_temp_a_crash_left_behind`
+- Bootstrap also sweeps parked writes in folders returned by rename recovery
+  before the first note scan. → `LocalNoteStore::prepare_bootstrap`
 - A watcher echo consumes one suppression entry. A later external edit inside
   the expiry window is therefore still delivered.
 - After a Full reset that failed partway, every suppression entry whose path is

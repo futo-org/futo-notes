@@ -1,6 +1,5 @@
 package com.futo.notes
 
-import com.futo.notes.storage.StorageMode
 import com.futo.notes.storage.StorageSwitchPlan
 
 internal data class VaultSurfaceState(
@@ -17,8 +16,13 @@ internal fun vaultSurfaceState(
     showMovingOverlay = hasStore && storageSwitching && !needsRegrant,
 )
 
-/** A storage switch waiting on the user's confirmation to open an existing folder. */
-internal data class PendingStorageAdoption(
-    val mode: StorageMode,
-    val plan: StorageSwitchPlan.OpenExisting,
+/** A storage switch waiting on the user's confirmation: a copy into an empty
+ *  or matching destination ([StorageSwitchPlan.Migrate]) or opening a folder as it is
+ *  ([StorageSwitchPlan.OpenExisting]). [endsSync]: a self-hosted password
+ *  is saved, which opening the folder forgets. */
+internal data class PendingStorageSwitch(
+    val choice: StorageFolderChoice,
+    val plan: StorageSwitchPlan,
+    val endsSync: Boolean,
+    val requiresExistingFolder: Boolean,
 )

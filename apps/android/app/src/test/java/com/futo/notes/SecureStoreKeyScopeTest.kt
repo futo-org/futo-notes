@@ -73,4 +73,25 @@ class SecureStoreKeyScopeTest {
             SecureStore.hostedKey(Prefs.VAULT_KEY_CT, "https://notes.futo.cloud", root),
         )
     }
+
+    @Test
+    fun `a folder's hosted secrets are found under every server and the legacy scope, and no other folder's`() {
+        val root = "/storage/emulated/0/Documents/Notes"
+        val other = "/storage/emulated/0/Documents/Notes2"
+        val nested = "/x/storage/emulated/0/Documents/Notes"
+        val mine = listOf(
+            SecureStore.hostedKey(Prefs.VAULT_KEY_CT, "https://notes.futo.cloud", root),
+            SecureStore.hostedKey(Prefs.VAULT_KEY_IV, "https://notes.futo.cloud", root),
+            SecureStore.hostedKey(Prefs.SESSION_TOKEN_CT, "http://127.0.0.1:3425", root),
+            SecureStore.scopedKey(Prefs.VAULT_KEY_CT, root),
+        )
+        val notMine = listOf(
+            SecureStore.hostedKey(Prefs.VAULT_KEY_CT, "https://notes.futo.cloud", other),
+            SecureStore.hostedKey(Prefs.VAULT_KEY_CT, "https://notes.futo.cloud", nested),
+            SecureStore.scopedKey(Prefs.VAULT_KEY_CT, other),
+            Prefs.SYNC_PASSWORD_CT,
+            Prefs.STORAGE_MODE,
+        )
+        assertEquals(mine.toSet(), SecureStore.hostedKeysFor(mine + notMine, root).toSet())
+    }
 }

@@ -1,8 +1,12 @@
 package com.futo.notes
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import uniffi.futo_notes_ffi.NoteMutation
+import uniffi.futo_notes_ffi.NoteException
 
 /** Write one note and consume the complete committed mutation. */
 suspend fun NotesStore.write(id: String, content: String, ownerToken: Long? = null): NoteMutationOutcome<Unit> =
@@ -63,20 +67,41 @@ suspend fun NotesStore.delete(id: String, ownerToken: Long? = null): NoteMutatio
     }
 }
 
-suspend fun NotesStore.rename(oldId: String, newId: String, ownerToken: Long? = null): NoteMutationOutcome<CommittedNote> {
-    if (ownerToken != null && !editorDraftOwnership.owns(ownerToken)) return NoteMutationOutcome.Failed
+suspend fun NotesStore.rename(oldId: String, newId: String, ownerToken: Long? = null): NoteMutationOutcome<CommittedNote> =
+    commitNoteRename(oldId, ownerToken) { apply ->
+        runMutationTransaction { apply(withCore { core.rename(oldId, newId) }) }
+    }
+
+internal suspend fun NotesStore.renameForVaultHandoff(
+    oldId: String,
+    newId: String,
+    ownerToken: Long,
+): NoteMutationOutcome<CommittedNote> {
+    check(isVaultMigrationStarted) { "Vault handoff rename requires the migration gate" }
+    return commitNoteRename(oldId, ownerToken) { apply ->
+        storageMigrationGate.runMigration {
+            apply(withContext(Dispatchers.IO) { core.rename(oldId, newId) })
+        }
+    }
+}
+
+private suspend fun NotesStore.commitNoteRename(
+    oldId: String,
+    ownerToken: Long?,
+    rename: suspend ((NoteMutation) -> NoteMutationOutcome<CommittedNote>) -> NoteMutationOutcome<CommittedNote>,
+): NoteMutationOutcome<CommittedNote> {
+    if (!storageMigrationGate.canSaveEditorDraft() || ownerToken != null && !editorDraftOwnership.owns(ownerToken)) return NoteMutationOutcome.Failed
     currentCoroutineContext().ensureActive()
     return try {
-        runMutationTransaction {
-            val mutation = withCore { core.rename(oldId, newId) }
-            val finalId = mutation.finalId ?: oldId
+        rename { mutation ->
             applyMutation(mutation)
             signalLocalChange()
-            NoteMutationOutcome.Committed(CommittedNote(finalId, mutation.finalBody))
+            NoteMutationOutcome.Committed(CommittedNote(mutation.finalId ?: oldId, mutation.finalBody))
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        if (e is NoteException.VaultRootMissing) markRootMissing()
         android.util.Log.e("NotesStore", "rename failed", e)
         NoteMutationOutcome.Failed
     }

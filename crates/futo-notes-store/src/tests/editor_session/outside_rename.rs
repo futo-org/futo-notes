@@ -40,7 +40,12 @@ fn draft(store: &LocalNoteStore) -> StoreEditorSession<'_> {
 }
 
 fn conflict_copies(store: &LocalNoteStore) -> Vec<String> {
-    let ids = store.snapshot().notes.into_iter().map(|note| note.id);
+    let ids = store
+        .snapshot()
+        .unwrap()
+        .notes
+        .into_iter()
+        .map(|note| note.id);
     ids.filter(|id| id.contains("conflict")).collect()
 }
 

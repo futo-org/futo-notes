@@ -41,6 +41,11 @@ struct FutoNotesApp: App {
     var body: some Scene {
         WindowGroup {
             RootShell()
+                // Over the shell and any open editor, not instead of them: the
+                // open editor keeps its unsaved edit for Try again.
+                .overlay {
+                    if store.rootMissing { MissingNotesFolderView() }
+                }
                 .environmentObject(store)
                 .environmentObject(navigation)
                 .environmentObject(sync)
@@ -127,6 +132,19 @@ struct FutoNotesApp: App {
                     // the live loop, which debounces and pushes to peers (no-op
                     // when not connected). Mirrors Android's MainActivity wiring.
                     store.onLocalChange = { sync.noteChanged() }
+                    // The store's folder state controls when sync can run.
+                    store.onRootMissingChanged = { [launchConfiguration] missing in
+                        if missing {
+                            sync.haltForMissingNotesFolder()
+                            return
+                        }
+                        sync.finishMissingNotesFolderRecovery()
+                        if launchConfiguration.restoresSyncSession {
+                            Task { await sync.restoreSession(notesRoot: store.notesRoot.path) }
+                        }
+                    }
+                    if store.rootMissing { sync.haltForMissingNotesFolder() }
+                    store.beforeReopeningNotesFolder = { await sync.waitUntilHalted() }
                     // The license module names a catalog entry; the app decides
                     // where a message appears. The transient banner is already
                     // mounted on both the note list and Settings, so a link

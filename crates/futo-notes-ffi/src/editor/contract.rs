@@ -225,6 +225,11 @@ pub enum EditorSessionError {
     Checkpoint { error: String },
     #[error("editor attachment was deleted")]
     SessionDeleted,
+    /// The notes folder is gone (deleted, its SD card out), so the note could
+    /// not be opened or saved; the edit stays in the session. The shell shows
+    /// its missing-folder screen.
+    #[error("{}", store::VAULT_ROOT_MISSING)]
+    VaultRootMissing,
 }
 
 impl std::fmt::Debug for EditorSessionError {
@@ -258,6 +263,9 @@ impl From<store::EditorStoreError> for EditorSessionError {
         use store::EditorStoreError as E;
         match value {
             E::Editor(error) => error.into(),
+            E::Open(error) | E::Checkpoint(error) if error == store::VAULT_ROOT_MISSING => {
+                Self::VaultRootMissing
+            }
             E::Open(error) => Self::Open { error },
             E::SessionAlreadyOpen => Self::SessionAlreadyOpen,
             E::Checkpoint(error) => Self::Checkpoint { error },

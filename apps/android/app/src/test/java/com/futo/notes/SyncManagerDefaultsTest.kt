@@ -86,4 +86,22 @@ class SyncManagerDefaultsTest {
         assertEquals("auth: HTTP 401: invalid session", manager.lastErrorDiagnostic)
         assertEquals("sync.status.error", manager.statusMessage.path)
     }
+
+    /** The Sync screen opens on "Use my own server" for a self-hosted device. Without this a
+     *  self-hosted device that connected after the screen opened (or relaunched) showed
+     *  "Log in with FUTO" and hid its connection status behind a closed disclosure. */
+    @Test
+    fun aSelfHostedDeviceIsRecognisedFromItsSessionOrItsPassword() {
+        fun uses(
+            connected: Boolean = false,
+            mode: SyncManager.SessionMode? = null,
+            hasStoredPassword: Boolean = false,
+        ) = SyncManager.usesSelfHostedServer(connected, mode, hasStoredPassword)
+
+        assertTrue(uses(connected = true, mode = SyncManager.SessionMode.SELF_HOSTED))
+        assertTrue("a relaunch that has not reconnected yet", uses(hasStoredPassword = true))
+
+        assertFalse("a device that never connected opens on the login prompt", uses())
+        assertFalse(uses(connected = true, mode = SyncManager.SessionMode.HOSTED))
+    }
 }

@@ -125,7 +125,7 @@ export interface LocalNoteStore {
   /** `reportJson` with this vault's paths and names, home and username replaced
    * by placeholders (the Rust crash-report scrubber). `null` means skip the
    * report: there is no unscrubbed fallback. Walks the vault. */
-  scrubCrashReport(reportJson: string): Promise<string | null>;
+  scrubCrashReport(filename: string, reportJson: string): Promise<string | null>;
 }
 
 let localNotes: LocalNoteStore | null = null;

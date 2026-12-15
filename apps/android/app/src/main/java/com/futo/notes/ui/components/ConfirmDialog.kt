@@ -28,6 +28,19 @@ fun ConfirmDialog(
     onConfirm: suspend () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = true,
+) = ConfirmDialog(title, confirmLabelKey, onConfirm, onDismiss, destructive) {
+    Text(body, style = FutoType.body, color = FutoTheme.colors.textSecondary)
+}
+
+/** The same dialog with a body of its own, for one that shows more than a sentence. */
+@Composable
+fun ConfirmDialog(
+    title: String,
+    confirmLabelKey: String,
+    onConfirm: suspend () -> Unit,
+    onDismiss: () -> Unit,
+    destructive: Boolean = true,
+    body: @Composable () -> Unit,
 ) {
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
@@ -47,9 +60,9 @@ fun ConfirmDialog(
         onDismissRequest = onDismiss,
         containerColor = c.surface,
         title = { Text(title, style = FutoType.title, color = c.textPrimary) },
-        text = { Text(body, style = FutoType.body, color = c.textSecondary) },
+        text = body,
         confirmButton = {
-            TextButton(onClick = { lifecycleScope.launch { onConfirm() } }) { Text(localization.localizedText(confirmLabelKey), color = if (destructive) c.danger else c.accent) }
+            TextButton(onClick = { lifecycleScope.launch { onConfirm() } }) { Text(localization.localizedText(confirmLabelKey), color = if (destructive) c.danger else c.textAccent) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {

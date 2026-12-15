@@ -26,7 +26,12 @@ export const STATE_FIELDS = [
   'onboarding',
   'movingNotes',
   'awaitingStorageConfirmation',
+  // The folder the missing-folder screen names (found gone at launch, or by a
+  // store call while the app runs), else null.
+  'missingFolder',
   'shellVisible',
+  // Whether the app-wide self-hosted sync password is stored.
+  'syncPasswordSaved',
   // The License row's state: LOADING until the stored pair has been read off
   // IO, then UNLICENSED / LICENSED / EXPIRED as Rust judged it.
   'license',

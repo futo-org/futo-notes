@@ -57,7 +57,11 @@ enum VaultImages {
         let ext = futoImageExtensions.contains(lowered) ? lowered : "jpg"
         return await Task.detached(priority: .userInitiated) { () -> String? in
             let fm = FileManager.default
-            try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+            // Never made here: a notes folder deleted while a picker was open stays gone,
+            // so the missing-folder screen is not answered by a folder holding one image.
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue
+            else { return nil }
             let formatter = DateFormatter()
             formatter.dateFormat = "yyyyMMdd-HHmmss"
             let base = "image-\(formatter.string(from: Date()))"

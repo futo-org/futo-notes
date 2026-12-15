@@ -70,8 +70,10 @@
   vacated; deleting a moved note ends its intent, so a later note at that name
   is a new note too. A
   crash mid-move is finished (or undone, if the move was not yet recorded) by
-  the next store bootstrap, which also replays its backlink rewrite; a
-  newcomer at either name is never overwritten. Intents belong to the
+  the next store bootstrap, including after Android relaunches on **Try again**.
+  Bootstrap installs backups found in the initial sweep before rename recovery.
+  Rename recovery restores parked notes in the moved folder before replaying
+  the backlink rewrite and preserves newcomers at either name. Intents belong to the
   checkpoint's collection: disconnect (demote) or a different collection drops
   them. Without a live checkpoint the journal keeps nothing. An older binary
   ignores the journal, so downgrading with a pending intent loses that one

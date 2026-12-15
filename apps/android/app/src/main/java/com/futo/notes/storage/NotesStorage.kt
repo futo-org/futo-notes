@@ -1,9 +1,11 @@
 package com.futo.notes.storage
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Environment
 import com.futo.notes.BuildConfig
+import com.futo.notes.Prefs
 import java.io.File
 
 /** Where the note vault lives on disk. Mirrors Obsidian's two storage modes. */
@@ -14,8 +16,9 @@ enum class StorageRootState { PRESENT, ABSENT, UNAVAILABLE }
 /**
  * The single source of truth for the vault location + how to move it.
  *
- *  - DEVICE   — a folder in shared storage (`Documents/FUTO Notes`) the user can
- *               open from the Files app, back up, and sync with other apps.
+ *  - DEVICE   — a folder in shared storage the user can open from the Files
+ *               app, back up, and sync with other apps: the one they chose
+ *               ([Prefs.DEVICE_FOLDER]), else `Documents/FUTO Notes`.
  *               Needs the "All files access" (`MANAGE_EXTERNAL_STORAGE`) special
  *               permission (Android 11+).
  *  - APP      — the app-specific external dir
@@ -119,17 +122,61 @@ object NotesStorage {
         File(context.getExternalFilesDir(null) ?: context.filesDir, VAULT_DIR)
 
     @Suppress("DEPRECATION")
-    fun deviceRoot(isDevBuild: Boolean): File =
+    fun defaultDeviceRoot(isDevBuild: Boolean): File =
         File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
             deviceFolderName(isDevBuild),
         )
 
+    /** The folder the user chose for Device storage, or null for the default. A dev
+     *  build never reads back a production folder, however it was saved (M3). */
+    fun chosenDeviceFolder(prefs: SharedPreferences): File? =
+        prefs.getString(Prefs.DEVICE_FOLDER, null)?.let(::File)?.takeUnless(::isProductionFolderForDevBuild)
+
+    /**
+     * A dev build next to, inside, or above the production notes folder (M3).
+     * The picker refuses these with a reason; every switch also checks here, so
+     * no other entry point (a test hook, a stale preference) can reach one.
+     */
+    fun isProductionFolderForDevBuild(folder: File): Boolean =
+        isDevBuild && touchesFolder(folder, defaultDeviceRoot(isDevBuild = false))
+
+    /** Device storage's folder: the chosen one, else the default. */
+    fun deviceRoot(prefs: SharedPreferences, isDevBuild: Boolean): File =
+        chosenDeviceFolder(prefs) ?: defaultDeviceRoot(isDevBuild)
+
+    fun putDeviceFolder(editor: SharedPreferences.Editor, chosenFolder: File?) {
+        if (chosenFolder == null) editor.remove(Prefs.DEVICE_FOLDER)
+        else editor.putString(Prefs.DEVICE_FOLDER, chosenFolder.absolutePath)
+    }
+
+    fun commitStorageFolderChoice(
+        prefs: SharedPreferences, mode: StorageMode, chosenFolder: File?,
+    ): Boolean {
+        val previous = listOf(
+            Prefs.STORAGE_MODE, Prefs.DEVICE_FOLDER, Prefs.SYNC_PASSWORD_IV, Prefs.SYNC_PASSWORD_CT,
+        ).associateWith { prefs.getString(it, null) }
+        val saved = prefs.edit()
+            .putString(Prefs.STORAGE_MODE, mode.name)
+            .apply { if (mode == StorageMode.DEVICE) putDeviceFolder(this, chosenFolder) }
+            .remove(Prefs.SYNC_PASSWORD_IV)
+            .remove(Prefs.SYNC_PASSWORD_CT)
+            .commit()
+        if (saved) return true
+
+        // SharedPreferences.commit() updates the cache even when the disk write returns false.
+        prefs.edit().apply { previous.forEach { (key, value) -> putString(key, value) } }.commit()
+        return false
+    }
+
     fun rootFor(context: Context, mode: StorageMode, isDevBuild: Boolean): File = when (mode) {
         StorageMode.INTERNAL -> internalRoot(context)
         StorageMode.APP -> appRoot(context)
-        StorageMode.DEVICE -> deviceRoot(isDevBuild)
+        StorageMode.DEVICE -> deviceRoot(preferences(context), isDevBuild)
     }
+
+    private fun preferences(context: Context): SharedPreferences =
+        context.getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
 
     fun sourceStateForRecovery(
         context: Context,
@@ -154,7 +201,7 @@ object NotesStorage {
                 ) {
                     return StorageRootState.UNAVAILABLE
                 }
-                deviceRoot(isDevBuild)
+                deviceRoot(preferences(context), isDevBuild)
             }
         }
         if (root.exists()) return StorageRootState.PRESENT

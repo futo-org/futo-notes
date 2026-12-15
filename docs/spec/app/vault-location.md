@@ -14,37 +14,79 @@
   "On My iPhone → FUTO Notes" via `UIFileSharingEnabled` +
   `LSSupportsOpeningDocumentsInPlace`. Sync state / crash logs are dotfiles
   inside the vault, which the Files app hides. Applies to all installs (it only
-  reveals the existing folder — no migration). _(iOS)_
+  reveals the existing folder — no migration). Deleted from the Files app while
+  the app runs, it is found by the next thing the app does with it (a save, an
+  open, a return to the app) and a screen covers the app without closing it, so
+  the open editor keeps its unsaved edit: **Try again** rereads the folder once
+  it is restored from Recently Deleted and saves the edit, and **Start with an
+  empty folder** makes it again, empty, and saves the edit there. A launch makes
+  a gone folder again silently, since it cannot tell it from a first run.
+  → `NotesStore.rootMissing`, `MissingNotesFolderView` _(iOS)_
 - **Android:** storage is chosen on first run (Obsidian-style picker) and is
-  switchable later in Settings → Storage. On Android 11+ the picker offers two
+  switchable later in Settings → Storage. A launch with Device storage saved but
+  no All-files access (a revoked grant, or a reinstall, which restores the saved
+  mode from Android's backup but never the grant) names the folder and asks for
+  the grant again, or offers App storage instead; a grant turned on in Android's
+  Settings opens the notes on return to the app. On Android 11+ the picker offers two
   modes and Device storage is the pre-selected recommended default; on API < 30
   it offers only App storage because Device storage depends on All-files access:
-  - **Device storage** — `Documents/FUTO Notes` on shared storage: visible in
-    the stock Files app + survives uninstall. Needs the "All files access"
-    (`MANAGE_EXTERNAL_STORAGE`) permission, requested behind a rationale screen
-    shown before the system dialog. Android 11+ only.
+  - **Device storage** — a folder on shared storage that the user chooses with
+    the in-app folder picker (internal storage or an SD card), by default
+    `Documents/FUTO Notes`: visible in the stock Files app + survives uninstall.
+    The picker is the app's own because the notes engine works on real paths
+    under the All-files grant, and the system folder picker returns URIs.
+    A picked folder comes back to the storage screen on the Device option, whose
+    button then reads Use “<folder>”: only that press switches, and any
+    confirmation comes after it. The folder's change button works only while
+    Device storage is selected.
+    Needs the "All files access" (`MANAGE_EXTERNAL_STORAGE`) permission,
+    requested behind a rationale screen shown before the system dialog, and
+    before the picker opens. Android 11+ only. A chosen folder is opened in
+    place, like a desktop custom folder: its files are never renamed (no `.txt`
+    import), it is never recreated once gone, and Full reset removes only its
+    notes and the app's own files there. Browsing to the default path and pressing
+    **Use** also adopts that folder. **Use the default folder** selects the app-owned
+    folder, which is created when confirmed on first run and shows the missing-folder
+    screen if it disappears while the app runs. → `NotesStorage.deviceRoot`, `LocalNoteStore::adopted`
+    After Android finds the vault missing, the recovery screen stays open until
+    the user taps **Try again** or chooses another folder. For a usable returned
+    folder, **Try again** saves the editor's pending title and body before
+    relaunching. If saving fails, relaunch requires confirming **Discard edits**.
+    → `retryMissingNotesFolder.kt`
+    While a vault is open, Android re-reads it on return to the app and projects
+    what another app added, changed or deleted into the list
+    and the open editor, as a peer's sync change would be; it never removes a
+    folder another app emptied. An outside edit that keeps the file's modified
+    time is not seen until something else changes it. → `NotesStore.rescanForeground`,
+    `LocalNoteStore::refresh_disk_changes`
   - **App storage** — `Android/data/<pkg>/files/futo-notes`: no permission, but
     invisible to the stock Files app on Android 11+ and deleted on uninstall.
     Switching modes migrates the whole vault (including the `.futo` sync state)
     and relaunches. The switch blocks editor/store writes—including image-picker
-    and clipboard image files—and pauses live sync. It refuses to begin while a
-    vault write is active, because an image write completes with a later editor
-    insertion that must be accepted by the originating native session before the
-    storage gate opens; the user can retry after that save finishes. Once migration
-    is latched, accepted native input drains to a checkpoint and new input pauses.
+    and clipboard image files—and pauses live sync. It waits, behind the
+    blocking overlay, for a vault write in progress to finish, because an image
+    write completes with a later editor insertion that must be accepted by the
+    originating native session before the storage gate opens. A newly queued save
+    is rejected once migration is latched. Once migration is latched, accepted
+    native input drains to a checkpoint and new input pauses.
+
     > **Gap:** _(Android)_ The native migration gate drains accepted input and pauses
     > new input, but visible feedback that typing is paused has not been checked at runtime.
+
     That same synchronous latch makes an Activity `onStop` unable to abort live
     sync before the migration's graceful sync stop completes. Editor navigation
     checkpoints the latest session before leaving; Settings is reached only after
     that navigation commit. A dirty attachment retained by an unexpected editor
     disposal is additionally checkpointed under the migration gate before staging.
     Migration uses the native session checkpoint callbacks registered by the controller.
-    The engine stages the copy, verifies every relative path and file
-    digest, fsyncs copied files and directories, and fsyncs the
+    The engine copies vault files as-is, including any old `.crashlogs`.
+    A copy of an adopted folder records that legacy text import is complete,
+    so opening the copy in App storage leaves `.txt` files alone.
+    The engine verifies every relative path and digest, fsyncs the copy and the
     destination-parent chain after installation. Before each authority
     transition it records a fsynced, atomically replaced app-private journal.
-    `PREPARED` makes the old root authoritative after a crash.
+    `PREPARED` makes the old root authoritative after a crash and records
+    which copy can be resumed.
     `FINALIZING` is written before source cleanup. Its versioned journal records
     whether policy forbids removing the source (with backward-compatible V1
     decoding). The destination has already been fully verified at this point, so
@@ -67,11 +109,17 @@
     distinguishes a present or proven-absent source from storage that is
     unmounted, permission-denied, or otherwise uninspectable; an unavailable
     source never authorizes destination promotion. A failed copy/verification
-    keeps the old mode/root active and reports the failure.
-    Every retained native attachment must first checkpoint successfully; a skipped/missing/divergent flush aborts the switch
-    instead of relaunching with an older draft. A non-empty destination is
-    accepted only when its complete manifest already matches the source, so an
-    unrelated pre-existing vault is never overwritten or cleaned up. An
+    keeps the old mode/root active, preserves the prepared copy record for retry,
+    and reports the failure.
+    A copy requires pending title renames and dirty drafts to be saved. Opening
+    another folder after either save fails requires confirmation to discard the
+    unsaved edit. Clean editors need no write to allow the switch.
+    For an occupied destination,
+    the engine resumes a copy only when the durable journal records that switch
+    in progress and the full manifest matches, including any generated
+    text-import marker. Other occupied folders use the open flow. A chosen
+    destination must still exist before staging and at installation. App
+    storage and the default Device folder may be created. An
     existing empty source directory is a valid switch, but a missing or
     non-directory active root is a failure (never interpreted as an empty
     vault). The move is transparent to sync because the object map is keyed by
@@ -92,6 +140,6 @@
 > access is an API-30 mechanism) — they only get App storage, so their vault is
 > not visible in a file manager. _(Android)_
 
-> **Gap:** The vault folder is fixed per mode and not a user-pickable arbitrary
-> directory on mobile (desktop allows a custom folder); iOS has no iCloud Drive
-> vault option. Both are possible follow-ups. _(iOS / Android)_
+> **Gap:** _(iOS)_ The vault folder is fixed and not a user-pickable arbitrary
+> directory (desktop and Android allow a custom folder), and there is no iCloud
+> Drive vault option. Both are possible follow-ups.

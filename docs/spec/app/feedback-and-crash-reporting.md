@@ -27,14 +27,9 @@
     timers) are logged, not reported: a vault folder gone missing (its banner
     says so) and a failed save of the open note, which the editor retries and
     reports with its save-failed toast. → externalChangeFailure.ts _(Tauri)_
-- A Rust panic writes a `rust_panic` report in the same schema to
-  `.crashlogs` on every client, including one UniFFI recovers into a thrown
-  error on mobile: the report says a panic happened, not that the app died. A
-  panic location that fires again in the same process is reported once, and a
-  missing vault is never recreated for its `.crashlogs`. Mobile reports carry
-  the launch's session id. → `crates/futo-notes-core/src/panic_reporter.rs`,
-  `install_rust_panic_reporter` (FFI), `CrashReporter.install` _(iOS)_,
-  `CrashReporter.installRustPanicHook` before store access or sync restoration _(Android)_
+- A Rust panic queues a `rust_panic` report, including a panic UniFFI recovers
+  into a thrown error. A location is reported once per process. Mobile reports
+  carry the session id. → `install_rust_panic_reporter` (FFI)
   - Limit: a panic that fires and is recovered is reported next launch just
     as one that ended the process. A panic that then ends the process files
     two reports, linked by session id and never merged: the panic report plus
@@ -81,23 +76,33 @@
   frames as `<image> <offset>`, each image's UUID, and any `__crash_info`
   message such as a `try!`/`fatalError` text, symbolicated against the
   per-tag `FUTO-Notes-<version>-dSYMs.zip` release package) persists a
-  desktop-schema JSON report to `<vault>/.crashlogs/` on the way down; the
-  next launch scans the folder in the background (never gating render) and shows the same dialog,
-  honoring the Settings toggle and Always-send; Send POSTs to the crash
-  collector (`/api/crashes` batch, `/api/crash` fallback; dev builds target
-  the local collector) and deletes the files. Verified end-to-end on
-  emulator + simulator 2026-06-09 (test crash → relaunch dialog → collector
-  received the POST → files cleared). → CrashReporter.kt +
-  CrashReportDialog.kt _(Android)_, CrashReporter.swift _(iOS)_
-- A crash report has user data replaced with placeholders when the pending
-  reports are read at the next launch, so "View report" shows exactly what Send
-  posts. One Rust rule serves every client; the shells call it, never reimplement
-  it, and skip a report it cannot parse rather than send it unscrubbed.
+  desktop-schema JSON report. iOS and desktop queue reports in
+  `<vault>/.crashlogs`. Android writes JVM, Rust, and process-exit reports to
+  a private pending directory for the source vault under `noBackupFilesDir`.
+  At launch and before a copy or switch leaves a readable vault, Android
+  scrubs that vault's reports and promotes them into one private delivery queue.
+  On a copy or switch, Android discards outgoing reports it could not scrub,
+  including when the vault is unavailable or the delivery queue is busy. It
+  also discards stale raw reports at a copy destination or before recreating a
+  folder. A launch into the same vault can retry pending reports.
+  Send and discard use only the stable delivery files and serialize with promotion.
+  A recovery choice that changes the root after crash capture
+  starts relaunches the process. Old vault-local `.crashlogs` remains ordinary
+  folder content and is never a source of reports for Android.
+  The next launch scans in the background. Upload recognizes the writers'
+  filenames: Android uses `crash-<ms>.json` or `crash-<ms>-exit-<pid>.json`,
+  Rust uses `crash-<ms>-rust-panic-<number>.json`, and iOS and desktop use a
+  session prefix and a signal, exception, or error hash. Send honors the
+  Settings toggles, posts to `/api/crashes` with `/api/crash` fallback, and
+  deletes sent files. → CrashReporter.kt _(Android)_, CrashReporter.swift _(iOS)_
+- A crash report has user data replaced with placeholders before it is offered
+  for upload, so "View report" shows exactly what Send posts. Every client uses
+  the shared Rust scrubber and skips reports the scrubber cannot parse.
   → `crates/futo-notes-core/src/crash_report_scrub/`,
   `LocalNoteStore::scrub_crash_report`, `local_notes_scrub_crash_report` _(Tauri)_,
   `loadPendingReports` in crashReporter.ts _(desktop)_,
   `CrashReporter.loadReports` in CrashReporter.swift _(iOS)_,
-  `CrashReporter.loadPendingReports` in CrashReporter.kt, guarded by CrashReporterTest _(Android)_,
+  `CrashReportQueue.promoteReports`, guarded by CrashReportQueueTest _(Android)_,
   `NoteStore.scrubCrashReport` _(native shells)_
   - A path under the vault becomes `<vault>/<folder>/…/<note>.md`; a non-note file
     keeps its extension as `<file>.<ext>`. Both separators, a case-insensitive
@@ -125,8 +130,9 @@
     `error` alone). The stack carries more messages than the first: an Android
     `Caused by:` line, an iOS `try!`/`fatalError` text.
   - The "What were you doing?" text is sent as the user typed it.
-  - A report the scrubber skips, or cannot reach (the vault cannot be resolved),
-    is neither shown nor sent nor counted, and its file stays for a later launch.
+  - A report the scrubber skips, or cannot reach, is excluded from delivery.
+    On Android, the pending file stays only until the copy, switch, or
+    recreation rules above discard it or a later scrub succeeds.
     Send posts only the reports the dialog showed.
   - Limit: note content quoted inside an error message is not detectable, and
     bare-name replacement is best effort. A spelling of the vault through a link

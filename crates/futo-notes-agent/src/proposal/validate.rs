@@ -162,14 +162,17 @@ impl Checker<'_> {
     /// An existing note's real id and current text; a wikilink-style id is resolved. The id
     /// must match a listed note exactly: a case-insensitive disk would read "dup" as "Dup".
     fn existing(&mut self, id: &str) -> Result<(String, String), String> {
-        let all_ids = self.all_ids.get_or_insert_with(|| {
-            self.store
-                .snapshot()
-                .notes
-                .into_iter()
-                .map(|note| note.id)
-                .collect()
-        });
+        let all_ids = match &self.all_ids {
+            Some(ids) => ids,
+            None => self.all_ids.insert(
+                self.store
+                    .snapshot()?
+                    .notes
+                    .into_iter()
+                    .map(|note| note.id)
+                    .collect(),
+            ),
+        };
         if let Some(resolved) = resolve_wikilink(id, all_ids) {
             if let Ok(Some(current)) = self.store.read_existing(&resolved) {
                 return Ok((resolved, current));

@@ -1,60 +1,45 @@
 package com.futo.notes.storage
 
-internal sealed interface StorageAdoptionOutcome {
-    /** The preference now names the adopted folder; relaunch onto it. */
-    data object Restart : StorageAdoptionOutcome
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-    /** Nothing was re-pointed; stay on the current folder and say why. */
+internal sealed interface StorageAdoptionOutcome {
+    data object Restart : StorageAdoptionOutcome
+    data object ConfirmDraftDiscard : StorageAdoptionOutcome
+
     data class KeepCurrent(val failure: StorageAdoptionFailure) : StorageAdoptionOutcome
 }
 
-/**
- * Re-point the app at the notes already in a folder, in the one order that
- * cannot silently revert.
- *
- * Nothing is copied, merged, or deleted, so this is only ever reached after the
- * user has been shown both folders. Every step that can fail keeps the current
- * folder instead of relaunching, because a relaunch is what would hide the
- * failure: the shell rebuilds from the preference and looks like it worked.
- */
+internal data class StorageAdoptionSteps(
+    val flushDrafts: suspend () -> Boolean,
+    val drainSync: suspend () -> Boolean,
+    val validateDestination: (mayCreate: Boolean) -> StorageAdoptionFailure?,
+    val clearJournal: suspend () -> Boolean,
+    val commitPreference: () -> Boolean,
+    val endSync: suspend () -> Unit,
+)
+
 internal suspend fun adoptExistingVault(
-    mode: StorageMode,
-    isSyncConnected: suspend () -> Boolean,
-    flushDrafts: suspend () -> Boolean,
-    clearJournal: suspend () -> Boolean,
-    commitPreference: suspend (StorageMode) -> Boolean,
+    steps: StorageAdoptionSteps,
+    discardUnsavedEdit: Boolean = false,
 ): StorageAdoptionOutcome {
-    // Sync could have connected while the confirmation dialog was up, and
-    // opening a folder adopts whatever checkpoint that folder carries.
-    if (isSyncConnected()) {
-        return StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.SYNC_CONNECTED)
+    if (!discardUnsavedEdit && !steps.flushDrafts()) return StorageAdoptionOutcome.ConfirmDraftDiscard
+    if (!steps.drainSync()) {
+        return StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.SYNC_END_FAILED)
     }
-
-    if (!flushDrafts()) {
-        return StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.DRAFT_FLUSH_FAILED)
-    }
-
-    // Retire any migration record BEFORE re-pointing the preference. The journal
-    // outranks the preference at startup, and a completed Device migration
-    // deliberately leaves an ACTIVATED record on disk while its retained source
-    // awaits cleanup — so a surviving record would name the old destination as
-    // the verified root and silently revert this choice on the very next launch.
-    // Nothing is lost by clearing it: adopting a different folder is what makes
-    // that pending cleanup moot.
-    if (!clearJournal()) {
+    val initialFailure = withContext(Dispatchers.IO) { steps.validateDestination(true) }
+    if (initialFailure != null) return StorageAdoptionOutcome.KeepCurrent(initialFailure)
+    // The journal outranks the preference at startup, even after a completed Device migration.
+    if (!steps.clearJournal()) {
         return StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.JOURNAL_CLEAR_FAILED)
     }
-
-    // Unlike [activateStagedStorageMigration], the commit result is load-bearing
-    // here. There, a false commit still relaunches onto the new root because the
-    // ACTIVATED journal record survives and outranks the preference. This path
-    // just retired that record, so the preference is the only thing carrying the
-    // user's choice: restarting on a failed commit would relaunch on the OLD
-    // folder with nothing left to correct it — the exact silent revert this
-    // switch exists to stop.
-    if (!commitPreference(mode)) {
-        return StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.PREFERENCE_SAVE_FAILED)
+    val commitFailure = withContext(Dispatchers.IO) {
+        val failure = steps.validateDestination(false)
+        if (failure == null && !steps.commitPreference()) StorageAdoptionFailure.PREFERENCE_SAVE_FAILED
+        else failure
     }
+    if (commitFailure != null) return StorageAdoptionOutcome.KeepCurrent(commitFailure)
 
+    steps.endSync()
     return StorageAdoptionOutcome.Restart
 }

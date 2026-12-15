@@ -345,6 +345,7 @@ impl AgentSession {
             .inner
             .store
             .snapshot()
+            .ok()?
             .notes
             .into_iter()
             .map(|note| note.id)

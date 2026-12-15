@@ -31,8 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import com.futo.notes.ImagePicker
 import com.futo.notes.NoteMutationOutcome
 import com.futo.notes.NoteShare
@@ -44,7 +42,6 @@ import com.futo.notes.delete
 import com.futo.notes.launchEditorLeave
 import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.moveNote
-import com.futo.notes.rename
 import com.futo.notes.ui.EditorToolbar
 import com.futo.notes.ui.TitleFieldState
 import uniffi.futo_notes_ffi.ToolbarItemAction
@@ -52,8 +49,6 @@ import com.futo.notes.ui.affectsOpenNote
 import com.futo.notes.ui.collidesWithOtherNote
 import com.futo.notes.ui.components.ConfirmDialog
 import com.futo.notes.ui.components.FolderPickerSheet
-import com.futo.notes.ui.commitEditorTitleSnapshot
-import com.futo.notes.ui.editorTitleTarget
 import com.futo.notes.ui.titleWarningFor
 import com.futo.notes.ui.isPlaceholderTitle
 import com.futo.notes.ui.showCopiedToast
@@ -69,6 +64,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import uniffi.futo_notes_ffi.EditorSessionException
 import uniffi.futo_notes_ffi.FlushDisposition
 import uniffi.futo_notes_ffi.splitId
 
@@ -134,8 +130,9 @@ internal fun TextFirstEditorScreen(
 
     fun adoptIdentity(finalId: String) {
         if (finalId == noteId) return
+        val hasPendingTitle = titleField.text != splitId(noteId).title
         noteId = finalId
-        if (!titleField.isFocused) titleField.commit(splitId(finalId).title)
+        if (!titleField.isFocused && !hasPendingTitle) titleField.commit(splitId(finalId).title)
     }
     controller.onAttachmentChanged = ::adoptIdentity
     controller.onCheckpointed = { result, finalId ->
@@ -153,7 +150,11 @@ internal fun TextFirstEditorScreen(
         }
         adoptIdentity(finalId)
     }
-    controller.onFailure = { saveFailed = true }
+    controller.onFailure = { error ->
+        saveFailed = true
+        // A gone folder's own screen says why, over this one.
+        if (error is EditorSessionException.VaultRootMissing) store.markRootMissing()
+    }
     controller.onClipboardRefused = { showToast(context, localization.localizedText("editor.android.clipboardTooLarge"), long = true) }
     controller.view.codeChrome.labels = CodeBlockLabels(
         localization.localizedText("editor.codeBlock.addLineAbove"),
@@ -170,6 +171,7 @@ internal fun TextFirstEditorScreen(
         controller.open(initialNoteId, restore = if (autoFocus) null else NoteScrollMemory.get(initialNoteId)) { error ->
             // A note that cannot be opened never shows as a blank page; leave,
             // when the native session cannot read the note.
+            if (error is EditorSessionException.VaultRootMissing) store.markRootMissing()
             if (error != null) {
                 onBack()
             } else if (autoFocus) {
@@ -178,29 +180,15 @@ internal fun TextFirstEditorScreen(
         }
     }
 
-    // Save on pause, ahead of the debounce: the process may not come back.
-    DisposableEffect(lifecycle, controller) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) scope.launch { controller.checkpoint() }
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
+    CheckpointOnPause(lifecycle, controller, scope)
 
-    /**
-     * Rename to the typed title. A refused title (blank, illegal, or another note's name)
-     * keeps the current name and is not a failure; false only when the store's rename failed.
-     */
-    suspend fun renameTo(next: String): Boolean {
-        val wanted = editorTitleTarget(noteId, next, store.notes.mapTo(mutableSetOf()) { it.id })
-        val commit = commitEditorTitleSnapshot(noteId, wanted) { from, to ->
-            store.rename(from, to, ownerToken = ownerToken)
-        }
+    suspend fun renameTo(next: String, forMigration: Boolean = false): Boolean {
+        val commit = commitTextFirstTitle(store, TextFirstTitleEdit(noteId, next, ownerToken), forMigration)
         if (!commit.isCommitted) {
-            showToast(context, localization.localizedText("notes.title.renameFailed"))
+            if (!forMigration && !store.rootMissing) showToast(context, localization.localizedText("notes.title.renameFailed"))
             return false
         }
-        if (wanted != null && wanted != noteId) {
+        if (commit.id != noteId) {
             noteId = commit.id
             if (titleField.text == next) titleField.commit(splitId(noteId).title)
             controller.drainCoordinatedChanges()
@@ -208,9 +196,17 @@ internal fun TextFirstEditorScreen(
         return true
     }
 
+    controller.settleTitleForMigration = {
+        work.withLock { renameTo(titleField.text, forMigration = true) }
+    }
+
     LaunchedEffect(initialNoteId) {
         snapshotFlow { titleField.text }.debounce(500).collect { next ->
-            if (!leaving) work.withLock { renameTo(next) }
+            work.withLock {
+                if (!leaving && !store.rootMissing && !store.isVaultMigrationStarted && next == titleField.text) {
+                    renameTo(next)
+                }
+            }
         }
     }
 
@@ -280,16 +276,15 @@ internal fun TextFirstEditorScreen(
         onDispose { unregister() }
     }
 
-    // Lifecycle disposal is a fallback; ordinary navigation has already saved
-    // before it can remove the screen. A failed fallback retains the session.
     DisposableEffect(initialNoteId) {
         onDispose {
             // Before the detach below: the view still holds the note as the reader left it.
             NoteScrollMemory.put(noteId, controller.view.scrollAnchor())
             store.launchEditorLeave {
-                val saved = controller.close()
-                if (saved != null || !controller.opened) {
-                    controller.dispose()
+                work.withLock {
+                    if (!renameTo(titleField.text)) return@withLock
+                    val saved = controller.close()
+                    if (saved != null || !controller.opened) controller.dispose()
                 }
             }
         }
@@ -309,6 +304,8 @@ internal fun TextFirstEditorScreen(
         if (navigate != null) leave(navigate)?.join()
         else controller.checkpoint()
     }
+
+    val rootMissing = store.rootMissing
 
     fun deleteNote() {
         leaving = true
@@ -389,7 +386,7 @@ internal fun TextFirstEditorScreen(
             ) { title, forbidden ->
                 if (forbidden) titleWarning.forbiddenCharacter() else showTitleValidation(title)
             }
-            if (saveFailed) {
+            if (saveFailed && !rootMissing) {
                 TextFirstSaveError(
                     onRetry = ::retrySave,
                     onDiscard = { confirmDiscard = true },

@@ -229,6 +229,12 @@ struct TextFirstNoteScreen: View {
         .onChange(of: showMove || showRename || showDeleteConfirm) { _, covered in
             if !covered { closePeerDeletedNote(appearing: true) }
         }
+        // The notes folder is back: save the edit and title kept while it was gone.
+        .onChange(of: store.rootMissing) { _, missing in
+            guard !missing else { return }
+            controller?.checkpoint()
+            if titleField != splitId(id: noteId).title { titleChanged(titleField) }
+        }
         #if FUTO_DEBUG_BUILD
             .onChange(of: noteId) { _, id in PuppetVerbs.shared.openNote = id }
         #endif
@@ -353,9 +359,7 @@ struct TextFirstNoteScreen: View {
                 store.showTransient(LocalizedMessage("notes.save.conflictCopy"))
             }
         }
-        made.onFailure = { _ in
-            store.showTransient(LocalizedMessage("notes.save.failedPending"))
-        }
+        made.onFailure = { error in store.reportSaveFailure(error) }
         made.onIdentityChange = { id in adopt(id) }
         made.installToolbar(localization: localization)
         made.onOpenNote = { id in

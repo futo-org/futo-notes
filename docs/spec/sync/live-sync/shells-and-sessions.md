@@ -101,8 +101,9 @@
   storing the password on-device means device compromise → password → vault key.
   The stored password is cleared on explicit disconnect (after which a relaunch
   stays local), by Full reset (desktop `resetAllNotes` → `disconnectE2ee`
-  deletes the keyring entry, M4), and by a hosted connect — see "Exactly one
-  sync credential exists at a time" under "Hosted sync". Verified on the emulator 2026-06-09: connect →
+  deletes the keyring entry, M4), by a hosted connect — see "Exactly one
+  sync credential exists at a time" under "Hosted sync" — and on Android by
+  opening another notes folder (settings/native-shells.md, Storage). Verified on the emulator 2026-06-09: connect →
   `am force-stop` → relaunch reconnects silently (SYNCED); disconnect → relaunch
   stays LOCAL.
   On web (non-Tauri, not a shipping sync surface) there is no OS keyring, so the

@@ -25,6 +25,7 @@ struct SyncManagerRestoreTests {
         // Empty rather than the debug default, so the password branch is
         // rejected by its own validation instead of reaching for a network.
         manager.serverURL = ""
+        manager.savedServerURL = { "" }
         return manager
     }
 
@@ -89,6 +90,22 @@ struct SyncManagerRestoreTests {
         #expect(manager.statusMessage.path == "sync.status.error")
     }
 
+    /// The Settings field is edited before Connect is pressed: the saved password belongs to
+    /// the server saved with it, and must not be sent to whatever is typed there meanwhile.
+    @Test("a restore connects to the saved server, not to a half-edited Settings field")
+    func restoreIgnoresAnUnsavedServerEdit() async {
+        let manager = manager(StandInSetup())  // saved server: none
+        manager.serverURL = "http://127.0.0.1:1"
+
+        await withStoredPassword("a stored sync password") {
+            await manager.restoreSession(notesRoot: root)
+        }
+
+        #expect(
+            manager.lastErrorMessage?.path == "sync.errors.enterServerUrl",
+            "the saved password went to the edited field's server")
+    }
+
     @Test("a device with no password restores its hosted session")
     func aHostedDeviceRestoresWithoutAPassword() async {
         let hosted = aSetUpHostedDevice()
@@ -149,5 +166,24 @@ struct SyncManagerRestoreTests {
         #expect(manager.lastErrorMessage == nil)
         #expect(manager.liveErrorMessage?.path == "sync.errors.hostedOffline")
         #expect(manager.statusMessage.path == "sync.status.notConnected")
+    }
+
+    /// The Sync sheet opens on "Use my own server" for a self-hosted device. Without this a
+    /// relaunched self-hosted device showed "Log in with FUTO" and hid its connection status.
+    @Test("a self-hosted device is recognised from its session or its password")
+    func selfHostedDeviceIsRecognised() {
+        func uses(
+            connected: Bool = false, mode: SyncManager.SessionMode? = nil,
+            hasStoredPassword: Bool = false
+        ) -> Bool {
+            SyncManager.usesSelfHostedServer(
+                connected: connected, mode: mode,
+                hasStoredPassword: hasStoredPassword)
+        }
+        #expect(uses(connected: true, mode: .selfHosted))
+        #expect(uses(hasStoredPassword: true), "a relaunch that has not reconnected yet")
+
+        #expect(!uses(), "a device that never connected opens on the login prompt")
+        #expect(!uses(connected: true, mode: .hosted))
     }
 }

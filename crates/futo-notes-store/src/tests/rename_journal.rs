@@ -6,6 +6,8 @@ use std::path::Path;
 use super::*;
 use crate::rename_journal::{set_rename_scope, tests_support, with_rename_journal};
 
+mod parked_folder_recovery;
+
 fn intents(root: &Path) -> Vec<(String, String)> {
     with_rename_journal(root, |journal| {
         journal
@@ -88,6 +90,7 @@ fn a_retitle_whose_parent_moves_after_staging_recovers_visibly_without_recreatin
     assert_eq!(store.read("note (recovered)").unwrap(), "root peer body");
     let recovered = store
         .snapshot()
+        .unwrap()
         .notes
         .into_iter()
         .find(|note| {
@@ -446,7 +449,7 @@ fn a_vault_migration_carries_pending_intents_to_the_new_root() {
     store.rename("old", "new").unwrap();
     let destination = TestRoot::new();
 
-    store.stage_vault_migration(&destination.0).unwrap();
+    store.stage_vault_migration(&destination.0, true).unwrap();
 
     assert_eq!(
         intents(&destination.0),

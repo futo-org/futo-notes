@@ -78,7 +78,7 @@ fn moving_a_folder_into_its_own_alias_fails() {
         "destination folder does not exist"
     );
     assert_eq!(store.read("Projects/Keep").unwrap(), "keep");
-    assert_eq!(store.snapshot().folders, ["Projects"]);
+    assert_eq!(store.snapshot().unwrap().folders, ["Projects"]);
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn a_case_only_rename_renames_the_folder() {
     assert_eq!(mutation.final_folder.as_deref(), Some(ALIAS));
     assert!(mutation.warnings.is_empty());
     assert_eq!(store.read("projects/Keep").unwrap(), "keep");
-    assert_eq!(store.snapshot().folders, [ALIAS]);
+    assert_eq!(store.snapshot().unwrap().folders, [ALIAS]);
 }
 
 /// What a desktop delete would send to the trash with the removed tree.
@@ -151,7 +151,10 @@ fn a_numbered_subfolder_takes_the_first_free_number() {
 
     assert_eq!(store.read("projects-3/Keep").unwrap(), "moved");
     assert_eq!(store.read("projects-2/Existing").unwrap(), "existing");
-    assert_eq!(store.snapshot().folders, ["projects-2", "projects-3"]);
+    assert_eq!(
+        store.snapshot().unwrap().folders,
+        ["projects-2", "projects-3"]
+    );
 }
 
 #[test]
@@ -236,7 +239,7 @@ fn a_numbered_subfolder_skips_a_folder_the_volume_resolves_to_that_name() {
 
         let mutation = store.delete_folder("Projects").unwrap();
 
-        let folders = store.snapshot().folders;
+        let folders = store.snapshot().unwrap().folders;
         for renamed in &mutation.renamed {
             let (folder, _) = split_id(&renamed.to);
             assert!(

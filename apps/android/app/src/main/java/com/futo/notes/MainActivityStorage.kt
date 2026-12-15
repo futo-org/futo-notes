@@ -6,24 +6,26 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.activateStagedStorageMigration
-import com.futo.notes.storage.adoptExistingVault
+import com.futo.notes.storage.copyKeepsSource
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.PendingStorageMigration
 import com.futo.notes.storage.RunningStorageSwitch
 import com.futo.notes.storage.StorageActivationOutcome
 import com.futo.notes.storage.storageAdoptionFailureMessage
 import com.futo.notes.storage.StorageAdoptionOutcome
+import com.futo.notes.storage.StorageDestination
 import com.futo.notes.storage.StorageMigrationPhase
 import com.futo.notes.storage.StorageMode
-import com.futo.notes.storage.storageRefusalMessage
 import com.futo.notes.storage.StorageStartupRecovery
 import com.futo.notes.storage.storageSwitchFailureMessage
 import com.futo.notes.storage.storageSwitchFailureStage
 import com.futo.notes.storage.storageSwitchPlan
 import com.futo.notes.storage.StorageSwitchPlan
 import com.futo.notes.ui.showToast
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal fun MainActivity.applyStorageStartup(recovery: StorageStartupRecovery) {
@@ -44,136 +46,207 @@ internal fun MainActivity.applyStorageStartup(recovery: StorageStartupRecovery) 
         if (mode == StorageMode.DEVICE && !NotesStorage.hasDeviceAccess()) {
             showRegrant.value = true
         } else {
-            initVault(NotesStorage.rootFor(this, mode, NotesStorage.isDevBuild))
+            openVault()
+            return
         }
     }
     storageResolving.value = false
 }
 
-/** Settings change-location confirm: migrate the vault, then relaunch. */
-internal fun MainActivity.performStorageChange(mode: StorageMode) {
-    if (mode == currentMode()) return
-    if (mode == StorageMode.DEVICE && !NotesStorage.deviceModeSupported()) {
-        showToast(
-            this,
-            localization.localizedText("storage.android.permission.unsupported"),
-            long = true,
-        )
-        return
+internal fun MainActivity.openVault() {
+    lifecycleScope.launch {
+        startupVaultMutex.withLock {
+            if (storageSwitching.value || store.value != null) return@withLock
+            storageResolving.value = true
+            val choice = withContext(Dispatchers.IO) {
+                val mode = currentMode()
+                val chosen = if (mode == StorageMode.DEVICE) NotesStorage.chosenDeviceFolder(prefs) else null
+                storageFolderChoice(mode, chosen)
+            }
+            val manager = SyncManager.forVault(choice.root.absolutePath, secure, prefs)
+            val usable = !manager.notesFolderMissing && withContext(Dispatchers.IO) {
+                choice.prepareFolder(noBackupFilesDir)
+            }
+            if (storageSwitching.value) return@withLock
+            if (usable && !manager.notesFolderMissing) {
+                missingFolder.value = null
+                vaultOpenFailed.value = false
+                initVault(choice, manager)
+            } else {
+                manager.haltForMissingNotesFolder()
+                missingFolder.value = choice.root
+            }
+            storageResolving.value = false
+        }
     }
-    if (mode == StorageMode.DEVICE) requestDeviceAccess { planStorageChange(StorageMode.DEVICE) }
-    else planStorageChange(mode)
+}
+
+/** A dev build's switch to the production notes folder, refused out loud (M3). */
+internal fun MainActivity.refusedProductionFolder(folder: File?): Boolean {
+    if (folder == null || !NotesStorage.isProductionFolderForDevBuild(folder)) return false
+    showToast(this, localization.localizedText("storage.folderPicker.refusal.productionNotes"), long = true)
+    return true
+}
+
+internal fun MainActivity.storageFolderChoice(mode: StorageMode, chosenFolder: File?): StorageFolderChoice {
+    val root = when (mode) {
+        StorageMode.DEVICE -> chosenFolder ?: NotesStorage.defaultDeviceRoot(NotesStorage.isDevBuild)
+        else -> NotesStorage.rootFor(this, mode, NotesStorage.isDevBuild)
+    }
+    return StorageFolderChoice(mode, chosenFolder, root)
+}
+
+/**
+ * Settings change-location confirm. [folder] is Device storage's, null for the
+ * default. Two Device folders are the same mode, so the roots are compared.
+ */
+internal fun MainActivity.performStorageChange(mode: StorageMode, folder: File? = null) {
+    if (refusedProductionFolder(folder)) return
+    val choice = storageFolderChoice(mode, folder)
+    if (choice.root.absolutePath == notesRoot.absolutePath) return
+    if (mode == StorageMode.DEVICE) requestDeviceAccess { planStorageChange(choice) }
+    else planStorageChange(choice)
 }
 
 /**
  * Copying the vault and re-pointing at an existing one are different
- * operations, so what is already in the target decides which one runs.
+ * operations, so what is already in the target decides which one runs. Moving
+ * from one Device folder to another never copies: the new folder is opened
+ * as it is, and the old one keeps its notes. Either way the user confirms
+ * first ([confirmStorageSwitch]).
  */
-internal fun MainActivity.planStorageChange(newMode: StorageMode) {
+private fun MainActivity.planStorageChange(choice: StorageFolderChoice) {
     if (storageSwitching.value) return
     val current = store.value ?: return
-    val to = NotesStorage.rootFor(this, newMode, NotesStorage.isDevBuild)
+    val to = choice.root
+    val from = currentMode()
+    val copiesNotes = !(choice.mode == StorageMode.DEVICE && from == StorageMode.DEVICE)
     lifecycleScope.launch {
-        when (val plan = storageSwitchPlan(current.inspectVaultDestination(to), sync.connected)) {
-            StorageSwitchPlan.Migrate -> performSwitch(newMode)
-            is StorageSwitchPlan.OpenExisting ->
-                pendingStorageAdoption.value = PendingStorageAdoption(newMode, plan)
-            is StorageSwitchPlan.Refuse -> {
-                android.util.Log.e("FutoStorage", "Storage switch refused: ${plan.reason}")
-                showToast(
-                    this@planStorageChange,
-                    localization.localizedText(storageRefusalMessage(plan.reason).path),
-                    long = true,
+        val canResumeCopy = copiesNotes && withContext(Dispatchers.IO) {
+            hasPreparedCopyFor(from, choice)
+        }
+        val destination = current.inspectVaultDestination(to, canResumeCopy)
+        when (val plan = storageSwitchPlan(destination, copiesNotes)) {
+            is StorageSwitchPlan.Migrate, is StorageSwitchPlan.OpenExisting ->
+                pendingStorageSwitch.value = PendingStorageSwitch(
+                    choice,
+                    plan,
+                    // A copy carries sync along; opening a folder ends it.
+                    endsSync = plan is StorageSwitchPlan.OpenExisting && sync.hasSavedPassword(),
+                    requiresExistingFolder = destination != StorageDestination.Empty ||
+                        withContext(Dispatchers.IO) { to.exists() },
                 )
+            StorageSwitchPlan.Refuse, StorageSwitchPlan.RefuseNested -> {
+                android.util.Log.e("FutoStorage", "Storage switch refused: $plan")
+                val reason =
+                    if (plan == StorageSwitchPlan.RefuseNested) "storage.android.folderNested"
+                    else "storage.android.folderUnavailable"
+                showToast(this@planStorageChange, localization.localizedText(reason), long = true)
             }
         }
     }
 }
 
-/**
- * Point the app at the notes already in [mode]'s folder. Nothing is copied,
- * merged, or deleted, so the previous folder keeps every note it has — the
- * user has already been shown both sides. Relaunching is what rebuilds every
- * vault-derived object against the new root (M4); the drafts are flushed
- * first because `exit(0)` would otherwise drop a retained one.
- */
-internal fun MainActivity.adoptExistingStorage(adoption: PendingStorageAdoption) {
-    val current = store.value ?: return
-    // No `storageSwitching` guard: the confirmation has already been consumed
-    // by the time this runs, so bailing out here would swallow the user's
-    // answer with nothing on screen to explain it. The vault gate below is the
-    // real serialization, and it refuses out loud.
-    storageSwitching.value = true
-    if (!current.tryBeginStorageMigration()) {
-        storageSwitching.value = false
-        showToast(this, localization.localizedText("storage.android.saveInProgress"), long = true)
+/** The confirmation's Continue: the copy, or opening the folder as it is. */
+internal fun MainActivity.confirmStorageSwitch(pending: PendingStorageSwitch) {
+    pendingStorageSwitch.value = null
+    when (pending.plan) {
+        is StorageSwitchPlan.Migrate -> performSwitch(pending.choice, pending.plan.installedCopy != null)
+        is StorageSwitchPlan.OpenExisting ->
+            adoptExistingStorage(pending.choice, pending.requiresExistingFolder)
+        StorageSwitchPlan.Refuse, StorageSwitchPlan.RefuseNested -> Unit
+    }
+}
+
+internal fun MainActivity.adoptExistingStorage(
+    choice: StorageFolderChoice,
+    requiresExistingFolder: Boolean = false,
+    discardUnsavedEdit: Boolean = false,
+): Unit {
+    if (storageSwitching.value || pendingDraftDiscard.value != null || refusedProductionFolder(choice.chosenFolder)) {
         return
     }
-    lifecycleScope.launch {
-        // The step order and every failure message live in adoptExistingVault
-        // so they can be unit-tested; this only supplies the effects.
-        val outcome = adoptExistingVault(
-            mode = adoption.mode,
-            isSyncConnected = { sync.connected },
-            flushDrafts = { current.flushDraftsForVaultHandoff() },
-            clearJournal = {
-                withContext(Dispatchers.IO) { storageMigrationJournal.clear() }.isSuccess
-            },
-            // commit() — restartApp() kills the process before an async apply()
-            // would flush (see performSwitch).
-            commitPreference = { mode ->
-                withContext(Dispatchers.IO) {
-                    prefs.edit().putString(Prefs.STORAGE_MODE, mode.name).commit()
+    val current = store.value ?: return
+    val app = applicationContext
+    val manager = sync
+    val strings = localization
+    val switching = storageSwitching
+    val handoff = StorageFolderHandoff(app, storageMigrationJournal, choice)
+    storageSwitchMessage.value = "storage.android.openingNotes"
+    switching.value = true
+    RunningStorageSwitch.job = manager.scope.launch {
+        var committed = false
+        try {
+            current.beginStorageMigrationWhenIdle()
+            val outcome = handoff.saveFolderChoice(
+                manager = manager,
+                previousRoot = File(current.rootPath),
+                requiresExistingFolder = requiresExistingFolder,
+                flushDrafts = { current.flushDraftsForVaultHandoff() },
+                discardUnsavedEdit = discardUnsavedEdit,
+            )
+            when (outcome) {
+                StorageAdoptionOutcome.Restart -> {
+                    committed = true
+                    restartApp(app)
                 }
-            },
-        )
-        when (outcome) {
-            StorageAdoptionOutcome.Restart -> restartApp()
-            is StorageAdoptionOutcome.KeepCurrent -> {
-                android.util.Log.e("FutoStorage", "Storage adoption failed: ${outcome.failure}")
+                StorageAdoptionOutcome.ConfirmDraftDiscard -> {
+                    pendingDraftDiscard.value = {
+                        adoptExistingStorage(choice, requiresExistingFolder, discardUnsavedEdit = true)
+                    }
+                }
+                is StorageAdoptionOutcome.KeepCurrent -> {
+                    android.util.Log.e("FutoStorage", "Storage adoption failed: ${outcome.failure}")
+                    showToast(
+                        app,
+                        strings.localizedText(storageAdoptionFailureMessage(outcome.failure).path),
+                        long = true,
+                    )
+                }
+            }
+        } finally {
+            if (!committed) {
                 current.resumeAfterStorageMigrationFailure()
-                storageSwitching.value = false
-                showToast(
-                    this@adoptExistingStorage,
-                    localization.localizedText(
-                        storageAdoptionFailureMessage(outcome.failure).path,
-                    ),
-                    long = true,
-                )
+                manager.resumeAfterStorageMigrationFailure()
+                switching.value = false
             }
         }
     }
 }
 
-internal fun MainActivity.performSwitch(newMode: StorageMode) {
+private fun MainActivity.hasPreparedCopyFor(from: StorageMode, choice: StorageFolderChoice): Boolean {
+    if (choice.mode == StorageMode.DEVICE && NotesStorage.chosenDeviceFolder(prefs) != choice.chosenFolder) {
+        return false
+    }
+    return storageMigrationJournal.hasPreparedCopy(from, choice.mode)
+}
+
+private fun MainActivity.performSwitch(choice: StorageFolderChoice, resumeInstalledCopy: Boolean) {
     if (storageSwitching.value) return
     val current = store.value ?: return
     val previousMode = currentMode()
-    val to = NotesStorage.rootFor(this, newMode, NotesStorage.isDevBuild)
+    val newMode = choice.mode
+    val to = choice.root
+    val mayCreate = choice.mayCreate
+    storageSwitchMessage.value = "storage.android.copyingNotes"
     storageSwitching.value = true
-    if (!current.tryBeginStorageMigration()) {
-        storageSwitching.value = false
-        showToast(this, localization.localizedText("storage.android.saveInProgress"), long = true)
-        return
-    }
-    // Latch BOTH vault owners synchronously. onStop may fire as soon as the
-    // picker Activity loses focus; it must not abort the graceful sync stop.
+    // Latch sync synchronously. onStop may fire as soon as the picker Activity
+    // loses focus; it must not abort the graceful sync stop.
     sync.beginStorageMigration()
     current.suppressAutoPush = true
-    // In the process-wide sync manager's scope, not this activity's: a
-    // recreation mid-switch (a fold, a density change) must not cancel it
-    // part-way. It ends as designed, restarting into the destination or
-    // keeping the source; a source edit during the copy aborts it there.
-    // Locals rather than this activity's fields. The store's callbacks still
-    // reach the activity, so a recreated one stays in memory until the
-    // switch ends.
+    // In the process-wide sync manager's scope, not this activity's, so a
+    // recreation mid-switch (a fold) cannot cancel it part-way; hence locals
+    // rather than this activity's fields.
     val app = applicationContext
     val manager = sync
     val journal = storageMigrationJournal
     val appPrefs = prefs
+    val secrets = secure
     val switching = storageSwitching
     val strings = localization
     RunningStorageSwitch.job = manager.scope.launch {
+        // A save in progress finishes first, behind the switching overlay.
+        current.beginStorageMigrationWhenIdle()
         val prepared = PendingStorageMigration(
             from = previousMode,
             to = newMode,
@@ -183,9 +256,21 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
         val outcome = runCatching {
             manager.quiesceForStorageMigration()
             withContext(Dispatchers.IO) {
+                if (resumeInstalledCopy) {
+                    check(hasPreparedCopyFor(previousMode, choice)) { "Storage copy is no longer in progress" }
+                }
+                if (newMode == StorageMode.DEVICE && NotesStorage.chosenDeviceFolder(appPrefs) != choice.chosenFolder) {
+                    // Retire the old record before changing the path it resolves to.
+                    journal.clear().getOrThrow()
+                    val saved = appPrefs.edit()
+                        .apply { NotesStorage.putDeviceFolder(this, choice.chosenFolder) }
+                        .commit()
+                    check(saved) { "Storage copy destination preference could not be saved" }
+                }
+                secrets.clearAllHostedFor(to.absolutePath)
                 journal.write(prepared).getOrThrow()
             }
-            current.migrateVault(to)
+            current.migrateVault(choice, resumeInstalledCopy, app.noBackupFilesDir)
         }.getOrElse {
             NotesStorage.MigrationOutcome.Failed(
                 "The notes folder could not be moved. The original notes are unchanged.",
@@ -205,7 +290,8 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
                 runCatching {
                     current.finalizeVaultMigration(
                         to,
-                        allowSourceRemoval = previousMode != StorageMode.DEVICE,
+                        allowSourceRemoval = !copyKeepsSource(previousMode),
+                        mayCreate = mayCreate,
                     )
                 }.getOrNull()
             },
@@ -223,11 +309,7 @@ internal fun MainActivity.performSwitch(newMode: StorageMode) {
             return@launch
         }
 
-        // PREPARED (or no journal) means the source remains authoritative.
-        // Clearing is best effort: a surviving PREPARED record also selects
-        // the source on the next launch.
         withContext(Dispatchers.IO) {
-            journal.clear()
             appPrefs.edit()
                 .putString(Prefs.STORAGE_MODE, previousMode.name)
                 .commit()

@@ -122,7 +122,7 @@ export async function loadPendingReports(): Promise<PendingCrashReport[]> {
     try {
       const reportJson = await readCrashLog(filename);
       if (reportJson === null) continue;
-      const scrubbed = await getLocalNoteStoreSync().scrubCrashReport(reportJson);
+      const scrubbed = await getLocalNoteStoreSync().scrubCrashReport(filename, reportJson);
       if (scrubbed !== null) pending.push({ filename, report: JSON.parse(scrubbed) });
     } catch (error) {
       console.warn(`Skipped crash report ${filename}:`, error);

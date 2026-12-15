@@ -10,25 +10,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.futo.notes.storage.NotesStorage
-import com.futo.notes.storage.StorageDestination
 import com.futo.notes.storage.StorageMigrationGate
 import uniffi.futo_notes_ffi.FlushDisposition
+import uniffi.futo_notes_ffi.NoteException
 import uniffi.futo_notes_ffi.NoteMutation
 import uniffi.futo_notes_ffi.NoteSortOrder
 import uniffi.futo_notes_ffi.NoteStore
 import uniffi.futo_notes_ffi.NoteMetadata
 import uniffi.futo_notes_ffi.SearchHit
 import uniffi.futo_notes_ffi.SyncSummary
-import uniffi.futo_notes_ffi.VaultDestinationState
-import uniffi.futo_notes_ffi.VaultMigrationStatus
-import uniffi.futo_notes_ffi.VaultMigrationFinalization
 import java.io.File
 
 /** Budget handed to the engine's bounded search-readiness wait
@@ -44,8 +41,10 @@ internal const val SEARCH_READY_TIMEOUT_MS: ULong = 5_000uL
  */
 class NotesStore(
     notesRoot: File,
-    searchIndex: File,
+    private val searchIndex: File,
     initialSortOrder: NoteSortOrder = NoteSortPreference.DEFAULT,
+    /** A folder the user chose, opened in place (`NoteStore.adopted`). */
+    private val adopted: Boolean = false,
 ) {
     var notes by mutableStateOf<List<NoteItem>>(emptyList())
         private set
@@ -55,6 +54,17 @@ class NotesStore(
         private set
     var sortOrder by mutableStateOf(initialSortOrder)
         private set
+
+    var rootMissing by mutableStateOf(false)
+        private set
+
+    internal var onRootMissing: (() -> Unit)? = null
+
+    internal fun markRootMissing(): Unit {
+        if (rootMissing) return
+        rootMissing = true
+        onRootMissing?.invoke()
+    }
 
     val rootPath: String = notesRoot.absolutePath
 
@@ -97,11 +107,14 @@ class NotesStore(
      *  Rust panic hook goes in first, on the same off-main touch. */
     internal val core: NoteStore by lazy {
         CrashReporter.installRustPanicHook()
-        NoteStore(rootPath)
+        if (adopted) NoteStore.adopted(rootPath) else NoteStore(rootPath)
     }
 
     /** Serializes every vault-root access, including image writes, with migration. */
-    internal val storageMigrationGate = StorageMigrationGate()
+    internal val storageMigrationGate = StorageMigrationGate(editorSavesPaused = {
+        rootMissing && !savingReturnedFolderDrafts
+    })
+    @Volatile internal var savingReturnedFolderDrafts = false
     /** Live native sessions own their drafts; migration drains them on their
      * editor threads before touching the vault. Registered on the main thread. */
     internal val nativeEditorDrafts = mutableMapOf<Any, NativeEditorDraft>()
@@ -114,27 +127,34 @@ class NotesStore(
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _localTreeChanges = MutableSharedFlow<SyncSummary>(extraBufferCapacity = 1)
     private var localTreeChangeTail: Job? = null
+    private var foregroundRescan: Job? = null
     internal var localTreeRetry = LocalTreeRetry()
 
     /** Completed sync cycles, emitted after their exact list mutation is applied. */
     val localTreeChanges = _localTreeChanges.asSharedFlow()
 
-    init {
-        // Bootstrap, migrations, seeding, and search startup are one Rust call,
-        // kept off-main so first render never waits for disk I/O.
-        scope.launch {
-            val epoch = vaultEpoch
-            val bootstrap = withCore {
-                core.bootstrap(searchIndex.absolutePath, initialSortOrder)
-            }
-            applySnapshot(bootstrap.snapshot.notes, bootstrap.snapshot.folders, epoch)
-            hasBootstrapped = true
-            bootstrap.warnings.forEach {
-                android.util.Log.w("NotesStore", "local-note bootstrap: $it")
-            }
-            if (BuildConfig.DEBUG) {
-                android.util.Log.i("FutoStartup", "initial scan complete: ${notes.size} notes")
-            }
+    internal val bootstrapFailure = scope.async {
+        try {
+            bootstrapVault()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
+    }
+
+    private suspend fun bootstrapVault(): Unit {
+        val epoch = vaultEpoch
+        val order = sortOrder
+        val bootstrap = withCore { core.bootstrap(searchIndex.absolutePath, order) }
+        applySnapshot(bootstrap.snapshot.notes, bootstrap.snapshot.folders, epoch)
+        hasBootstrapped = true
+        bootstrap.warnings.forEach {
+            android.util.Log.w("NotesStore", "local-note bootstrap: $it")
+        }
+        if (BuildConfig.DEBUG) {
+            android.util.Log.i("FutoStartup", "initial scan complete: ${notes.size} notes")
         }
     }
 
@@ -205,8 +225,7 @@ class NotesStore(
     /** Native mutation tokens are retired together before a full reset. */
     internal val editorDraftOwnership = EditorDraftOwnership()
 
-    /** Full reset [settings.md:43]: delete every note, folder, and `.crashlogs`
-     *  under the vault root. Parity model: desktop `resetAllNotes`
+    /** Full reset [settings.md:43]: clear the vault's FUTO-owned data. Parity model: desktop `resetAllNotes`
      *  (src/app/resetAllNotes.ts). Callers pause sync + set [suppressAutoPush]
      *  for the duration and disconnect sync afterwards. */
     suspend fun deleteAll(disconnectSync: suspend () -> Unit) {
@@ -214,6 +233,7 @@ class NotesStore(
         editorDraftOwnership.reset()
         resetting = true
         vaultEpoch++
+        var completed = false
         try {
             disconnectSync()
             localTreeChangeTail?.join()
@@ -231,10 +251,12 @@ class NotesStore(
                 }
                 notes = emptyList()
                 folders = emptyList()
+                completed = true
             }
         } finally {
             resetting = false
             storageMigrationGate.resume()
+            if (!completed) rescanForeground()
         }
     }
 
@@ -242,18 +264,56 @@ class NotesStore(
      *  final filesystem state and returns canonical row positions/folders, so
      *  this path needs neither a full vault scan nor a shell-side comparator. */
     fun localTreeChanged(summary: SyncSummary) {
+        projectLocalTreeChange(summary, observedOnDisk = false)
+    }
+
+    /**
+     * Re-read the vault on a return to the app. Android has no watcher, so this
+     * is how another app's edits, adds and deletes reach the list and the open
+     * editor (#188). Off-main and never gating the shell (M1). A gone folder
+     * sets [rootMissing] until the process is relaunched.
+     */
+    fun rescanForeground(): Unit {
+        if (resetting || rootMissing || !hasBootstrapped || foregroundRescan?.isActive == true) return
         val epoch = vaultEpoch
-        if (resetting) return
+        foregroundRescan = scope.launch {
+            val scanned = try {
+                withCore { core.scan() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("NotesStore", "foreground rescan failed", e)
+                return@launch
+            }
+            if (resetting || epoch != vaultEpoch || rootMissing) return@launch
+            buildRescanSummary(notes, folders, scanned)
+                ?.let { projectLocalTreeChange(it, observedOnDisk = true) }
+        }
+    }
+
+    /** [observedOnDisk]: another app's change, found by [rescanForeground], so
+     *  Rust projects the folder as it is (`refreshDiskChanges`) rather than
+     *  pruning folders a deleted note left empty, which only the sync pull that
+     *  did the delete may do. */
+    private fun projectLocalTreeChange(
+        summary: SyncSummary,
+        observedOnDisk: Boolean,
+    ): Unit {
+        if (resetting || rootMissing) return
+        val epoch = vaultEpoch
         val previous = localTreeChangeTail
         localTreeChangeTail = scope.launch {
             previous?.join()
-            if (resetting || epoch != vaultEpoch) return@launch
             projectLocalTree(
                 retry = localTreeRetry,
-                active = { !resetting && epoch == vaultEpoch },
+                active = { !resetting && !rootMissing && epoch == vaultEpoch },
                 refresh = {
                     withCore {
-                        core.refreshExternalChanges(summary.updatedIds, summary.deletedIds, summary.renamed)
+                        if (observedOnDisk) {
+                            core.refreshDiskChanges(summary.updatedIds, summary.deletedIds)
+                        } else {
+                            core.refreshExternalChanges(summary.updatedIds, summary.deletedIds, summary.renamed)
+                        }
                     }
                 },
                 apply = ::applyMutation,
@@ -287,11 +347,16 @@ class NotesStore(
 
     private suspend fun <T> withVaultAccess(block: suspend () -> T): T {
         val admittedEpoch = vaultEpoch
-        return withContext(Dispatchers.IO) {
-            storageMigrationGate.runAccess {
-                check(admittedEpoch == vaultEpoch) { "Vault work was retired by reset" }
-                block()
+        return try {
+            withContext(Dispatchers.IO) {
+                storageMigrationGate.runAccess {
+                    check(admittedEpoch == vaultEpoch) { "Vault work was retired by reset" }
+                    block()
+                }
             }
+        } catch (e: NoteException.VaultRootMissing) {
+            withContext(Dispatchers.Main.immediate) { markRootMissing() }
+            throw e
         }
     }
 

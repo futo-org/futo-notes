@@ -5,6 +5,7 @@ import com.futo.notes.SyncManager.Companion.shouldHealLiveError
 import com.futo.notes.SyncManager.Companion.writeRefusalExplanation
 import com.futo.notes.SyncManager.Companion.writeRefusalHeadline
 import com.futo.notes.SyncManager.Companion.wroteLocalChanges
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -13,6 +14,7 @@ import uniffi.futo_notes_ffi.SyncSummary
 
 suspend fun SyncManager.syncNow() {
     storageMigrationGate.runAccessIfAvailable {
+        if (vaultSyncPaused) return@runAccessIfAvailable
         val c = client ?: return@runAccessIfAvailable
         busy = true
         lastErrorDiagnostic = null
@@ -48,7 +50,13 @@ suspend fun SyncManager.syncNow() {
     }
 }
 
-internal fun SyncManager.isRecoverableSessionError(e: Exception): Boolean =
+internal fun SyncManager.reportRestoreFailure(e: Exception): Unit {
+    lastErrorDiagnostic = describe(e)
+    statusMessage = LocalizedMessage("sync.status.error")
+    errorMessage = failureMessage(e, "sync.errors.syncFailed")
+}
+
+private fun SyncManager.isRecoverableSessionError(e: Exception): Boolean =
     e is SyncException.Auth || e is SyncException.CollectionGone
 
 internal fun SyncManager.failureMessage(e: Exception, fallbackPath: String): LocalizedMessage =
@@ -67,46 +75,47 @@ internal fun SyncManager.isCertificateRejection(message: String): Boolean =
  *  collapsed vault without deleting state. Guarded against re-entry;
  *  mirrors iOS `healSession`. → sync.md */
 internal fun SyncManager.healSession(fallbackMessage: String) {
-    if (healing || storageMigrationGate.isMigrationStarted) return
-    val root = notesRoot
-    if (root == null) {
-        reportUnavailableSessionRecovery(fallbackMessage)
-        return
+    if (!beginSessionRecovery()) return
+    scope.launch {
+        try {
+            storageMigrationGate.runAccessIfAvailable { reconnectSessionLocked(fallbackMessage) }
+        } finally {
+            healing = false
+        }
     }
+}
+
+private fun SyncManager.beginSessionRecovery(): Boolean {
+    if (vaultSyncPaused || healing || storageMigrationGate.isMigrationStarted) return false
     healing = true
     client?.stopLive()
     live = false
     liveListener = null
-    scope.launch {
-        try {
-            storageMigrationGate.runAccessIfAvailable {
-                val password = withContext(Dispatchers.IO) {
-                    runCatching { secure?.loadPassword() }.getOrNull()
-                }
-                // The dead session's live loop stopped itself; both branches
-                // rebuild an authenticated client while still holding the
-                // operation gate.
-                if (password != null) {
-                    connectAndSyncLocked(root, password)
-                    return@runAccessIfAvailable
-                }
-                // A hosted session rebuilt from the same two secrets. A
-                // token the server no longer accepts is a trip to the
-                // browser, which Rust arranges by dropping it — the wizard
-                // then answers SIGN_IN and the vault key stays where it is.
-                val setup = makeHostedSetup(root)
-                if (setup == null || !hasSavedVault(setup)) {
-                    reportUnavailableSessionRecovery(fallbackMessage)
-                    return@runAccessIfAvailable
-                }
-                connectHostedLocked(root, setup)
-            }
-        } finally {
-            // Also release when migration began before this queued heal
-            // acquired the operation gate, or when the task is canceled.
-            healing = false
-        }
+    return true
+}
+
+private suspend fun SyncManager.reconnectSessionLocked(fallbackMessage: String): Unit {
+    val root = notesRoot
+    if (root == null || vaultSyncPaused) {
+        reportUnavailableSessionRecovery(fallbackMessage)
+        return
     }
+    try {
+        val password = withContext(Dispatchers.IO) { secure?.loadPasswordStrictly() }
+        if (password != null) return connectAndSyncLocked(root, password, savedServerUrl())
+        val setup = makeHostedSetup(root)
+        if (setup != null && setup.hasSavedVault()) return connectHostedLocked(root, setup)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        reportUnavailableSessionRecovery(describe(e))
+        return
+    }
+    if (sessionMode == SyncManager.SessionMode.HOSTED) {
+        retireClient()
+        forgetSession()
+    }
+    reportUnavailableSessionRecovery(fallbackMessage)
 }
 
 /**
@@ -127,7 +136,7 @@ internal suspend fun SyncManager.reauthenticate(): Boolean {
                 runCatching { secure?.loadPassword() }.getOrNull()
             } ?: return@runAccessIfAvailable
             client?.stopLive()
-            connectAndSyncLocked(root, password)
+            connectAndSyncLocked(root, password, savedServerUrl())
         }
     } finally {
         healing = false

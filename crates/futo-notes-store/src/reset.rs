@@ -1,14 +1,19 @@
-//! Full reset: remove every vault entry, then rebuild search from what is left.
-
+//! `reset`: the destructive local reset, and what it may remove from a folder
+//! the user chose.
 use std::fmt;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 
+use futo_notes_core::files::app_files::{
+    is_parked_backup_name, is_sync_claim_name, is_write_temp_name, LEGACY_SYNC_STATE_FILE,
+    SYNC_ANCESTRY_FILE, SYNC_STATE_FILE, TXT_MIGRATION_SENTINEL,
+};
+use futo_notes_core::files::rename_journal::set_rename_scope_locked;
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
 
 use crate::{
-    editor_session, io_error, note_filename, vault, welcome_seed, FileChange, LocalNoteStore,
+    editor_session, note_filename, relink, vault, welcome_seed, FileChange, LocalNoteStore,
 };
 
 /// Why a full reset failed. `Incomplete` is the one a person can act on: the
@@ -39,28 +44,39 @@ impl LocalNoteStore {
     /// images and hidden app-data, and reconciles search from the empty tree.
     /// Every editor attachment ends first, under the same gate hold, its draft
     /// discarded: no later save or close can write a note back (docs/rules.md M4).
-    /// An entry that cannot be removed, at any depth, stops none of the others:
-    /// search is rebuilt from what survived, then the reset fails as
-    /// incomplete, counting the notes left. Nothing is rolled back (issue #32).
+    /// An adopted folder is the user's, shared with whatever else they keep
+    /// there, so its reset removes only what FUTO Notes owns
+    /// (`remove_owned_entries`). In a full-vault reset an entry that cannot be
+    /// removed, at any depth, stops none of the others: search is rebuilt from
+    /// what survived, then the reset fails as incomplete, counting the notes
+    /// left. Nothing is rolled back (issue #32).
     pub fn reset(&self) -> Result<(), ResetError> {
-        let _gate = self.lock_gate().map_err(ResetError::Failed)?;
+        let _gate = self.lock_gate_any_root().map_err(ResetError::Failed)?;
         let _vault_mutation = vault_mutation_guard().map_err(ResetError::Failed)?;
-        fs::create_dir_all(&self.root)
-            .map_err(io_error)
-            .map_err(ResetError::Failed)?;
-        let ids = vault::note_paths(&self.root)
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect::<Vec<_>>();
-        for id in &ids {
+        self.ensure_root().map_err(ResetError::Failed)?;
+        // A folder rename cut short parks the user's whole folder under
+        // `.local-renames`. Finish or undo it first, so what is in it is back
+        // in the vault, where the removals below take its notes and leave the
+        // rest; a journal that cannot be settled stops the reset, with
+        // nothing removed yet. A full-vault reset clears the folder wholesale.
+        if self.adopted {
+            self.recover_renames_locked().map_err(ResetError::Failed)?;
+            set_rename_scope_locked(&self.root, None).map_err(ResetError::Failed)?;
+        }
+        let notes = vault::note_paths(&self.root);
+        for (id, _) in &notes {
             editor_session::terminate_deleted(&self.root, id).map_err(ResetError::Failed)?;
         }
-        let removals = ids
+        let removals = notes
             .iter()
-            .map(|id| FileChange::Removed(note_filename(id)))
+            .map(|(id, _)| FileChange::Removed(note_filename(id)))
             .collect::<Vec<_>>();
         self.before_write.before_write(&removals);
-        let cleared = vault_fs::clear(&self.root);
+        let cleared = if self.adopted {
+            remove_owned_entries(&self.root, notes.into_iter().map(|(_, path)| path))
+        } else {
+            vault_fs::clear(&self.root)
+        };
         // A reset app is a fresh install: the next launch shows Welcome once
         // more. Best effort - a stuck marker only withholds the greeting.
         if let Some(index_dir) = self
@@ -99,4 +115,53 @@ fn every_folder_readable(folder: &Path) -> bool {
             Err(_) => false,
         }
     })
+}
+
+fn remove_owned_entries(root: &Path, notes: impl Iterator<Item = PathBuf>) -> Result<(), String> {
+    let mut removed = notes.collect::<Vec<_>>();
+    removed.extend(files_named(root, |name| {
+        is_sync_claim_name(name)
+            || is_write_temp_name(name)
+            || is_parked_backup_name(name)
+            || matches!(
+                name,
+                SYNC_STATE_FILE
+                    | LEGACY_SYNC_STATE_FILE
+                    | SYNC_ANCESTRY_FILE
+                    | TXT_MIGRATION_SENTINEL
+            )
+    })?);
+    for folder in vault::folders(root) {
+        removed.extend(files_named(&root.join(folder), |name| {
+            is_write_temp_name(name) || is_parked_backup_name(name)
+        })?);
+    }
+    for path in &removed {
+        if let Some(relative) = vault_fs::relative_name(root, path) {
+            vault_fs::remove(root, &relative)?;
+        }
+    }
+    for path in &removed {
+        relink::prune_empty_parents(root, path);
+    }
+    Ok(())
+}
+
+fn files_named(folder: &Path, matches: impl Fn(&str) -> bool) -> Result<Vec<PathBuf>, String> {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("reset: list folder {}: {error}", folder.display())),
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        let entry =
+            entry.map_err(|error| format!("reset: read entry in {}: {error}", folder.display()))?;
+        if entry.file_name().to_str().is_some_and(&matches)
+            && entry.file_type().is_ok_and(|kind| kind.is_file())
+        {
+            paths.push(entry.path());
+        }
+    }
+    Ok(paths)
 }

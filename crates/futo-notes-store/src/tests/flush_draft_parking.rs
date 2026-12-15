@@ -30,7 +30,7 @@ fn parking_an_identical_draft_twice_mints_one_copy() {
         "the second park must mint nothing"
     );
     assert_eq!(
-        store.snapshot().notes.len(),
+        store.snapshot().unwrap().notes.len(),
         2,
         "original + exactly one copy"
     );

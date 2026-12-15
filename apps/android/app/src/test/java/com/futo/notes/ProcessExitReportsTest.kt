@@ -114,7 +114,8 @@ class ProcessExitReportsTest {
     @Test
     fun anImportedReportLoadsAndOnceDiscardedIsNeverWrittenAgain() = runBlocking<Unit> {
         val vault = Files.createTempDirectory("process-exit-test").toFile()
-        val crashlogs = File(vault, CrashReporter.CRASHLOGS_DIR)
+        val filesDir = File(vault, "private").apply { mkdir() }
+        val crashlogs = CrashReportQueue.pendingDirectory(filesDir, vault)
         val exits = listOf(
             exit(ApplicationExitInfo.REASON_CRASH_NATIVE, timestampMs = 2_000L),
             exit(ApplicationExitInfo.REASON_USER_REQUESTED, timestampMs = 3_000L),
@@ -122,11 +123,12 @@ class ProcessExitReportsTest {
 
         val progress = ProcessExitReports.writeNewReports(exits, emptySet(), crashlogs, packageName, "Pixel")
         assertEquals("only identities still in the OS history", exits.map { it.key }.toSet(), progress)
-        val pending = CrashReporter.loadPendingReports(vault) { it }
-        assertEquals(listOf("crash-2000-exit-4242.json"), pending.map { it.file.name })
+        CrashReportQueue.promoteReports(filesDir, vault) { _, report -> report }
+        val pending = CrashReportQueue.loadPendingReports(filesDir)
+        assertEquals(listOf("crash-2000-exit-4242.json"), pending.map { it.file.name.substringAfter("-") })
         assertEquals("native crash", pending.single().report.getString("exit_reason"))
 
-        CrashReporter.discard(pending)
+        CrashReportQueue.discard(pending)
         assertEquals(progress, ProcessExitReports.writeNewReports(exits, progress, crashlogs, packageName, "Pixel"))
         assertTrue(crashlogs.listFiles().orEmpty().isEmpty())
         assertEquals(
@@ -139,16 +141,18 @@ class ProcessExitReportsTest {
     @Test
     fun aFailedImportDefersExitReportsButStillOffersJvmAndRustReports() = runBlocking<Unit> {
         val vault = Files.createTempDirectory("process-exit-independent").toFile()
-        val crashlogs = File(vault, CrashReporter.CRASHLOGS_DIR).apply { mkdir() }
+        val filesDir = File(vault, "private").apply { mkdir() }
+        val crashlogs = CrashReportQueue.pendingDirectory(filesDir, vault).apply { mkdirs() }
         listOf("crash-1000.json", "crash-2000-rust-panic-1.json", "crash-3000-exit-4242.json").forEach {
             File(crashlogs, it).writeText("""{"error":"test failure"}""")
         }
-        val pending = CrashReporter.loadPendingReports(vault) { it }
+        CrashReportQueue.promoteReports(filesDir, vault) { _, report -> report }
+        val pending = CrashReportQueue.loadPendingReports(filesDir)
         val ready = ProcessExitReports.readyPendingReports(pending, exitsImported = false)
-        assertEquals(listOf("crash-1000.json", "crash-2000-rust-panic-1.json"), ready.map { it.file.name })
-        CrashReporter.discard(ready)
-        assertTrue(File(crashlogs, "crash-3000-exit-4242.json").exists())
-        val retried = CrashReporter.loadPendingReports(vault) { it }
+        assertEquals(listOf("crash-1000.json", "crash-2000-rust-panic-1.json"), ready.map { it.file.name.substringAfter("-") })
+        CrashReportQueue.discard(ready)
+        assertTrue(pending.last().file.exists())
+        val retried = CrashReportQueue.loadPendingReports(filesDir)
         assertEquals(retried, ProcessExitReports.readyPendingReports(retried, exitsImported = true))
         vault.deleteRecursively()
     }
@@ -156,7 +160,8 @@ class ProcessExitReportsTest {
     @Test
     fun aPartialWriteFailsTheImportAndRetriesTheSameFiles() = runBlocking<Unit> {
         val vault = Files.createTempDirectory("process-exit-retry").toFile()
-        val crashlogs = File(vault, CrashReporter.CRASHLOGS_DIR).apply { mkdir() }
+        val filesDir = File(vault, "private").apply { mkdir() }
+        val crashlogs = CrashReportQueue.pendingDirectory(filesDir, vault).apply { mkdirs() }
         val exits = listOf(
             exit(ApplicationExitInfo.REASON_CRASH_NATIVE, timestampMs = 2_000L),
             exit(ApplicationExitInfo.REASON_ANR, timestampMs = 3_000L),
@@ -168,28 +173,12 @@ class ProcessExitReportsTest {
         assertTrue(File(crashlogs, "crash-2000-exit-4242.json").isFile)
         assertTrue(obstruction.delete())
         val progress = ProcessExitReports.writeNewReports(exits, emptySet(), crashlogs, packageName, "Pixel")
-        val pending = CrashReporter.loadPendingReports(vault) { it }
+        CrashReportQueue.promoteReports(filesDir, vault) { _, report -> report }
+        val pending = CrashReportQueue.loadPendingReports(filesDir)
         assertEquals(2, pending.size)
-        CrashReporter.discard(pending)
+        CrashReportQueue.discard(pending)
         ProcessExitReports.writeNewReports(exits, progress, crashlogs, packageName, "Pixel")
         assertTrue(crashlogs.listFiles().orEmpty().isEmpty())
         vault.deleteRecursively()
-    }
-
-    @Test
-    fun aMissingVaultIsNotRecreatedAndKeepsTheExitForLater() {
-        val parent = Files.createTempDirectory("process-exit-missing").toFile()
-        val vault = File(parent, "vault")
-        assertThrows(IOException::class.java) {
-            ProcessExitReports.writeNewReports(
-                listOf(exit(ApplicationExitInfo.REASON_CRASH_NATIVE)),
-                emptySet(),
-                File(vault, CrashReporter.CRASHLOGS_DIR),
-                packageName,
-                "Pixel",
-            )
-        }
-        assertFalse(vault.exists())
-        parent.deleteRecursively()
     }
 }

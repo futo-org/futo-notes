@@ -23,13 +23,13 @@ fn a_native_recovery_retry_does_not_duplicate_a_copy_with_a_busy_lease() {
             Err(crate::editor_session::EditorStoreError::SessionAlreadyOpen)
         ));
         assert_eq!(editor.id(), "FolderF/Fnote");
-        assert_eq!(store.snapshot().notes.len(), 1);
+        assert_eq!(store.snapshot().unwrap().notes.len(), 1);
         assert_eq!(store.read("Fnote (recovered)").unwrap(), "base after");
     }
     drop(reservation);
     let saved = editor.checkpoint().unwrap();
     assert_eq!(editor.id(), "Fnote (recovered)");
-    assert_eq!(store.snapshot().notes.len(), 1);
+    assert_eq!(store.snapshot().unwrap().notes.len(), 1);
     assert_eq!(saved.mutation.unwrap().removed, ["FolderF/Fnote"]);
     assert!(!root.0.join("FolderF").exists());
 }

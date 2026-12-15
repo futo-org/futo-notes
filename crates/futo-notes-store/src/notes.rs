@@ -14,8 +14,15 @@ use crate::{
 };
 
 impl LocalNoteStore {
-    pub fn snapshot(&self) -> Snapshot {
-        vault::snapshot_with_cache(&self.root, &self.list_cache, self.sort_order())
+    /// A vanished root is [`crate::VAULT_ROOT_MISSING`], never an empty list
+    /// that reads as every note deleted.
+    pub fn snapshot(&self) -> Result<Snapshot, String> {
+        self.require_root()?;
+        Ok(vault::snapshot_with_cache(
+            &self.root,
+            &self.list_cache,
+            self.sort_order(),
+        ))
     }
 
     pub fn inventory(&self) -> Vec<VaultFile> {
@@ -31,6 +38,7 @@ impl LocalNoteStore {
     }
 
     pub fn read_existing(&self, id: &str) -> Result<Option<String>, String> {
+        self.require_root()?;
         paths::note_path(&self.root, id)?;
         vault_fs::read_optional(&self.root, &note_filename(id))?
             .map(|bytes| String::from_utf8(bytes).map_err(|error| error.to_string()))
@@ -56,6 +64,26 @@ impl LocalNoteStore {
     /// supplies Rust-owned positions and folders, so shells never rescan every
     /// note or duplicate the canonical ordering rule.
     pub fn refresh_external_changes(
+        &self,
+        updated_ids: &[String],
+        deleted_ids: &[String],
+        renamed: &[NoteRename],
+    ) -> Result<MutationResult, String> {
+        self.project_external_changes(updated_ids, deleted_ids, renamed)
+    }
+
+    /// Project changes another app made to the folder, found by a shell's
+    /// rescan, into the same complete mutation. Neither this nor a sync pull
+    /// removes a folder a deleted note left empty: folders live until deleted.
+    pub fn refresh_disk_changes(
+        &self,
+        updated_ids: &[String],
+        deleted_ids: &[String],
+    ) -> Result<MutationResult, String> {
+        self.project_external_changes(updated_ids, deleted_ids, &[])
+    }
+
+    fn project_external_changes(
         &self,
         updated_ids: &[String],
         deleted_ids: &[String],

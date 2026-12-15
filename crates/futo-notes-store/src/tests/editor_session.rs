@@ -105,7 +105,7 @@ fn checkpoint_returns_the_complete_store_mutation() {
     let reopened = store.open_editor("plain").unwrap();
     assert_eq!(reopened.source_text(), "one\r\nthree  ");
     assert_eq!(reopened.revision(), Revision(0));
-    assert_eq!(store.snapshot().notes.len(), 1);
+    assert_eq!(store.snapshot().unwrap().notes.len(), 1);
 }
 
 #[test]

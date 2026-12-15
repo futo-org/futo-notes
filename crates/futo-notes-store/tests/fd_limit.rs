@@ -18,11 +18,7 @@ fn wide_vaults_open_completely_under_a_low_descriptor_limit() {
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("entry.md"), "#journal").unwrap();
     }
-    // Crash recovery also scans hidden folders.
-    for bucket in 0..300 {
-        fs::create_dir_all(root.join(format!(".git/objects/{bucket:02x}"))).unwrap();
-    }
-    let parked = root.join(".git/objects/ff");
+    let parked = root.join("Journal/Day 255");
     fs::write(parked.join(".sf-bak-1-2-3"), "parked body").unwrap();
     fs::write(parked.join(".sf-bak-1-2-3.path"), "restored.md").unwrap();
 
@@ -43,7 +39,7 @@ fn wide_vaults_open_completely_under_a_low_descriptor_limit() {
     });
     setrlimit(Resource::Nofile, original).unwrap();
 
-    assert_eq!(boot.snapshot.notes.len(), 400);
-    assert_eq!(listing.notes.len(), 400);
+    assert_eq!(boot.snapshot.notes.len(), 401);
+    assert_eq!(listing.notes.len(), 401);
     assert!(parked.join("restored.md").is_file());
 }

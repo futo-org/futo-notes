@@ -150,7 +150,7 @@ fn snapshot_preserves_nested_markdown_layout_and_ignores_hidden_entries() {
     fs::write(root.0.join("foreign.txt"), "not a note").unwrap();
     fs::write(root.0.join(".hidden.md"), "hidden").unwrap();
 
-    let snapshot = store.snapshot();
+    let snapshot = store.snapshot().unwrap();
     assert_eq!(snapshot.notes.len(), 1);
     assert_eq!(snapshot.notes[0].id, "Specs/Roadmap 1.4.1");
     assert_eq!(snapshot.notes[0].title, "Roadmap 1.4.1");

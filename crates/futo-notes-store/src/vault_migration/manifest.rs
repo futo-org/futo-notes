@@ -5,9 +5,90 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use futo_notes_core::files::{app_files::TXT_MIGRATION_SENTINEL, write_atomic_text};
 use sha2::{Digest, Sha256};
 
 use super::{io_error, ManifestEntry};
+
+pub(super) struct VaultCopyPlan {
+    entries: BTreeMap<PathBuf, VaultCopyEntry>,
+    pub(super) source_files: u32,
+}
+
+enum VaultCopyEntry {
+    Source(ManifestEntry),
+    Generated {
+        text: &'static str,
+        entry: ManifestEntry,
+    },
+}
+
+impl VaultCopyPlan {
+    pub(super) fn new(source: &Path, adopted: bool) -> Result<Self, String> {
+        let source_entries = manifest(source)?;
+        let source_files = source_entries
+            .values()
+            .filter(|entry| !entry.is_directory)
+            .count()
+            .try_into()
+            .unwrap_or(u32::MAX);
+        let mut entries: BTreeMap<_, _> = source_entries
+            .into_iter()
+            .map(|(path, entry)| (path, VaultCopyEntry::Source(entry)))
+            .collect();
+        if adopted && !entries.is_empty() {
+            entries
+                .entry(TXT_MIGRATION_SENTINEL.into())
+                .or_insert_with(|| {
+                    let text = "1";
+                    VaultCopyEntry::Generated {
+                        text,
+                        entry: ManifestEntry {
+                            is_directory: false,
+                            size: text.len() as u64,
+                            digest: hex::encode(Sha256::digest(text)),
+                        },
+                    }
+                });
+        }
+        Ok(Self {
+            entries,
+            source_files,
+        })
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub(super) fn matches(&self, actual: &BTreeMap<PathBuf, ManifestEntry>) -> bool {
+        self.entries
+            .iter()
+            .map(|(relative, planned)| {
+                let entry = match planned {
+                    VaultCopyEntry::Source(entry) | VaultCopyEntry::Generated { entry, .. } => {
+                        entry
+                    }
+                };
+                (relative, entry)
+            })
+            .eq(actual)
+    }
+
+    pub(super) fn write_to(&self, source: &Path, staging: &Path) -> Result<(), String> {
+        for (relative, entry) in &self.entries {
+            let destination = staging.join(relative);
+            match entry {
+                VaultCopyEntry::Source(entry) if entry.is_directory => {
+                    fs::create_dir(&destination).map_err(io_error)?;
+                }
+                VaultCopyEntry::Source(_) => copy_file(&source.join(relative), &destination)?,
+                VaultCopyEntry::Generated { text, .. } => write_atomic_text(&destination, text)?,
+            }
+        }
+        Ok(())
+    }
+}
 
 pub(super) fn manifest(root: &Path) -> Result<BTreeMap<PathBuf, ManifestEntry>, String> {
     fn walk(
@@ -40,12 +121,11 @@ pub(super) fn manifest(root: &Path) -> Result<BTreeMap<PathBuf, ManifestEntry>, 
                 );
                 walk(root, &path, entries)?;
             } else if file_type.is_file() {
-                let metadata = entry.metadata().map_err(io_error)?;
                 entries.insert(
                     relative,
                     ManifestEntry {
                         is_directory: false,
-                        size: metadata.len(),
+                        size: entry.metadata().map_err(io_error)?.len(),
                         digest: sha256(&path)?,
                     },
                 );
@@ -62,26 +142,6 @@ pub(super) fn manifest(root: &Path) -> Result<BTreeMap<PathBuf, ManifestEntry>, 
     let mut entries = BTreeMap::new();
     walk(root, root, &mut entries)?;
     Ok(entries)
-}
-
-pub(super) fn copy_manifest(
-    source: &Path,
-    staging: &Path,
-    manifest: &BTreeMap<PathBuf, ManifestEntry>,
-) -> Result<(), String> {
-    for (relative, entry) in manifest {
-        let source_path = source.join(relative);
-        let destination_path = staging.join(relative);
-        if entry.is_directory {
-            fs::create_dir_all(&destination_path).map_err(io_error)?;
-            continue;
-        }
-        if let Some(parent) = destination_path.parent() {
-            fs::create_dir_all(parent).map_err(io_error)?;
-        }
-        copy_file(&source_path, &destination_path)?;
-    }
-    Ok(())
 }
 
 fn copy_file(source: &Path, destination: &Path) -> Result<(), String> {
@@ -122,15 +182,6 @@ fn sha256(path: &Path) -> Result<String, String> {
         digest.update(&buffer[..read]);
     }
     Ok(hex::encode(digest.finalize()))
-}
-
-pub(super) fn file_count(manifest: &BTreeMap<PathBuf, ManifestEntry>) -> u32 {
-    manifest
-        .values()
-        .filter(|entry| !entry.is_directory)
-        .count()
-        .try_into()
-        .unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]

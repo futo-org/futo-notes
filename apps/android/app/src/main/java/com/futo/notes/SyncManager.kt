@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -53,6 +54,12 @@ class SyncManager(
         // (SyncScreen + prefs) is unchanged — this only changes the seed.
         prefs?.getString(Prefs.SYNC_SERVER_URL, defaultServer()) ?: defaultServer(),
     )
+
+    /** The server the last Connect saved: where a restore or a heal reconnects with the
+     *  stored password, whatever [serverUrl] holds now (a Settings field edited and not
+     *  yet connected). A property so a test can hand over its own. */
+    internal var savedServerUrl: () -> String =
+        { prefs?.getString(Prefs.SYNC_SERVER_URL, defaultServer()) ?: defaultServer() }
     var connected by mutableStateOf(false)
         internal set
     var statusMessage by mutableStateOf(LocalizedMessage("sync.status.notConnected"))
@@ -125,6 +132,12 @@ class SyncManager(
      *  the connect cycle or the gate wait before it can straddle a pause.
      *  Main thread only, like the lifecycle callbacks that set it. */
     internal var inForeground = true
+
+    internal var vaultOpening = false
+    internal val vaultSyncPaused: Boolean get() = vaultOpening || notesFolderMissing
+
+    internal var notesFolderMissing = false
+    internal var halting: Job? = null
 
     /** Drains connect/heal/manual/resume work before a vault migration starts
      * and rejects any new sync work until the old vault is resumed or the app

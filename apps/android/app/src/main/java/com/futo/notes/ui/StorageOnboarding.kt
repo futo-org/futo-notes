@@ -1,7 +1,8 @@
 package com.futo.notes.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,9 +19,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -33,9 +36,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbRefusal
@@ -46,61 +51,61 @@ import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.ui.theme.FutoRadius
 import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
+import java.io.File
 
 /**
- * First-run / change-storage picker, mirroring Obsidian's vault-location screen.
- * When supported, DEVICE is the pre-selected RECOMMENDED option (a default with
- * an escape hatch). Picking DEVICE shows a permission RATIONALE screen before
- * the caller launches the system "All files access" dialog [the priming screen];
- * APP confirms immediately. On API < 30, DEVICE is not supported and the picker
- * presents APP as the only valid target.
+ * First-run / change-storage screen, mirroring Obsidian's vault-location screen.
+ * When supported, DEVICE is the pre-selected RECOMMENDED option on first run;
+ * from Settings the option in use is marked CURRENT. Device storage keeps notes
+ * in a folder the user picks with [FolderPicker]: with none chosen yet, the
+ * bottom button opens it; with one in use, the card shows it with a swap button
+ * that opens it again, while Device storage is selected. A picked folder comes
+ * back to this screen on the card; only the bottom button's Use “…” switches.
+ * Without All-files access, a permission RATIONALE screen comes first, then the
+ * system dialog ([onRequestDeviceAccess]). On API < 30, DEVICE is not supported
+ * and APP is the only option.
  *
- * Pure UI: it never touches disk or permissions itself — [onConfirm] hands the
- * chosen mode back to the Activity, which persists it, requests the permission,
- * and seeds/migrates. Used full-screen on first run (no [onCancel] — there is no
- * vault yet to go back to) and as the Settings "Storage location" screen, where
- * it is a nav-stack entry so Back and Cancel are the same pop (github#28).
+ * It never moves notes itself: [onChooseApp] and [onChooseFolder] hand the
+ * choice back to the Activity. Used full-screen on
+ * first run ([currentMode] null, no [onCancel] — there is no vault to go back
+ * to) and as the Settings "Storage location" screen, where it is a nav-stack
+ * entry so Back and Cancel are the same pop (github#28). [currentDeviceFolder]
+ * is the Device folder in use, if any.
  */
 @Composable
 fun StorageOnboarding(
-    initialMode: StorageMode,
+    currentMode: StorageMode?,
+    currentDeviceFolder: File?,
     deviceModeSupported: Boolean,
-    onConfirm: (StorageMode) -> Unit,
+    onRequestDeviceAccess: (onGranted: () -> Unit) -> Unit,
+    onChooseApp: () -> Unit,
+    onChooseFolder: (File?) -> Unit,
     onCancel: (() -> Unit)? = null,
 ) {
-    var selected by remember(initialMode, deviceModeSupported) {
-        mutableStateOf(NotesStorage.pickerInitialMode(initialMode, deviceModeSupported))
+    var selected by remember(currentMode, deviceModeSupported) {
+        mutableStateOf(NotesStorage.pickerInitialMode(currentMode ?: StorageMode.DEVICE, deviceModeSupported))
     }
-    var showRationale by remember { mutableStateOf(false) }
+    // Picked but not used yet: Back and Cancel drop it.
+    var pickedFolder by remember { mutableStateOf<PickedDeviceFolder?>(null) }
     val c = FutoTheme.colors
     val localization = LocalLocalization.current
+    val shownFolder = pickedFolder?.displayFolder ?: currentDeviceFolder
+    val choosesFolder = selected == StorageMode.DEVICE && shownFolder == null
+    val usesPickedFolder = selected == StorageMode.DEVICE && pickedFolder != null
+    val canContinue = usesPickedFolder || selected == StorageMode.APP && currentMode != StorageMode.APP
 
-    fun proceed() {
-        // Confirm what is actually selected: hardcoding a mode here
-        // would migrate the user's notes somewhere they did not pick
-        // the moment `selected` can hold anything else.
-        if (selected == StorageMode.DEVICE && deviceModeSupported) {
-            showRationale = true
-        } else {
-            onConfirm(selected)
-        }
+    fun continueWithSelection() {
+        if (usesPickedFolder) onChooseFolder(pickedFolder?.chosenFolder) else onChooseApp()
     }
 
-    // The option cards and Continue, then the rationale's own two buttons. Cancel is
-    // the screen's Back, which the listener's GoBack already is.
-    PuppetVerbScope {
-        if (showRationale && deviceModeSupported) {
-            listOf(
-                PuppetVerb(
-                    "ContinueStorage",
-                    controls = listOf("common.actions.continue"),
-                ) { onConfirm(StorageMode.DEVICE) },
-                PuppetVerb(
-                    "DismissStorageRationale",
-                    controls = listOf("common.actions.back"),
-                ) { showRationale = false },
-            )
-        } else {
+    DeviceFolderChooser(
+        currentFolder = currentDeviceFolder,
+        onRequestDeviceAccess = onRequestDeviceAccess,
+        onChooseFolder = {
+            pickedFolder = PickedDeviceFolder(it, NotesStorage.defaultDeviceRoot(NotesStorage.isDevBuild))
+        },
+    ) { chooseFolder ->
+        PuppetVerbScope {
             listOf(
                 PuppetVerb(
                     "SelectStorageMode",
@@ -120,186 +125,145 @@ fun StorageOnboarding(
                 PuppetVerb(
                     "ContinueStorage",
                     controls = listOf("common.actions.continue"),
-                ) { proceed(); mapOf("mode" to selected.name.lowercase()) },
+                ) {
+                    if (!canContinue) throw PuppetVerbRefusal(409, "Continue is off: nothing new is selected")
+                    val folder = pickedFolder?.displayFolder?.path?.takeIf { usesPickedFolder }
+                    continueWithSelection()
+                    mapOf("mode" to selected.name.lowercase(), "folder" to folder)
+                },
+                PuppetVerb(
+                    "ChooseStorageFolder",
+                    controls = listOf("storage.onboarding.chooseFolder", "storage.onboarding.changeFolder"),
+                ) {
+                    if (selected != StorageMode.DEVICE) throw PuppetVerbRefusal(409, "Device storage is not selected")
+                    chooseFolder()
+                },
             )
         }
-    }
-
-    Surface(color = c.surface, modifier = Modifier.fillMaxSize()) {
-        if (showRationale && deviceModeSupported) {
-            RationaleScreen(
-                primaryLabel = localization.localizedText("common.actions.continue"),
-                onPrimary = { onConfirm(StorageMode.DEVICE) },
-                secondaryLabel = localization.localizedText("common.actions.back"),
-                onSecondary = { showRationale = false },
-            )
-            return@Surface
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-        ) {
-            Spacer(Modifier.height(24.dp))
-            Text(
-                localization.localizedText("storage.onboarding.heading"),
-                style = FutoType.display,
-                color = c.textPrimary,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                localization.localizedText("storage.onboarding.description"),
-                style = FutoType.body,
-                color = c.textMuted,
-            )
-            Spacer(Modifier.height(28.dp))
-
-            if (deviceModeSupported) {
-                StorageOptionCard(
-                    title = localization.localizedText("storage.onboarding.deviceStorage"),
-                    icon = Icons.Filled.Folder,
-                    recommended = true,
-                    selected = selected == StorageMode.DEVICE,
-                    bullets = listOf(
-                        localization.localizedText("storage.onboarding.deviceStorageAccess"),
-                        localization.localizedText("storage.onboarding.deviceStoragePermission"),
-                    ),
-                    onClick = { selected = StorageMode.DEVICE },
-                )
-                Spacer(Modifier.height(12.dp))
-            }
-            StorageOptionCard(
-                title = localization.localizedText("storage.onboarding.appStorage"),
-                icon = Icons.Filled.Lock,
-                recommended = !deviceModeSupported,
-                selected = selected == StorageMode.APP,
-                bullets = listOf(
-                    localization.localizedText("storage.onboarding.appStoragePrivacy"),
-                    localization.localizedText("storage.onboarding.appStorageUninstallWarning"),
-                ),
-                onClick = { selected = StorageMode.APP },
-            )
-
-            Spacer(Modifier.height(28.dp))
-            Button(
-                onClick = ::proceed,
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.textOnInk),
-                shape = RoundedCornerShape(FutoRadius.pill),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+        Surface(color = c.surface, modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
             ) {
+                Spacer(Modifier.height(24.dp))
                 Text(
-                    localization.localizedText("common.actions.continue"),
-                    style = FutoType.body,
-                    fontWeight = FontWeight.SemiBold,
+                    localization.localizedText("storage.onboarding.heading"),
+                    style = FutoType.h2,
+                    color = c.textPrimary,
                 )
-            }
-            if (onCancel != null) {
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = onCancel,
+                Text(
+                    localization.localizedText("storage.onboarding.description"),
+                    style = FutoType.body,
+                    color = c.textMuted,
+                )
+                Spacer(Modifier.height(28.dp))
+
+                if (deviceModeSupported) {
+                    StorageOptionCard(
+                        title = localization.localizedText("storage.onboarding.deviceStorage"),
+                        icon = Icons.Filled.Folder,
+                        // CURRENT marks the folder in use, which a picked one is not yet.
+                        badge = badgeFor(StorageMode.DEVICE, currentMode, recommended = true)
+                            .takeUnless { pickedFolder != null && currentMode == StorageMode.DEVICE },
+                        selected = selected == StorageMode.DEVICE,
+                        bullets = listOf(
+                            localization.localizedText("storage.onboarding.deviceStorageAccess"),
+                            localization.localizedText("storage.onboarding.deviceStoragePermission"),
+                        ),
+                        onClick = { selected = StorageMode.DEVICE },
+                        folder = shownFolder,
+                        onChangeFolder = chooseFolder,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+                StorageOptionCard(
+                    title = localization.localizedText("storage.onboarding.appStorage"),
+                    icon = Icons.Filled.Lock,
+                    badge = badgeFor(StorageMode.APP, currentMode, recommended = !deviceModeSupported),
+                    selected = selected == StorageMode.APP,
+                    bullets = listOf(
+                        localization.localizedText("storage.onboarding.appStoragePrivacy"),
+                        localization.localizedText("storage.onboarding.appStorageUninstallWarning"),
+                    ),
+                    onClick = { selected = StorageMode.APP },
+                )
+
+                Spacer(Modifier.height(28.dp))
+                Button(
+                    onClick = { if (choosesFolder) chooseFolder() else continueWithSelection() },
+                    enabled = choosesFolder || canContinue,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.textOnInk),
                     shape = RoundedCornerShape(FutoRadius.pill),
-                    border = BorderStroke(1.dp, c.border),
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
                 ) {
                     Text(
-                        localization.localizedText("common.actions.cancel"),
+                        when {
+                            choosesFolder -> localization.localizedText("storage.onboarding.chooseFolder")
+                            usesPickedFolder -> localization.localizedText(
+                                "storage.folderPicker.use",
+                                mapOf("folderName" to pickedFolder!!.displayFolder.name),
+                            )
+                            else -> localization.localizedText("common.actions.continue")
+                        },
                         style = FutoType.body,
-                        color = c.textSecondary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (onCancel != null) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onCancel,
+                        shape = RoundedCornerShape(FutoRadius.pill),
+                        border = BorderStroke(1.dp, c.border),
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                    ) {
+                        Text(
+                            localization.localizedText("common.actions.cancel"),
+                            style = FutoType.body,
+                            color = c.textSecondary,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
             }
-            Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+/** CURRENT from Settings on the option in use; RECOMMENDED on first run. */
+@Composable
+private fun badgeFor(mode: StorageMode, currentMode: StorageMode?, recommended: Boolean): String? {
+    val localization = LocalLocalization.current
+    return when {
+        currentMode != null ->
+            localization.localizedText("storage.onboarding.current").takeIf { mode == currentMode }
+        recommended -> localization.localizedText("storage.onboarding.recommended")
+        else -> null
     }
 }
 
 /**
- * Shown when DEVICE mode was chosen but "All files access" is not granted (lost
- * after a system revoke, or on relaunch). Re-explains and routes to the grant
- * flow, with an escape to private app storage so the user is never stuck on an
- * unreadable vault.
+ * [folder]: the Device folder in use or just picked, shown under the card with a
+ * swap button ([onChangeFolder]) while the card is [selected]; otherwise just its
+ * icon, part of the card.
  */
-@Composable
-fun StorageRegrantScreen(onGrant: () -> Unit, onUseAppStorage: () -> Unit) {
-    val localization = LocalLocalization.current
-    Surface(color = FutoTheme.colors.surface, modifier = Modifier.fillMaxSize()) {
-        RationaleScreen(
-            primaryLabel = localization.localizedText("storage.android.permission.grantAccess"),
-            onPrimary = onGrant,
-            secondaryLabel = localization.localizedText("storage.android.permission.usePrivateStorage"),
-            onSecondary = onUseAppStorage,
-        )
-    }
-}
-
-@Composable
-private fun RationaleScreen(
-    primaryLabel: String,
-    onPrimary: () -> Unit,
-    secondaryLabel: String,
-    onSecondary: () -> Unit,
-) {
-    val c = FutoTheme.colors
-    val localization = LocalLocalization.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-    ) {
-        Spacer(Modifier.height(32.dp))
-        Icon(Icons.Filled.Folder, contentDescription = null, tint = c.textAccent, modifier = Modifier.size(40.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(
-            localization.localizedText("storage.android.permission.heading"),
-            style = FutoType.display,
-            color = c.textPrimary,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            localization.localizedText("storage.android.permission.explanation"),
-            style = FutoType.body,
-            color = c.textSecondary,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            localization.localizedText("storage.android.permission.privacy"),
-            style = FutoType.caption,
-            color = c.textMuted,
-        )
-        Spacer(Modifier.height(32.dp))
-        Button(
-            onClick = onPrimary,
-            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.textOnInk),
-            shape = RoundedCornerShape(FutoRadius.pill),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) {
-            Text(primaryLabel, style = FutoType.body, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = onSecondary,
-            shape = RoundedCornerShape(FutoRadius.pill),
-            border = BorderStroke(1.dp, c.border),
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) {
-            Text(secondaryLabel, style = FutoType.body, color = c.textSecondary)
-        }
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
 @Composable
 private fun StorageOptionCard(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    recommended: Boolean,
+    badge: String?,
     selected: Boolean,
     bullets: List<String>,
     onClick: () -> Unit,
+    folder: File? = null,
+    onChangeFolder: () -> Unit = {},
 ) {
+    val localization = LocalLocalization.current
     val c = FutoTheme.colors
     Surface(
         color = if (selected) c.surfaceSelected else c.surface,
@@ -319,7 +283,7 @@ private fun StorageOptionCard(
                 Icon(icon, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(title, style = FutoType.title.copy(hyphens = Hyphens.Auto), color = c.textPrimary, modifier = Modifier.weight(1f))
-                if (recommended) RecommendedBadge()
+                badge?.let { StorageBadge(it) }
             }
             Spacer(Modifier.height(8.dp))
             bullets.forEach { line ->
@@ -328,17 +292,46 @@ private fun StorageOptionCard(
                     Text(line, style = FutoType.caption, color = c.textSecondary)
                 }
             }
+            folder?.let {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (selected) 1f else 0.5f)
+                        .background(c.surfaceSunken, RoundedCornerShape(FutoRadius.md))
+                        .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                ) {
+                    Icon(Icons.Filled.Folder, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(it.path, style = FutoType.caption, color = c.textSecondary, modifier = Modifier.weight(1f))
+                    if (selected) {
+                        IconButton(onClick = onChangeFolder) {
+                            Icon(
+                                Icons.Filled.SwapHoriz,
+                                contentDescription = localization.localizedText("storage.onboarding.changeFolder"),
+                                tint = c.textPrimary,
+                            )
+                        }
+                    } else {
+                        // Not a button here: a press falls through to the card, which
+                        // ripples and selects as it does anywhere else.
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = c.textPrimary)
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun RecommendedBadge() {
+internal fun StorageBadge(label: String) {
     val c = FutoTheme.colors
-    val localization = LocalLocalization.current
     Surface(color = c.success.copy(alpha = 0.16f), shape = RoundedCornerShape(FutoRadius.pill)) {
         Text(
-            localization.localizedText("storage.onboarding.recommended"),
+            label,
             style = FutoType.micro,
             color = c.success,
             fontWeight = FontWeight.SemiBold,

@@ -26,7 +26,7 @@ internal suspend fun <T> projectLocalTree(
     rebuild: suspend () -> Unit,
     emit: suspend () -> Unit,
     log: (message: String, error: Throwable?) -> Unit = { _, _ -> },
-) {
+): Unit {
     var lastError: Exception? = null
     for (attempt in 1..retry.attempts) {
         if (!active()) return
@@ -53,5 +53,6 @@ internal suspend fun <T> projectLocalTree(
     } catch (e: Exception) {
         log("local-tree snapshot recovery failed", e)
     }
-    if (active()) emit()
+    if (!active()) return
+    emit()
 }

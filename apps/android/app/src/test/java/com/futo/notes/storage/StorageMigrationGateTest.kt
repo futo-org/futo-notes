@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -85,7 +86,7 @@ class StorageMigrationGateTest {
     }
 
     @Test
-    fun `idle-only migration refuses the post-write callback inside gated access`() = runBlocking {
+    fun `idle-only migration waits out the post-write callback inside gated access`() = runBlocking {
         val gate = StorageMigrationGate()
         val fileWriteFinished = CompletableDeferred<Unit>()
         val releaseEditorCallback = CompletableDeferred<Unit>()
@@ -98,10 +99,14 @@ class StorageMigrationGateTest {
         }
         fileWriteFinished.await()
 
-        assertEquals(false, gate.tryBeginMigrationWhenIdle())
+        val migration = launch { gate.beginMigrationWhenIdle() }
+        yield()
+        assertEquals(false, gate.isMigrationStarted)
 
         releaseEditorCallback.complete(Unit)
         write.join()
-        assertEquals("available", gate.runAccess { "available" })
+        migration.join()
+        assertTrue(gate.isMigrationStarted)
+        assertNull(gate.runAccessIfAvailable { "available" })
     }
 }

@@ -180,6 +180,11 @@ pub(crate) fn note_ids_and_folders(root: &Path) -> (Vec<String>, BTreeSet<String
     walk_notes(root, |id, _| Some(id))
 }
 
+pub(crate) fn list_vault_names(root: &Path) -> Option<(Vec<String>, Vec<String>)> {
+    let listing = walk_folder(root, "", 0, &|id, _| Some(id));
+    listing.complete.then_some((listing.notes, listing.folders))
+}
+
 /// Every note id that can collide with `wanted` under `collision_key` — the
 /// case- and NFC-folded equality every cross-platform collision check uses.
 ///
@@ -323,32 +328,21 @@ where
     T: Send,
     F: Fn(String, &fs::DirEntry) -> Option<T> + Sync,
 {
-    let (notes, found) = walk_folder(root, "", 0, &on_note);
+    let listing = walk_folder(root, "", 0, &on_note);
     let mut folders = BTreeSet::new();
-    for folder in found {
+    for folder in listing.folders {
         register_ancestors(&folder, &mut folders);
     }
-    (notes, folders)
+    (listing.notes, folders)
 }
 
-/// A visible entry's vault name (`vault_fs::relative_name`) and type. `None`
-/// for a name that is not UTF-8, which no vault name can address.
-fn visible_entry(entry: &fs::DirEntry, prefix: &str) -> Option<(String, fs::FileType)> {
-    let name = entry.file_name();
-    let name = name.to_str()?;
-    if name.starts_with('.') {
-        return None;
-    }
-    let kind = entry.file_type().ok()?;
-    let relative = if prefix.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{prefix}/{name}")
-    };
-    Some((relative, kind))
+struct VaultWalk<T> {
+    notes: Vec<T>,
+    folders: Vec<String>,
+    complete: bool,
 }
 
-fn walk_folder<T, F>(dir: &Path, prefix: &str, depth: usize, on_note: &F) -> (Vec<T>, Vec<String>)
+fn walk_folder<T, F>(dir: &Path, prefix: &str, depth: usize, on_note: &F) -> VaultWalk<T>
 where
     T: Send,
     F: Fn(String, &fs::DirEntry) -> Option<T> + Sync,
@@ -356,12 +350,28 @@ where
     let mut folders = Vec::new();
     let mut subfolders = Vec::new();
     let mut notes = Vec::new();
+    let listing = fs::read_dir(dir);
+    let mut complete = listing.is_ok();
     // A directory listing can repeat a name that a concurrent atomic save
     // replaced mid-read (seen on tmpfs); the note list is a set.
     let (mut seen_folders, mut seen_notes) = (HashSet::new(), HashSet::new());
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let Some((relative, kind)) = visible_entry(&entry, prefix) else {
+    for entry in listing.into_iter().flatten() {
+        let Ok(entry) = entry else {
+            complete = false;
             continue;
+        };
+        let name = entry.file_name();
+        let Some(name) = name.to_str().filter(|name| !name.starts_with('.')) else {
+            continue;
+        };
+        let Ok(kind) = entry.file_type() else {
+            complete = false;
+            continue;
+        };
+        let relative = if prefix.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{prefix}/{name}")
         };
         if kind.is_dir() {
             // A Unix `\` is part of a folder's name, and no folder path can
@@ -386,15 +396,20 @@ where
         .into_par_iter()
         .filter_map(|(id, entry)| on_note(id, &entry))
         .collect();
-    let nested: Vec<(Vec<T>, Vec<String>)> = subfolders
+    let nested: Vec<_> = subfolders
         .into_par_iter()
         .map(|(path, relative)| walk_folder(&path, &relative, depth + 1, on_note))
         .collect();
-    for (notes, subfolders) in nested {
-        found.extend(notes);
-        folders.extend(subfolders);
+    for listing in nested {
+        found.extend(listing.notes);
+        folders.extend(listing.folders);
+        complete &= listing.complete;
     }
-    (found, folders)
+    VaultWalk {
+        notes: found,
+        folders,
+        complete,
+    }
 }
 
 /// The note id of a vault file: its vault name (`vault_fs::relative_name`) as

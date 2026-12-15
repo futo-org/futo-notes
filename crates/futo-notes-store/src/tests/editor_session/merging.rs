@@ -272,7 +272,7 @@ fn checkpoint_merges_one_paragraph_and_undo_preserves_remote_words_after_reopen(
         store.open_editor("plain").unwrap().source_text(),
         "REMOTE middle LOCAL\r\n"
     );
-    assert_eq!(store.snapshot().notes.len(), 1);
+    assert_eq!(store.snapshot().unwrap().notes.len(), 1);
 }
 
 #[test]

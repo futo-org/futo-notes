@@ -12,13 +12,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.futo.notes.NotesStore
+import com.futo.notes.StorageFolderChoice
 import com.futo.notes.storage.NotesStorage
+import com.futo.notes.storage.StorageMode
 import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.localization.Localization
 import com.futo.notes.flushDraftsForVaultHandoff
 import com.futo.notes.rename
 import com.futo.notes.migrateVault
-import com.futo.notes.tryBeginStorageMigration
+import com.futo.notes.beginStorageMigrationWhenIdle
 import com.futo.notes.resumeAfterStorageMigrationFailure
 import com.futo.notes.ui.theme.FutoNotesTheme
 import java.io.File
@@ -182,7 +184,7 @@ class TextFirstMigrationTest {
         }
         try {
             type("accepted ")
-            assertTrue(withContext(Dispatchers.Main) { store.tryBeginStorageMigration() })
+            withContext(Dispatchers.Main) { store.beginStorageMigrationWhenIdle() }
             assertNull(withContext(Dispatchers.Main) { controller.checkpoint() })
             assertNull(withContext(Dispatchers.Main) { controller.close() })
             withContext(Dispatchers.Main) {
@@ -193,7 +195,8 @@ class TextFirstMigrationTest {
             assertEquals("accepted before", withContext(Dispatchers.Main) { controller.sourceText() })
             assertEquals("before", File(root, "draft.md").readText())
             val destination = File(scratch, "destination")
-            withContext(Dispatchers.Main) { store.migrateVault(destination) }
+            val choice = StorageFolderChoice(StorageMode.APP, null, destination)
+            withContext(Dispatchers.Main) { store.migrateVault(choice, false, context.noBackupFilesDir) }
             assertEquals("accepted before", File(destination, "draft.md").readText())
             withContext(Dispatchers.Main) { store.resumeAfterStorageMigrationFailure() }
             type("retry ")
@@ -270,14 +273,17 @@ class TextFirstMigrationTest {
                 check(File(root, "draft.md").delete())
                 check(File(root, "draft.md").mkdir())
             }
-            assertTrue(withContext(Dispatchers.Main) { store.tryBeginStorageMigration() })
+            withContext(Dispatchers.Main) { store.beginStorageMigrationWhenIdle() }
             val refused = CountDownLatch(1)
             input.handler!!.post { input.commitText("after latch", 1); refused.countDown() }
             assertTrue("editor thread must remain responsive", refused.await(10, TimeUnit.SECONDS))
             compose.runOnUiThread {
                 assertEquals("accepted before", editor.text.toString().removeSuffix(TextFirstEditText.END_SENTINEL))
             }
-            val result = runCatching { withContext(Dispatchers.Main) { store.migrateVault(destination) } }
+            val choice = StorageFolderChoice(StorageMode.APP, null, destination)
+            val result = runCatching {
+                withContext(Dispatchers.Main) { store.migrateVault(choice, false, context.noBackupFilesDir) }
+            }
             if (failCheckpoint) {
                 assertTrue(result.getOrThrow() is NotesStorage.MigrationOutcome.Failed)
                 assertFalse("failed checkpoint must not stage a copy", destination.exists())
@@ -297,7 +303,7 @@ class TextFirstMigrationTest {
                 assertTrue(retry.await(10, TimeUnit.SECONDS))
                 compose.waitUntil(10_000) { readOnMainThread { editor.text.toString().startsWith("accepted retry before") } }
                 withContext(Dispatchers.Main) {
-                    assertTrue(store.tryBeginStorageMigration())
+                    store.beginStorageMigrationWhenIdle()
                     assertTrue(store.flushDraftsForVaultHandoff())
                 }
                 assertEquals("accepted retry before", File(root, "draft.md").readText())

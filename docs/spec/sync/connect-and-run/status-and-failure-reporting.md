@@ -112,7 +112,8 @@ error: No route to host (os error 65)`) in the journal's `error` field; the
   `apps/tauri/src-tauri/src/vault_location.rs` (`VAULT_UNAVAILABLE`,
   `resolve_root`), `src/app/startNativeShell.ts`
 
-  > **Gap:** the native shells fold this into UniFFI's generic `SyncError::Io`, so iOS/Android render it as an I/O error rather than naming the folder — a new `SyncError` variant needs regenerated Swift + Kotlin bindings and a branch in both hosts; as of 2026-09-02 the sentence survives only in the payload.
+  UniFFI exposes a missing folder as `SyncError::VaultMissing(String)`, with
+  the full sentence naming the folder as its payload.
 
 - **Per-item sync failures surface — a cycle that COMPLETES is not assumed
   healthy.** When individual operations fail (an upload/create/update, a

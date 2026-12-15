@@ -78,7 +78,7 @@ fn saving_an_emptied_note_keeps_empty_content_distinct_from_an_absent_note() {
     let store = LocalNoteStore::new(root.path().to_owned());
     assert!(store.open_editor("never attached").is_err());
     assert_eq!(store.read_existing("never attached").unwrap(), None);
-    assert!(store.snapshot().notes.is_empty());
+    assert!(store.snapshot().unwrap().notes.is_empty());
     store.create("", "emptied", "body").unwrap();
     {
         let mut editor = store.open_editor("emptied").unwrap();
@@ -93,5 +93,5 @@ fn saving_an_emptied_note_keeps_empty_content_distinct_from_an_absent_note() {
     assert_eq!(store.read_existing("emptied").unwrap(), Some(String::new()));
     assert_eq!(store.open_editor("emptied").unwrap().source_text(), "");
     assert_eq!(store.read_existing("never attached").unwrap(), None);
-    assert_eq!(store.snapshot().notes.len(), 1);
+    assert_eq!(store.snapshot().unwrap().notes.len(), 1);
 }

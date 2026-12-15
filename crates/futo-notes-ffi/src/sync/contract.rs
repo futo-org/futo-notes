@@ -177,6 +177,10 @@ pub enum SyncError {
     CollectionGone(String),
     #[error("not connected")]
     NotConnected,
+    /// The notes folder was missing when sync checked it. The payload is the
+    /// full sentence naming the folder.
+    #[error("{0}")]
+    VaultMissing(String),
     /// Hosted: the account is scheduled for deletion. Sync stops until it is
     /// restored; `purge_at` (RFC 3339) is when that stops being possible.
     #[error("this account is scheduled for deletion")]
@@ -206,14 +210,8 @@ impl From<SyncErrorKind> for SyncError {
             SyncErrorKind::Io(message) => Self::Io(message),
             SyncErrorKind::Auth(message) => Self::Auth(message),
             SyncErrorKind::CollectionGone(message) => Self::CollectionGone(message),
-            // Deliberately folded into `Io` rather than given its own variant:
-            // a new `SyncError` case is a UniFFI contract change that needs
-            // regenerated Swift AND Kotlin bindings plus a branch in both
-            // hosts' error rendering, and the sentence itself already survives
-            // in the payload. `docs/spec/sync.md` carries the gap for naming it
-            // natively. Desktop is unaffected — it stringifies `SyncErrorKind`
-            // directly and shows the sentence verbatim.
-            SyncErrorKind::VaultMissing(message) => Self::Io(message),
+            // The sentence naming the folder, never its bare path.
+            SyncErrorKind::VaultMissing(_) => Self::VaultMissing(error.to_string()),
             SyncErrorKind::NotConnected => Self::NotConnected,
             SyncErrorKind::AccountPendingDeletion { purge_at } => {
                 Self::AccountPendingDeletion { purge_at }

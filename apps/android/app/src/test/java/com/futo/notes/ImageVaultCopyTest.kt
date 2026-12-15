@@ -1,6 +1,8 @@
 package com.futo.notes
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -18,8 +20,7 @@ class ImageVaultCopyTest {
 
     @Test
     fun rapidSavesGetDistinctReservedFilesAndDoNotClobber() {
-        // A vault folder that does not exist yet: the first save creates it.
-        val root = File(tmp.root, "vault")
+        val root = File(tmp.root, "vault").apply { mkdir() }
         val names = (0 until 25).map { i ->
             copyImageIntoVault(root, "png") {
                 // When the copy asks for the bytes, its file already exists, empty, beside
@@ -34,5 +35,14 @@ class ImageVaultCopyTest {
         names.forEachIndexed { i, name ->
             assertEquals(listOf(i.toByte()), File(root, name).readBytes().toList())
         }
+    }
+
+    // A notes folder the user chose is never recreated: one that vanished
+    // (deleted, an SD card removed) fails the save instead.
+    @Test
+    fun neverRecreatesAVanishedVaultRoot() {
+        val root = File(tmp.root, "gone")
+        assertNull(copyImageIntoVault(root, "jpg") { byteArrayOf(9).inputStream() })
+        assertFalse(root.exists())
     }
 }

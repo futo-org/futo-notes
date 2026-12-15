@@ -13,7 +13,7 @@ extension SyncManager {
 
     /// Run a sync against an already-connected client.
     func syncNow() async {
-        guard !resetting, !busy else { return }
+        guard !syncHalted, !busy else { return }
         guard let c = client else { return }
         busy = true
         lastErrorMessage = nil
@@ -51,10 +51,16 @@ extension SyncManager {
     /// A manual sync can still be busy when the app returns to the foreground,
     /// which then skips restarting live sync; restart it once the cycle is done.
     private func restartLiveIfStopped() {
-        guard inForeground, connected, !resetting, !healing, liveListener == nil,
+        guard inForeground, connected, !syncHalted, !healing, liveListener == nil,
             liveStartsInFlight == 0
         else { return }
         Task { await startLive() }
+    }
+
+    func reportRestoreFailure(_ error: Error) {
+        NSLog("[Sync] session restore failed: %@", describe(error))
+        statusMessage = LocalizedMessage("sync.status.error")
+        lastErrorMessage = failureMessage(error, fallback: "sync.errors.syncFailed")
     }
 
     private func isRecoverableSessionError(_ error: Error) -> Bool {
@@ -68,30 +74,36 @@ extension SyncManager {
     /// Re-login with the stored password to recover an expired session or
     /// collapsed vault without deleting state. Guarded against re-entry. → sync.md
     func healSession() {
-        guard !resetting else { return }
-        guard !healing else { return }
+        Task { await recoverSession() }
+    }
+
+    private func recoverSession() async {
+        guard !syncHalted, !healing else { return }
         guard let root = notesRoot else {
             reportUnavailableSessionRecovery()
             return
         }
         healing = true
+        defer { healing = false }
         client?.stopLive()
-        Task {
-            // The dead session's live loop stopped itself; both branches build a
-            // fresh authenticated client + live loop without deleting state.
-            if let password = Keychain.syncPassword {
-                await connectAndSync(notesRoot: root, password: password)
-            } else if let setup = makeHostedSetup(root), await hasSavedVault(setup) {
-                // A hosted session rebuilt from the same two secrets. A token
-                // the server no longer accepts is a trip to the browser, which
-                // Rust arranges by dropping it — the wizard then answers
-                // `signIn` and the vault key stays where it is.
-                await connectHosted(notesRoot: root, setup: setup)
-            } else {
-                reportUnavailableSessionRecovery()
+        live = false
+        liveListener = nil
+        do {
+            if let password = try Keychain.keptString(.syncPassword) {
+                await connectAndSync(notesRoot: root, password: password, url: savedServerURL())
+                return
             }
-            healing = false
+            if let setup = makeHostedSetup(root), try await setup.hasSavedVault() {
+                await connectHosted(notesRoot: root, setup: setup)
+                return
+            }
+        } catch {
+            NSLog("[Sync] session recovery credential read failed: %@", describe(error))
+            reportUnavailableSessionRecovery()
+            return
         }
+        await endHostedSession()
+        reportUnavailableSessionRecovery()
     }
 
     /// `healSession`, awaited, for a pairing call the server answered 401: the
@@ -100,14 +112,14 @@ extension SyncManager {
     /// back, so the call can be tried once more. Nothing to sign in with, or a
     /// cycle already running, is a plain no.
     func reauthenticateSelfHosted() async -> Bool {
-        guard sessionMode == .selfHosted, !resetting, !busy, !healing,
+        guard sessionMode == .selfHosted, !syncHalted, !busy, !healing,
             let root = notesRoot, let password = Keychain.syncPassword
         else { return false }
         healing = true
         defer { healing = false }
         let expired = client
         client?.stopLive()
-        await connectAndSync(notesRoot: root, password: password)
+        await connectAndSync(notesRoot: root, password: password, url: savedServerURL())
         // A failed login leaves the expired client in place.
         return client !== expired && connected && sessionMode == .selfHosted
     }
@@ -115,13 +127,6 @@ extension SyncManager {
     private func reportUnavailableSessionRecovery() {
         statusMessage = LocalizedMessage("sync.status.error")
         lastErrorMessage = LocalizedMessage("sync.errors.previousFailure")
-    }
-
-    /// Does this vault have hosted secrets to resume? A local Keychain read in
-    /// Rust, never a request — which is what lets boot restore ask it before it
-    /// has a network, and treat a refusal to answer as "not hosted".
-    func hasSavedVault(_ setup: HostedSetupClientProtocol) async -> Bool {
-        ((try? await setup.hasSavedVault()) ?? false)
     }
 
     /// Open the SSE live stream. The Rust task does all the reconnect/backoff/
@@ -134,7 +139,7 @@ extension SyncManager {
     /// cannot know a start queued behind it was meant to stay stopped for. The
     /// next `resumeLiveAsync` starts it instead. → live-sync.md
     func startLive() async {
-        guard !resetting, inForeground else { return }
+        guard !syncHalted, inForeground else { return }
         lifecycleGeneration += 1
         let generation = lifecycleGeneration
         liveStartsInFlight += 1
@@ -145,7 +150,7 @@ extension SyncManager {
         // The last pause's stop reaches Rust first, and only the newest start
         // goes ahead after it.
         await pausing?.value
-        guard generation == lifecycleGeneration, !resetting, inForeground, let c = client
+        guard generation == lifecycleGeneration, !syncHalted, inForeground, let c = client
         else { return }
         let listener = LiveListener(manager: self)
         liveListener = listener
@@ -154,6 +159,8 @@ extension SyncManager {
         do {
             try await c.startLive(listener: listener)
         } catch {
+            guard liveListener === listener else { return }
+            liveListener = nil
             NSLog("[Sync] live start failed: %@", describe(error))
             liveErrorMessage = LocalizedMessage("sync.errors.liveUnavailable")
         }
@@ -175,7 +182,7 @@ extension SyncManager {
     /// its last summary is still projected. → live-sync.md
     func pauseLive() {
         inForeground = false
-        guard !resetting else { return }
+        guard !syncHalted else { return }
         live = false
         liveListener = nil
         lifecycleGeneration += 1

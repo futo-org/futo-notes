@@ -54,7 +54,7 @@ describe('pending crash reports are scrubbed where they are read', () => {
     unresolvable = plantReport('crash-3.json', 'vault unresolvable');
     _setLocalNoteStoreForTest(
       fakeStore({
-        scrubCrashReport: vi.fn(async (reportJson: string) => {
+        scrubCrashReport: vi.fn(async (_filename: string, reportJson: string) => {
           if (reportJson === unresolvable) throw new Error('vault root is unavailable');
           return reportJson === scrubbable ? JSON.stringify(SCRUBBED) : null;
         }),

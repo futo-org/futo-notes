@@ -48,6 +48,15 @@ impl NoteStore {
         })
     }
 
+    /// A folder the user already had, opened in place: never renamed into,
+    /// recreated, or emptied of anything but its notes and the app's own files.
+    #[uniffi::constructor]
+    pub fn adopted(notes_root: String) -> Arc<Self> {
+        Arc::new(Self {
+            inner: Arc::new(store::LocalNoteStore::adopted(PathBuf::from(notes_root))),
+        })
+    }
+
     pub fn open_editor(
         &self,
         id: String,
@@ -116,28 +125,33 @@ impl NoteStore {
                 Arc::new(|_| {}),
             )
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn set_sort_order(&self, order: NoteSortOrder) -> Result<NoteSnapshot, NoteError> {
         self.inner
             .set_sort_order(order.into())
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
-    pub fn scan(&self) -> NoteSnapshot {
-        self.inner.snapshot().into()
+    /// A vanished root is an error, never an empty list that reads as every
+    /// note deleted.
+    pub fn scan(&self) -> Result<NoteSnapshot, NoteError> {
+        self.inner
+            .snapshot()
+            .map(Into::into)
+            .map_err(NoteError::from)
     }
 
     /// A missing note reads as empty; one that exists but cannot be decoded is
     /// an error, so the editor never opens it as a blank page.
     pub fn read(&self, id: String) -> Result<String, NoteError> {
-        self.inner.read(&id).map_err(NoteError::Io)
+        self.inner.read(&id).map_err(NoteError::from)
     }
 
     pub fn read_if_exists(&self, id: String) -> Result<Option<String>, NoteError> {
-        self.inner.read_existing(&id).map_err(NoteError::Io)
+        self.inner.read_existing(&id).map_err(NoteError::from)
     }
 
     pub fn exists(&self, id: String) -> bool {
@@ -160,14 +174,27 @@ impl NoteStore {
         self.inner
             .refresh_external_changes(&updated_ids, &deleted_ids, &renamed)
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
+    }
+
+    /// A shell's rescan of changes another app made: projected as they are on
+    /// disk, never pruning a folder a deleted note left empty.
+    pub fn refresh_disk_changes(
+        &self,
+        updated_ids: Vec<String>,
+        deleted_ids: Vec<String>,
+    ) -> Result<NoteMutation, NoteError> {
+        self.inner
+            .refresh_disk_changes(&updated_ids, &deleted_ids)
+            .map(Into::into)
+            .map_err(NoteError::from)
     }
 
     pub fn write(&self, id: String, content: String) -> Result<NoteMutation, NoteError> {
         self.inner
             .write(&id, &content, None)
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     /// THE draft-saving verb (persist-or-park, ADR-0001 / issue #37): the
@@ -183,7 +210,7 @@ impl NoteStore {
         self.inner
             .flush_draft(&id, &base, &content)
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     /// Merge-aware saving for consumers that adopt authoritative source safely.
@@ -196,7 +223,7 @@ impl NoteStore {
         self.inner
             .flush_draft_merged(&id, &base, &content)
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn save_draft_as(
@@ -209,7 +236,7 @@ impl NoteStore {
         self.inner
             .save_draft_as(&id, &wanted_id, &base, &content)
             .map(|mutation| self.project(mutation))
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn move_draft(
@@ -222,7 +249,7 @@ impl NoteStore {
         self.inner
             .move_draft(&id, &folder, &base, &content)
             .map(|mutation| self.project(mutation))
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn create_note(
@@ -234,14 +261,14 @@ impl NoteStore {
         self.inner
             .create(&folder, &title, &content)
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn delete(&self, id: String) -> Result<NoteMutation, NoteError> {
         self.inner
             .delete(&id)
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     /// Delete the note only if it is still empty when the gate is held; a note with
@@ -250,35 +277,35 @@ impl NoteStore {
         self.inner
             .delete_if_empty(&id)
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn rename(&self, old_id: String, new_id: String) -> Result<NoteMutation, NoteError> {
         self.inner
             .rename(&old_id, &new_id)
             .map(|mutation| self.project(mutation))
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn move_note(&self, id: String, folder: String) -> Result<NoteMutation, NoteError> {
         self.inner
             .move_note(&id, &folder)
             .map(|mutation| self.project(mutation))
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn create_folder(&self, path: String) -> Result<NoteMutation, NoteError> {
         self.inner
             .create_folder(&path)
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn rename_folder(&self, from: String, to: String) -> Result<NoteMutation, NoteError> {
         self.inner
             .rename_folder(&from, &to)
             .map(|mutation| self.project(mutation))
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn move_folder(
@@ -289,7 +316,7 @@ impl NoteStore {
         self.inner
             .move_folder(&from, &destination_parent)
             .map(|mutation| self.project(mutation))
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     /// Moves contained notes to the parent and rewrites their links before removing the folder.
@@ -297,7 +324,7 @@ impl NoteStore {
         self.inner
             .delete_folder(&folder)
             .map(|mutation| self.project(mutation))
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     /// Permanently deletes every note under the folder (subfolders included), then removes the
@@ -306,7 +333,7 @@ impl NoteStore {
         self.inner
             .delete_folder_and_notes(&folder)
             .map(|mutation| self.project(mutation))
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     pub fn reset(&self) -> Result<(), NoteError> {
@@ -319,39 +346,63 @@ impl NoteStore {
             .into()
     }
 
+    pub fn vault_copy_matches(&self, destination: String) -> bool {
+        self.inner.vault_copy_matches(&PathBuf::from(destination))
+    }
+
     pub fn stage_vault_migration(
         &self,
         destination: String,
+        allow_destination_creation: bool,
+        resume_installed_copy: bool,
     ) -> Result<VaultMigrationOutcome, NoteError> {
-        self.inner
-            .stage_vault_migration(&PathBuf::from(destination))
-            .map(Into::into)
-            .map_err(NoteError::Io)
+        let destination = PathBuf::from(destination);
+        let outcome = if resume_installed_copy {
+            self.inner.resume_vault_migration(&destination)
+        } else {
+            self.inner
+                .stage_vault_migration(&destination, allow_destination_creation)
+        };
+        outcome.map(Into::into).map_err(NoteError::from)
     }
 
     pub fn finalize_vault_migration(
         &self,
         destination: String,
         allow_source_removal: bool,
+        allow_destination_creation: bool,
     ) -> Result<VaultMigrationFinalization, NoteError> {
         self.inner
-            .finalize_vault_migration(&PathBuf::from(destination), allow_source_removal)
+            .finalize_vault_migration(
+                &PathBuf::from(destination),
+                allow_source_removal,
+                allow_destination_creation,
+            )
             .map(Into::into)
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     /// A pending crash report with user data replaced by placeholders, or
-    /// `None` when it is not a JSON object — skip that report, never send it
-    /// unscrubbed. Walks the vault: call off the main thread.
-    pub fn scrub_crash_report(&self, report_json: String) -> Option<String> {
-        self.inner.scrub_crash_report(&report_json)
+    /// `None` for an unrecognized filename or a report that is not a JSON object.
+    /// Walks the vault: call off the main thread.
+    pub fn scrub_crash_report(&self, filename: String, report_json: String) -> Option<String> {
+        self.inner.scrub_crash_report(&filename, &report_json)
+    }
+
+    pub fn scrub_crash_report_with_vault_listing(
+        &self,
+        filename: String,
+        report_json: String,
+    ) -> Option<String> {
+        self.inner
+            .scrub_crash_report_with_vault_listing(&filename, &report_json)
     }
 
     pub fn search(&self, query: String, limit: Option<u32>) -> Result<Vec<SearchHit>, NoteError> {
         self.inner
             .search(&query, limit.map(|value| value as usize))
             .map(|hits| hits.into_iter().map(Into::into).collect())
-            .map_err(NoteError::Io)
+            .map_err(NoteError::from)
     }
 
     /// Bounded, engine-owned wait for keyword readiness (replaces the former

@@ -89,7 +89,7 @@ fn write_refuses_unicode_filesystem_aliases_without_overwriting() {
             store.read(existing)
         );
         assert_eq!(store.read(existing).unwrap(), "original body");
-        assert_eq!(store.snapshot().notes.len(), 1);
+        assert_eq!(store.snapshot().unwrap().notes.len(), 1);
     }
 }
 
@@ -337,7 +337,10 @@ fn moving_or_renaming_a_folder_refuses_itself_or_a_descendant_without_changing_t
     );
 
     assert_eq!(store.read("Projects/Plans/roadmap").unwrap(), "body");
-    assert_eq!(store.snapshot().folders, ["Projects", "Projects/Plans"]);
+    assert_eq!(
+        store.snapshot().unwrap().folders,
+        ["Projects", "Projects/Plans"]
+    );
 }
 
 #[test]

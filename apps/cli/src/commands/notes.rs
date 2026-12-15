@@ -28,6 +28,7 @@ pub fn list(ctx: &Context, folder: Option<&str>, limit: Option<u64>) -> CliResul
     let notes = vault
         .store
         .snapshot()
+        .map_err(CliError::io)?
         .notes
         .into_iter()
         .filter(|note| folder.is_none_or(|folder| note.folder == folder))

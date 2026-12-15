@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 
+use futo_notes_core::files::app_files::TXT_MIGRATION_SENTINEL;
 use futo_notes_core::files::{
     safe_appdata_path, vault_fs, vault_mutation_guard, write_atomic_text,
 };
@@ -25,7 +26,7 @@ impl LocalNoteStore {
     /// list cache, loaded while crash recovery runs: entries are stat-checked,
     /// so a concurrent recovery rename can only cost a miss.
     fn bootstrap_loading(&self, cache: Option<(&Path, &Path)>) -> Result<BootstrapResult, String> {
-        let _gate = self.lock_gate()?;
+        let _gate = self.lock_gate_any_root()?;
         // `None` (no app-data dir to persist in): seeds whenever the vault is empty.
         let index_dir = cache.map(|(_, index_dir)| index_dir);
         let may_seed = index_dir.is_none_or(welcome_seed::may_seed);
@@ -35,11 +36,11 @@ impl LocalNoteStore {
             }
             self.prepare_bootstrap()
         })?;
-        let mut snapshot = self.snapshot();
+        let mut snapshot = self.snapshot()?;
         let wants_seed = may_seed && snapshot.notes.is_empty();
         let seeded = self.seed_empty_vault(wants_seed, &mut warnings);
         if seeded == 1 {
-            snapshot = self.snapshot();
+            snapshot = self.snapshot()?;
         }
         // A failed seed is retried next launch; every other outcome is final.
         if let Some(index_dir) = index_dir.filter(|_| seeded == 1 || !wants_seed) {
@@ -66,23 +67,34 @@ impl LocalNoteStore {
     /// note can never be mistaken for an empty vault (A2/C1).
     fn prepare_bootstrap(&self) -> Result<(u32, Vec<String>), String> {
         let _vault_mutation = vault_mutation_guard()?;
-        fs::create_dir_all(&self.root).map_err(io_error)?;
+        self.ensure_root()?;
         let (recovered_backups, mut warnings) =
             futo_notes_core::files::recover_parked_backups_locked(&self.root);
+        self.install_recovered_backups(recovered_backups, &mut warnings);
         // An unreadable journal is evidence, not a reason to hide the vault.
         match self.recover_renames_locked() {
             Ok(recovered) => warnings.extend(recovered),
             Err(error) => warnings.push(error),
         }
-        for recovered in recovered_backups {
-            if let Err(error) = self.park_recovered_backup(&recovered) {
-                warnings.push(format!("recovered note {}: {error}", recovered.leaf));
-            }
+        if self.adopted {
+            return Ok((0, warnings));
         }
         let (migrated, migrate_warnings) = self.migrate_text_files();
         warnings.extend(migrate_warnings);
         warnings.extend(self.heal_unportable_note_names());
         Ok((migrated, warnings))
+    }
+
+    /// Launch and reset only: a built-in vault's root is created here, while an
+    /// adopted folder's is the user's and is never recreated: a folder deleted
+    /// or ejected after the shell checked it answers
+    /// [`crate::VAULT_ROOT_MISSING`]. Every other command finds the root there
+    /// (`require_root`).
+    pub(crate) fn ensure_root(&self) -> Result<(), String> {
+        if !self.adopted {
+            return fs::create_dir_all(&self.root).map_err(io_error);
+        }
+        self.require_root()
     }
 
     fn seed_empty_vault(&self, wanted: bool, warnings: &mut Vec<String>) -> u32 {
@@ -136,7 +148,7 @@ impl LocalNoteStore {
 
 impl LocalNoteStore {
     fn migrate_text_files(&self) -> (u32, Vec<String>) {
-        let sentinel = match safe_appdata_path(&self.root, ".txt-migration-done") {
+        let sentinel = match safe_appdata_path(&self.root, TXT_MIGRATION_SENTINEL) {
             Ok(path) => path,
             Err(error) => return (0, vec![error]),
         };

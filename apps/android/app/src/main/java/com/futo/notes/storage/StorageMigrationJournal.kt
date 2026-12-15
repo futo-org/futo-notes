@@ -38,6 +38,11 @@ internal class StorageMigrationJournal(
         decodeStorageMigrationJournal(file.readText())
     }
 
+    fun hasPreparedCopy(from: StorageMode, to: StorageMode): Boolean {
+        val record = read().getOrNull() ?: return false
+        return record.phase == StorageMigrationPhase.PREPARED && record.from == from && record.to == to
+    }
+
     fun write(record: PendingStorageMigration): Result<Unit> = runCatching {
         file.parentFile?.mkdirs()
         val pending = File(file.parentFile, "${file.name}.pending")

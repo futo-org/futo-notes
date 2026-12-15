@@ -1,12 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
+use futo_notes_core::files::app_files::SYNC_ANCESTRY_FILE as ANCESTRY_FILE;
 use futo_notes_core::files::vault_fs;
 use serde::{Deserialize, Serialize};
 
 use super::{parse_disk_state, state_path, DiskState, ObjectState};
-
-const ANCESTRY_FILE: &str = ".e2ee-ancestry.json";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

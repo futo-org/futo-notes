@@ -117,7 +117,7 @@ internal fun NoteListDialogs(
     if (newFolderDialog) {
         NewFolderDialog(
             parent = folder,
-            store = store,
+            siblingNames = store.subfolders(folder).map { it.substringAfterLast('/') },
             onCreate = { path ->
                 scope.launch {
                     if (shouldCompleteNoteAction(store.createFolder(path))) {
@@ -135,11 +135,10 @@ internal fun NoteListDialogs(
         val parent = target.substringBeforeLast('/', "")
         NewFolderDialog(
             parent = parent,
-            store = store,
+            siblingNames = store.subfolders(parent).filter { it != target }.map { it.substringAfterLast('/') },
             initialName = target.substringAfterLast('/'),
             title = localization.localizedText("folders.renameHeading"),
             confirmLabel = localization.localizedText("common.actions.rename"),
-            excludePath = target,
             renaming = true,
             onCreate = { newPath ->
                 onRenameFolderTargetChange(null)

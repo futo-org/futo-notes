@@ -4,12 +4,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rayon::prelude::*;
 
+use super::app_files::{is_parked_backup_name, is_write_temp_name};
 use super::timestamps::{file_mtime_ms, now_ms};
 use super::vault_fs;
 use futo_notes_model::title::collision_key;
 use futo_notes_model::title::MAX_FOLDER_DEPTH;
 
-const BACKUP_PREFIX: &str = ".sf-bak-";
 const BACKUP_SIDECAR_SUFFIX: &str = ".path";
 /// The name every atomic write's temp file carries until it is installed. Builds
 /// before the stale-temp sweep also used `.sf-tmp-` for a case-only rename's hop,
@@ -17,7 +17,6 @@ const BACKUP_SIDECAR_SUFFIX: &str = ".path";
 /// there can sit in a vault today. So the sweep owns a prefix of its own, and
 /// never touches `.sf-tmp-*` (nor the TS writer's `.sf-tmp-<ms>-<n>`).
 pub(super) const TEMP_PURPOSE: &str = "wtmp";
-const TEMP_PREFIX: &str = ".sf-wtmp-";
 /// A case-only rename's stop on the way to its destination, named apart from the
 /// write temp so nothing mistakes the only copy of a note for litter.
 pub(super) const HOP_PURPOSE: &str = "hop";
@@ -106,6 +105,19 @@ pub fn recover_parked_backups_locked(root: &Path) -> (Vec<RecoveredBackup>, Vec<
     recover_parked_in(root, root, 0)
 }
 
+/// Sweep a folder restored from rename staging after the root sweep.
+#[must_use]
+pub fn recover_parked_folder_locked(
+    root: &Path,
+    folder: &str,
+) -> (Vec<RecoveredBackup>, Vec<String>) {
+    if let Err(error) = vault_fs::validate_path(root, folder) {
+        return (Vec::new(), vec![error]);
+    }
+    let depth = Path::new(folder).components().count();
+    recover_parked_in(root, &root.join(folder), depth)
+}
+
 /// Sibling directories are scanned in parallel: this runs before every vault
 /// open. `scan_parked_entries` has closed each directory before recursing.
 fn recover_parked_in(root: &Path, dir: &Path, depth: usize) -> (Vec<RecoveredBackup>, Vec<String>) {
@@ -154,20 +166,26 @@ fn scan_parked_entries(dir: &Path) -> Option<ParkedEntries> {
     let mut temps = Vec::new();
     for entry in entries.flatten() {
         // Do not follow directory symlinks; a vault-local loop would overflow bootstrap recovery.
-        let real_dir = entry
-            .file_type()
-            .map(|file_type| file_type.is_dir())
-            .unwrap_or(false);
-        if real_dir {
-            subdirs.push(entry.path());
-        } else if let Some(name) = entry.file_name().to_str() {
-            if name.starts_with(BACKUP_PREFIX) {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            if !entry.file_name().to_string_lossy().starts_with('.') {
+                subdirs.push(entry.path());
+            }
+            continue;
+        }
+        if !file_type.is_file() {
+            continue;
+        }
+        if let Some(name) = entry.file_name().to_str() {
+            if is_parked_backup_name(name) {
                 if name.ends_with(BACKUP_SIDECAR_SUFFIX) {
                     sidecars.push(name.to_owned());
                 } else {
                     backups.push(name.to_owned());
                 }
-            } else if name.starts_with(TEMP_PREFIX) {
+            } else if is_write_temp_name(name) {
                 temps.push(name.to_owned());
             }
         }
@@ -300,7 +318,7 @@ mod tests {
         leaf: &str,
         content: &str,
     ) -> (PathBuf, PathBuf) {
-        let backup = root.join(format!("{BACKUP_PREFIX}{suffix}"));
+        let backup = root.join(format!(".sf-bak-{suffix}"));
         let sidecar = sidecar_of(&backup);
         fs::write(&backup, content).unwrap();
         fs::write(&sidecar, leaf).unwrap();
@@ -398,12 +416,26 @@ mod tests {
     fn recover_removes_orphan_sidecars() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
-        fs::write(root.join(".sf-bak-orphan.path"), "Ghost.md").unwrap();
+        fs::write(root.join(".sf-bak-12-1-0.path"), "Ghost.md").unwrap();
 
         let _ = recover_parked_backups(root);
 
-        assert!(!root.join(".sf-bak-orphan.path").exists());
+        assert!(!root.join(".sf-bak-12-1-0.path").exists());
         assert!(!root.join("Ghost.md").exists());
+    }
+
+    #[test]
+    fn recover_preserves_adopted_folder_files_that_only_share_app_prefixes() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let sidecar = root.join(".sf-bak-project.path");
+        fs::write(&sidecar, "project metadata").unwrap();
+        let temp = write_temp(root, ".sf-wtmp-export", 2 * STALE_TEMP_AGE_MS);
+
+        let _ = recover_parked_backups(root);
+
+        assert!(sidecar.is_file());
+        assert!(temp.is_file());
     }
 
     #[test]
@@ -439,11 +471,15 @@ mod tests {
         fs::write(root.join("Note.md"), "installed").unwrap();
         let stale = write_temp(root, ".sf-wtmp-4242-1-0", 2 * STALE_TEMP_AGE_MS);
         let nested = write_temp(&sub, ".sf-wtmp-4242-1-1", 2 * STALE_TEMP_AGE_MS);
+        let hidden = sub.join(".crashlogs");
+        fs::create_dir(&hidden).unwrap();
+        let unrelated = write_temp(&hidden, ".sf-wtmp-12-0", 2 * STALE_TEMP_AGE_MS);
 
         let _ = recover_parked_backups(root);
 
         assert!(!stale.exists());
         assert!(!nested.exists());
+        assert!(unrelated.is_file());
         assert_eq!(
             fs::read_to_string(root.join("Note.md")).unwrap(),
             "installed"

@@ -40,6 +40,7 @@ fn plant_once(root: &TestRoot, content: &'static str) -> Box<dyn Fn(&str) + Send
 fn ids_in_order(store: &LocalNoteStore) -> Vec<String> {
     store
         .snapshot()
+        .unwrap()
         .notes
         .into_iter()
         .map(|note| note.id)
@@ -74,6 +75,7 @@ fn uncached(root: &TestRoot) -> Snapshot {
     )
 }
 
+mod adopted_folder;
 mod append;
 mod bootstrap;
 mod crash_report;
@@ -84,6 +86,7 @@ mod exact_folder_paths;
 mod external_changes;
 mod flush_draft;
 mod flush_draft_durability;
+mod flush_draft_merging;
 mod flush_draft_parking;
 mod folder_aliases;
 mod guarded;
@@ -93,4 +96,5 @@ mod rename_journal;
 mod reset_and_migration;
 mod sort_order;
 mod unsafe_paths;
+mod vanished_root;
 mod vault_walk;

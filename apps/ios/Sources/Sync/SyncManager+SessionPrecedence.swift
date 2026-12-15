@@ -91,4 +91,15 @@ extension SyncManager {
         if hasStoredPassword { return .selfHosted }
         return .nothing
     }
+
+    /// Whether this device is using a self-hosted server, which is when the
+    /// Sync sheet opens on the "Use my own server" panel rather than on the
+    /// "Log in with FUTO" prompt. A connected self-hosted session or a saved password identifies a
+    /// self-hosted device, including before a relaunch has reconnected.
+    static func usesSelfHostedServer(
+        connected: Bool, mode: SessionMode?, hasStoredPassword: Bool
+    ) -> Bool {
+        if connected, mode == .selfHosted { return true }
+        return hasStoredPassword
+    }
 }

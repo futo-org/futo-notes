@@ -1,73 +1,75 @@
-use futo_notes_core::crash_report_scrub::{scrub_crash_report, CrashReportScrubContext};
-use futo_notes_core::files::write_atomic_bytes;
+use std::path::Path;
+
+use futo_notes_core::crash_report_scrub::{
+    is_crash_report_name, scrub_crash_report, CrashReportScrubContext,
+};
 
 use crate::{vault, LocalNoteStore, NoteSortOrder};
 
 impl LocalNoteStore {
+    /// Leaves reports pending when the vault cannot supply names for scrubbing.
+    pub fn scrub_crash_report_with_vault_listing(
+        &self,
+        filename: &str,
+        report_json: &str,
+    ) -> Option<String> {
+        self.scrub_vault_crash_report(filename, report_json, true)
+    }
+
     /// `report_json` with this vault's paths and names, the home directory and
     /// the OS username replaced by placeholders (`futo_notes_core::crash_report_scrub`).
-    /// `None` for a report that is not a JSON object: the caller skips it and
-    /// never sends the unscrubbed text. A vault that cannot be listed still
-    /// has its paths scrubbed, only without known names. The vault and home
+    /// `None` for an unrecognized filename or a report that is not a JSON object.
+    /// An unlistable vault still has its paths scrubbed, without known names. The vault and home
     /// are also matched in their canonical spelling, which an OS error can
     /// use instead (iOS `/private/var/…`, a symlinked Documents folder).
     /// Walks the vault.
-    pub fn scrub_crash_report(&self, report_json: &str) -> Option<String> {
-        let (note_ids, folder_paths) =
-            vault::note_order_and_folders(self.root(), NoteSortOrder::default());
-        let vault_root = self.root().to_string_lossy().into_owned();
-        let home_directory = environment_value(&["HOME", "USERPROFILE"]);
-        let context = CrashReportScrubContext {
-            vault_root_aliases: canonical_alias(&vault_root).into_iter().collect(),
-            home_directory_aliases: home_directory
-                .as_deref()
-                .and_then(canonical_alias)
-                .into_iter()
-                .collect(),
-            vault_root,
-            home_directory,
-            os_username: environment_value(&["USER", "USERNAME"]),
-            note_ids,
-            folder_paths,
-        };
-        scrub_crash_report(report_json, &context)
+    pub fn scrub_crash_report(&self, filename: &str, report_json: &str) -> Option<String> {
+        self.scrub_vault_crash_report(filename, report_json, false)
     }
 
-    /// Rewrites every pending `.crashlogs/*.json` report in this vault in its
-    /// scrubbed form. A vault migration calls it before copying: a report only
-    /// knows the root and note names it was written under, and the migrated
-    /// vault's store cannot recognise the old ones. A report that does not
-    /// parse is left alone (readers skip it and never send it). Idempotent.
-    pub(crate) fn scrub_pending_crash_reports(&self) -> Result<(), String> {
-        let directory = self.root().join(CRASH_LOG_DIRECTORY);
-        let entries = match std::fs::read_dir(&directory) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(format!("unable to read the pending crash reports: {error}")),
-        };
-        for entry in entries {
-            let path = entry
-                .map_err(|error| format!("unable to read the pending crash reports: {error}"))?
-                .path();
-            if path.extension().and_then(|extension| extension.to_str()) != Some("json")
-                || !path.is_file()
-            {
-                continue;
-            }
-            let original = std::fs::read_to_string(&path)
-                .map_err(|error| format!("unable to read a pending crash report: {error}"))?;
-            match self.scrub_crash_report(&original) {
-                Some(scrubbed) if scrubbed != original => {
-                    write_atomic_bytes(&path, scrubbed.as_bytes())?;
-                }
-                _ => {}
-            }
+    fn scrub_vault_crash_report(
+        &self,
+        filename: &str,
+        report_json: &str,
+        require_vault_listing: bool,
+    ) -> Option<String> {
+        if !is_crash_report_name(filename) {
+            return None;
         }
-        Ok(())
+        let root = self.root();
+        let (note_ids, folder_paths) = if require_vault_listing {
+            vault::list_vault_names(root)?
+        } else {
+            vault::note_order_and_folders(root, NoteSortOrder::default())
+        };
+        scrub_crash_report(
+            report_json,
+            &vault_crash_report_context(root, note_ids, folder_paths),
+        )
     }
 }
 
-const CRASH_LOG_DIRECTORY: &str = ".crashlogs";
+fn vault_crash_report_context(
+    root: &Path,
+    note_ids: Vec<String>,
+    folder_paths: Vec<String>,
+) -> CrashReportScrubContext {
+    let vault_root = root.to_string_lossy().into_owned();
+    let home_directory = environment_value(&["HOME", "USERPROFILE"]);
+    CrashReportScrubContext {
+        vault_root_aliases: canonical_alias(&vault_root).into_iter().collect(),
+        home_directory_aliases: home_directory
+            .as_deref()
+            .and_then(canonical_alias)
+            .into_iter()
+            .collect(),
+        vault_root,
+        home_directory,
+        os_username: environment_value(&["USER", "USERNAME"]),
+        note_ids,
+        folder_paths,
+    }
+}
 
 /// `path`'s canonical spelling when it exists and differs from `path`.
 fn canonical_alias(path: &str) -> Option<String> {

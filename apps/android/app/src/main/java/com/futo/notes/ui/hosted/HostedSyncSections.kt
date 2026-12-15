@@ -43,9 +43,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +61,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.futo.notes.NotesStore
 import com.futo.notes.SecureStore
 import com.futo.notes.SyncManager
+import com.futo.notes.usesSelfHostedServer
 import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbRefusal
 import com.futo.notes.puppet.PuppetVerbScope
@@ -75,7 +78,9 @@ import com.futo.notes.ui.SelfHostedSyncSections
 import com.futo.notes.ui.theme.FutoRadius
 import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.futo.notes.testhook.DebugSignIn
 import com.futo.notes.sync.hosted.cancelPairing
 import com.futo.notes.sync.hosted.chooseDoor
@@ -122,13 +127,22 @@ fun ColumnScope.HostedSyncSections(
         LiveHostedSetupShell(activity) { currentLocalization.value }
     }
     val model = remember(store.rootPath) {
-        liveHostedSetupModel(store.rootPath, secure, shell, sync, HostedStoreBilling.purchase(activity)).also {
-            // A connected self-hosted session opens with its rows showing, so
-            // coming back from Pair or Devices & access lands where it left.
-            if (sync.connected && sync.sessionMode == SyncManager.SessionMode.SELF_HOSTED) {
-                it.selfHostedOpen = true
-            }
-        }
+        liveHostedSetupModel(store.rootPath, secure, shell, sync, HostedStoreBilling.purchase(activity))
+    }
+
+    // A self-hosted device opens on its own server's panel, not on a login
+    // prompt for an account it does not use — also coming back from Pair or
+    // Devices & access, and when the session connects after this screen opened.
+    // Only ever opens it: closing the panel afterwards is the person's choice.
+    var hasStoredPassword by remember { mutableStateOf(false) }
+    LaunchedEffect(sync.connected) {
+        hasStoredPassword = withContext(Dispatchers.IO) { secure.hasPassword() }
+    }
+    val usesSelfHostedServer = SyncManager.usesSelfHostedServer(
+        sync.connected, sync.sessionMode, hasStoredPassword,
+    )
+    LaunchedEffect(model, usesSelfHostedServer) {
+        if (usesSelfHostedServer) model.selfHostedOpen = true
     }
 
     // A Custom Tab has no dismissal callback, so leaving and returning to the
