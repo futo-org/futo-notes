@@ -23,6 +23,10 @@
   a **"Send crashes automatically"** checkbox, and Send / Don't Send. Enabling
   it (also available as a Settings toggle) auto-sends future reports without
   the dialog. → CrashReportDialog.svelte, crashHandler.ts _(Tauri)_
+  - Expected failures in work nothing awaits (file-watcher handling, detached
+    timers) are logged, not reported: a vault folder gone missing (its banner
+    says so) and a failed save of the open note, which the editor retries and
+    reports with its save-failed toast. → externalChangeFailure.ts _(Tauri)_
 - A Rust panic writes a `rust_panic` report in the same schema to
   `.crashlogs` on every client, including one UniFFI recovers into a thrown
   error on mobile: the report says a panic happened, not that the app died. A
