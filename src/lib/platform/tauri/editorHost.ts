@@ -63,7 +63,19 @@ export interface EditorSwitched {
  * What the commands that save reject with. Nothing changed: the note that was attached
  * still is, accepting input; retry or copy the draft.
  */
-export type EditorCheckpointError = { kind: 'failed'; message: string };
+export type EditorCheckpointError =
+  | { kind: 'failed'; message: string }
+  /** The write (or the read before it) failed; the host retries it on its own timer. */
+  | { kind: 'saveFailed'; message: string };
+
+/** A save the host retries: expected while the vault is briefly unreadable, never a crash. */
+export function isEditorSaveFailure(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { kind?: unknown }).kind === 'saveFailed'
+  );
+}
 
 // The worker requires sequence numbers in order, but concurrent Tauri commands
 // can reach it in any order. Every command goes out one at a time, in the order

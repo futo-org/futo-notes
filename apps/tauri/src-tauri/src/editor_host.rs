@@ -86,7 +86,15 @@ pub(crate) struct EditorSwitched {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum EditorCheckpointError {
-    Failed { message: String },
+    Failed {
+        message: String,
+    },
+    /// The markdown write (or the read before it) failed; the host retries it on
+    /// its own timer. Expected when the vault is briefly unreadable, so the page
+    /// never files it as a crash.
+    SaveFailed {
+        message: String,
+    },
 }
 
 impl From<String> for EditorCheckpointError {
@@ -97,8 +105,10 @@ impl From<String> for EditorCheckpointError {
 
 impl From<EditorStoreError> for EditorCheckpointError {
     fn from(error: EditorStoreError) -> Self {
-        Self::Failed {
-            message: error.to_string(),
+        let message = error.to_string();
+        match error {
+            EditorStoreError::Checkpoint(_) => Self::SaveFailed { message },
+            _ => Self::Failed { message },
         }
     }
 }

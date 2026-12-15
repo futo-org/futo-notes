@@ -391,3 +391,18 @@ fn a_failed_timer_save_is_a_stamped_outcome() {
     hosts.close_all();
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_failed_markdown_save_is_a_save_failure_and_other_store_errors_are_not() {
+    let message = || "read vault path a.md: Operation canceled (os error 89)".to_owned();
+    assert_eq!(
+        EditorCheckpointError::from(EditorStoreError::Checkpoint(message())),
+        EditorCheckpointError::SaveFailed {
+            message: EditorStoreError::Checkpoint(message()).to_string()
+        }
+    );
+    assert!(matches!(
+        EditorCheckpointError::from(EditorStoreError::Open(message())),
+        EditorCheckpointError::Failed { .. }
+    ));
+}
