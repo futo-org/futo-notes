@@ -12,6 +12,89 @@ fn reset_removes_every_vault_entry_but_never_the_vault_directory() {
     assert_eq!(fs::read_dir(&root.0).unwrap().count(), 0);
 }
 
+/// Issue #32: a folder the reset cannot empty stops nothing else. Every other
+/// entry goes, search is rebuilt from what survived, and the error says the
+/// reset is incomplete, counting the notes left.
+#[test]
+fn a_reset_that_cannot_remove_one_folder_removes_the_rest_and_rebuilds_search() {
+    use futo_notes_core::files::vault_fs::{allow_writes_in, refuse_writes_in};
+    let root = TestRoot::new();
+    let index = TestRoot::new();
+    let store = store(&root);
+    store
+        .start_search(index.0.clone(), Arc::new(|_| {}))
+        .unwrap();
+    for id in ["a", "b", "m", "y", "z", "Work/plan"] {
+        store.write(id, "qqgone body", None).unwrap();
+    }
+    store.write("Locked/survivor", "qqkept body", None).unwrap();
+    store.write("Locked/second", "qqkept body", None).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while store.search("qqgone", Some(10)).unwrap().len() < 6 {
+        assert!(Instant::now() < deadline, "notes never reached search");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let locked = root.0.join("Locked");
+    refuse_writes_in(&locked);
+
+    let result = store.reset();
+
+    allow_writes_in(&locked);
+    let Err(ResetError::Incomplete { notes_left, .. }) = result else {
+        panic!("expected an incomplete reset, got {result:?}");
+    };
+    assert_eq!(notes_left, Some(2));
+    let left: Vec<_> = fs::read_dir(&root.0)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(left, ["Locked"]);
+    let mut survivors = ids_in_order(&store);
+    survivors.sort();
+    assert_eq!(survivors, ["Locked/second", "Locked/survivor"]);
+    loop {
+        let kept = store.search("qqkept", Some(10)).unwrap();
+        let gone = store.search("qqgone", Some(10)).unwrap();
+        if gone.is_empty() && kept.iter().any(|hit| hit.note_id == "Locked/survivor") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline + Duration::from_secs(10),
+            "search did not converge on what survived: kept {kept:?}, gone {gone:?}"
+        );
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+/// A folder the reset cannot list hides how many notes it holds: the count
+/// is unknown, never an undercount. Needs a host that honours permissions,
+/// which the root Linux CI does not.
+#[cfg(unix)]
+#[test]
+fn a_reset_that_cannot_list_a_folder_does_not_count_the_notes_left() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.write("gone", "body", None).unwrap();
+    store.write("Hidden/kept", "body", None).unwrap();
+    let hidden = root.0.join("Hidden");
+    fs::set_permissions(&hidden, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read_dir(&hidden).is_ok() {
+        fs::set_permissions(&hidden, fs::Permissions::from_mode(0o755)).unwrap();
+        eprintln!("skipped: this host lists a folder with no permissions (root)");
+        return;
+    }
+
+    let result = store.reset();
+
+    fs::set_permissions(&hidden, fs::Permissions::from_mode(0o755)).unwrap();
+    let Err(ResetError::Incomplete { notes_left, .. }) = result else {
+        panic!("expected an incomplete reset, got {result:?}");
+    };
+    assert_eq!(notes_left, None);
+    assert!(!root.0.join("gone.md").exists());
+}
+
 #[test]
 fn reset_ends_editor_attachments_so_no_draft_is_written_back() {
     use futo_notes_editor::{DisplayOffset, DisplayRange, Revision};

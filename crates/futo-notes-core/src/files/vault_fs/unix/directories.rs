@@ -1,6 +1,6 @@
 //! Existence, mtimes, parent fsync, and directory create, remove, and clear.
 
-use std::ffi::OsStr;
+use std::ffi::{CStr, OsStr};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
@@ -14,7 +14,8 @@ use super::{
     sync_directory, sync_directory_with,
 };
 use crate::files::vault_fs::{
-    context, in_root, note_create_failure, refused_create, OpenParentError,
+    cleared, context, entry_path, in_root, note_create_failure, refused_create, writable,
+    OpenParentError,
 };
 
 pub(in crate::files::vault_fs) fn exists(root: &Path, relative: &str) -> Result<bool, String> {
@@ -134,15 +135,13 @@ fn empty_directory(directory: &OwnedFd) -> Result<(), String> {
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name();
-        if name.to_bytes() == b"." || name.to_bytes() == b".." {
+        if is_dot_entry(name) {
             continue;
         }
         // Re-open directories no-follow; a raced link is never traversed.
         let metadata = entry_type(directory, name).map_err(|e| e.to_string())?;
         if metadata == FileType::Directory {
-            use std::os::unix::ffi::OsStrExt;
-            let child = open_directory(directory, OsStr::from_bytes(name.to_bytes()))
-                .map_err(|e| e.to_string())?;
+            let child = open_child_directory(directory, name).map_err(|e| e.to_string())?;
             empty_directory(&child)?;
             unlinkat(directory, name, AtFlags::REMOVEDIR).map_err(|e| e.to_string())?;
         } else {
@@ -152,9 +151,88 @@ fn empty_directory(directory: &OwnedFd) -> Result<(), String> {
     Ok(())
 }
 
+fn is_dot_entry(name: &CStr) -> bool {
+    name.to_bytes() == b"." || name.to_bytes() == b".."
+}
+
+fn open_child_directory(directory: &OwnedFd, name: &CStr) -> rustix::io::Result<OwnedFd> {
+    use std::os::unix::ffi::OsStrExt;
+    open_directory(directory, OsStr::from_bytes(name.to_bytes()))
+}
+
 pub(in crate::files::vault_fs) fn clear(root: &Path) -> Result<(), String> {
     let directory = open_root(root).map_err(OpenParentError::message)?;
-    empty_directory(&directory)?;
+    let mut failures = Vec::new();
+    clear_directory(root, &directory, "", &mut failures);
     report_local_sync(sync_directory(&directory, "sync cleared vault", "."));
-    Ok(())
+    cleared(failures)
+}
+
+/// Removes every entry of `directory`, the vault folder `folder`, that it can.
+/// Returns whether it removed them all; what it kept is in `failures`.
+fn clear_directory(
+    root: &Path,
+    directory: &OwnedFd,
+    folder: &str,
+    failures: &mut Vec<String>,
+) -> bool {
+    let entries = match rustix::fs::Dir::read_from(directory) {
+        Ok(entries) => entries,
+        Err(error) => {
+            failures.push(context("list", folder, error));
+            return false;
+        }
+    };
+    let mut emptied = true;
+    for entry in entries {
+        // A failed listing is not trusted to move on: stop with what failed.
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                failures.push(context("list", folder, error));
+                return false;
+            }
+        };
+        let name = entry.file_name();
+        if is_dot_entry(name) {
+            continue;
+        }
+        let relative = entry_path(folder, &name.to_string_lossy());
+        emptied &= clear_entry(root, directory, name, &relative, failures);
+    }
+    emptied
+}
+
+/// Removes `name`, the vault path `relative`, from `directory`: a folder after
+/// everything in it, and not at all once it keeps an entry. Returns whether it
+/// is gone; what kept it is in `failures`.
+fn clear_entry(
+    root: &Path,
+    directory: &OwnedFd,
+    name: &CStr,
+    relative: &str,
+    failures: &mut Vec<String>,
+) -> bool {
+    // Re-open directories no-follow; a raced link is never traversed.
+    let removed = entry_type(directory, name)
+        .map_err(|e| context("remove", relative, e))
+        .and_then(|kind| {
+            let flags = if kind == FileType::Directory {
+                let child = open_child_directory(directory, name)
+                    .map_err(|e| context("open directory for removal", relative, e))?;
+                if !clear_directory(root, &child, relative, failures) {
+                    return Ok(false);
+                }
+                AtFlags::REMOVEDIR
+            } else {
+                AtFlags::empty()
+            };
+            writable(root, "remove", &[relative])?;
+            unlinkat(directory, name, flags).map_err(|e| context("remove", relative, e))?;
+            Ok(true)
+        });
+    removed.unwrap_or_else(|error| {
+        failures.push(error);
+        false
+    })
 }

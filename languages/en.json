@@ -127,7 +127,30 @@
         "confirmation": "Permanently delete all notes and app data? This cannot be undone.",
         "deleteEverything": "Delete everything",
         "deleting": "Deleting all notes…",
-        "failed": "Full reset failed. Your notes and settings may not have been fully removed."
+        "failed": "Full reset failed. Your notes and settings may not have been fully removed.",
+        "incomplete": {
+          "title": "Full reset didn't finish",
+          "notesLeft": {
+            "plural": "count",
+            "variants": {
+              "=0": "Some files in your notes folder couldn't be deleted.",
+              "one": "{count} note couldn't be deleted. It's still in your notes.",
+              "other": "{count} notes couldn't be deleted. They're still in your notes."
+            }
+          },
+          "desktop": {
+            "cause": "Another app, such as a sync or backup app, may be using these files, or the notes folder may be read-only.",
+            "steps": "Close the other app or make the folder editable, then run Full reset again."
+          },
+          "ios": {
+            "cause": "Some files may be locked or read-only, such as ones copied in from another app.",
+            "steps": "Delete them from the FUTO Notes folder in the Files app, then run Full reset again."
+          },
+          "android": {
+            "cause": "FUTO Notes may have lost access to its notes folder.",
+            "steps": "If your notes are on Device storage, check that “All files access” is on for FUTO Notes in Android settings, then run Full reset again."
+          }
+        }
       },
       "debug": {
         "heading": "Debug",

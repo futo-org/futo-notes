@@ -127,7 +127,30 @@
         "confirmation": "¿Eliminar de forma permanente todas las notas y los datos de la aplicación? Esta acción no se puede deshacer.",
         "deleteEverything": "Eliminar todo",
         "deleting": "Eliminando todas las notas…",
-        "failed": "El restablecimiento completo falló. Es posible que tus notas y tu configuración no se hayan eliminado por completo."
+        "failed": "El restablecimiento completo falló. Es posible que tus notas y tu configuración no se hayan eliminado por completo.",
+        "incomplete": {
+          "title": "El restablecimiento completo no terminó",
+          "notesLeft": {
+            "plural": "count",
+            "variants": {
+              "=0": "No se pudieron eliminar algunos archivos de tu carpeta de notas.",
+              "one": "No se pudo eliminar {count} nota. Sigue en tus notas.",
+              "other": "No se pudieron eliminar {count} notas. Siguen en tus notas."
+            }
+          },
+          "desktop": {
+            "cause": "Puede que otra app, como una de sincronización o de copias de seguridad, esté usando estos archivos, o que la carpeta de notas sea de solo lectura.",
+            "steps": "Cierra la otra app o haz que la carpeta se pueda editar y vuelve a hacer el restablecimiento completo."
+          },
+          "ios": {
+            "cause": "Puede que algunos archivos estén bloqueados o sean de solo lectura, como los copiados desde otra app.",
+            "steps": "Elimínalos de la carpeta FUTO Notes en la app Archivos y vuelve a hacer el restablecimiento completo."
+          },
+          "android": {
+            "cause": "Puede que FUTO Notes haya perdido el acceso a su carpeta de notas.",
+            "steps": "Si tus notas están en Almacenamiento del dispositivo, comprueba en los ajustes de Android que “Acceso a todos los archivos” esté activado para FUTO Notes y vuelve a hacer el restablecimiento completo."
+          }
+        }
       },
       "debug": {
         "heading": "Depuración",

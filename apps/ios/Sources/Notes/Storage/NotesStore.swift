@@ -152,6 +152,10 @@ final class NotesStore: ObservableObject {
 
     private func applySnapshot(_ snapshot: NoteSnapshot, expectedEpoch: UInt64) {
         guard expectedEpoch == resetEpoch, !resetting else { return }
+        showSnapshot(snapshot)
+    }
+
+    private func showSnapshot(_ snapshot: NoteSnapshot) {
         notes = snapshot.notes.map(Self.item(from:))
         folders = snapshot.folders
     }
@@ -233,7 +237,14 @@ final class NotesStore: ObservableObject {
         }
         _ = await folderMutationTail?.value
         await localTreeChangeTail?.value
-        try await vault.reset(epoch: epoch)
+        do {
+            try await vault.reset(epoch: epoch)
+        } catch {
+            // An incomplete reset removed what it could: list what survived.
+            // Not `applySnapshot`, which ignores a projection while resetting.
+            showSnapshot(await vault.scan())
+            throw error
+        }
         notes = []
         folders = []
         localTreeChange = nil

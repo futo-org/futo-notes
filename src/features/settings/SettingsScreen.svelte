@@ -27,6 +27,7 @@
 
   import AppearanceSettingsSection from './AppearanceSettingsSection.svelte';
   import BlockingSettingsOverlay from './BlockingSettingsOverlay.svelte';
+  import SettingsFailureDialog from './SettingsFailureDialog.svelte';
   import DangerSettingsSection from './DangerSettingsSection.svelte';
   import DevSyncErrorSettingsSection from './DevSyncErrorSettingsSection.svelte';
   import HostedSyncSettingsSection from './HostedSyncSettingsSection.svelte';
@@ -38,7 +39,11 @@
   import UpdatesSettingsSection from './UpdatesSettingsSection.svelte';
   import { createHostedSyncSettings } from './createHostedSyncSettings.svelte';
   import { createSyncSettings } from './createSyncSettings.svelte';
+  import { fullResetFailureMessage, type FullResetFailureMessage } from './fullResetFailureMessage';
   import './settings.css';
+
+  type FullResetState =
+    { kind: 'idle' } | { kind: 'running' } | { kind: 'failed'; message: FullResetFailureMessage };
 
   interface Props {
     onclose: () => void;
@@ -51,6 +56,8 @@
     syncReconnecting: boolean;
     onsimulatesync: (summary: SyncSummary, trigger?: 'manual') => void | Promise<void>;
     onreset: () => Promise<void>;
+    /** Leaving Settings after a full reset failed: the shell reloads, as after one that finished. */
+    onfailedresetdismiss: () => void;
   }
 
   let {
@@ -61,6 +68,7 @@
     syncReconnecting,
     onsimulatesync,
     onreset,
+    onfailedresetdismiss,
   }: Props = $props();
 
   let preferences = $state<AppPreferences>(copyPreferences(getCachedPreferences()));
@@ -71,8 +79,7 @@
   let isCustomDirectory = $state(false);
   let vaultAvailable = $state(true);
   let accessRefused = $state(false);
-  let resetting = $state(false);
-  let resetFailed = $state(false);
+  let fullReset = $state<FullResetState>({ kind: 'idle' });
   let updateSupported = $state(false);
   const sync = createSyncSettings();
   // Off is not a variant of this screen — it is `SyncSettingsSection` alone,
@@ -166,13 +173,17 @@
   }
 
   // The recovery-key save screen has no way out but confirming the key is
-  // saved, and Settings closing would be one.
+  // saved, and Settings closing would be one. A failed reset reloads instead,
+  // and Rust shows the key again.
   function canClose(): boolean {
-    return !resetting && !sync.connecting && hostedSync?.screen !== 'recoveryKey';
+    if (fullReset.kind === 'running' || sync.connecting) return false;
+    return fullReset.kind === 'failed' || hostedSync?.screen !== 'recoveryKey';
   }
 
   function close(): void {
-    if (canClose()) onclose();
+    if (!canClose()) return;
+    if (fullReset.kind === 'failed') onfailedresetdismiss();
+    else onclose();
   }
 
   async function persistPreferences(): Promise<void> {
@@ -231,14 +242,12 @@
     });
     if (!confirmed) return;
 
-    resetting = true;
-    resetFailed = false;
+    fullReset = { kind: 'running' };
     try {
       await onreset();
     } catch (cause) {
       console.error('Full reset failed', cause);
-      resetFailed = true;
-      resetting = false;
+      fullReset = { kind: 'failed', message: fullResetFailureMessage(cause) };
     }
   }
 
@@ -346,28 +355,29 @@
       {#if import.meta.env.DEV}
         <DevSyncErrorSettingsSection simulate={onsimulatesync} />
       {/if}
-      <DangerSettingsSection {resetting} onreset={confirmFullReset} />
+      <DangerSettingsSection resetting={fullReset.kind === 'running'} onreset={confirmFullReset} />
       <button type="button" class="settings-version" onclick={copyVersion}>
         {localizedText('settings.about.versionLine', { version: getAppVersion() })}
       </button>
     </div>
   </div>
 
-  {#if sync.connecting}
-    <BlockingSettingsOverlay
-      phase={sync.connectPhase}
-      error={sync.connectError}
-      oncancel={sync.cancelConnect}
+  {#if sync.connecting && sync.connectError}
+    <SettingsFailureDialog
+      title={localizedText('settings.sections.sync')}
+      details={[sync.connectError]}
+      onclose={sync.cancelConnect}
     />
-  {:else if resetting}
+  {:else if sync.connecting}
+    <BlockingSettingsOverlay phase={sync.connectPhase} />
+  {:else if fullReset.kind === 'running'}
     <BlockingSettingsOverlay phase={localizedText('settings.danger.deleting')} />
-  {:else if resetFailed}
-    <BlockingSettingsOverlay
-      phase=""
-      error={localizedText('settings.danger.failed')}
-      oncancel={() => {
-        resetFailed = false;
-      }}
+  {/if}
+  {#if fullReset.kind === 'failed'}
+    <SettingsFailureDialog
+      title={fullReset.message.title}
+      details={fullReset.message.details}
+      onclose={close}
     />
   {/if}
 </Modal>

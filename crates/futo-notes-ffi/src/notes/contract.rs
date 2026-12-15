@@ -156,6 +156,26 @@ impl From<store::BootstrapResult> for NoteBootstrap {
 pub enum NoteError {
     #[error("{0}")]
     Io(String),
+    /// A full reset removed what it could; `notes_left` notes are still in the
+    /// vault (`None`: a folder left could not be read, so no count is exact).
+    /// `reason`, not `message`, which collides with Kotlin's `Throwable.message`.
+    #[error("full reset incomplete: {reason}")]
+    ResetIncomplete {
+        notes_left: Option<u32>,
+        reason: String,
+    },
+}
+
+impl From<store::ResetError> for NoteError {
+    fn from(error: store::ResetError) -> Self {
+        match error {
+            store::ResetError::Failed(reason) => Self::Io(reason),
+            store::ResetError::Incomplete { notes_left, reason } => Self::ResetIncomplete {
+                notes_left: notes_left.map(|count| u32::try_from(count).unwrap_or(u32::MAX)),
+                reason,
+            },
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, uniffi::Enum)]

@@ -41,10 +41,10 @@ fn disk_state(root: &std::path::Path) -> Vec<String> {
 /// `note.md`.
 fn refused_operations(root: &std::path::Path) -> Vec<(&'static str, Result<(), String>)> {
     use crate::files::vault_fs::{
-        clear, create_dir, create_dir_all, create_new, create_new_in_existing_parent,
-        create_new_strict, move_no_replace, move_no_replace_in_existing_parent,
-        move_no_replace_strict, remove, remove_dir, remove_local, rename, rename_case,
-        rename_local, write_atomic, write_atomic_local, write_atomic_local_in_existing_parent,
+        create_dir, create_dir_all, create_new, create_new_in_existing_parent, create_new_strict,
+        move_no_replace, move_no_replace_in_existing_parent, move_no_replace_strict, remove,
+        remove_dir, remove_local, rename, rename_case, rename_local, write_atomic,
+        write_atomic_local, write_atomic_local_in_existing_parent,
     };
     vec![
         ("write", write_atomic(root, "locked/note.md", b"new")),
@@ -139,7 +139,7 @@ fn refused_operations(root: &std::path::Path) -> Vec<(&'static str, Result<(), S
         ),
         // A recursive removal deletes the entries inside the refused folder.
         ("remove tree", remove_dir(root, "locked", true)),
-        ("clear", clear(root)),
+        // `clear` removes what it can around a refused folder: contract_tests.
     ]
 }
 

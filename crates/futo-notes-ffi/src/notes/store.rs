@@ -310,7 +310,7 @@ impl NoteStore {
     }
 
     pub fn reset(&self) -> Result<(), NoteError> {
-        self.inner.reset().map_err(NoteError::Io)
+        self.inner.reset().map_err(NoteError::from)
     }
 
     pub fn inspect_vault_destination(&self, destination: String) -> VaultDestinationInspection {

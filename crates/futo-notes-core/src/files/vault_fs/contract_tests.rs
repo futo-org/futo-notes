@@ -363,6 +363,47 @@ macro_rules! vault_fs_contract {
                 std::fs::create_dir(root.path().join("Work")).unwrap();
                 assert_eq!(vault_fs::exists(root.path(), "Work/Plan.md"), Ok(false));
             }
+
+            /// Issue #32: an entry that cannot be removed, at any depth, is
+            /// reported after every other entry is gone; it never stops the rest.
+            #[test]
+            fn clear_removes_every_entry_it_can_and_reports_the_one_it_cannot() {
+                use crate::files::vault_fs::{allow_writes_in, refuse_writes_in};
+                let root = tempfile::tempdir().unwrap();
+                let root = root.path();
+                for name in ["a.md", "b.md", "m.md", "y.md", "z.md", ".app-state.json"] {
+                    std::fs::write(root.join(name), "body").unwrap();
+                }
+                for folder in ["Archive", "Work/Archive", "Work/Locked/Sub", "Work/Plans"] {
+                    std::fs::create_dir_all(root.join(folder)).unwrap();
+                    std::fs::write(root.join(folder).join("note.md"), "body").unwrap();
+                }
+                for name in ["a.md", "z.md"] {
+                    std::fs::write(root.join("Work").join(name), "body").unwrap();
+                    std::fs::write(root.join("Work/Locked").join(name), "body").unwrap();
+                }
+                let locked = root.join("Work/Locked");
+                refuse_writes_in(&locked);
+
+                let result = vault_fs::clear(root);
+
+                allow_writes_in(&locked);
+                let error = result.unwrap_err();
+                assert!(error.contains("ermission denied"), "{error}");
+                let names = |folder: &str| -> Vec<_> {
+                    let mut names: Vec<_> = std::fs::read_dir(root.join(folder))
+                        .unwrap()
+                        .map(|entry| entry.unwrap().file_name())
+                        .collect();
+                    names.sort();
+                    names
+                };
+                assert_eq!(names(""), ["Work"]);
+                assert_eq!(names("Work"), ["Locked"]);
+                // As a read-only folder does: its subfolder is emptied but stays.
+                assert_eq!(names("Work/Locked"), ["Sub", "a.md", "z.md"]);
+                assert!(names("Work/Locked/Sub").is_empty());
+            }
         }
     };
 }

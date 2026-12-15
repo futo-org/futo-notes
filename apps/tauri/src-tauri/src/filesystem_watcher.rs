@@ -70,6 +70,16 @@ impl WatcherSuppression {
         }
     }
 
+    /// Drops every entry whose path is still on disk under `root`. A full reset
+    /// that failed partway registered every note, and one it could not remove
+    /// gets no echo, so its entry would swallow the next real change there. An
+    /// unrelated entry dropped here costs one extra refresh.
+    pub(crate) fn forget_paths_still_on_disk(&self, root: &Path) {
+        if let Ok(mut entries) = self.entries.lock() {
+            entries.retain(|relative_path, _| !path_exists(&root.join(relative_path)));
+        }
+    }
+
     fn consume(&self, relative_path: &str) -> bool {
         let Ok(mut entries) = self.entries.lock() else {
             return false;

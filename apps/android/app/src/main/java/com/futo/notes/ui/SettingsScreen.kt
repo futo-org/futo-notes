@@ -114,11 +114,12 @@ fun SettingsScreen(
     }
     var confirmReset by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
+    var resetFailure by remember { mutableStateOf<FullResetFailure?>(null) }
 
     /** The confirmed Full reset, from the dialog or its verb. [resetting] is already set. */
     suspend fun resetAll() {
         try {
-            fullReset(store, sync, license, appIcons) { path ->
+            resetFailure = fullReset(store, sync, license, appIcons) { path ->
                 showToast(context, localization.localizedText(path), long = true)
             }
         } finally {
@@ -429,5 +430,6 @@ fun SettingsScreen(
     }
 
     if (resetting) ResettingOverlay()
+    resetFailure?.let { failure -> FullResetFailureDialog(failure) { resetFailure = null } }
     }
 }

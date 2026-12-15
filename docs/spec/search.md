@@ -88,7 +88,8 @@ desktop, iOS, and Android query that owner through thin adapters.
   delivered as remove-then-change never leaves the old id searchable until
   restart. → `futo-notes-search` `indexer::apply_pending`
 - Full reset clears the vault through the store and leaves the rebuildable index
-  owned by that same instance.
+  owned by that same instance. A reset that cannot remove every entry still
+  rebuilds the index from what survived.
 - A failed engine start (bad/locked index dir, momentary disk pressure) degrades
   to empty results rather than crashing, and the store re-attempts the start
   lazily on the next search/wait/rescan call — gated by a 15 s cooldown

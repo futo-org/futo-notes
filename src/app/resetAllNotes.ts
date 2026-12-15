@@ -7,5 +7,13 @@ import { deleteAllNotes } from '$features/notes/notes.svelte';
 // starts LOCAL from a clean slate.
 export async function resetAllNotes(): Promise<void> {
   await deleteAllNotes();
+  reloadAfterFullReset();
+}
+
+/** Restarts the app on what a Full reset left, finished or failed partway.
+ * The URL names the open note (`#/note/<id>`), and the reloaded shell opens it
+ * unchecked, which writes a removed note back as an empty one. */
+export function reloadAfterFullReset(): void {
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
   window.location.reload();
 }

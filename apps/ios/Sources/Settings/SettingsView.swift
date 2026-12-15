@@ -49,6 +49,7 @@ struct SettingsView: View {
     /// too easily.)
     @State private var showResetConfirm = false
     @State private var resetting = false
+    @State private var resetFailure: FullResetFailure?
 
     var body: some View {
         NavigationStack(path: navigation.settingsPath) {
@@ -298,6 +299,7 @@ struct SettingsView: View {
             if phase == .active { appIcons.refresh() }
         }
         .transientMessageBanner(store)
+        .modifier(FullResetFailureAlert(failure: $resetFailure, localization: localization))
         .interactiveDismissDisabled(resetting)
     }
 
@@ -411,7 +413,7 @@ struct SettingsView: View {
                 }
             )
         } catch {
-            store.showTransient(LocalizedMessage("settings.danger.failed"))
+            resetFailure = FullResetFailure(error)
         }
     }
 }

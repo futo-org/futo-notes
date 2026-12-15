@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Regression: Full reset while connected pushed REAL deletions to the sync
 // server (settings.md "Full reset", 2026-07-02 QA).
 //
@@ -28,6 +29,7 @@ vi.mock('$features/sync/syncServiceE2ee', () => ({
 }));
 
 import { deleteAllNotes } from '$features/notes/notes.svelte';
+import { resetAllNotes } from './resetAllNotes';
 import { pauseSync, resumeSync, waitForSyncIdle } from '$features/sync/autoSync';
 import { disconnectE2ee } from '$features/sync/syncServiceE2ee';
 
@@ -84,5 +86,21 @@ describe('deleteAllNotes (Full reset) durably kills the sync session', () => {
     // still-connected session keeps working normally.
     expect(resetVault).not.toHaveBeenCalled();
     expect(resumeSync).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A reset reloaded with the open note still in the URL (`#/note/<id>`), and the
+// reloaded shell opened that id and wrote it back as an empty note: after a
+// finished reset beside the reseeded Welcome, after a failed one in place of
+// the note it had just removed (issue #32).
+describe('the reload after a Full reset', () => {
+  beforeEach(() => resetVault.mockReset());
+
+  it('leaves no note in the URL', async () => {
+    window.location.hash = '#/note/another note';
+
+    await resetAllNotes();
+
+    expect(window.location.hash).toBe('');
   });
 });

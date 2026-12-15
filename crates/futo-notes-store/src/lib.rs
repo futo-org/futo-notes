@@ -14,6 +14,7 @@ mod notes;
 mod paths;
 mod relink;
 pub mod rename_journal;
+mod reset;
 mod search;
 mod unportable_names;
 mod vault;
@@ -21,7 +22,6 @@ mod vault_migration;
 mod welcome_seed;
 
 use std::collections::HashSet;
-use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -42,6 +42,7 @@ pub use futo_notes_search::{SearchHit, SearchStatus};
 pub use guarded::{
     ConsistentRead, GuardedBatch, GuardedChange, GuardedResult, OnRefusal, RelinkedNote,
 };
+pub use reset::ResetError;
 pub use vault_migration::{
     VaultDestinationInspection, VaultDestinationState, VaultMigrationFinalization,
     VaultMigrationOutcome, VaultMigrationStatus,
@@ -392,42 +393,6 @@ impl LocalNoteStore {
                 "an editor could not follow {from:?} moved to {to:?}: {error}"
             );
         }
-    }
-
-    /// Destructive local reset. Session/sync shutdown ordering remains a shell
-    /// responsibility; once called, this removes every vault entry, including
-    /// images and hidden app-data, and reconciles search from the empty tree.
-    /// Every editor attachment ends first, under the same gate hold, its draft
-    /// discarded: no later save or close can write a note back (docs/rules.md M4).
-    pub fn reset(&self) -> Result<(), String> {
-        let _gate = self.lock_gate()?;
-        let _vault_mutation = vault_mutation_guard()?;
-        fs::create_dir_all(&self.root).map_err(io_error)?;
-        let ids = vault::note_paths(&self.root)
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect::<Vec<_>>();
-        for id in &ids {
-            editor_session::terminate_deleted(&self.root, id)?;
-        }
-        let removals = ids
-            .iter()
-            .map(|id| FileChange::Removed(note_filename(id)))
-            .collect::<Vec<_>>();
-        self.before_write.before_write(&removals);
-        vault_fs::clear(&self.root)?;
-        // A reset app is a fresh install: the next launch shows Welcome once
-        // more. Best effort - a stuck marker only withholds the greeting.
-        if let Some(index_dir) = self
-            .app_data_index
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_deref()
-        {
-            let _ = welcome_seed::mark_reseed(index_dir);
-        }
-        self.rebuild_search();
-        Ok(())
     }
 
     /// Reports what a candidate notes folder already holds. Read-only: the

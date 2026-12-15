@@ -209,7 +209,9 @@
 - **Danger zone — Full reset**: permanently removes all notes and app data.
   Tapping **Full reset** opens a confirmation dialog ("Permanently delete all
   notes and app data? This cannot be undone."); only confirming deletes, with
-  a blocking "Deleting all notes…" overlay, then reloads. Live sync is stopped
+  a blocking "Deleting all notes…" overlay, then reloads on the home screen: the
+  note open before the reset is not reopened, so it is not written back as an
+  empty note. Live sync is stopped
   and the E2EE connection + stored password are dropped before the vault is
   wiped, so a racing sync cannot push the wipe or resurrect files. The native
   shells implement the same contract (see "Native shells" above). →
