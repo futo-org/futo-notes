@@ -287,8 +287,10 @@ final class NotesStore: ObservableObject {
             try await vault.reset(epoch: epoch)
         } catch {
             // An incomplete reset removed what it could: list what survived.
-            // Not `applySnapshot`, which ignores a projection while resetting.
-            showSnapshot(await vault.scan())
+            // Not `applySnapshot`, which ignores a projection while resetting. A scan that
+            // finds the folder gone has already raised the missing-folder screen, and the
+            // reset's own error still propagates.
+            if let snapshot = try? await vault.scan() { showSnapshot(snapshot) }
             throw error
         }
         notes = []
