@@ -62,7 +62,9 @@ private struct ChatScreen: View {
         .background(Theme.background)
         .safeAreaInset(edge: .bottom) { composer }
         .safeAreaInset(edge: .top, spacing: 0) {
-            ChatContextMeter(tokens: model.lastContextTokens, context: modelContext)
+            ChatContextMeter(
+                tokens: model.lastContextTokens, context: modelContext,
+                cost: ChatCostText.text(model.cost))
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

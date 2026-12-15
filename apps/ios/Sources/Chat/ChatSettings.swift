@@ -8,6 +8,7 @@ enum ChatSettings {
     static let systemPromptKey = "futo.experimental.chatSystemPrompt"
     static let recentModelsKey = "futo.experimental.chatRecentModels"
     static let conversationKey = "futo.experimental.chatConversation"
+    static let modelSortKey = "futo.experimental.chatModelSort"
 
     static var enabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
 
@@ -19,6 +20,34 @@ enum ChatSettings {
     static var modelContext: Int {
         get { UserDefaults.standard.integer(forKey: modelContextKey) }
         set { UserDefaults.standard.set(newValue, forKey: modelContextKey) }
+    }
+
+    /// The picker's sort order; Intelligence until another is chosen.
+    static var modelSort: ChatModelSort {
+        get {
+            modelSort(named: UserDefaults.standard.string(forKey: modelSortKey) ?? "")
+                ?? .intelligence
+        }
+        set { UserDefaults.standard.set(name(of: newValue), forKey: modelSortKey) }
+    }
+
+    static func modelSort(named name: String) -> ChatModelSort? {
+        switch name {
+        case "intelligence": .intelligence
+        case "agentic": .agentic
+        case "multilingual": .multilingual
+        case "newest": .newest
+        default: nil
+        }
+    }
+
+    static func name(of sort: ChatModelSort) -> String {
+        switch sort {
+        case .intelligence: "intelligence"
+        case .agentic: "agentic"
+        case .multilingual: "multilingual"
+        case .newest: "newest"
+        }
     }
 
     /// nil means the built-in default prompt.

@@ -257,6 +257,32 @@ pub struct ChatModelInfo {
     pub completion_usd_per_mtok: Option<f64>,
     pub expiration_date: Option<String>,
     pub endpoint_tags: Vec<String>,
+    pub hugging_face_id: Option<String>,
+    pub scores: ChatModelScores,
+}
+
+/// Artificial Analysis indexes; None where OpenRouter has no score.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ChatModelScores {
+    pub intelligence: Option<f64>,
+    pub agentic: Option<f64>,
+    pub multilingual: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ChatModelSort {
+    Intelligence,
+    Agentic,
+    Multilingual,
+    Newest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatModelSize {
+    pub hugging_face_id: String,
+    pub parameters: u64,
+    /// "27.8B", "1.2T".
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -264,6 +290,15 @@ pub struct ChatConversationSummary {
     pub id: String,
     pub title: String,
     pub updated_ms: i64,
+    pub cost: ChatConversationCost,
+}
+
+/// The sum of the replies' usage cost. `unpriced_replies` > 0 makes `usd` a lower bound.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct ChatConversationCost {
+    pub usd: f64,
+    pub priced_replies: u32,
+    pub unpriced_replies: u32,
 }
 
 /// No field is named `message`: it breaks the Kotlin compile.
@@ -550,6 +585,54 @@ impl From<agent::ModelInfo> for ChatModelInfo {
             completion_usd_per_mtok: model.completion_usd_per_mtok,
             expiration_date: model.expiration_date,
             endpoint_tags: model.endpoint_tags,
+            hugging_face_id: model.hugging_face_id,
+            scores: ChatModelScores {
+                intelligence: model.scores.intelligence,
+                agentic: model.scores.agentic,
+                multilingual: model.scores.multilingual,
+            },
+        }
+    }
+}
+
+impl From<ChatModelInfo> for agent::ModelInfo {
+    fn from(model: ChatModelInfo) -> Self {
+        Self {
+            id: model.id,
+            name: model.name,
+            created: model.created,
+            context_length: model.context_length,
+            prompt_usd_per_mtok: model.prompt_usd_per_mtok,
+            completion_usd_per_mtok: model.completion_usd_per_mtok,
+            expiration_date: model.expiration_date,
+            endpoint_tags: model.endpoint_tags,
+            hugging_face_id: model.hugging_face_id,
+            scores: agent::ModelScores {
+                intelligence: model.scores.intelligence,
+                agentic: model.scores.agentic,
+                multilingual: model.scores.multilingual,
+            },
+        }
+    }
+}
+
+impl From<ChatModelSort> for agent::ModelSort {
+    fn from(sort: ChatModelSort) -> Self {
+        match sort {
+            ChatModelSort::Intelligence => Self::Intelligence,
+            ChatModelSort::Agentic => Self::Agentic,
+            ChatModelSort::Multilingual => Self::Multilingual,
+            ChatModelSort::Newest => Self::Newest,
+        }
+    }
+}
+
+impl From<agent::ModelSize> for ChatModelSize {
+    fn from(size: agent::ModelSize) -> Self {
+        Self {
+            hugging_face_id: size.hugging_face_id,
+            parameters: size.parameters,
+            label: size.label,
         }
     }
 }
@@ -560,6 +643,11 @@ impl From<agent::ConversationSummary> for ChatConversationSummary {
             id: summary.id,
             title: summary.title,
             updated_ms: summary.updated_ms,
+            cost: ChatConversationCost {
+                usd: summary.cost.usd,
+                priced_replies: summary.cost.priced_replies,
+                unpriced_replies: summary.cost.unpriced_replies,
+            },
         }
     }
 }

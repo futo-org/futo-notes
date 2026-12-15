@@ -30,12 +30,13 @@ mod panic_reporter;
 mod sync;
 
 pub use agent::{
-    chat_conversation_summary, chat_default_system_prompt, chat_models, chat_reply_links,
-    ChatConfig, ChatConversationSummary, ChatDiffKind, ChatDiffLine, ChatError, ChatEvent,
-    ChatFailure, ChatFailureKind, ChatItem, ChatListener, ChatModelInfo, ChatOperation,
-    ChatOperationKind, ChatPhase, ChatProposal, ChatProposalStatus, ChatRecoveredOperation,
-    ChatRecoveredOutcome, ChatReplyEnd, ChatReplyLink, ChatRunEnd, ChatSession, ChatSkippedNote,
-    ChatUndoReport, ChatUsage,
+    chat_cached_model_sizes, chat_conversation_summary, chat_default_system_prompt,
+    chat_fetch_model_sizes, chat_models, chat_reply_links, chat_sort_models, ChatConfig,
+    ChatConversationCost, ChatConversationSummary, ChatDiffKind, ChatDiffLine, ChatError,
+    ChatEvent, ChatFailure, ChatFailureKind, ChatItem, ChatListener, ChatModelInfo,
+    ChatModelScores, ChatModelSize, ChatModelSort, ChatOperation, ChatOperationKind, ChatPhase,
+    ChatProposal, ChatProposalStatus, ChatRecoveredOperation, ChatRecoveredOutcome, ChatReplyEnd,
+    ChatReplyLink, ChatRunEnd, ChatSession, ChatSkippedNote, ChatUndoReport, ChatUsage,
 };
 pub use license::{
     license_app_icons_every_install_has, license_app_store_product_id, license_deep_link_scheme,

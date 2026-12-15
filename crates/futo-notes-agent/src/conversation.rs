@@ -134,6 +134,7 @@ impl Conversation {
             id: self.id.clone(),
             title: self.title.clone(),
             updated_ms: self.updated_ms,
+            cost: conversation_cost(&self.transcript),
         }
     }
 
@@ -366,6 +367,50 @@ pub struct ConversationSummary {
     pub id: String,
     pub title: String,
     pub updated_ms: i64,
+    pub cost: ConversationCost,
+}
+
+/// What the conversation's replies cost, summed from the usage saved on each reply, so a file
+/// saved before this existed has a total too.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct ConversationCost {
+    /// USD, the sum over the priced replies.
+    pub usd: f64,
+    /// Replies whose usage carried a cost.
+    pub priced_replies: u32,
+    /// Replies that produced output but have no cost: usage without `cost`, or a reply that
+    /// was stopped or cut off before its usage arrived. Any makes `usd` a lower bound.
+    pub unpriced_replies: u32,
+}
+
+/// Sums every finished reply. A reply still streaming is left out; one that ended with no
+/// usage and no output (a request refused before it started) is assumed free.
+pub fn conversation_cost(transcript: &[TranscriptItem]) -> ConversationCost {
+    let mut total = ConversationCost::default();
+    for item in transcript {
+        let TranscriptItem::Reply {
+            text,
+            reasoning,
+            usage,
+            end,
+        } = item
+        else {
+            continue;
+        };
+        if *end == ReplyEnd::Streaming {
+            continue;
+        }
+        match usage.as_ref().map(|usage| usage.cost) {
+            Some(Some(cost)) => {
+                total.usd += cost;
+                total.priced_replies += 1;
+            }
+            Some(None) => total.unpriced_replies += 1,
+            None if !text.is_empty() || !reasoning.is_empty() => total.unpriced_replies += 1,
+            None => {}
+        }
+    }
+    total
 }
 
 pub fn summarize(json: &str) -> Result<ConversationSummary, AgentError> {
@@ -375,6 +420,8 @@ pub fn summarize(json: &str) -> Result<ConversationSummary, AgentError> {
         id: String,
         title: String,
         updated_ms: i64,
+        #[serde(default)]
+        transcript: Vec<TranscriptItem>,
     }
     let head: Head = serde_json::from_str(json).map_err(invalid)?;
     check_version(Some(head.version))?;
@@ -382,6 +429,7 @@ pub fn summarize(json: &str) -> Result<ConversationSummary, AgentError> {
         id: head.id,
         title: head.title,
         updated_ms: head.updated_ms,
+        cost: conversation_cost(&head.transcript),
     })
 }
 
@@ -403,4 +451,86 @@ pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Usage;
+
+    fn reply(text: &str, cost: Option<Option<f64>>, end: ReplyEnd) -> TranscriptItem {
+        TranscriptItem::Reply {
+            text: text.to_owned(),
+            reasoning: String::new(),
+            usage: cost.map(|cost| Usage {
+                model: "m".to_owned(),
+                prompt_tokens: 1,
+                completion_tokens: 1,
+                reasoning_tokens: 0,
+                cost,
+                elapsed_ms: 1,
+                finish_reason: None,
+            }),
+            end,
+        }
+    }
+
+    #[test]
+    fn sums_every_priced_reply() {
+        let transcript = vec![
+            TranscriptItem::User {
+                text: "hi".to_owned(),
+            },
+            reply("", Some(Some(0.25)), ReplyEnd::Complete),
+            reply("done", Some(Some(0.5)), ReplyEnd::Complete),
+        ];
+        assert_eq!(
+            conversation_cost(&transcript),
+            ConversationCost {
+                usd: 0.75,
+                priced_replies: 2,
+                unpriced_replies: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn counts_replies_without_a_cost_as_unpriced() {
+        let transcript = vec![
+            reply("a", Some(Some(0.5)), ReplyEnd::Complete),
+            reply("b", Some(None), ReplyEnd::Complete),
+            reply("cut off", None, ReplyEnd::Stopped),
+            reply("", None, ReplyEnd::Failed),
+            reply("still going", None, ReplyEnd::Streaming),
+        ];
+        assert_eq!(
+            conversation_cost(&transcript),
+            ConversationCost {
+                usd: 0.5,
+                priced_replies: 1,
+                unpriced_replies: 2,
+            }
+        );
+    }
+
+    #[test]
+    fn a_saved_file_summarizes_its_cost_and_an_empty_one_costs_nothing() {
+        let mut conversation = Conversation::new(1);
+        assert_eq!(
+            summarize(&conversation.to_json()).unwrap().cost,
+            ConversationCost::default()
+        );
+        conversation
+            .transcript
+            .push(reply("a", Some(Some(0.125)), ReplyEnd::Complete));
+        let summary = summarize(&conversation.to_json()).unwrap();
+        assert_eq!(summary.cost.usd, 0.125);
+        assert_eq!(summary, conversation.summary());
+    }
+
+    #[test]
+    fn a_head_without_a_transcript_still_summarizes() {
+        let json = r#"{"version":1,"id":"7","title":"t","updated_ms":7}"#;
+        assert_eq!(summarize(json).unwrap().cost, ConversationCost::default());
+    }
 }

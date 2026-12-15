@@ -51,7 +51,9 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   dropped, not written back, and so is one opened before a later choice (New
   chat, another conversation) that it would otherwise replace.
 - **Conversations** is a sheet listing saved chats, newest first, each with its
-  title and last-updated time. Tapping a row opens it. A swipe deletes it. **New
+  title and last-updated time, followed by its total cost as the chat header
+  shows it ("· $0.0123", "· $0.0123 (partial)") once a reply has finished.
+  Tapping a row opens it. A swipe deletes it. **New
   chat** starts one. **Done** closes the sheet.
 - Each conversation has one writer. Leaving a conversation stops a streaming
   reply but keeps a proposal awaiting approval and a pause as they were. While an
@@ -87,16 +89,31 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
 
 ## Model picker
 
-- A sheet listing models: name, id, the date listed, context in thousands and
-  dollars per million tokens in and out. The chosen model has a check. Choosing
-  one stores it and its context length, and closes the sheet.
+- A sheet listing every open-weight model: name, id, the date listed, context in
+  thousands and dollars per million tokens in and out, then a line
+  "27.8B · Intel 47 · Agentic — · Multi 63": the parameter count when known, and
+  the Artificial Analysis intelligence, agentic and multilingual indexes, "—"
+  where OpenRouter has none. The agentic index is left out of the line while no
+  listed model has one ("Intel 47 · Multi 63"). The chosen model has a check. Choosing one stores it
+  and its context length, and closes the sheet.
 - A failed list shows the raw detail and **Retry**.
-- By default only models listed in the last 183 days show, newest first, and
-  **Show all models** removes that limit.
-- The search field matches name or id, ignoring case. While it is non-empty it
-  looks through every model, so an old model is still found.
+- A segmented **Intelligence / Agentic / Multilingual / Newest** control sorts the
+  list, Intelligence until another is chosen; the choice is remembered. A score
+  sort puts the highest first and the models with no score after, newest first.
+  The footer names the source of the scores. **Agentic** is offered only while
+  some listed model has an agentic score (none of 104 on 2026-12-13) and comes
+  back by itself once one does; while it is hidden, a remembered Agentic choice
+  sorts by Intelligence, and is kept. → `sort_models`, `ChatFormatting.swift`
+  `ChatModelText.shownSort`
+- Parameter counts come from Hugging Face (`safetensors.total` of the model's
+  `hugging_face_id`) and fill in after the list shows; a model whose count
+  cannot be had shows none. They are cached in `Application
+  Support/chat-model-sizes.json`: a count is kept for good, a repo with no count
+  is asked again after thirty days, a failed lookup the next app session. At most
+  six lookups run at once. There is no filtering by size. → `model_sizes.rs`
+- The search field matches name or id, ignoring case.
 - A **Recent** section above the rest holds up to five previously chosen models,
-  newest first, even when they are older than six months.
+  newest first. A recent model that is no longer listed is left out.
 - A model whose expiry date has passed is hidden.
 - The list is fetched once per app session.
 

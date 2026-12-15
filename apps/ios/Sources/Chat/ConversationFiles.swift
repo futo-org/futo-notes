@@ -5,6 +5,7 @@ struct ChatConversationEntry: Identifiable, Equatable {
     let id: String
     let title: String
     let updatedMs: Int64
+    let cost: ChatConversationCost
 }
 
 extension Notification.Name {
@@ -89,7 +90,8 @@ enum ChatConversationFiles {
                     let summary = try? chatConversationSummary(json: json)
                 else { return nil }
                 return ChatConversationEntry(
-                    id: summary.id, title: summary.title, updatedMs: summary.updatedMs)
+                    id: summary.id, title: summary.title, updatedMs: summary.updatedMs,
+                    cost: summary.cost)
             }
             .sorted { $0.updatedMs > $1.updatedMs }
     }

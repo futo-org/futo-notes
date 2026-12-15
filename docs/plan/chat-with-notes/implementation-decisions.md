@@ -78,11 +78,15 @@
 
 - Every request carries the provider-routing preferences that restrict it to zero-retention endpoints, deny data collection and require the requested parameters. This holds whatever the account's own settings are.
 - The model list comes from OpenRouter's public listing of zero-retention endpoints, filtered to endpoints that support tools and are not in the safety-retention tier, grouped into models. Release dates come from the public model list.
-- On 2026-12-10 that filter gave 172 models: 76 released in the last six months and 115 in the last twelve.
-- The picker defaults to the last six months, newest first, with a "show all" switch, search, and recently used models pinned first.
+- Only open-weight models are listed: the public model list's `is_open_weight` must be true. On 2026-12-13 that kept 104 of the 172 zero-retention tool-capable models (the same set as a non-empty `hugging_face_id`). A saved or recent model that has left the list is simply not shown in it; the chat keeps using a saved one.
+- The picker sorts by the Artificial Analysis indexes OpenRouter publishes under `benchmarks.artificial_analysis`, choosing the ones that fit an agent that reads, searches and edits notes: Intelligence (the default), Agentic (tool use) and Multilingual, plus Newest. Models with no score for the chosen index follow the scored ones, newest first. Coverage on 2026-12-13: intelligence 40 of 104, multilingual 25, agentic 0. The domain indexes (legal, finance and the like) and coding are not offered.
+- Each row shows its scores compactly, "—" where there is none, and its parameter count when known.
+- Parameter counts are not in OpenRouter's data. They come from the Hugging Face model API (`/api/models/{hugging_face_id}?expand[]=safetensors`, `safetensors.total`), looked up in Rust with the same bundled-TLS client, six at a time, after the list shows. They are cached in a file in the app's storage that the Rust side owns: a count is kept for good, a repo with no count is asked again after thirty days, a failed lookup is not cached. Sizes are shown only, never filtered on.
+- The picker shows every open-weight model, with search and recently used models pinned first; there is no date filter.
 - A refusal for lack of a zero-retention endpoint is shown as such and is never retried without the restriction.
 - The streaming parser skips comment lines, treats an error delivered inside a successful response as a failure, and assembles tool-call arguments from fragments keyed by index.
 - Cost is read from the usage the API returns.
+- A conversation's total cost is the sum of its replies' costs, computed from the saved transcript, so it needs no new field and older files have one too. A reply that produced output but has no cost (no `cost` in its usage, or stopped before its usage came) marks the total partial.
 
 ### Chat screen
 

@@ -61,6 +61,13 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
 - A context meter pinned to the top shows "12k / 128k tokens" with a progress
   bar: the last call's prompt plus completion tokens against the chosen model's
   context length. It is hidden while either number is unknown. → `ChatContextMeter`
+- The same strip shows the conversation's total cost at its right, "Total
+  $0.0123": the sum of every finished reply's cost. When a reply produced output
+  but has no cost (its usage had none, or it was stopped before usage came) it
+  reads "Total $0.0123 (partial)", and "Total Cost unknown" when no reply has a
+  cost. Before any reply finishes there is no total. The total is worked out from
+  the saved replies, so a conversation saved before totals existed has one too.
+  → `conversation_cost`, `ChatCostText`
 
 ## What the agent does
 
@@ -81,7 +88,8 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
 - A Debug build may point the chat at a local stand-in (`FUTO_CHAT_BASE_URL`,
   loopback `http` only). The stand-in gets a made-up key, never the saved one;
   any other URL is ignored.
-- The model list is the models with a tool-capable zero-retention endpoint.
+- The model list is the open-weight models (`is_open_weight`) with a tool-capable
+  zero-retention endpoint.
 - The system message is the custom prompt or the default, then today's date and
   the folder list.
 - A run stops after 50 model calls with a "Paused after N model calls" row and a

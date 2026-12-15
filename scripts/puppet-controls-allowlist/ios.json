@@ -145,7 +145,7 @@
     "ios:ApproveProposal": "experimental screen, hardcoded English per its spec page; no catalog key",
     "ios:RejectProposal": "experimental screen, hardcoded English per its spec page; no catalog key",
     "ios:ChooseChatModel": "experimental screen, hardcoded English per its spec page; no catalog key",
-    "ios:SetShowAllModels": "experimental screen, hardcoded English per its spec page; no catalog key",
+    "ios:SetModelSort": "experimental screen, hardcoded English per its spec page; no catalog key",
     "ios:RetryModels": "experimental screen, hardcoded English per its spec page; no catalog key",
     "ios:OpenConversation": "experimental screen, hardcoded English per its spec page; no catalog key",
     "ios:SetChatEnabled": "experimental screen, hardcoded English per its spec page; no catalog key",

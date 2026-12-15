@@ -9,6 +9,8 @@ final class ChatModel: ObservableObject {
     @Published private(set) var working = false
     @Published var draft = ""
     @Published private(set) var lastContextTokens: UInt64?
+    /// The sum of the replies' cost so far, from the core.
+    @Published private(set) var cost: ChatConversationCost
     /// An inline message about the last action, such as "A note is still saving".
     @Published private(set) var banner: String?
     /// Proposal ids whose undo is running.
@@ -73,7 +75,9 @@ final class ChatModel: ObservableObject {
         self.store = store
         self.funnel = funnel
         self.session = session
-        conversationId = session.summary().id
+        let summary = session.summary()
+        conversationId = summary.id
+        cost = summary.cost
         rows = session.transcript().map { row(for: $0) }
         // A run cut off before this was saved ends on an Interrupted reply in the core's
         // transcript, which carries the Retry.
@@ -350,6 +354,7 @@ final class ChatModel: ObservableObject {
         case .usage(let usage):
             attach(usage)
             lastContextTokens = usage.promptTokens + usage.completionTokens
+            cost = session.summary().cost
         case .pausedAtCallLimit(let calls):
             rows.append(.paused(ChatPausedRow(id: makeId(), calls: calls)))
             phase = .paused
@@ -382,6 +387,8 @@ final class ChatModel: ObservableObject {
         runInFlight = false
         applyEpoch = nil
         phase = .idle
+        // A reply stopped before its usage arrived makes the total partial.
+        cost = session.summary().cost
         endBackgroundTask()
         if let index = rows.lastIndex(where: { $0.isReply }), case .reply(var reply) = rows[index],
             reply.end == .streaming

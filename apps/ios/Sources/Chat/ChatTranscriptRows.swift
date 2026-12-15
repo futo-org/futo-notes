@@ -211,14 +211,25 @@ struct ChatPausedView: View {
 struct ChatContextMeter: View {
     let tokens: UInt64?
     let context: Int
+    /// The conversation's total cost, `ChatCostText`; nil before any reply finished.
+    let cost: String?
 
     var body: some View {
-        if let tokens, context > 0 {
+        let meter = tokens.flatMap { tokens in context > 0 ? tokens : nil }
+        if meter != nil || cost != nil {
             VStack(alignment: .leading, spacing: 2) {
-                ProgressView(value: Double(min(tokens, UInt64(context))), total: Double(context))
-                Text("\(Self.short(tokens)) / \(Self.short(UInt64(context))) tokens")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                if let meter {
+                    ProgressView(value: Double(min(meter, UInt64(context))), total: Double(context))
+                }
+                HStack {
+                    if let meter {
+                        Text("\(Self.short(meter)) / \(Self.short(UInt64(context))) tokens")
+                    }
+                    Spacer()
+                    if let cost { Text("Total \(cost)").accessibilityIdentifier("chat-cost") }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 4)

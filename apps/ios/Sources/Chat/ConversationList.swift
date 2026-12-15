@@ -74,8 +74,11 @@ struct ConversationList: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(entry.title).foregroundStyle(.primary).lineLimit(2)
             Text(
-                Date(timeIntervalSince1970: Double(entry.updatedMs) / 1000)
-                    .formatted(date: .abbreviated, time: .shortened)
+                ([
+                    Date(timeIntervalSince1970: Double(entry.updatedMs) / 1000)
+                        .formatted(date: .abbreviated, time: .shortened)
+                ] + [ChatCostText.text(entry.cost)].compactMap { $0 })
+                .joined(separator: " · ")
             )
             .font(.caption)
             .foregroundStyle(.secondary)

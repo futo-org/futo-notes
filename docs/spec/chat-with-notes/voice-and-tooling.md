@@ -56,7 +56,9 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
   a 409 naming `DownloadSpeechModel` while the model is missing) or, while
   recording, `StopDictation`. A pending card adds `ApproveProposal`,
   `RejectProposal {reason?}` and `DismissProposal`.
-- Model picker: `ChooseChatModel {id}`, `SetShowAllModels {enabled}`,
+- Model picker: `ChooseChatModel {id}`, `SetModelSort {sort}` (`intelligence`,
+  `agentic`, `multilingual` or `newest`, `agentic` only while the control offers
+  it; it returns the first five ids),
   `RetryModels`, `DismissDialog`. Conversation list: `OpenConversation {id}`,
   `NewChat`, `DismissDialog`.
 - Settings: `SetChatEnabled {enabled}`, `DownloadSpeechModel` and
@@ -66,7 +68,9 @@ Part of [Chat with notes (experimental)](../chat-with-notes.md).
 ## FFI exports *(proposed exception, unconfirmed)*
 
 - The chat exports in `futo-notes-ffi` (`ChatSession`, `chat_models`,
-  `chat_conversation_summary`, `chat_reply_links` and their types) exist for this experiment alone.
+  `chat_sort_models`, `chat_cached_model_sizes`, `chat_fetch_model_sizes`,
+  `chat_conversation_summary`, `chat_reply_links` and their types) exist for this
+  experiment alone.
   They are experimental and may be removed when the experiment ends.
 - This is **proposed**, and the maintainer has not confirmed it. It departs from
   the usual shape, where a capability ships on both phones and an export stays.
