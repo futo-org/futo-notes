@@ -91,9 +91,12 @@ error: No route to host (os error 65)`) in the journal's `error` field; the
   "Can't find your vault folder at <path>. Please reconfigure in settings."
   — the same sentence the desktop's own `resolve_root` returns for a vanished
   custom root, so the two entry points read alike. Nothing in the cycle may
-  create the folder: `checkpoint::save` goes through `write_atomic_text`, which
-  does `create_dir_all` on the parent, so a missing vault used to be silently
-  replaced by a stub holding only `.e2ee-state.json` — directly against the
+  create the folder: `checkpoint::save` writes only into a folder that exists,
+  and a pull whose folder is gone by its checkpoint save stops with that same
+  sentence. Before, `checkpoint::save` went through `write_atomic_text`, whose
+  `create_dir_all` silently replaced a missing vault, even mid-cycle, by a stub
+  holding only `.e2ee-state.json` with the full object map, which the next
+  cycle (or a relaunch) read as every note deleted. That is also directly against the
   desktop rule that a vanished custom vault is never replaced by an empty
   directory (an unmounted drive or a revoked portal grant would get notes
   written into a fresh empty directory standing where the vault was).
@@ -103,7 +106,9 @@ error: No route to host (os error 65)`) in the journal's `error` field; the
   the folder by hand.
   → futo-notes-sync `sync/mod.rs` (`cycle_with_checkpoint`,
   `SyncErrorKind::VaultMissing`), guarded by
-  "a cycle with no vault folder names it and does not recreate it";
+  "a cycle with no vault folder names it and does not recreate it",
+  `a_vault_folder_that_vanishes_mid_cycle_is_not_recreated_by_a_checkpoint` and
+  `a_missing_vault_folder_is_reported_as_a_missing_folder_not_a_failed_download`;
   `apps/tauri/src-tauri/src/vault_location.rs` (`VAULT_UNAVAILABLE`,
   `resolve_root`), `src/app/startNativeShell.ts`
 
@@ -157,9 +162,9 @@ error: No route to host (os error 65)`) in the journal's `error` field; the
   subfolder, a local edit that landed mid-pull, or a remote deletion this client
   cannot carry out has nothing to do with the server, and "change" rather than
   "note" because a failed deletion lands here too (github#44: all of these
-  reported as failed downloads); a missing vault folder answers ALONE and by
-  path, per the bullet above, because it explains every other failure in the
-  cycle; decrypt failures read "N note(s) couldn't be decrypted",
+  reported as failed downloads); a missing vault folder is never a per-item
+  failure: it stops the whole cycle with its own sentence, per the bullet
+  above; decrypt failures read "N note(s) couldn't be decrypted",
   kept out of the network wording because they indicate key material or
   corruption, not connectivity; a checkpoint failure is a LOCAL persist
   error — the data did

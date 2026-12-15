@@ -13,6 +13,8 @@ use super::*;
 use crate::checkpoint::ObjectState;
 use crate::sync::test_support::ResponseGate;
 
+mod swapped_folder;
+
 struct TempRoot(PathBuf);
 
 impl TempRoot {
@@ -52,6 +54,7 @@ fn connected_state(server: &MockServer, vault_key: [u8; 32]) -> ConnectedState {
         pull_cursor: 0,
         oversize_skip: HashMap::new(),
         storage: None,
+        checkpoint: Default::default(),
     }
 }
 
@@ -263,39 +266,18 @@ async fn a_missing_vault_folder_is_reported_as_a_missing_folder_not_a_failed_dow
         .await;
 
     let state = connected_state(&server, KEY);
-    let (summary, next) = pull(&state, &root, 0, &|_| {}, &|_| {}).await.unwrap();
+    let Err(error) = pull(&state, &root, 0, &|_| {}, &|_| {}).await else {
+        panic!("a pull into a missing vault folder must stop");
+    };
 
-    // One clause naming the folder, not one bullet per note: the folder is a
-    // single condition and it explains all three.
     assert_eq!(
-        summary.failure_message().as_deref(),
-        Some(&*format!(
+        error.to_string(),
+        format!(
             "Can't find your vault folder at {}. Please reconfigure in settings.",
             root.display()
-        ))
+        )
     );
-    assert!(
-        summary
-            .failures
-            .iter()
-            .all(|failure| failure.kind == FailureKind::VaultMissing),
-        "a missing folder is not a download failure: {:?}",
-        summary.failures
-    );
-    // The retry promise from the cursor cap still has to hold.
-    assert_eq!(next.pull_cursor, 0);
-
-    // And the journal must carry the real cause, not just "apply_error".
-    let detail = summary
-        .decisions()
-        .iter()
-        .find(|entry| entry.decision == decision::FAILED)
-        .and_then(|entry| entry.detail.clone())
-        .expect("a failed apply must journal its cause");
-    assert!(
-        detail.contains("open vault root"),
-        "journal detail lost the engine's own error: {detail}"
-    );
+    assert!(!root.exists(), "the pull recreated the vault folder");
 }
 
 /// The same misreporting for a fault the up-front folder check cannot catch:

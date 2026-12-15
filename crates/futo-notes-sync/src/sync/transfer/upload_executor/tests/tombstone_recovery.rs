@@ -51,7 +51,7 @@ async fn tombstone_recreate_persists_its_new_identity_before_create() {
             size_bytes: Some(6),
         },
     );
-    let fail_recreate_checkpoint = |_: &Path, state: &ConnectedState| {
+    let fail_recreate_checkpoint = |_: &Path, state: &mut ConnectedState| {
         if state.pending_creates.contains_key("note.md") {
             return Err("disk full".into());
         }

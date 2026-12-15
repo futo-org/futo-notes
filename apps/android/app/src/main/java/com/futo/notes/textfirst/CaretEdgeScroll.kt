@@ -193,7 +193,12 @@ internal class CaretEdgeScroll(private val view: TextFirstEditText) {
     }
 
     /** The view y the dragged end lands at: its caret's row under the finger, kept inside the note. */
-    private fun landingY(): Float = (fingerY + reach).coerceIn(view.totalPaddingTop.toFloat(), (view.height - view.totalPaddingBottom - 1).toFloat())
+    private fun landingY(): Float {
+        val top = view.totalPaddingTop.toFloat()
+        // A note squeezed shorter than its padding (landscape under a tall keyboard) shows no text rows: its top is the only place.
+        val bottom = maxOf(top, (view.height - view.totalPaddingBottom - 1).toFloat())
+        return (fingerY + reach).coerceIn(top, bottom)
+    }
 
     /** Where the [end]'s caret is drawn: half a text line above its row's bottom, a photo's row included. */
     private fun caretRowOf(end: End): Float {

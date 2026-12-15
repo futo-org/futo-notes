@@ -511,14 +511,6 @@ fn vault_name(root: &Path, path: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("no vault name for {}", path.display()))
 }
 
-fn remove_empty_source_warning(path: &Path) -> Vec<String> {
-    if path.exists() {
-        vec![format!("old folder remains at {}", path.display())]
-    } else {
-        Vec::new()
-    }
-}
-
 fn io_error(error: std::io::Error) -> String {
     error.to_string()
 }

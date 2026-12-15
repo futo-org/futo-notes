@@ -196,7 +196,7 @@ impl Hosted {
     }
 
     /// Saves the real checkpoint and logs which create ids it now holds.
-    fn saver(&self) -> impl Fn(&Path, &ConnectedState) -> Result<(), String> + Send + Sync {
+    fn saver(&self) -> impl Fn(&Path, &mut ConnectedState) -> Result<(), String> + Send + Sync {
         let log = Arc::clone(&self.log);
         move |root, state| {
             checkpoint::save(root, state)?;
@@ -283,7 +283,7 @@ async fn a_new_mutation_id_that_cannot_be_saved_is_never_sent() {
     let saves = AtomicUsize::new(0);
     let log = Arc::clone(&hosted.log);
     // The first save (the create's own identity) lands; the rotation's fails.
-    let saver = move |root: &Path, state: &ConnectedState| {
+    let saver = move |root: &Path, state: &mut ConnectedState| {
         if saves.fetch_add(1, Ordering::SeqCst) >= 1 {
             log.lock().unwrap().push("save failed".into());
             return Err("disk full".to_owned());

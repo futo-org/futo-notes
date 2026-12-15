@@ -46,7 +46,7 @@ fn candidate_disk_state(
 
 fn checkpoint_progress(
     root: &Path,
-    state: &ConnectedState,
+    state: &mut ConnectedState,
     summary: &mut SyncSummary,
     completed: usize,
     save_checkpoint: &SaveCheckpoint,
@@ -58,7 +58,7 @@ fn checkpoint_progress(
 
 fn checkpoint_completed_chunk(
     root: &Path,
-    state: &ConnectedState,
+    state: &mut ConnectedState,
     summary: &mut SyncSummary,
     save_checkpoint: &SaveCheckpoint,
 ) {
@@ -69,7 +69,7 @@ fn checkpoint_completed_chunk(
 
 fn save_required_create_identities(
     root: &Path,
-    state: &ConnectedState,
+    state: &mut ConnectedState,
     save_checkpoint: &SaveCheckpoint,
 ) -> Result<(), SyncErrorKind> {
     save_checkpoint(root, state).map_err(SyncErrorKind::Io)

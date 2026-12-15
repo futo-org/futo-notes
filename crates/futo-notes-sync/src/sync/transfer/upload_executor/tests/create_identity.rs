@@ -21,7 +21,7 @@ async fn create_identity_is_checkpointed_before_a_classic_request() {
         .await;
     let mut state = connected();
     state.base_url = server.uri();
-    let fail_checkpoint = |_: &Path, _: &ConnectedState| Err("disk full".into());
+    let fail_checkpoint = |_: &Path, _: &mut ConnectedState| Err("disk full".into());
 
     let result = push_with_checkpoint(
         &state,
@@ -122,7 +122,7 @@ async fn restart_after_a_lost_create_checkpoint_replays_without_a_new_identity()
     state.base_url = first_server.uri();
     let saves = Arc::new(AtomicUsize::new(0));
     let observed_saves = Arc::clone(&saves);
-    let lose_settlement_checkpoint = move |root: &Path, state: &ConnectedState| {
+    let lose_settlement_checkpoint = move |root: &Path, state: &mut ConnectedState| {
         if observed_saves.fetch_add(1, Ordering::Relaxed) == 0 {
             checkpoint::save(root, state)
         } else {
@@ -167,7 +167,11 @@ async fn restart_after_a_lost_create_checkpoint_replays_without_a_new_identity()
         .await;
     let mut restarted = connected();
     restarted.base_url = replay_server.uri();
-    restarted.pending_creates = disk.pending_creates;
+    let restarted = crate::session::connect::adopt_folder_checkpoint(root.path(), restarted);
+    assert_eq!(
+        restarted.pending_creates["note.md"].mutation_id,
+        mutation_id
+    );
 
     let (replay_summary, replayed) = push(&restarted, root.path(), &no_progress, &no_pre_write)
         .await

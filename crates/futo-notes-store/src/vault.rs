@@ -174,6 +174,12 @@ pub(crate) fn note_paths(root: &Path) -> Vec<(String, PathBuf)> {
     walk_notes(root, |id, entry| Some((id, entry.path()))).0
 }
 
+/// Folders by their on-disk names only, never a case or Unicode variant the
+/// volume would also open: under a variant the vault lists none of its notes.
+pub(crate) fn note_ids_and_folders(root: &Path) -> (Vec<String>, BTreeSet<String>) {
+    walk_notes(root, |id, _| Some(id))
+}
+
 /// Every note id that can collide with `wanted` under `collision_key` — the
 /// case- and NFC-folded equality every cross-platform collision check uses.
 ///

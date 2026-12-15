@@ -1,4 +1,8 @@
+use super::ancestry::ancestry_path;
+use super::unsynced_roots::{is_unsynced, set_unsynced};
 use super::*;
+use crate::sync::SyncErrorKind;
+use futo_notes_core::files::vault_fs;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 struct TempRoot(PathBuf);
@@ -51,6 +55,7 @@ fn state(collection: &str) -> ConnectedState {
         pull_cursor: 8,
         oversize_skip: HashMap::new(),
         storage: None,
+        checkpoint: Default::default(),
     }
 }
 
@@ -61,19 +66,18 @@ fn file_identity(path: &Path) -> (std::time::SystemTime, u64) {
 
 // Every push and every pull ends in a save, so an idle cycle used to rewrite
 // a ~1 MB file twice to land bytes already on disk. A save whose bytes match
-// the file leaves it untouched; anything else — a changed state, a missing
-// file, a stale or torn file — is written exactly as before.
+// the file leaves it untouched; a changed state is written.
 #[test]
-fn save_leaves_an_identical_checkpoint_untouched_and_rewrites_any_difference() {
+fn save_leaves_an_identical_checkpoint_untouched_and_writes_a_changed_state() {
     let root = TempRoot::new();
     let path = state_path(root.path());
-    let current = state("collection-a");
-    save(root.path(), &current).unwrap();
+    let mut current = state("collection-a");
+    save(root.path(), &mut current).unwrap();
     let written = file_identity(&path);
     let bytes = std::fs::read(&path).unwrap();
 
     std::thread::sleep(std::time::Duration::from_millis(20));
-    save(root.path(), &current).unwrap();
+    save(root.path(), &mut current).unwrap();
     assert_eq!(
         file_identity(&path),
         written,
@@ -82,25 +86,38 @@ fn save_leaves_an_identical_checkpoint_untouched_and_rewrites_any_difference() {
 
     let mut advanced = current.clone();
     advanced.pull_cursor += 1;
-    save(root.path(), &advanced).unwrap();
+    save(root.path(), &mut advanced).unwrap();
     assert_ne!(
         std::fs::read(&path).unwrap(),
         bytes,
         "a changed state is written"
     );
     assert_eq!(load(root.path(), "collection-a").pull_cursor, 9);
+}
+
+// A checkpoint this state did not load or save is another folder's restart
+// point (a restored backup, a recreated vault): this map written over it would
+// make even a relaunch read that folder's missing notes as deletes. Loading a
+// file is what makes it this state's to repair.
+#[test]
+fn save_writes_only_over_the_checkpoint_it_last_loaded_or_saved() {
+    let root = TempRoot::new();
+    let path = state_path(root.path());
+    let mut current = state("collection-a");
+    save(root.path(), &mut current).unwrap();
 
     std::fs::write(&path, b"{ torn").unwrap();
-    save(root.path(), &advanced).unwrap();
-    assert_eq!(
-        load(root.path(), "collection-a").pull_cursor,
-        9,
-        "a torn file is repaired"
-    );
+    assert!(save(root.path(), &mut current).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"{ torn");
 
     std::fs::remove_file(&path).unwrap();
-    save(root.path(), &advanced).unwrap();
-    assert!(path.exists(), "a missing checkpoint is recreated");
+    assert!(save(root.path(), &mut current).is_err());
+    assert!(!path.exists());
+
+    std::fs::write(&path, b"{ torn").unwrap();
+    current.checkpoint = load(root.path(), "collection-a").checkpoint;
+    save(root.path(), &mut current).unwrap();
+    assert_eq!(load(root.path(), "collection-a").pull_cursor, 8);
 }
 
 #[test]
@@ -122,7 +139,7 @@ fn checkpoint_maps_serialize_in_path_order_and_stay_untouched_after_reload() {
             },
         );
     }
-    save(root.path(), &current).unwrap();
+    save(root.path(), &mut current).unwrap();
     let path = state_path(root.path());
     let json = std::fs::read_to_string(&path).unwrap();
     for prefix in ["", "pending-"] {
@@ -138,7 +155,7 @@ fn checkpoint_maps_serialize_in_path_order_and_stay_untouched_after_reload() {
     let loaded = load(root.path(), "collection-a");
     current.object_map = loaded.object_map;
     current.pending_creates = loaded.pending_creates;
-    save(root.path(), &current).unwrap();
+    save(root.path(), &mut current).unwrap();
 
     assert_eq!(file_identity(&path), written);
 }
@@ -146,7 +163,7 @@ fn checkpoint_maps_serialize_in_path_order_and_stay_untouched_after_reload() {
 #[test]
 fn state_round_trips_both_watermarks() {
     let root = TempRoot::new();
-    save(root.path(), &state("col-1")).unwrap();
+    save(root.path(), &mut state("col-1")).unwrap();
 
     let loaded = load(root.path(), "col-1");
     assert_eq!(loaded.max_version, 10);
@@ -170,7 +187,7 @@ fn pending_create_identity_round_trips_and_counts_as_collection_state() {
             size_bytes: 12,
         },
     );
-    save(root.path(), &connected).unwrap();
+    save(root.path(), &mut connected).unwrap();
 
     let loaded = load(root.path(), "col-1");
     assert_eq!(
@@ -230,7 +247,7 @@ fn older_client_shape_ignores_the_additive_pending_create_field() {
             size_bytes: 4,
         },
     );
-    save(root.path(), &connected).unwrap();
+    save(root.path(), &mut connected).unwrap();
     let raw = std::fs::read_to_string(state_path(root.path())).unwrap();
 
     let legacy: LegacyShape = serde_json::from_str(&raw).unwrap();
@@ -241,7 +258,7 @@ fn older_client_shape_ignores_the_additive_pending_create_field() {
 #[test]
 fn collection_change_resets_and_demotes_state() {
     let root = TempRoot::new();
-    save(root.path(), &state("col-old")).unwrap();
+    save(root.path(), &mut state("col-old")).unwrap();
 
     let loaded = load(root.path(), "col-new");
     assert_eq!(loaded.max_version, 0);
@@ -331,6 +348,94 @@ fn legacy_state_keeps_valid_entries_and_drops_malformed_ones() {
 }
 
 #[test]
+fn a_loaded_legacy_map_is_written_as_a_checkpoint_so_an_emptied_folder_reads_as_a_swap() {
+    let root = TempRoot::new();
+    std::fs::write(
+        root.path().join(".app-state.json"),
+        r#"{"e2eeCollectionId":"col-1","e2eeMaxVersion":7,"e2eeObjectMap":{"note.md":{"objectId":"o9","version":4,"blobKey":"bk9","hash":"h"}}}"#,
+    )
+    .unwrap();
+    let loaded = load(root.path(), "col-1");
+    let mut connected = state("col-1");
+    connected.checkpoint = loaded.checkpoint;
+    assert_eq!(
+        compare_with_folder(root.path(), &connected),
+        FolderCheckpoint::Unchanged
+    );
+    assert_eq!(load(root.path(), "col-1").object_map.len(), 1);
+
+    std::fs::remove_file(root.path().join(".app-state.json")).unwrap();
+    std::fs::remove_file(state_path(root.path())).unwrap();
+    assert_eq!(
+        compare_with_folder(root.path(), &connected),
+        FolderCheckpoint::Changed
+    );
+}
+
+#[test]
+fn a_legacy_map_that_cannot_be_written_as_a_checkpoint_is_dropped() {
+    use futo_notes_core::files::vault_fs::{allow_writes_in, refuse_writes_in};
+    let root = TempRoot::new();
+    std::fs::write(
+        root.path().join(".app-state.json"),
+        r#"{"e2eeCollectionId":"col-1","e2eeMaxVersion":7,"e2eeObjectMap":{"note.md":{"objectId":"o9","version":4,"blobKey":"bk9","hash":"h"}}}"#,
+    )
+    .unwrap();
+    refuse_writes_in(root.path());
+    let loaded = load(root.path(), "col-1");
+    allow_writes_in(root.path());
+
+    assert!(loaded.object_map.is_empty());
+    assert_eq!(loaded.max_version, 0);
+}
+
+#[test]
+fn a_legacy_map_is_not_imported_beside_a_checkpoint_that_cannot_be_read() {
+    let root = TempRoot::new();
+    std::fs::write(
+        root.path().join(".app-state.json"),
+        r#"{"e2eeCollectionId":"col-1","e2eeMaxVersion":7,"e2eeObjectMap":{"note.md":{"objectId":"o9","version":4,"blobKey":"bk9","hash":"h"}}}"#,
+    )
+    .unwrap();
+    std::fs::create_dir(state_path(root.path())).unwrap();
+
+    let loaded = load(root.path(), "col-1");
+
+    assert!(loaded.object_map.is_empty());
+    assert_eq!(loaded.checkpoint, CheckpointFingerprint::Absent);
+}
+
+#[test]
+fn a_map_may_act_only_on_the_folder_whose_checkpoint_it_holds() {
+    let root = TempRoot::new();
+    let mut connected = state("col-1");
+    save(root.path(), &mut connected).unwrap();
+    assert!(require_folder_checkpoint(root.path(), &connected).is_ok());
+
+    std::fs::write(state_path(root.path()), "another vault").unwrap();
+    let changed = require_folder_checkpoint(root.path(), &connected).unwrap_err();
+    assert_eq!(changed.to_string(), VAULT_CHANGED_DURING_SYNC);
+
+    std::fs::remove_dir_all(root.path()).unwrap();
+    assert!(matches!(
+        require_folder_checkpoint(root.path(), &connected),
+        Err(SyncErrorKind::VaultMissing(_))
+    ));
+}
+
+#[test]
+fn a_state_is_saved_only_while_its_checkpoint_holds_exactly_it() {
+    let root = TempRoot::new();
+    let mut connected = state("col-1");
+    save(root.path(), &mut connected).unwrap();
+    assert!(is_saved(&connected));
+
+    connected.pull_cursor += 1;
+
+    assert!(!is_saved(&connected));
+}
+
+#[test]
 fn legacy_state_resets_for_a_different_or_unknown_collection() {
     for collection_field in ["\"e2eeCollectionId\":\"col-old\",", ""] {
         let root = TempRoot::new();
@@ -347,7 +452,7 @@ fn legacy_state_resets_for_a_different_or_unknown_collection() {
 #[test]
 fn canonical_state_wins_over_legacy_state() {
     let root = TempRoot::new();
-    save(root.path(), &state("col-1")).unwrap();
+    save(root.path(), &mut state("col-1")).unwrap();
     std::fs::write(
             root.path().join(".app-state.json"),
             r#"{"e2eeCollectionId":"col-1","e2eeMaxVersion":99,"e2eeObjectMap":{"legacy.md":{"objectId":"old","version":1,"blobKey":"old"}}}"#,
@@ -367,7 +472,7 @@ fn demote_writes_only_verifiable_ancestry_and_removes_live_state() {
     let mut hashless = entry("o2");
     hashless.hash = None;
     connected.object_map.insert("hashless.md".into(), hashless);
-    save(root.path(), &connected).unwrap();
+    save(root.path(), &mut connected).unwrap();
 
     demote(root.path()).unwrap();
     assert!(!state_path(root.path()).exists());
@@ -379,7 +484,7 @@ fn demote_writes_only_verifiable_ancestry_and_removes_live_state() {
 #[test]
 fn demote_removes_live_state_even_if_ancestry_write_fails() {
     let root = TempRoot::new();
-    save(root.path(), &state("col-1")).unwrap();
+    save(root.path(), &mut state("col-1")).unwrap();
     std::fs::create_dir(ancestry_path(root.path())).unwrap();
 
     demote(root.path()).unwrap();
@@ -389,7 +494,7 @@ fn demote_removes_live_state_even_if_ancestry_write_fails() {
 #[test]
 fn repeated_demote_keeps_existing_ancestry() {
     let root = TempRoot::new();
-    save(root.path(), &state("col-1")).unwrap();
+    save(root.path(), &mut state("col-1")).unwrap();
     demote(root.path()).unwrap();
     demote(root.path()).unwrap();
     assert_eq!(load_ancestry(root.path()).len(), 1);
@@ -413,11 +518,11 @@ fn an_identical_save_syncs_the_directory_only_after_a_failed_write() {
     use futo_notes_core::files::vault_fs::fail_directory_sync_on_call;
 
     let root = TempRoot::new();
-    let current = state("collection-a");
-    save(root.path(), &current).unwrap();
+    let mut current = state("collection-a");
+    save(root.path(), &mut current).unwrap();
 
     fail_directory_sync_on_call(1);
-    save(root.path(), &current).unwrap();
+    save(root.path(), &mut current).unwrap();
     assert!(
         vault_fs::sync_parent_local(root.path(), STATE_FILE).is_err(),
         "the identical save did a directory sync of its own"
@@ -425,9 +530,32 @@ fn an_identical_save_syncs_the_directory_only_after_a_failed_write() {
 
     set_unsynced(root.path(), true);
     fail_directory_sync_on_call(1);
-    assert!(save(root.path(), &current).is_err());
+    assert!(save(root.path(), &mut current).is_err());
     assert!(is_unsynced(root.path()), "a failed sync stays owed");
-    save(root.path(), &current).unwrap();
+    save(root.path(), &mut current).unwrap();
+    assert!(!is_unsynced(root.path()));
+}
+
+/// Bytes installed without their directory sync are still this state's own: the
+/// next save repairs the sync instead of refusing them as another vault's.
+#[cfg(unix)]
+#[test]
+fn a_save_installed_without_its_directory_sync_still_owns_the_checkpoint() {
+    use futo_notes_core::files::vault_fs::fail_directory_sync_on_call;
+
+    let root = TempRoot::new();
+    let mut current = state("collection-a");
+    save(root.path(), &mut current).unwrap();
+
+    current.pull_cursor = 9;
+    fail_directory_sync_on_call(1);
+    assert!(save(root.path(), &mut current).is_err());
+    assert_eq!(
+        compare_with_folder(root.path(), &current),
+        FolderCheckpoint::Unchanged
+    );
+
+    save(root.path(), &mut current).unwrap();
     assert!(!is_unsynced(root.path()));
 }
 

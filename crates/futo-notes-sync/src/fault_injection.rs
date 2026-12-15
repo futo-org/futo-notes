@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use crate::checkpoint::{self, ConnectedState};
+use crate::checkpoint::ConnectedState;
 
 const UPDATED_AT: &str = "2026-07-20T00:00:00Z";
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
@@ -243,15 +243,13 @@ impl Drop for RunningFaultServer {
 /// Rebuild a session from the checkpoint an interrupted cycle left on disk, the
 /// way `session::connect` does after a process restart.
 pub(crate) fn restart_from_checkpoint(root: &Path, previous: &ConnectedState) -> ConnectedState {
-    let loaded = checkpoint::load(root, &previous.collection_id);
-    ConnectedState {
-        object_map: loaded.object_map,
-        max_version: loaded.max_version,
-        pull_cursor: loaded.pull_cursor,
-        oversize_skip: HashMap::new(),
-        storage: None,
-        ..previous.clone()
-    }
+    crate::session::connect::adopt_folder_checkpoint(
+        root,
+        ConnectedState {
+            storage: None,
+            ..previous.clone()
+        },
+    )
 }
 
 enum Disposition {

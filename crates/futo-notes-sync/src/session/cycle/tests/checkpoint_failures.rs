@@ -2,8 +2,10 @@
 
 use super::*;
 
+/// The session falls back to the saved checkpoint; the create identity saved
+/// before the POST keeps the retry from making a second server object.
 #[tokio::test]
-async fn uploaded_state_survives_final_checkpoint_failure_in_the_running_session() {
+async fn a_failed_final_checkpoint_drops_unsaved_progress_without_posting_twice() {
     let root = TempRoot::new();
     std::fs::write(root.0.join("new.md"), "new body").unwrap();
     let server = MutationServer::new();
@@ -16,7 +18,7 @@ async fn uploaded_state_survives_final_checkpoint_failure_in_the_running_session
     let no_progress = |_: crate::sync::SyncProgress| {};
     let no_pre_write = |_: &str| {};
     let saves = AtomicUsize::new(0);
-    let fail_push_checkpoint = move |root: &Path, state: &ConnectedState| {
+    let fail_push_checkpoint = move |root: &Path, state: &mut ConnectedState| {
         if saves.fetch_add(1, Ordering::Relaxed) == 0 {
             checkpoint::save(root, state)
         } else {
@@ -45,14 +47,6 @@ async fn uploaded_state_survives_final_checkpoint_failure_in_the_running_session
             .count(),
         1
     );
-    assert!(state
-        .lock()
-        .await
-        .as_ref()
-        .unwrap()
-        .object_map
-        .contains_key("new.md"));
-
     run_with_checkpoint(
         &state,
         &gate,
@@ -63,7 +57,7 @@ async fn uploaded_state_survives_final_checkpoint_failure_in_the_running_session
         &SyncRunJournal::disabled(),
     )
     .await
-    .expect("retry should keep running");
+    .expect_err("a retry that cannot checkpoint a create identity posts nothing");
     assert_eq!(server.posts.load(Ordering::Relaxed), 1);
 }
 
@@ -93,7 +87,7 @@ async fn downloaded_state_survives_final_checkpoint_failure_in_the_running_sessi
     let no_progress = |_: crate::sync::SyncProgress| {};
     let no_pre_write = |_: &str| {};
     let saves = AtomicUsize::new(0);
-    let fail_pull_checkpoint = move |root: &Path, state: &ConnectedState| {
+    let fail_pull_checkpoint = move |root: &Path, state: &mut ConnectedState| {
         if saves.fetch_add(1, Ordering::Relaxed) == 1 {
             Err("injected pull checkpoint failure".into())
         } else {
@@ -145,7 +139,7 @@ async fn downloaded_state_survives_final_checkpoint_failure_in_the_running_sessi
 }
 
 #[tokio::test]
-async fn uploaded_state_survives_when_checkpoint_and_following_pull_fail() {
+async fn a_failed_checkpoint_and_pull_do_not_post_the_note_twice() {
     let root = TempRoot::new();
     std::fs::write(root.0.join("new.md"), "new body").unwrap();
     let server = MutationServer::with_pull_failure();
@@ -158,7 +152,7 @@ async fn uploaded_state_survives_when_checkpoint_and_following_pull_fail() {
     let no_progress = |_: crate::sync::SyncProgress| {};
     let no_pre_write = |_: &str| {};
     let saves = AtomicUsize::new(0);
-    let fail_checkpoint = move |root: &Path, state: &ConnectedState| {
+    let fail_checkpoint = move |root: &Path, state: &mut ConnectedState| {
         if saves.fetch_add(1, Ordering::Relaxed) == 0 {
             checkpoint::save(root, state)
         } else {
@@ -177,17 +171,6 @@ async fn uploaded_state_survives_when_checkpoint_and_following_pull_fail() {
     )
     .await
     .expect_err("the injected pull failure should abort the cycle");
-
-    assert!(
-        state
-            .lock()
-            .await
-            .as_ref()
-            .unwrap()
-            .object_map
-            .contains_key("new.md"),
-        "the running session must retain the successful POST"
-    );
 
     run_with_checkpoint(
         &state,

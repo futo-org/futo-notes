@@ -55,7 +55,7 @@ const KEY: [u8; 32] = [5; 32];
 /// saved and the rename journal scoped to the collection.
 fn synced(root: &Path, base_url: &str) -> ConnectedState {
     std::fs::write(root.join("old.md"), "body").unwrap();
-    let state = ConnectedState {
+    let mut state = ConnectedState {
         base_url: base_url.to_owned(),
         token: "token".into(),
         user_id: "user".into(),
@@ -77,8 +77,9 @@ fn synced(root: &Path, base_url: &str) -> ConnectedState {
         pull_cursor: 1,
         oversize_skip: HashMap::new(),
         storage: None,
+        checkpoint: Default::default(),
     };
-    checkpoint::save(root, &state).unwrap();
+    checkpoint::save(root, &mut state).unwrap();
     set_rename_scope(root, Some("collection")).unwrap();
     state
 }
@@ -121,7 +122,7 @@ fn synced_notes(root: &Path, base_url: &str, notes: &[(&str, &str, &str)]) -> Co
             },
         );
     }
-    checkpoint::save(root, &state).unwrap();
+    checkpoint::save(root, &mut state).unwrap();
     state
 }
 

@@ -1,5 +1,6 @@
 //! The chat agent: one OpenRouter chat-completions loop over the local note
-//! engine, with read tools, one approval-gated write tool, apply and undo.
+//! engine, with read tools, web search and page fetching, one approval-gated write tool,
+//! apply and undo.
 mod config;
 mod conversation;
 mod error;
@@ -12,6 +13,7 @@ mod proposal;
 mod run;
 mod session;
 mod tools;
+mod web;
 
 pub use config::{AgentConfig, CALL_LIMIT, DEFAULT_BASE_URL};
 pub use conversation::{

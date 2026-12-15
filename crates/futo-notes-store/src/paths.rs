@@ -39,12 +39,18 @@ pub(crate) fn unique_folder_path(
 
 pub(crate) fn unique_against(wanted: &str, occupied: &HashSet<String>) -> String {
     let keys: HashSet<String> = occupied.iter().map(|id| collision_key(id)).collect();
-    if !keys.contains(&collision_key(wanted)) {
+    first_free_variant(wanted, |candidate| {
+        !keys.contains(&collision_key(candidate))
+    })
+}
+
+pub(crate) fn first_free_variant(wanted: &str, is_free: impl Fn(&str) -> bool) -> String {
+    if is_free(wanted) {
         return wanted.to_owned();
     }
     for suffix in 2u64.. {
         let candidate = format!("{wanted}-{suffix}");
-        if !keys.contains(&collision_key(&candidate)) {
+        if is_free(&candidate) {
             return candidate;
         }
     }
@@ -52,8 +58,8 @@ pub(crate) fn unique_against(wanted: &str, occupied: &HashSet<String>) -> String
 }
 
 /// Whether `candidate` is `wanted` itself or one of the numeric collision
-/// suffixes `unique_against` mints (`<wanted>-2`, `<wanted>-3`, ...). Kept
-/// beside `unique_against` so the `-<n>` suffix format lives in one place — used
+/// suffixes `first_free_variant` mints (`<wanted>-2`, `<wanted>-3`, ...). Kept
+/// beside it so the `-<n>` suffix format lives in one place — used
 /// to recognize a note a park of `wanted` could have produced WITHOUT matching a
 /// merely similarly-named note ("<wanted> draft"), which `starts_with` did.
 pub(crate) fn is_unique_variant(wanted: &str, candidate: &str) -> bool {

@@ -246,3 +246,23 @@ fn relative_name_is_the_name_that_resolves_back_to_the_path() {
         assert_eq!(relative_name(root, &latin1), None);
     }
 }
+
+#[test]
+fn comparing_with_a_pipe_never_waits_for_a_writer() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir(root.path().join("Inbox")).unwrap();
+    let pipe = std::ffi::CString::new(std::os::unix::ffi::OsStrExt::as_bytes(
+        root.path().join("pipe").as_os_str(),
+    ))
+    .unwrap();
+    // SAFETY: `pipe` is a valid NUL-terminated path that outlives the call.
+    let made = unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) };
+    assert_eq!(made, 0, "mkfifo: {}", std::io::Error::last_os_error());
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let vault = root.path().to_owned();
+
+    std::thread::spawn(move || sender.send(same_file(&vault, "Inbox", "pipe")));
+
+    let compared = receiver.recv_timeout(std::time::Duration::from_secs(5));
+    assert_eq!(compared, Ok(false));
+}

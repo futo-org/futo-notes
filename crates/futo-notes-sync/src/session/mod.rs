@@ -353,6 +353,7 @@ mod tests {
             pull_cursor: 0,
             oversize_skip: HashMap::new(),
             storage: None,
+            checkpoint: Default::default(),
         }
     }
 

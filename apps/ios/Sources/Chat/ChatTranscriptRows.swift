@@ -118,13 +118,32 @@ struct ChatToolRowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
         } label: {
-            Text("\(tool.name)(\(tool.arguments))")
+            Text(Self.label(for: tool))
                 .font(.system(.caption, design: .monospaced))
                 .lineLimit(2)
                 .foregroundStyle(.secondary)
         }
         .padding(8)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// fetch_page reads as what happened, from its result: "Reading host…" while it runs,
+    /// "Read host" once a page came back, "Stopped reading host" when the user stopped
+    /// it, and "Could not read host" for any other result (an error). Arguments without
+    /// a URL host read as "page". Every other tool shows `name(args)`.
+    static func label(for tool: ChatToolRow) -> String {
+        guard tool.name == "fetch_page" else { return "\(tool.name)(\(tool.arguments))" }
+        let url = jsonObject(tool.arguments)?["url"] as? String
+        let host = url.flatMap(URL.init(string:))?.host.flatMap { $0.isEmpty ? nil : $0 } ?? "page"
+        guard let result = tool.result else { return "Reading \(host)…" }
+        let answer = jsonObject(result)
+        if answer?["text"] is String { return "Read \(host)" }
+        if answer?["status"] as? String == "cancelled" { return "Stopped reading \(host)" }
+        return "Could not read \(host)"
+    }
+
+    private static func jsonObject(_ text: String) -> [String: Any]? {
+        try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
     }
 }
 

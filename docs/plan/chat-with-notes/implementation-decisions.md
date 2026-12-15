@@ -55,6 +55,9 @@
 - **List**: folders, and the notes in a folder.
 - **Read note**: the source text of a note by id.
 - **Propose changes**: takes a list of operations. This is the only write path.
+- **Web search**: OpenRouter's `openrouter:web_search` server tool with the engine pinned to Exa. OpenRouter runs the search inside the model call; the core sees the results only as the reply's `url_citation` annotations. Queries go to Exa under Exa's own retention, outside OpenRouter's zero-retention routing. (Decided 2026-12-14, replacing a FUTO SearXNG instance; a later move of everything to tinfoil.sh is a possible direction.)
+- **Fetch page**: one web page as text, links kept, in parts when long. It opens only a URL already seen in the conversation (a user message, a part of a note it read, a web search citation, a link on a fetched page), and only public addresses, so injected text cannot make it send notes out in a URL.
+- The web tools are offered whenever chat is on; there is no separate switch for them.
 - Operations: create a note (title, folder, content); edit a note (exact find-and-replace against its current source text); delete a note; rename a note; move a note to a folder.
 - There is no tag tool. Tags are derived from note text, so a tag change is an edit.
 - There are no folder rename or folder delete operations. Creating or moving a note into a missing folder creates the folder, which the engine already does.

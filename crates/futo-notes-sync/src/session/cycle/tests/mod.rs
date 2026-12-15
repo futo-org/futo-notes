@@ -15,5 +15,6 @@ mod checkpoint_failures;
 mod journaling;
 mod live_rename;
 mod mutation_server;
+mod replaced_vault;
 
 use mutation_server::{connected, MutationServer, TempRoot};

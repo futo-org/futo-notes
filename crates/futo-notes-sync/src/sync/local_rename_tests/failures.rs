@@ -66,7 +66,7 @@ async fn an_unsaved_checkpoint_after_the_rename_put_replays_against_the_same_obj
         .rename("old", "new")
         .unwrap();
     let journal = SyncRunJournal::disabled();
-    let unsaved = |_: &Path, _: &ConnectedState| Err("disk full".to_owned());
+    let unsaved = |_: &Path, _: &mut ConnectedState| Err("disk full".to_owned());
 
     let _ = cycle_with_checkpoint(
         &state,
@@ -115,7 +115,7 @@ async fn a_rename_landing_before_the_pull_writes_its_source_is_not_undone() {
     let mut state = synced(root.path(), &server.base_url);
     // The peer's newer revision: same object, another blob.
     state.object_map.get_mut("old.md").unwrap().blob_key = "obj-older-blob".into();
-    checkpoint::save(root.path(), &state).unwrap();
+    checkpoint::save(root.path(), &mut state).unwrap();
     let store = LocalNoteStore::new(root.path().to_owned());
     let renamed = Arc::new(Mutex::new(false));
     let flag = renamed.clone();

@@ -12,6 +12,13 @@
   `sync/mod.rs` (guarded by "a journaled cycle records one run with its trigger
   counts and decisions" and "a failed cycle is still journaled with its error
   and watermarks" in `session/cycle.rs`)
+- **A session that reloads its sync state from a changed vault folder writes one
+  `sync_checkpoint_reloaded` record _(desktop)_** with the trigger and the
+  watermarks before and after the reload, ahead of that cycle's `sync_run`. It
+  is the only trace of a swapped folder, which the user is never shown (see
+  [sync state and vault identity](connect-and-run/sync-state-and-vault-identity.md)).
+  → futo-notes-sync `journal.rs` + `session/cycle.rs` (guarded by
+  `a_reload_from_a_swapped_vault_folder_is_journaled_with_both_watermarks`)
 - **A decision line is only written where the cycle acted.** Unchanged files,
   no-op re-pushes, and already-current objects are not journaled: a vault-sized
   wall of no-ops would bury the lines that explain an incident. →

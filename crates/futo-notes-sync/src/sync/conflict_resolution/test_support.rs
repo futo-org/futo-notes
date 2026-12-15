@@ -46,6 +46,7 @@ pub(super) fn connected_state(base_url: String) -> ConnectedState {
         oversize_skip: HashMap::new(),
         storage: None,
         pending_creates: HashMap::new(),
+        checkpoint: Default::default(),
     }
 }
 

@@ -191,6 +191,34 @@ fn deleting_a_folder_moves_notes_up_with_collisions_before_removing_the_tree() {
 }
 
 #[test]
+fn deleting_a_folder_of_only_notes_reports_no_cleanup_failure() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.write("A/note", "note", None).unwrap();
+
+    let mutation = store.delete_folder("A").unwrap();
+
+    assert_eq!(mutation.warnings, Vec::<String>::new());
+    assert!(!root.0.join("A").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn deleting_a_folder_holding_a_symlink_leaves_its_files_for_manual_recovery() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.write("A/note", "note", None).unwrap();
+    std::fs::write(root.0.join("A/photo.png"), b"image").unwrap();
+    std::os::unix::fs::symlink("/", root.0.join("A/link")).unwrap();
+
+    let mutation = store.delete_folder("A").unwrap();
+
+    assert!(mutation.warnings[0].contains("folder contains a symlink"));
+    assert_eq!(std::fs::read(root.0.join("A/photo.png")).unwrap(), b"image");
+    assert_eq!(store.read("note").unwrap(), "note");
+}
+
+#[test]
 fn deleting_a_folder_and_its_notes_removes_every_note_but_keeps_attachments() {
     let root = TestRoot::new();
     let store = store(&root);
@@ -290,7 +318,7 @@ fn moving_a_folder_is_one_collision_safe_workflow_and_rewrites_links() {
 }
 
 #[test]
-fn moving_a_folder_refuses_itself_or_a_descendant_without_changing_the_vault() {
+fn moving_or_renaming_a_folder_refuses_itself_or_a_descendant_without_changing_the_vault() {
     let root = TestRoot::new();
     let store = store(&root);
     store.write("Projects/Plans/roadmap", "body", None).unwrap();
@@ -301,6 +329,12 @@ fn moving_a_folder_refuses_itself_or_a_descendant_without_changing_the_vault() {
             "accepted destination {destination:?}"
         );
     }
+    assert_eq!(
+        store
+            .rename_folder("Projects", "Projects/Plans/Renamed")
+            .unwrap_err(),
+        "cannot move a folder into itself or a descendant"
+    );
 
     assert_eq!(store.read("Projects/Plans/roadmap").unwrap(), "body");
     assert_eq!(store.snapshot().folders, ["Projects", "Projects/Plans"]);

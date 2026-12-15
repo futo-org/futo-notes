@@ -76,6 +76,8 @@ pub(crate) struct ModelTurn {
     pub reasoning: String,
     pub reasoning_details: Vec<serde_json::Value>,
     pub tool_calls: Vec<ToolCall>,
+    /// The `url_citation` URLs of the reply (web search results), normalized.
+    pub cited_urls: Vec<String>,
     /// Elapsed and model filled in.
     pub usage: crate::Usage,
 }

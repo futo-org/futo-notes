@@ -93,22 +93,56 @@ fn connected_state(
     collection_id: String,
     vault_key: [u8; 32],
 ) -> ConnectedState {
-    let loaded = checkpoint::load(root, &collection_id);
-    // Local renames from here on refer to this collection's checkpoint. An
-    // unreadable journal is reported by the first cycle that needs it.
-    let _ = futo_notes_core::files::rename_journal::set_rename_scope(root, Some(&collection_id));
-    ConnectedState {
-        base_url: server.trim().trim_end_matches('/').to_owned(),
+    let credentials = ConnectedState::new(
+        server.trim().trim_end_matches('/').to_owned(),
         token,
         user_id,
         collection_id,
         vault_key,
+    );
+    adopt_folder_checkpoint(root, credentials)
+}
+
+/// The state's credentials over exactly what the folder's own checkpoint
+/// holds — what a relaunch would load, whatever this state held before.
+pub(crate) fn adopt_folder_checkpoint(root: &Path, state: ConnectedState) -> ConnectedState {
+    let loaded = checkpoint::load(root, &state.collection_id);
+    with_folder_checkpoint(root, state, loaded)
+}
+
+/// [`adopt_folder_checkpoint`] mid-session. Reloading the same checkpoint
+/// (after a failed save) keeps what the server refused as too large, or every
+/// cycle would send those files again; another checkpoint is another folder.
+pub(crate) fn reload_folder_checkpoint(root: &Path, state: ConnectedState) -> ConnectedState {
+    let loaded = checkpoint::reload(root, &state.collection_id);
+    let oversize_skip = if loaded.checkpoint == state.checkpoint {
+        state.oversize_skip.clone()
+    } else {
+        HashMap::new()
+    };
+    ConnectedState {
+        oversize_skip,
+        ..with_folder_checkpoint(root, state, loaded)
+    }
+}
+
+fn with_folder_checkpoint(
+    root: &Path,
+    state: ConnectedState,
+    loaded: checkpoint::Loaded,
+) -> ConnectedState {
+    // Local renames from here on refer to this collection's checkpoint. An
+    // unreadable journal is reported by the first cycle that needs it.
+    let _ =
+        futo_notes_core::files::rename_journal::set_rename_scope(root, Some(&state.collection_id));
+    ConnectedState {
         object_map: loaded.object_map,
         pending_creates: loaded.pending_creates,
         max_version: loaded.max_version,
         pull_cursor: loaded.pull_cursor,
         oversize_skip: HashMap::new(),
-        storage: None,
+        checkpoint: loaded.checkpoint,
+        ..state
     }
 }
 
@@ -197,7 +231,7 @@ pub(crate) async fn connect(
 ) -> Result<(ConnectedState, ConnectInfo), SyncErrorKind> {
     let session = authenticate(clients, server, password).await?;
     let vault_key = unlock_with_password(&session, password).await?;
-    let state = connected_state(
+    let mut state = connected_state(
         root,
         &session.server_url,
         session.token.clone(),
@@ -205,7 +239,7 @@ pub(crate) async fn connect(
         session.collection_id.clone(),
         vault_key,
     );
-    checkpoint::save(root, &state).map_err(SyncErrorKind::Io)?;
+    checkpoint::save(root, &mut state).map_err(SyncErrorKind::Io)?;
     Ok((
         state,
         ConnectInfo {
@@ -245,7 +279,7 @@ pub(crate) fn hosted(
     let mut state = connected_state(root, &server_url, token, user_id, collection_id, vault_key);
     state.storage = regional_storage
         .map(|secrets| StorageBroker::new(&server_url, clients.clone(), secrets, root));
-    checkpoint::save(root, &state).map_err(SyncErrorKind::Io)?;
+    checkpoint::save(root, &mut state).map_err(SyncErrorKind::Io)?;
     Ok(state)
 }
 

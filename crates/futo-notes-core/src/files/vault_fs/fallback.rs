@@ -121,6 +121,10 @@ fn resolve_or_absent(root: &Path, relative: &str, create: bool) -> Result<Option
     }
 }
 
+pub(super) fn same_file(left: &Path, right: &Path) -> bool {
+    ::same_file::is_same_file(left, right).unwrap_or(false)
+}
+
 pub(super) fn read_optional(root: &Path, relative: &str) -> Result<Option<Vec<u8>>, String> {
     super::validate_path(root, relative)?;
     match std::fs::read(root.join(relative)) {

@@ -21,6 +21,10 @@ use crate::sync::{decision, ReconcileDecision, SyncErrorKind, SyncSummary};
 /// The event type a finished cycle writes — successful or not.
 pub(crate) const SYNC_RUN_EVENT: &str = "sync_run";
 
+/// The event type a session writes when the vault folder's checkpoint is not
+/// the one its state last loaded or saved, and it reloads from the folder.
+pub(crate) const CHECKPOINT_RELOADED_EVENT: &str = "sync_checkpoint_reloaded";
+
 /// Why a cycle ran. Every real run comes from the manual entry point or one of
 /// the live loop's four arms, and which one fired is the first question a sync
 /// investigation asks — the value is discarded at the call site otherwise.
@@ -90,6 +94,22 @@ impl SyncRunJournal {
             },
         );
     }
+
+    pub(crate) fn record_checkpoint_reload(&self, before: &ConnectedState, after: &ConnectedState) {
+        if !self.journal.is_enabled() {
+            return;
+        }
+        self.journal.record(
+            CHECKPOINT_RELOADED_EVENT,
+            &CheckpointReloadRecord {
+                trigger: self.trigger,
+                watermarks: Watermarks {
+                    before: Watermark::of(before),
+                    after: Watermark::of(after),
+                },
+            },
+        );
+    }
 }
 
 /// Wall-clock milliseconds per phase of the push-first cycle. `bootstrap` is the
@@ -119,6 +139,12 @@ struct SyncRunRecord<'a> {
     counts: RunCounts,
     watermarks: Watermarks,
     decisions: &'a [ReconcileDecision],
+}
+
+#[derive(Serialize)]
+struct CheckpointReloadRecord {
+    trigger: SyncTrigger,
+    watermarks: Watermarks,
 }
 
 #[derive(Debug, Default, Serialize)]
