@@ -155,12 +155,10 @@ internal class EditorEngine(
     }
 
     /**
-     * The view cut itself to a bounded prefix to lay out a new width
-     * (TextFirstEditTextWidth.kt). Render it again from this thread's text,
-     * reaching [through]; the view ignores updates made against the text it
-     * dropped until this reset arrives.
+     * The view's text is no longer this thread's (TextFirstEditTextReset.kt). Render it again, reaching [through]; the
+     * view ignores the updates made before this reset.
      */
-    fun relayoutView(through: Int) = handler.post {
+    fun resetView(through: Int) = handler.post {
         // A rotation over the quick first screens waits for the session that renders it again.
         whenOpen {
             if (closed || session == null) return@whenOpen
@@ -327,7 +325,6 @@ internal class EditorEngine(
     internal fun postUpdate(edits: List<TextEdit>, windows: List<StyleWindow>, reset: String? = null, sourceChanged: Boolean = false, preserveScroll: Boolean = false, paced: Boolean = false, marked: List<SpanSpec.Inline>? = null) {
         val left = delimiterRowLeftAt.also { delimiterRowLeftAt = -1 }
         if (left >= 0 && edits.isEmpty() && reset == null) return postUpdate(edits, windows + planStyleWindow(left, left), preserveScroll = preserveScroll, paced = paced, marked = marked)
-        if (reset == null && edits.isNotEmpty() && resetIfOutsideView(edits, sourceChanged)) return
         seq += 1
         viewEdits.record(seq, edits)
         val update = UiUpdate(

@@ -46,9 +46,7 @@ internal fun TextFirstEditText.boundForRelayout(): Boolean {
     val keep = lineEndAfter(e, OpenSlices.FIRST_CHARS + through, WidthChange.MAX_RELAYOUT_CHARS)
     val selStart = selectionStart
     val selEnd = selectionEnd
-    restoring = anchor
-    contentComplete = false
-    awaitingRelayout = true
+    awaitEngineReset(engine, anchor, through)
     val wasApplying = applying
     applying = true
     try {
@@ -59,8 +57,6 @@ internal fun TextFirstEditText.boundForRelayout(): Boolean {
     }
     // Until the reader's line is laid out again the prefix shows from its top, never blank space past its end.
     scrollTo(scrollX, 0)
-    scheduleRestore()
-    engine.relayoutView(through)
     return true
 }
 

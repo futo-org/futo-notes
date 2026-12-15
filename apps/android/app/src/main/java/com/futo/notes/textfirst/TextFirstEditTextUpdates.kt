@@ -5,13 +5,18 @@ import android.text.Spanned
 import android.text.style.UnderlineSpan
 import android.widget.TextView.BufferType
 
+private const val TAG = "TextFirstView"
+
 /** Apply one ordered engine update to the text, spans, composition and native selection together. */
 internal fun TextFirstEditText.applyEngineUpdate(update: UiUpdate) {
-    // Cut short for a new width (TextFirstEditTextWidth.kt): deltas made against
-    // the dropped text no longer fit, and a reset brings their result.
-    if (awaitingRelayout) {
+    if (awaitingReset) {
         if (update.reset == null) return
-        awaitingRelayout = false
+        awaitingReset = false
+    }
+    if (isOutsideViewText(update)) {
+        val engine = engine ?: return
+        android.util.Log.e(TAG, "engine edits ${update.edits.joinToString { "[${it.start},${it.end})+${it.text.length}" }} fall outside the ${length()} characters the view holds; asking for its text again")
+        return awaitEngineReset(engine, restoring ?: scrollAnchor(), through = 0)
     }
     contentComplete = update.complete
     // The note changed under a drag (its revision moved): it ends at once with nothing moved.

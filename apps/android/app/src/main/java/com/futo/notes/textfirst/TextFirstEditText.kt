@@ -17,9 +17,11 @@ import androidx.appcompat.widget.AppCompatEditText
 
 /**
  * The platform text view. It holds display text only and never edits it on
- * its own: every change arrives as a [UiUpdate] from the [EditorEngine], and
- * an input filter refuses anything else (TextView's own key listener, the
- * spell-check popup, autofill) so the Editable cannot drift from the engine.
+ * its own: every change arrives as a [UiUpdate] from the [EditorEngine]. An
+ * input filter refuses any other edit (TextView's own key listener, the
+ * spell-check popup, autofill, an accessibility service's Set text) so the
+ * Editable cannot drift from the engine. An update that does not fit it
+ * anyway asks the engine for its text again (TextFirstEditTextReset.kt).
  */
 @SuppressLint("ViewConstructor")
 internal class TextFirstEditText(
@@ -98,8 +100,8 @@ internal class TextFirstEditText(
     internal var composing: Any? = null
     internal var codeInput = false
     internal var codeCaret = false
-    /** The view cut itself to a prefix for a new width; engine updates wait for the engine's reset (TextFirstEditTextWidth.kt). */
-    internal var awaitingRelayout = false
+    /** The view's text is not the engine's; engine updates wait for the engine's reset (TextFirstEditTextReset.kt). */
+    internal var awaitingReset = false
     internal val renderHold = RenderHold(this)
     /** The long-press block drag (BlockDrag.kt); it sees every touch first. */
     internal val blockLift = BlockLift(this)
@@ -148,6 +150,7 @@ internal class TextFirstEditText(
             override fun newEditable(source: CharSequence): Editable =
                 source as? ChunkedEditable ?: ChunkedEditable.from(source)
         })
+        accessibilityDelegate = TextFirstAccessibilityDelegate()
     }
 
     // TextView's spell checker would scan and underline on every change and
