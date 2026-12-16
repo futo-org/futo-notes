@@ -107,3 +107,47 @@ describe('ci-ios-test-log.sh verdict', () => {
     expect(run(['verdict', join(dir, 'absent.log')]).status).toBe(1);
   });
 });
+
+describe('ci-ios-test-log.sh suite', () => {
+  const NAME = 'TextFirstTablePickerUITests';
+  function suite(lines) {
+    const dir = tempDir('ios-test-log-');
+    const log = join(dir, 'xcodebuild-test-ipad.log');
+    writeFileSync(log, `${lines.join('\n')}\n`);
+    return run(['suite', log, NAME]);
+  }
+  const passed = (executed) => [
+    `Test Suite '${NAME}' passed at 2026-12-16 12:00:00.000.`,
+    `\t ${executed} (0 unexpected) in 98.0 (98.1) seconds`,
+    '** TEST EXECUTE SUCCEEDED **',
+  ];
+
+  it('passes when the suite passed with a case that ran', () => {
+    const out = suite(passed('Executed 5 tests, with 1 test skipped and 0 failures'));
+    expect(out.status).toBe(0);
+    expect(out.stdout).toMatch(/4 case\(s\) ran/);
+  });
+
+  it('fails when every case skipped', () => {
+    const out = suite(passed('Executed 2 tests, with 2 tests skipped and 0 failures'));
+    expect(out.status).toBe(1);
+  });
+
+  it('fails on a failed case', () => {
+    const out = suite([
+      ...passed('Executed 5 tests, with 1 test skipped and 1 failure').slice(1),
+      '** TEST EXECUTE FAILED **',
+    ]);
+    expect(out.status).toBe(1);
+  });
+
+  it('fails when xcodebuild stopped after the suite passed', () => {
+    const out = suite(passed('Executed 5 tests, with 0 failures').slice(0, 2));
+    expect(out.status).toBe(1);
+    expect(out.stderr).toMatch(/TEST EXECUTE SUCCEEDED/);
+  });
+
+  it('fails when the suite never ran', () => {
+    expect(suite(['** TEST EXECUTE SUCCEEDED **']).status).toBe(1);
+  });
+});

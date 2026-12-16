@@ -27,6 +27,8 @@ struct EditorToolbarView: View {
     /// Coordinate space anchored to the scroll CONTENT (scroll-invariant), so we
     /// can read each button's resting position regardless of scroll offset.
     private static let contentSpace = "futoToolbarContent"
+    /// The whole bar, which fills the accessory: the Table button's frame is read in it.
+    private static let barSpace = "futoToolbarBar"
 
     // Which edges can still scroll, driven by the live scroll geometry — decides
     // which edge fades are visible.
@@ -65,6 +67,7 @@ struct EditorToolbarView: View {
         }
         .padding(.horizontal, ToolbarMetrics.capsuleGap)
         .frame(height: ToolbarMetrics.barHeight)
+        .coordinateSpace(name: Self.barSpace)
     }
 
     /// The horizontally scrolling button groups. A measured trailing inset
@@ -82,6 +85,7 @@ struct EditorToolbarView: View {
                             !item.onlyInContainer || (state.inContainer ?? state.onListLine)
                         {
                             button(for: item).background(buttonEdgeReader)
+                                .background { if item.id == "table" { tableFrameReader } }
                         }
                     }
                 }
@@ -128,6 +132,15 @@ struct EditorToolbarView: View {
             Color.clear.preference(
                 key: ToolbarButtonMinXKey.self,
                 value: [geo.frame(in: .named(Self.contentSpace)).minX])
+        }
+    }
+
+    /// Keeps the Table button's frame in the bar for the iPad picker's popover to point at.
+    private var tableFrameReader: some View {
+        Color.clear.onGeometryChange(for: CGRect.self) { geometry in
+            geometry.frame(in: .named(Self.barSpace))
+        } action: { frame in
+            state.tableButtonFrame = frame
         }
     }
 

@@ -13,6 +13,9 @@ extension TextFirstEditorController {
             state: toolbarState, localization: localization, hiding: Self.hiddenToolbarItems
         ) { [weak self] item in self?.toolbar(item) }
         textView.inputAccessoryView = accessory
+        // Tracking starts when the guide is first asked for: ask now, so the Table button
+        // finds a floating keyboard measured (`keyboardFloats`).
+        textView.keyboardLayoutGuide.followsUndockedKeyboard = true
         toolbarInstalled = true
         syncToolbar()
     }
@@ -147,30 +150,113 @@ extension TextFirstEditorController {
         }
     }
 
-    /// The Table button swaps the keyboard for a size picker; tapping it again,
-    /// Cancel, or the keyboard going away puts the keyboard back without a table.
+    /// The iPad's table picker popover while this editor's is on screen.
+    var tablePopover: TableSizePopoverController? {
+        let top = textView.window?.rootViewController?.topmost as? TableSizePopoverController
+        return top?.owner === self ? top : nil
+    }
+
+    /// The open table size picker: the keyboard's stand-in on iPhone, a popover on iPad.
+    var tablePicker: TableSizePickerView? {
+        (textView.inputView as? TableSizePickerView) ?? tablePopover?.picker
+    }
+
+    /// Close the iPad picker as cancelled, from the editor's side (Table again, the keyboard
+    /// going away, the note deleted elsewhere).
+    func closeTablePopover() {
+        guard let popover = tablePopover, !popover.isBeingDismissed else { return }
+        popover.closedByEditor = true
+        popover.picker.leave()
+        popover.dismiss(animated: true)
+    }
+
+    /// The Table button swaps the keyboard for a size picker (a popover on iPad); tapping it
+    /// again, Cancel, or the keyboard going away puts the keyboard back without a table, as
+    /// does a tap outside the popover.
     func toggleTablePicker() {
+        if tablePopover != nil {
+            closeTablePopover()
+            return
+        }
         if textView.inputView is TableSizePickerView {
             textView.inputView = nil
             textView.reloadInputViews()
             return
         }
         let picker = TableSizePickerView(localization: linkLocalization ?? Localization.system())
+        if textView.traitCollection.userInterfaceIdiom == .pad {
+            presentTablePopover(picker)
+            return
+        }
         picker.onFinish = { [weak self] size, fromWindow in
             guard let self else { return }
             self.textView.inputView = nil
             if !fromWindow { self.textView.reloadInputViews() }
-            guard let size, !self.closed, !self.engineBusy else { return }
-            // The engine leaves the caret in the header's first cell: open its field there, as a
-            // tap on that cell would.
-            self.block(.table(rows: UInt16(size.rows), columns: UInt16(size.columns))) {
-                [weak self] in
-                guard let self, !self.closed else { return }
-                self.openCellEditorAtSelection()
-                self.cellEditor?.scrollCellIntoView()
-            }
+            self.insertTable(size)
         }
         textView.inputView = picker
         textView.reloadInputViews()
+    }
+
+    /// iPad: never swap the keyboard (crash #1884 threw inside UIKit's swap). The picker opens
+    /// in a popover pointing at the Table button with the keyboard left as it is; a floating
+    /// keyboard would cover it (the keyboard draws above the app), so then the keyboard is put
+    /// away and the picker shows in the middle of the window, and a cancel brings it back.
+    private func presentTablePopover(_ picker: TableSizePickerView) {
+        guard let presenter = textView.window?.rootViewController?.topmost,
+            let host = presenter.viewIfLoaded
+        else { return }
+        let floating = keyboardFloats
+        var rect = CGRect(x: host.bounds.midX, y: host.bounds.maxY, width: 0, height: 0)
+        if floating {
+            rect.origin.y = host.bounds.midY
+        } else if let toolbar = textView.inputAccessoryView, let screen = toolbar.window?.screen {
+            let button =
+                toolbarState.tableButtonFrame
+                ?? CGRect(x: toolbar.bounds.midX, y: 0, width: 0, height: toolbar.bounds.height)
+            // The toolbar is in the keyboard's window, not the app's: through the screen.
+            rect = host.convert(
+                toolbar.convert(button, to: screen.coordinateSpace), from: screen.coordinateSpace)
+        }
+        let popover = TableSizePopoverController(
+            picker: picker, owner: self, from: host, rect: rect, keyboardPutAway: floating)
+        picker.onFinish = { [weak self, weak popover] size, fromWindow in
+            guard let self else { return }
+            if !fromWindow, let popover, popover.presentingViewController != nil {
+                popover.dismiss(animated: true)
+            }
+            let refocus = popover.map { $0.keyboardPutAway && !$0.closedByEditor } ?? false
+            if size == nil, refocus, !self.closed { self.textView.becomeFirstResponder() }
+            self.insertTable(size, refocus: refocus)
+        }
+        if floating { textView.resignFirstResponder() }
+        presenter.present(popover, animated: true)
+    }
+
+    /// The keyboard floats (iPad): the keyboard layout guide, following an undocked keyboard,
+    /// is narrower than the window (measured on iPadOS 27.2: 334 of 1032 points floating, the
+    /// full width docked, in portrait and landscape). An unmeasured guide is empty: docked.
+    private var keyboardFloats: Bool {
+        guard let window = textView.window else { return false }
+        let frame = textView.convert(textView.keyboardLayoutGuide.layoutFrame, to: window)
+        return frame.width > 0 && frame.height > 0 && frame.width < window.bounds.width - 1
+    }
+
+    /// Add: the engine leaves the caret in the header's first cell; open its field there, as a
+    /// tap on that cell would.
+    /// `refocus`: the keyboard was put away for the picker, so an Add the engine refuses (or
+    /// cannot run) gives it back to the note rather than leaving nothing focused.
+    private func insertTable(_ size: TableSizePickerView.Size?, refocus: Bool = false) {
+        guard let size else { return }
+        guard !closed, !engineBusy else {
+            if refocus, !closed { textView.becomeFirstResponder() }
+            return
+        }
+        block(.table(rows: UInt16(size.rows), columns: UInt16(size.columns))) { [weak self] in
+            guard let self, !self.closed else { return }
+            self.openCellEditorAtSelection()
+            self.cellEditor?.scrollCellIntoView()
+            if refocus, self.cellEditor == nil { self.textView.becomeFirstResponder() }
+        }
     }
 }

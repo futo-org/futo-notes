@@ -282,9 +282,17 @@
         /// open, as a tap on that cell would (mobile/toolbar.md).
         @Test func addingATableFromThePickerOpensItsFirstHeaderCell() async throws {
             let h = TextFirstHarness("top text")
+            // An iPad presents the picker in a popover, which needs a view controller to
+            // present from: give the window one and keep the editor in its view.
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                let presenter = UIViewController()
+                h.window.rootViewController = presenter
+                presenter.view.addSubview(h.tv)
+                h.window.makeKeyAndVisible()
+            }
             h.select(8, 8)
             tap(h, "table")
-            let picker = try #require(h.tv.inputView as? TableSizePickerView)
+            let picker = try #require(h.controller.tablePicker)
             picker.setSize(rows: 3, columns: 3)
             picker.commitFromVerb()
             #expect(await h.until { h.source.contains("| --- | --- | --- |") })

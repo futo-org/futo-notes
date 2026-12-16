@@ -189,7 +189,10 @@ final class TextFirstTextView: UITextView {
     }
 
     @discardableResult override func resignFirstResponder() -> Bool {
-        return super.resignFirstResponder()
+        let resigned = super.resignFirstResponder()
+        // The iPad's table picker popover closes with the keyboard, as the iPhone's does.
+        if resigned { controller?.closeTablePopover() }
+        return resigned
     }
 
     override func unmarkText() {

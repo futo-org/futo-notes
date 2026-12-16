@@ -3,6 +3,7 @@
 #
 #   ci-ios-test-log.sh filter           stdin -> stdout, minus lines that only bury the outcome
 #   ci-ios-test-log.sh verdict LOG      pass/fail from what xcodebuild REPORTED in LOG
+#   ci-ios-test-log.sh suite LOG NAME   pass/fail for one UI suite run on its own (the iPad run)
 #
 # The task tees the whole xcodebuild output to a file (an artifact, and what the
 # verdict reads) and shows the console only the filtered stream: under iOS 27 each
@@ -69,6 +70,35 @@ verdict() {
   echo "iOS tests passed (arbiter: TEST SUCCEEDED + per-bundle test counts + no failure markers)"
 }
 
+# One XCTest suite, run alone with -only-testing (the iPad pass): no failure marker, the suite
+# passed, at least one of its cases ran rather than skipped (so a suite whose every case skips,
+# an iPad-only test on the wrong device, cannot pass), and xcodebuild's closing success marker
+# is there (so a run killed after the suite's summary cannot pass).
+suite() {
+  local LOG="$1" NAME="$2"
+  if grep -Eq '\*\* TEST (EXECUTE )?FAILED \*\*|Testing failed:|Failing tests:|Executed [0-9]+ tests?, with ([0-9]+ tests? skipped and )?[1-9][0-9]* failures?' "$LOG"; then
+    echo "ERROR: xcodebuild reported failures in $NAME" >&2
+    grep -E 'error:' "$LOG" | grep -Ev "$NOISE" | tail -20 >&2
+    return 1
+  fi
+  local RAN
+  RAN="$(awk -v name="$NAME" '
+    index($0, "Test Suite '\''" name "'\'' passed") { getline
+      if (match($0, /Executed [0-9]+ test/)) { n = substr($0, RSTART + 9, RLENGTH - 14) + 0 }
+      if (match($0, /[0-9]+ tests? skipped/)) { k = substr($0, RSTART, RLENGTH) + 0 }
+    }
+    END { print n - k }' "$LOG")"
+  if [ "${RAN:-0}" -lt 1 ]; then
+    echo "ERROR: suite $NAME did not pass with at least one case run (not skipped)" >&2
+    return 1
+  fi
+  if ! grep -Eq '\*\* TEST (EXECUTE )?SUCCEEDED \*\*' "$LOG"; then
+    echo "ERROR: no '** TEST EXECUTE SUCCEEDED **' marker in $LOG" >&2
+    return 1
+  fi
+  echo "$NAME passed: $RAN case(s) ran"
+}
+
 case "${1:-}" in
   # grep exits 1 when it prints nothing; that is not an error here.
   filter) grep --line-buffered -Ev "$NOISE" || true ;;
@@ -77,5 +107,10 @@ case "${1:-}" in
     [ -s "$2" ] || { echo "ERROR: $2 is missing or empty; xcodebuild wrote no log" >&2; exit 1; }
     verdict "$2"
     ;;
-  *) echo "usage: $0 filter | verdict LOG" >&2; exit 2 ;;
+  suite)
+    [ -n "${2:-}" ] && [ -n "${3:-}" ] || { echo "usage: $0 suite LOG NAME" >&2; exit 2; }
+    [ -s "$2" ] || { echo "ERROR: $2 is missing or empty; xcodebuild wrote no log" >&2; exit 1; }
+    suite "$2" "$3"
+    ;;
+  *) echo "usage: $0 filter | verdict LOG | suite LOG NAME" >&2; exit 2 ;;
 esac

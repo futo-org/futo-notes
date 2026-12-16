@@ -145,8 +145,35 @@ test_ios_native_task:
       set -e
       echo "xcodebuild-exit=$XCODEBUILD_EXIT (informational; the arbiter below decides)"
     # M11 outcome arbiter — pass/fail from what xcodebuild REPORTED, never its
-    # exit code; see the script header. Last, so the job log ends on its verdict.
+    # exit code; see the script header.
     - bash scripts/ci-ios-test-log.sh verdict apps/ios/.build/xcodebuild-test.log
+    # The same build on an iPad, for the UI suites whose path differs there: the Table
+    # button's picker is a popover on iPad because swapping the keyboard crashed one
+    # (crash #1884), which an iPhone-only run never reached. Own log, own verdict.
+    - |
+      set -o pipefail
+      IPAD=$(xcrun simctl list devices available | sed -n 's/^ *iPad.*(\([0-9A-Fa-f-]\{36\}\)).*/\1/p' | head -1)
+      if [ -z "$IPAD" ]; then
+        echo "ERROR: no available iPad simulator" >&2
+        xcrun simctl list devices available >&2
+        exit 1
+      fi
+      # Boots it unless it already is.
+      xcrun simctl bootstatus "$IPAD" -b
+      # A booted simulator has a hardware keyboard attached, which hides the on-screen one:
+      # detach it so the floating-keyboard case runs (scripts/lib/simulator-keyboard.mjs).
+      node --input-type=module -e "import { disconnectHardwareKeyboard } from './scripts/lib/simulator-keyboard.mjs'; disconnectHardwareKeyboard(process.argv[1])" "$IPAD"
+      echo "iPad pass on simulator $IPAD"
+      set +e
+      xcodebuild test-without-building -project apps/ios/FutoNotesNative.xcodeproj \
+        -scheme FutoNotesNative \
+        -destination "id=$IPAD" \
+        -derivedDataPath apps/ios/.build \
+        -only-testing:FutoNotesNativeUITests/TextFirstTablePickerUITests \
+        ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+        2>&1 | tee apps/ios/.build/xcodebuild-test-ipad.log | bash scripts/ci-ios-test-log.sh filter
+      set -e
+    - bash scripts/ci-ios-test-log.sh suite apps/ios/.build/xcodebuild-test-ipad.log TextFirstTablePickerUITests
   always:
     # See the note on testRustMacOS's upload_caches: naming any cache disables
     # the automatic upload for all of them, so this list stays exhaustive.
@@ -157,7 +184,7 @@ test_ios_native_task:
     ios_test_results_artifacts:
       path: "apps/ios/.build/TestResults.xcresult/**"
     ios_test_log_artifacts:
-      path: "apps/ios/.build/xcodebuild-test.log"
+      path: "apps/ios/.build/xcodebuild-test*.log"
 
 publish_ios_task:
   name: publishFutoNotesIOS

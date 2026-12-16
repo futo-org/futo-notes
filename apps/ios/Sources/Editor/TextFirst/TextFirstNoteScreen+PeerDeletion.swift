@@ -30,11 +30,14 @@ extension TextFirstNoteScreen {
             navPath.count == depth,
             navPath.last == .note(originalId) || navPath.last == .newNote(originalId)
         else { return }
-        if !appearing {
+        // The iPad's table picker popover leaves the note in view: close it with the note
+        // (nothing reopens this check when the popover goes).
+        if !appearing, controller.tablePopover == nil {
             guard let visible = controller.textView.window?.rootViewController?.topmost.view,
                 controller.textView.isDescendant(of: visible)
             else { return }
         }
+        controller.closeTablePopover()
         peerDeletedTarget = nil
         // Discard fences already queued saves synchronously; there is no await between the
         // clean check and retiring input. Dirty drafts use the ordinary edit-wins checkpoint.

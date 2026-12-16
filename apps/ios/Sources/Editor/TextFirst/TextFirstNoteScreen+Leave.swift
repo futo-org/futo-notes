@@ -14,6 +14,8 @@ extension TextFirstNoteScreen {
             return
         }
         self.controller = nil
+        // The iPad's table picker is presented from the window, not this screen: it goes too.
+        controller.closeTablePopover()
         #if DEBUG
             PuppetNativeEditor.shared.clear(controller)
         #endif

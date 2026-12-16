@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// The Table button's size picker. It stands in for the keyboard (the text view's
-/// `inputView`): a grid of cells with the chosen size lit and a handle on its bottom-right
+/// `inputView`) on iPhone and opens in a popover on iPad (`TableSizePopoverController`): a grid of cells with the chosen size lit and a handle on its bottom-right
 /// corner. Drag the handle (or anywhere on the grid) to resize: the handle rides with the
 /// finger and springs onto the nearest corner on release. The grid grows one row and column
 /// past the selection and scrolls when the finger nears its edge.
@@ -19,6 +19,8 @@ final class TableSizePickerView: UIInputView {
 
     /// nil = cancelled. `fromWindow` is true when the keyboard went away under the picker.
     var onFinish: ((Size?, _ fromWindow: Bool) -> Void)?
+    /// The picker's height changed (a footer taller than one row): its popover follows.
+    var onHeightChange: (() -> Void)?
 
     private let scroll = UIScrollView()
     private let grid = TableSizeGridView()
@@ -96,7 +98,10 @@ final class TableSizePickerView: UIInputView {
         cancelButton.configuration = cancel
         cancelButton.addAction(UIAction { [weak self] _ in self?.finish(nil) }, for: .touchUpInside)
 
-        footer.onHeightChange = { [weak self] in self?.invalidateIntrinsicContentSize() }
+        footer.onHeightChange = { [weak self] in
+            self?.invalidateIntrinsicContentSize()
+            self?.onHeightChange?()
+        }
 
         let separator = UIView()
         separator.backgroundColor = .separator
@@ -145,11 +150,16 @@ final class TableSizePickerView: UIInputView {
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
         if newWindow == nil { PuppetVerbs.shared.unregister(puppetToken) }
-        if newWindow == nil, !finished {
-            finished = true
-            stopLink()
-            onFinish?(nil, true)
-        }
+        if newWindow == nil { leave() }
+    }
+
+    /// The picker is going away without Add or Cancel (the keyboard or its popover leaving):
+    /// cancelled, and any Add still animating never inserts.
+    func leave() {
+        guard !finished else { return }
+        finished = true
+        stopLink()
+        onFinish?(nil, true)
     }
 
     let puppetToken = UUID()

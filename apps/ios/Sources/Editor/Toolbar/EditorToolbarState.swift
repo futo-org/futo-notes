@@ -6,6 +6,9 @@ final class EditorToolbarState: ObservableObject {
     @Published var inContainer: Bool?
     @Published var activeFormats: Set<String> = []
     @Published var disabledFormats: Set<String> = []
+    /// The Table button's frame in the toolbar's own bounds (`EditorToolbarAccessory`), which
+    /// the iPad's table picker popover points at. Not published: nothing redraws for it.
+    var tableButtonFrame: CGRect?
 }
 
 @MainActor
