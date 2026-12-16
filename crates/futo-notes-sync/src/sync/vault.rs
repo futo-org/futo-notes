@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -82,6 +82,9 @@ fn scan_error(operation: &str, path: &Path, error: std::io::Error) -> String {
 pub(super) struct LocalScan {
     pub(super) files: Vec<LocalFile>,
     pub(super) unnamed: Vec<String>,
+    /// Every visible folder whose name folder records can carry
+    /// (`folders::is_recordable`).
+    pub(super) folders: BTreeSet<String>,
 }
 
 fn local_files_with(root: &Path, scanner: &impl FileScanner) -> Result<LocalScan, String> {
@@ -107,6 +110,11 @@ fn local_files_with(root: &Path, scanner: &impl FileScanner) -> Result<LocalScan
                 continue;
             }
             if metadata.is_dir {
+                if let Some(folder) = vault_fs::relative_name(root, &entry.path) {
+                    if super::folders::is_recordable(&folder) {
+                        scan.folders.insert(folder);
+                    }
+                }
                 walk(root, &entry.path, scanner, scan)?;
                 continue;
             }

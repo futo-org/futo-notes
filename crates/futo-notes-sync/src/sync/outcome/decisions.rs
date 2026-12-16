@@ -45,6 +45,12 @@ pub(crate) mod decision {
     pub(crate) const TOMBSTONE_APPLIED: &str = "tombstone_applied";
     pub(crate) const TOMBSTONE_PARKED: &str = "tombstone_parked";
     pub(crate) const FAILED: &str = "failed";
+    pub(crate) const FOLDER_RECORDED: &str = "folder_recorded";
+    pub(crate) const FOLDER_RECORD_DELETED: &str = "folder_record_deleted";
+    pub(crate) const FOLDER_CREATED: &str = "folder_created";
+    pub(crate) const FOLDER_REMOVED: &str = "folder_removed";
+    pub(crate) const FOLDER_KEPT: &str = "folder_kept";
+    pub(crate) const FOLDER_RENAMED: &str = "folder_renamed";
     /// Left strictly alone — not written, not uploaded, and deliberately NOT a
     /// failure. Journal-only, so the silence is still answerable after the fact.
     pub(crate) const IGNORED: &str = "ignored";

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use futo_notes_core::files::vault_fs;
@@ -19,6 +19,10 @@ pub(crate) struct Ancestry {
 struct DiskAncestry {
     version: u8,
     files: HashMap<String, Ancestry>,
+    /// The folder records the demoted state knew, so a folder a peer deleted
+    /// while this vault was disconnected is removed on reconnect.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    folders: BTreeMap<String, BTreeMap<String, u64>>,
 }
 
 pub(super) fn ancestry_path(root: &Path) -> PathBuf {
@@ -29,11 +33,31 @@ fn read_disk_state(root: &Path) -> Option<DiskState<'static>> {
     parse_disk_state(&std::fs::read(state_path(root)).ok()?)
 }
 
-pub(crate) fn load_ancestry(root: &Path) -> HashMap<String, Ancestry> {
+fn read_ancestry(root: &Path) -> Option<DiskAncestry> {
     std::fs::read_to_string(ancestry_path(root))
         .ok()
         .and_then(|raw| serde_json::from_str::<DiskAncestry>(&raw).ok())
+}
+
+pub(crate) fn load_ancestry(root: &Path) -> HashMap<String, Ancestry> {
+    read_ancestry(root)
         .map(|disk| disk.files)
+        .unwrap_or_default()
+}
+
+/// Object id -> folder, for every folder record the demoted state knew.
+pub(crate) fn load_folder_ancestry(root: &Path) -> HashMap<String, String> {
+    read_ancestry(root)
+        .map(|disk| {
+            disk.folders
+                .into_iter()
+                .flat_map(|(folder, records)| {
+                    records
+                        .into_keys()
+                        .map(move |object_id| (object_id, folder.clone()))
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -60,8 +84,12 @@ pub fn demote(root: &Path) -> Result<(), String> {
         return Ok(());
     };
     let files = ancestry_from_object_map(disk.object_map.into_owned());
-    let ancestry = serde_json::to_string_pretty(&DiskAncestry { version: 1, files })
-        .map_err(|e| e.to_string())?;
+    let ancestry = serde_json::to_string_pretty(&DiskAncestry {
+        version: 1,
+        files,
+        folders: disk.folders.records,
+    })
+    .map_err(|e| e.to_string())?;
     // Ancestry is best-effort. Keeping the live map after disconnect is the
     // dangerous outcome because the next connection could turn local absence
     // into fleet-wide tombstones. Always remove live state even if ancestry

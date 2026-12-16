@@ -8,7 +8,6 @@ use std::path::Path;
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
 use futo_notes_model::make_id;
 
-use crate::relink::prune_empty_parents;
 use crate::{
     io_error, is_markdown_path, moved_note_id, note_filename, paths, vault, FileChange,
     LocalNoteStore, MutationResult, NoteRename, Snapshot, VaultFile,
@@ -79,24 +78,35 @@ impl LocalNoteStore {
             }
         }
 
+        // A case-only rename on a disk that folds case (`Plans/a` -> `plans/a`)
+        // leaves the old id still opening the renamed file. It is gone all the
+        // same: listed, it would be a second row for one note.
+        let folded_away = |id: &str| {
+            renamed
+                .iter()
+                .filter(|pair| pair.from == id && pair.to != id)
+                .any(|pair| {
+                    vault_fs::same_file(&self.root, &note_filename(id), &note_filename(&pair.to))
+                })
+        };
         let mut notes = Vec::new();
         let mut removed = Vec::new();
         for id in affected_ids {
-            match vault::metadata(&self.root, id) {
+            let metadata = if folded_away(id) {
+                None
+            } else {
+                vault::metadata(&self.root, id)
+            };
+            match metadata {
                 Some(metadata) => {
                     self.search.notify(&FileChange::Changed(note_filename(id)));
                     notes.push(metadata);
                 }
                 None => {
+                    // A folder the pull emptied stays: folders live until
+                    // deleted, and the sync engine applies a peer's folder
+                    // delete itself.
                     self.search.notify(&FileChange::Removed(note_filename(id)));
-                    // The pull vacated this note's directory exactly as a local
-                    // delete or move would, so it gets the same cleanup — the
-                    // gone note's now-empty ancestors, nothing else. Without it
-                    // every peer that syncs a folder deletion keeps the emptied
-                    // directory forever in the reported `folders`.
-                    if let Ok(path) = paths::note_path(&self.root, id) {
-                        prune_empty_parents(&self.root, &path);
-                    }
                     removed.push(id.clone());
                 }
             }
@@ -303,7 +313,6 @@ impl LocalNoteStore {
         let journal_warning = self.forget_rename_into(id);
         // The file is gone: an attached editor's draft is discarded with it.
         crate::editor_session::terminate_deleted(&self.root, id)?;
-        prune_empty_parents(&self.root, &path);
         self.search.notify(&change);
         Ok(self.finish_mutation(
             Vec::new(),

@@ -168,12 +168,13 @@ fn reported_external_changes_issue_scoped_search_notifications() {
     }
 }
 
-// A peer's `delete_folder` reaches this client as a pull that moves the folder's
-// notes up and leaves the directory behind. The projection must prune the
-// vacated directory exactly as the local delete/move workflows do, or every
-// peer that syncs a folder deletion keeps a ghost empty folder forever.
+// A folder exists until it is deleted (docs/spec/list/folder-management.md):
+// a pull that moves a folder's last notes out leaves the folder, exactly as a
+// local move does. A peer's folder delete arrives as a deleted folder record,
+// which the sync engine applies itself (`futo-notes-sync` `sync/folders.rs`);
+// the projection never removes a directory.
 #[test]
-fn reported_external_changes_prune_the_directories_the_pull_vacated() {
+fn reported_external_changes_never_remove_a_folder_the_pull_emptied() {
     let root = TestRoot::new();
     let store = store(&root);
     store.write("Projects/Plans/roadmap", "body", None).unwrap();
@@ -182,8 +183,8 @@ fn reported_external_changes_prune_the_directories_the_pull_vacated() {
         .unwrap();
     store.write("Projects/keep", "body", None).unwrap();
 
-    // The sync engine has already applied the peer's folder deletion to disk:
-    // both notes now live in `Projects`, and `Projects/Plans[/Deep]` are empty.
+    // The sync engine has already applied the peer's moves to disk: both
+    // notes now live in `Projects`, and `Projects/Plans[/Deep]` are empty.
     fs::rename(
         root.0.join("Projects/Plans/roadmap.md"),
         root.0.join("Projects/roadmap.md"),
@@ -212,13 +213,13 @@ fn reported_external_changes_prune_the_directories_the_pull_vacated() {
         )
         .unwrap();
 
-    assert_eq!(mutation.folders, ["Projects"]);
-    assert!(!root.0.join("Projects/Plans").exists());
-    assert_eq!(store.snapshot().folders, ["Projects"]);
+    let expected = ["Projects", "Projects/Plans", "Projects/Plans/Deep"];
+    assert_eq!(mutation.folders, expected);
+    assert_eq!(store.snapshot().folders, expected);
 }
 
-// Pruning is scoped to the ancestors the pull actually vacated — an empty folder
-// the user deliberately created, and a still-populated one, both survive.
+// An empty folder the user deliberately created, and a still-populated one,
+// both survive a pull that moves notes around them.
 #[test]
 fn reported_external_changes_keep_empty_folders_the_pull_never_touched() {
     let root = TestRoot::new();

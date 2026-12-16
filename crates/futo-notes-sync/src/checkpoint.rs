@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ mod save;
 mod unsynced_roots;
 
 pub use ancestry::demote;
-pub(crate) use ancestry::{clear_ancestry, load_ancestry, Ancestry};
+pub(crate) use ancestry::{clear_ancestry, load_ancestry, load_folder_ancestry, Ancestry};
 pub(crate) use folder_match::{
     compare_with_folder, is_saved, require_folder_checkpoint, vault_folder_error,
     CheckpointFingerprint, FolderCheckpoint, VAULT_CHANGED_DURING_SYNC,
@@ -49,6 +49,48 @@ pub(crate) struct PendingCreate {
     pub size_bytes: u64,
 }
 
+/// What this device knows about the server's folder records: one encrypted
+/// object per folder, so an empty folder, and a folder's deletion, reach every
+/// device (`sync/folders.rs`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FolderState {
+    /// False until this vault has read every folder record on the server once.
+    /// Until then a folder missing here is never read as a local delete.
+    #[serde(default)]
+    pub adopted: bool,
+    /// Folder path → its live records (object id → version). Usually one;
+    /// two devices that record the same folder before seeing each other's
+    /// record leave two, and the folder lives while any of them does.
+    #[serde(default)]
+    pub records: BTreeMap<String, BTreeMap<String, u64>>,
+    /// Folder path → mutation id of a record create that has not been
+    /// confirmed, so a retried create replays instead of duplicating.
+    #[serde(default)]
+    pub pending: BTreeMap<String, String>,
+    /// Object id → the folder a record names, for each record filed under a
+    /// different spelling in `records`: the directory this disk already holds
+    /// for it (a case-insensitive or normalization-insensitive filesystem).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spellings: BTreeMap<String, String>,
+}
+
+impl FolderState {
+    /// A vault that has already adopted the server's folder records — what
+    /// every test not about adoption itself starts from.
+    #[cfg(test)]
+    pub(crate) fn adopted_for_tests() -> Self {
+        Self {
+            adopted: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.records.is_empty() && self.pending.is_empty()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ConnectedState {
     pub base_url: String,
@@ -68,6 +110,7 @@ pub struct ConnectedState {
     pub(crate) storage: Option<Arc<StorageBroker>>,
     /// Never persisted.
     pub(crate) checkpoint: CheckpointFingerprint,
+    pub(crate) folders: FolderState,
 }
 
 impl ConnectedState {
@@ -91,6 +134,7 @@ impl ConnectedState {
             oversize_skip: HashMap::new(),
             storage: None,
             checkpoint: CheckpointFingerprint::Absent,
+            folders: FolderState::default(),
         }
     }
 }
@@ -113,6 +157,8 @@ struct DiskState<'state> {
     pull_cursor: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     collection_id: Option<Cow<'state, str>>,
+    #[serde(default)]
+    folders: FolderState,
 }
 
 fn serialize_path_ordered_map<Value: Serialize, Output: Serializer>(
@@ -135,6 +181,7 @@ pub(crate) struct Loaded {
     pub max_version: u64,
     pub pull_cursor: u64,
     pub checkpoint: CheckpointFingerprint,
+    pub folders: FolderState,
 }
 
 pub(crate) fn state_path(root: &Path) -> PathBuf {

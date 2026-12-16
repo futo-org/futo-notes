@@ -58,6 +58,14 @@ pub fn temp_vault() -> PathBuf {
     dir
 }
 
+/// A fresh, empty vault directory inside `parent`, for a test that needs the
+/// vault on a particular filesystem.
+pub fn temp_vault_in(parent: &std::path::Path) -> PathBuf {
+    let dir = parent.join(unique("futo-it-vault"));
+    std::fs::create_dir_all(&dir).expect("create vault in parent");
+    dir
+}
+
 /// Remove a temp vault (best effort).
 pub fn cleanup(dir: &PathBuf) {
     let _ = std::fs::remove_dir_all(dir);

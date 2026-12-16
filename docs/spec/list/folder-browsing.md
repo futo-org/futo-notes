@@ -37,13 +37,11 @@ gained this model 2026-08-25, replacing its `ModalNavigationDrawer`.)_
   to a dead screen. A note open above such a folder stays open; only where Back
   lands changes. _(Android)_ → AppNavigation.kt `rebaseFolderRoutes` /
   `pruneFolderRoutes`, AppNavStackTest.kt / AppNavigationTest.kt
-- A pulled deletion prunes the directories it vacates, exactly like the local
-  delete/move workflows: a folder deleted on one client does not survive as an
-  empty ghost folder on syncing peers, while an intentionally-empty folder no
-  pulled change touched is never pruned. →
-  futo-notes-store `refresh_external_changes` + `prune_empty_parents`,
-  crates/futo-notes-store/src/tests.rs
-  `reported_external_changes_prune_the_directories_the_pull_vacated`
+- A folder deleted on one device is removed on every syncing peer, and an
+  empty folder made on one appears on the others; a pull that only moves or
+  deletes notes never removes a folder. See [Folders](../sync/folders.md). →
+  `futo-notes-sync` `sync/folders.rs`; futo-notes-store
+  `reported_external_changes_never_remove_a_folder_the_pull_emptied`
 - **Tauri** keeps its own model: a **tabbed folder tree** sidebar (files / tags /
   images — see [Sidebar tabs](sidebar-tabs.md#sidebar-tabs-tauri)) with no "All notes" row and
   no per-folder note counts. → DrawerSidebar.svelte / FolderTreeView.svelte

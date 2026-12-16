@@ -158,7 +158,6 @@ fn follow_renamed(
                 "the rename journal kept its intent for {from:?}: {error}"
             );
         }
-        crate::relink::prune_empty_parents(root, &paths::note_path(root, &from)?);
         store.search.notify(&removed);
     }
     attachment.moved_to(to, lease, &state);

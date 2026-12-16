@@ -15,6 +15,7 @@ pub(super) fn checkpoint_json(state: &ConnectedState) -> Result<String, String> 
         max_version: state.max_version,
         pull_cursor: Some(state.pull_cursor),
         collection_id: Some(Cow::Borrowed(&state.collection_id)),
+        folders: state.folders.clone(),
     };
     serde_json::to_string_pretty(&disk).map_err(|e| e.to_string())
 }

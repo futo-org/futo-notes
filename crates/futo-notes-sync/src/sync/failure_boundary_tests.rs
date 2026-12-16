@@ -61,6 +61,7 @@ fn connected(base_url: &str) -> ConnectedState {
         oversize_skip: HashMap::new(),
         storage: None,
         checkpoint: Default::default(),
+        folders: crate::checkpoint::FolderState::adopted_for_tests(),
     }
 }
 

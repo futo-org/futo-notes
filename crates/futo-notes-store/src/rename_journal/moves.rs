@@ -97,9 +97,6 @@ pub(crate) fn move_journaled(
         }
     }
     remove_staging(root, id);
-    for (source, _) in mappings {
-        crate::relink::prune_empty_parents(root, &root.join(crate::note_filename(source)));
-    }
     Ok(JournaledMove { id: Some(id) })
 }
 

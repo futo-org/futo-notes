@@ -98,38 +98,29 @@ export async function moveIntoFolderWithExistingFilename(a, _b, _server) {
   );
 }
 
-export async function emptyFolderDoesNotSync(a, b, server) {
-  // "Empty folder created on A → local-only; does not sync"
+export async function emptyFolderSyncsAndItsDeleteReachesThePeer(a, b, server) {
+  // Folders are synced as records (docs/spec/sync.md "Folders"): an empty
+  // folder reaches the peer, and deleting it there removes it here.
   await a.connectSync(server.url, server.password);
   await b.connectSync(server.url, server.password);
-  // Create a real empty folder on A through __testNotes.createFolder.
-  await a.createFolder('GhostFolder');
-  // Sanity: A sees the folder locally.
-  const aFolders = await a.listFolders();
-  assert(
-    aFolders.some((f) => (f.path || f) === 'GhostFolder'),
-    'A should see the empty folder it just created',
-  );
+  await a.createFolder('EmptyFolder');
   await a.syncNow();
   await b.syncNow();
-  // B must NOT see the empty folder — empty folders are git-style
-  // local-only state (Spec § 5).
-  const bFolders = await b.listFolders();
-  assert(
-    !bFolders.some((f) => (f.path || f) === 'GhostFolder'),
-    'B must not see an empty folder created on A — it should not sync',
-  );
-  // Now add a note to the folder on A and sync; the folder should now
-  // propagate (because its first descendant note carries the path).
-  await a.writeNote('GhostFolder/first', '# First note in the folder');
+  const listed = async (client) => (await client.listFolders()).map((f) => f.path || f);
+  assert((await listed(b)).includes('EmptyFolder'), 'B should list the empty folder A created');
+
+  await a.writeNote('EmptyFolder/first', '# First note in the folder');
   await a.syncNow();
   await b.syncNow();
-  assert(await b.noteExists('GhostFolder/first'), 'B should have the nested note after sync');
-  const bFoldersAfter = await b.listFolders();
-  assert(
-    bFoldersAfter.some((f) => (f.path || f) === 'GhostFolder'),
-    'B should now see the folder once a note inside it has synced',
-  );
+  assert(await b.noteExists('EmptyFolder/first'), 'B should have the nested note after sync');
+
+  // Desktop delete: the note moves up, the folder goes.
+  await a.deleteFolder('EmptyFolder');
+  await a.syncNow();
+  await b.syncNow();
+  assert(await b.noteExists('first'), "B should have the deleted folder's note at the root");
+  assert(!(await listed(b)).includes('EmptyFolder'), 'B must not keep the folder A deleted');
+  assert(!(await listed(a)).includes('EmptyFolder'), 'A must not list the folder it deleted');
 }
 
 export async function unportableNameNeverSyncsAndIsLeftAlone(a, b, server) {
