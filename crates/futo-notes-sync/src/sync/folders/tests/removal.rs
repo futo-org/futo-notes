@@ -253,33 +253,36 @@ fn two_spellings_of_one_folder_share_its_directory_without_a_delete() {
     );
 }
 
-/// A removal that fails (here: the folder's parent refuses writes) keeps its
+/// A removal that fails (here: a note lands in the folder after the junk
+/// check, so the directory is no longer empty when it is removed) keeps its
 /// record and reports its change, so the pull cursor holds and the next pull
 /// retries — the folder is never left on disk without a record, which the
 /// next push would record again and so undo the peer's delete everywhere.
-#[cfg(unix)]
+/// The failure comes from the directory's contents, not its permissions, so
+/// it fails the same for root (CI) and for a normal user.
 #[test]
 fn a_failed_removal_keeps_its_record_for_a_retry() {
-    use std::os::unix::fs::PermissionsExt;
-
     let root = TempRoot::new();
     root.dir("Locked/Gone");
-    let locked = root.path().join("Locked");
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
     let mut state = state(recorded(&[("Locked", "parent"), ("Locked/Gone", "r1")]));
     let mut summary = SyncSummary::default();
+    let arrival = root.path().join("Locked/Gone/arrived.md");
+    let note_lands = move |relative: &str| {
+        if relative == "Locked/Gone" {
+            std::fs::write(&arrival, "saved mid-removal").unwrap();
+        }
+    };
 
     let failed = apply_removals(
         &mut state,
         root.path(),
         vec![removal("Locked/Gone", "r1")],
-        &no_pre,
+        &note_lands,
         &mut summary,
     );
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
 
     assert_eq!(failed, [7]);
-    assert!(root.exists("Locked/Gone"));
+    assert!(root.exists("Locked/Gone/arrived.md"));
     assert!(state.folders.records["Locked/Gone"].contains_key("r1"));
     assert_eq!(summary.failures.len(), 1);
 }
