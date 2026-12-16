@@ -58,14 +58,28 @@ internal fun MainActivity.openVault() {
         startupVaultMutex.withLock {
             if (storageSwitching.value || store.value != null) return@withLock
             storageResolving.value = true
+            var refusedByOwner = false
             val choice = withContext(Dispatchers.IO) {
                 val mode = currentMode()
-                val chosen = if (mode == StorageMode.DEVICE) NotesStorage.chosenDeviceFolder(prefs) else null
+                var chosen = if (mode == StorageMode.DEVICE) NotesStorage.chosenDeviceFolder(prefs) else null
+                // A saved folder the other kind of build owns (marked since it was chosen, or
+                // chosen before marks) is not opened: this launch uses the default folder,
+                // and says why (M3).
+                if (chosen != null && NotesStorage.folderOwnerRefusal(chosen) != null) {
+                    refusedByOwner = true
+                    chosen = null
+                }
                 storageFolderChoice(mode, chosen)
+            }
+            if (refusedByOwner) {
+                showToast(this@openVault, localization.localizedText("storage.android.folderOtherBuild"), long = true)
             }
             val manager = SyncManager.forVault(choice.root.absolutePath, secure, prefs)
             val usable = !manager.notesFolderMissing && withContext(Dispatchers.IO) {
-                choice.prepareFolder(noBackupFilesDir)
+                choice.prepareFolder(noBackupFilesDir).also { opened ->
+                    // The mark that keeps the other kind of build out, written once the folder is open.
+                    if (opened && choice.mode == StorageMode.DEVICE) NotesStorage.claimFolder(choice.root)
+                }
             }
             if (storageSwitching.value) return@withLock
             if (usable && !manager.notesFolderMissing) {

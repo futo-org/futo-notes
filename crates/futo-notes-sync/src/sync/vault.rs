@@ -333,6 +333,26 @@ mod tests {
         }
     }
 
+    /// The owner mark (`folder_owner`) is a dotfile in the root: sync must
+    /// neither upload it nor list it as a local file.
+    #[test]
+    fn the_folder_owner_mark_is_never_scanned_for_upload() {
+        let root = TempRoot::new();
+        std::fs::write(root.0.join("note.md"), "body").unwrap();
+        futo_notes_core::files::folder_owner::claim_folder("com.futo.notes.dev", &root.0).unwrap();
+        assert!(root
+            .0
+            .join(futo_notes_core::files::folder_owner::OWNER_MARKER_FILE)
+            .is_file());
+
+        let names: Vec<_> = local_files(&root.0)
+            .unwrap()
+            .into_iter()
+            .map(|file| file.name)
+            .collect();
+        assert_eq!(names, ["note.md"]);
+    }
+
     #[test]
     fn watcher_registration_precedes_write_and_park_mutations() {
         let root = TempRoot::new();

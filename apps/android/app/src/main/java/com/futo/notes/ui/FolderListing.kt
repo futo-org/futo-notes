@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.storage.StorageManager
 import androidx.annotation.RequiresApi
+import com.futo.notes.storage.FolderOwnerRefusal
 import com.futo.notes.storage.FolderRefusal
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.canCreateFiles
@@ -73,13 +74,16 @@ internal fun readFolder(folder: File, spaces: List<StorageSpace>): FolderListing
         .map { folderEntry(it, spaces) }
     val segments = segmentsUnder(folder, spaces).orEmpty()
     val production = NotesStorage.defaultDeviceRoot(isDevBuild = false)
-    fun refusalFor(candidate: File, candidateSegments: List<String>) = folderRefusal(
+    fun refusalFor(candidate: File, candidateSegments: List<String>, owner: FolderOwnerRefusal?) = folderRefusal(
         segments = candidateSegments,
         isWritable = true,
         touchesProductionNotes = NotesStorage.isDevBuild && touchesFolder(candidate, production),
+        owner = owner,
     )
+    // Which build marked the folder, and the folders around it (M3): read here, off-main.
+    val owner = NotesStorage.folderOwnerRefusal(folder)
     // Any name stands in for the folder the user would make: the rules read
-    // only where it sits.
-    val canCreateInside = refusalFor(File(folder, "new"), segments + "new") == null
-    return FolderListing(folder, entries, refusalFor(folder, segments), canCreateInside)
+    // only where it sits, and a folder another build owns holds none of ours.
+    val canCreateInside = owner == null && refusalFor(File(folder, "new"), segments + "new", null) == null
+    return FolderListing(folder, entries, refusalFor(folder, segments, owner), canCreateInside)
 }

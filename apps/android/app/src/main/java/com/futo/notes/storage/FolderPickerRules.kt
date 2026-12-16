@@ -17,6 +17,12 @@ enum class FolderRefusal {
     /** A debug build next to the production notes folder (M3). */
     PRODUCTION_NOTES,
 
+    /** A production build on a folder a development build marked ([FolderOwner]). */
+    DEVELOPMENT_NOTES,
+
+    /** A development build on an unmarked folder that already syncs: maybe the production app's. */
+    SYNCED_UNMARKED,
+
     NOT_WRITABLE,
 }
 
@@ -31,11 +37,14 @@ fun folderRefusal(
     segments: List<String>,
     isWritable: Boolean,
     touchesProductionNotes: Boolean,
+    owner: FolderOwnerRefusal? = null,
 ): FolderRefusal? = when {
     segments.isEmpty() -> FolderRefusal.VOLUME_ROOT
     isAndroidFolder(segments) -> FolderRefusal.ANDROID_FOLDER
     isOtherAppsFolder(segments) -> FolderRefusal.OTHER_APPS
-    touchesProductionNotes -> FolderRefusal.PRODUCTION_NOTES
+    touchesProductionNotes || owner == FolderOwnerRefusal.PRODUCTION_FOLDER -> FolderRefusal.PRODUCTION_NOTES
+    owner == FolderOwnerRefusal.DEV_FOLDER -> FolderRefusal.DEVELOPMENT_NOTES
+    owner == FolderOwnerRefusal.UNMARKED_SYNCED_FOLDER -> FolderRefusal.SYNCED_UNMARKED
     !isWritable -> FolderRefusal.NOT_WRITABLE
     else -> null
 }

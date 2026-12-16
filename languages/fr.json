@@ -110,6 +110,7 @@
         "unableToRead": "Impossible de lire le dossier des notes",
         "useFolderFailed": "Impossible d’utiliser ce dossier.",
         "appDataFolderRefused": "Ce dossier contient les données de l’application FUTO Notes. Choisissez un dossier en dehors de celui-ci.",
+        "folderOwnerRefused": "Ce dossier est utilisé par une autre version de FUTO Notes : les versions de production et de développement gardent leurs notes séparées. Choisissez un autre dossier.",
         "changeDirectory": "Changer de dossier",
         "resetToDefault": "Rétablir l’emplacement par défaut"
       },
@@ -1144,6 +1145,7 @@
         "uncreatableDefault": "L’application n’a pas l’autorisation de créer son dossier de notes à l’emplacement {folderPath}.",
         "missingCustom": "L’application ne trouve pas votre dossier de notes à l’emplacement {folderPath}.",
         "accessRefused": "L’application n’a pas l’autorisation de modifier votre dossier de notes à l’emplacement {folderPath}.",
+        "otherBuildFolder": "Le dossier de notes à l’emplacement {folderPath} est utilisé par une autre version de FUTO Notes : les versions de production et de développement gardent leurs notes séparées.",
         "chooseFolder": "Choisir un autre dossier"
       },
       "onboarding": {
@@ -1177,7 +1179,9 @@
           "volumeRoot": "Choisissez un dossier à l’intérieur de cet espace de stockage, et non l’espace entier.",
           "androidFolder": "Ce dossier appartient à Android. Choisissez-en un autre.",
           "notWritable": "FUTO Notes ne peut pas enregistrer de fichiers dans ce dossier.",
-          "productionNotes": "Les versions de développement ne peuvent pas utiliser le dossier de notes de production."
+          "productionNotes": "Les versions de développement ne peuvent pas utiliser le dossier de notes de production.",
+          "developmentNotes": "Il s’agit du dossier de notes d’une version de développement. Choisissez un autre dossier.",
+          "syncedUnmarked": "Ce dossier synchronise déjà des notes et pourrait être celui de l’application de production. Les versions de développement ne peuvent pas l’utiliser."
         }
       },
       "missingFolder": {
@@ -1229,6 +1233,7 @@
         "syncEndFailed": "La synchronisation n’a pas pu être déconnectée ; le dossier de notes n’a donc pas été modifié.",
         "folderUnavailable": "Ce dossier de notes ne peut pas être utilisé. Vérifiez que rien d’autre n’utilise ce chemin.",
         "folderNested": "Vous ne pouvez pas utiliser un dossier situé dans votre dossier de notes actuel ou qui le contient.",
+        "folderOtherBuild": "Ce dossier est utilisé par une autre version de FUTO Notes : les versions de production et de développement gardent leurs notes séparées.",
         "migrationFailed": "Le dossier des notes n’a pas pu être déplacé. Les notes d’origine restent inchangées.",
         "activationFailed": "Le changement de stockage n’a pas pu être activé. Les notes d’origine restent actives.",
         "recoveryFailed": "Le déplacement précédent du stockage n’a pas pu être récupéré. Les deux dossiers de notes ont été conservés.",

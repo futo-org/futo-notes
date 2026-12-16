@@ -29,6 +29,8 @@ export interface VaultStatus {
   available: boolean;
   /** The folder is there but refused a write: Controlled Folder Access, a read-only mount. */
   accessRefused: boolean;
+  /** The folder is there but belongs to the other kind of build (a dev build on a production install's folder, or the reverse), so it is not opened. */
+  folderRefused: boolean;
   /** True when the OS trash cannot accept deletions from this vault. */
   deletesArePermanent: boolean;
   /**

@@ -110,6 +110,7 @@
         "unableToRead": "No se puede leer la carpeta de notas",
         "useFolderFailed": "No se pudo usar esa carpeta.",
         "appDataFolderRefused": "Esa carpeta contiene los datos propios de FUTO Notas. Elige una carpeta fuera de ella.",
+        "folderOwnerRefused": "Esa carpeta la usa otra versión de FUTO Notas: las versiones de producción y de desarrollo guardan sus notas por separado. Elige otra carpeta.",
         "changeDirectory": "Cambiar carpeta",
         "resetToDefault": "Restablecer ubicación predeterminada"
       },
@@ -1144,6 +1145,7 @@
         "uncreatableDefault": "No tiene permiso para crear su carpeta de notas en {folderPath}.",
         "missingCustom": "No encuentra tu carpeta de notas en {folderPath}.",
         "accessRefused": "No tiene permiso para modificar tu carpeta de notas en {folderPath}.",
+        "otherBuildFolder": "La carpeta de notas en {folderPath} la usa otra versión de FUTO Notas: las versiones de producción y de desarrollo guardan sus notas por separado.",
         "chooseFolder": "Elegir otra carpeta"
       },
       "onboarding": {
@@ -1177,7 +1179,9 @@
           "volumeRoot": "Elige una carpeta dentro de esta unidad de almacenamiento, no la unidad completa.",
           "androidFolder": "Esta carpeta pertenece a Android. Elige otra carpeta.",
           "notWritable": "FUTO Notas no puede guardar archivos en esta carpeta.",
-          "productionNotes": "Las versiones de desarrollo no pueden usar la carpeta de notas de producción."
+          "productionNotes": "Las versiones de desarrollo no pueden usar la carpeta de notas de producción.",
+          "developmentNotes": "Esta es la carpeta de notas de una versión de desarrollo. Elige otra carpeta.",
+          "syncedUnmarked": "Esta carpeta ya sincroniza notas y puede ser la de la versión de producción. Las versiones de desarrollo no pueden usarla."
         }
       },
       "missingFolder": {
@@ -1229,6 +1233,7 @@
         "syncEndFailed": "No se pudo desconectar la sincronización, así que no se cambió la carpeta de notas.",
         "folderUnavailable": "No se puede usar esa carpeta de notas. Comprueba que nada más esté usando esa ruta.",
         "folderNested": "No puedes usar una carpeta que esté dentro de tu carpeta de notas actual o que la contenga.",
+        "folderOtherBuild": "Esa carpeta la usa otra versión de FUTO Notas: las versiones de producción y de desarrollo guardan sus notas por separado.",
         "migrationFailed": "No se pudo mover la carpeta de notas. Las notas originales no se modificaron.",
         "activationFailed": "No se pudo activar el traslado del almacenamiento. Las notas originales siguen activas.",
         "recoveryFailed": "No se pudo recuperar el traslado anterior del almacenamiento. Se conservaron ambas carpetas de notas.",

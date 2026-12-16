@@ -91,8 +91,10 @@ These are observed failures, not generic advice.
   (release: `com.futo.notes` + `~/Documents/futo-notes`); Android package storage uses `.dev` and
   DEVICE mode uses `FUTO Notes Dev`. The TS resolver MUST delegate to Rust
   `resolve_default_notes_root`, because `documentDir()` looks identical in dev and release — resolve
-  it in JS and dev silently points at prod. Never weaken these independent guards or the
-  `FUTO_NOTES_DATA_DIR` test override.
+  it in JS and dev silently points at prod. A CHOSEN folder (desktop, Android) is guarded by the
+  `.futo-notes-owner` mark each build writes in it: a dev build refuses a production-marked folder,
+  and the reverse (`futo_notes_core::files::folder_owner`, mirrored by Android `FolderOwner`).
+  Never weaken these independent guards or the `FUTO_NOTES_DATA_DIR` test override.
 - **M4 — Piecemeal reset.** Stop live sync, reset disk plus every module cache/watermark, and prefer
   a webview/process reload over trusting partial invalidation.
 - **M5 — Background jank.** Typing is sacred: only sanctioned hot-path code runs per keystroke;

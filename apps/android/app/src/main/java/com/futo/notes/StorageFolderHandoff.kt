@@ -60,6 +60,11 @@ internal class StorageFolderHandoff(
             if (!choice.prepareFolder(context.noBackupFilesDir, mayCreate)) {
                 return StorageAdoptionFailure.DESTINATION_UNAVAILABLE
             }
+            // Whatever reached here (a stale preference, a test hook), a folder the other
+            // kind of build owns is never opened (M3). Its mark is read once it exists.
+            if (choice.mode == StorageMode.DEVICE && NotesStorage.folderOwnerRefusal(choice.root) != null) {
+                return StorageAdoptionFailure.DESTINATION_OTHER_BUILD
+            }
             null
         }
     }

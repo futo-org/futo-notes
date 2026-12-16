@@ -110,6 +110,7 @@
         "unableToRead": "无法读取笔记目录",
         "useFolderFailed": "无法使用该文件夹。",
         "appDataFolderRefused": "该文件夹存放着 FUTO 笔记自身的应用数据。请选择该文件夹之外的其他文件夹。",
+        "folderOwnerRefused": "该文件夹正被另一个版本的 FUTO 笔记使用：正式版与开发版的笔记彼此分开存放。请选择其他文件夹。",
         "changeDirectory": "更改目录",
         "resetToDefault": "恢复默认位置"
       },
@@ -1134,6 +1135,7 @@
         "uncreatableDefault": "它无权在 {folderPath} 创建笔记文件夹。",
         "missingCustom": "它找不到位于 {folderPath} 的笔记文件夹。",
         "accessRefused": "它无权更改位于 {folderPath} 的笔记文件夹。",
+        "otherBuildFolder": "位于 {folderPath} 的笔记文件夹正被另一个版本的 FUTO 笔记使用：正式版与开发版的笔记彼此分开存放。",
         "chooseFolder": "选择其他文件夹"
       },
       "onboarding": {
@@ -1167,7 +1169,9 @@
           "volumeRoot": "请选择此存储空间内的文件夹，而不是整个存储空间。",
           "androidFolder": "此文件夹属于 Android。请选择其他文件夹。",
           "notWritable": "FUTO 笔记无法在此文件夹中保存文件。",
-          "productionNotes": "开发版无法使用正式版的笔记文件夹。"
+          "productionNotes": "开发版无法使用正式版的笔记文件夹。",
+          "developmentNotes": "这是开发版的笔记文件夹。请选择其他文件夹。",
+          "syncedUnmarked": "此文件夹已在同步笔记，可能是正式版应用的文件夹。开发版无法使用。"
         }
       },
       "missingFolder": {
@@ -1217,6 +1221,7 @@
         "syncEndFailed": "无法断开同步连接，因此笔记文件夹未更改。",
         "folderUnavailable": "无法使用该笔记文件夹。请检查是否有其他程序正在使用此路径。",
         "folderNested": "无法使用位于当前笔记文件夹内或包含当前笔记文件夹的文件夹。",
+        "folderOtherBuild": "该文件夹正被另一个版本的 FUTO 笔记使用：正式版与开发版的笔记彼此分开存放。",
         "migrationFailed": "无法移动笔记文件夹。原始笔记未发生更改。",
         "activationFailed": "无法启用新的存储位置。原始笔记文件夹仍处于活动状态。",
         "recoveryFailed": "无法恢复上一次存储位置移动。两个笔记文件夹均已保留。",

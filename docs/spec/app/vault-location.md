@@ -135,6 +135,20 @@
   package-scoped, so debug builds use `Documents/FUTO Notes Dev` while release
   uses `Documents/FUTO Notes` (App/Internal modes already isolate via the `.dev`
   applicationId). → [Data safety](data-safety.md#data-safety)
+- **Dev/prod guard for a chosen folder:** a folder can be chosen on desktop and
+  Android, and no app can read another's preferences, so the folder carries the mark:
+  a hidden `.futo-notes-owner` in its root holds the identifier (applicationId, Tauri
+  identifier) of the build that last opened it, written whenever a folder is opened.
+  A dev build (identifier ending `.dev`) refuses a folder marked by a production
+  install, and a production build one marked by a dev build, at pick and at launch;
+  the marks of the folders above it and directly inside it count too. An unmarked
+  folder is the user's, except that a dev build refuses one that already holds sync
+  state (it may be a production folder from before marks), other than its own default
+  folder or anything inside `FUTO_NOTES_DATA_DIR`. A saved folder refused at launch is
+  not opened (Android falls back to its default folder and says why; desktop shows the
+  unavailable-folder banner). iOS has no folder choice. The rule is Rust
+  `futo_notes_core::files::folder_owner`, mirrored by Android `FolderOwner`, pinned by
+  `tests/conformance/folder-owner.json`.
 
 > **Gap:** Android pre-11 (API < 30) devices can't use Device storage (All-files
 > access is an API-30 mechanism) — they only get App storage, so their vault is

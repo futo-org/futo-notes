@@ -25,6 +25,7 @@ const status = (overrides: Partial<VaultStatus>): VaultStatus => ({
   isCustom: false,
   available: true,
   accessRefused: false,
+  folderRefused: false,
   deletesArePermanent: false,
   folderDeletesArePermanent: false,
   ...overrides,
@@ -89,6 +90,13 @@ describe('unusable vault UI', () => {
     availability.status = status({ available: false, accessRefused: true });
     expect(render(VaultUnavailableBanner).textContent).toMatch(
       "FUTO Notes can't save anything. It isn't allowed to change your notes folder at C:\\Users\\Admin\\Documents\\futo-notes.",
+    );
+  });
+
+  it('names a folder the other kind of build owns', () => {
+    availability.status = status({ available: false, folderRefused: true, isCustom: true });
+    expect(render(VaultUnavailableBanner).textContent).toMatch(
+      "FUTO Notes can't save anything. The notes folder at C:\\Users\\Admin\\Documents\\futo-notes is used by another build of FUTO Notes: production and development builds keep their notes apart.",
     );
   });
 

@@ -8,6 +8,7 @@ const status = (available: boolean, accessRefused = false) => ({
   isCustom: false,
   available,
   accessRefused,
+  folderRefused: false,
   deletesArePermanent: false,
   folderDeletesArePermanent: false,
 });

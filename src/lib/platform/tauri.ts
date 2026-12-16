@@ -10,7 +10,11 @@ export {
   resolveDefaultNotesRoot,
   puppetNotesDirRefusal,
 } from './tauri/notesRoot';
-export { isAppDataFolderRefusal, onVaultCommandFailed } from './tauri/vaultCommands';
+export {
+  isAppDataFolderRefusal,
+  isFolderOwnerRefusal,
+  onVaultCommandFailed,
+} from './tauri/vaultCommands';
 export type { SaveTextFileRequest } from './tauri/saveTextFile';
 export { saveTextFile } from './tauri/saveTextFile';
 export { relaunchDesktopApp } from './tauri/relaunchDesktopApp';

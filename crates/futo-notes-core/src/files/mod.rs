@@ -1,5 +1,6 @@
 pub mod app_files;
 pub(crate) mod atomic_write;
+pub mod folder_owner;
 mod parked_backup;
 mod paths;
 mod timestamps;
