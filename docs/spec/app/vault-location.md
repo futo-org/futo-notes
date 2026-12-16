@@ -144,7 +144,7 @@
   above it or at any depth below it (a bounded walk over real subfolders, dot-folders
   and symlinks skipped; hitting the cap, 1000 folders, refuses with its own reason),
   at pick, at launch and on every later open (Try again, a return to the app, each
-  desktop command). A production build is never refused by a mark, so a stray dev mark
+  desktop command, each sync cycle, connect and disconnect). A production build is never refused by a mark, so a stray dev mark
   cannot lock a user out of their own notes, and it still writes its own. No build
   overwrites a mark naming the other kind, and none writes through a mark that is a
   symlink or not a regular file (a dev build refuses that folder; a production build
