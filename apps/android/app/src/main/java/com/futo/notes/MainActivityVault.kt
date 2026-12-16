@@ -150,6 +150,21 @@ internal fun MainActivity.initVault(choice: StorageFolderChoice, manager: SyncMa
     sync = manager
     manager.vaultOpening = true
     s.onRootMissing = manager::haltForMissingNotesFolder
+    if (choice.mode == StorageMode.DEVICE) {
+        // A return to the app re-reads the folder: another app may have replaced it with a
+        // production one since it was opened (M3).
+        val appContext = applicationContext
+        val strings = localization
+        s.mayStillOpenRoot = {
+            val refused = NotesStorage.folderOwnerRefusal(root) != null
+            if (refused) {
+                lifecycleScope.launch(Dispatchers.Main) {
+                    showToast(appContext, strings.localizedText("storage.android.folderOtherBuild"), long = true)
+                }
+            }
+            !refused
+        }
+    }
     if (s.rootMissing) manager.haltForMissingNotesFolder()
     s.onLocalChange = manager::noteChanged
     s.onSortOrderChanged = { order -> NoteSortPreference.write(prefs, order) }

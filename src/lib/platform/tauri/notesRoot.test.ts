@@ -80,19 +80,18 @@ describe('resolveDefaultNotesRoot', () => {
     expect(rustSource).toMatch(
       /if let Some\(data_dir\) = environment_data_dir\(\) \{\s*return Ok\(data_dir\.join\("notes"\)\);/,
     );
+    // A debug build, or a dev identifier (the release-mode localdev build), is
+    // `fake-notes`; only a production identifier in a release build is `futo-notes`.
     expect(rustSource).toMatch(
-      /#\[cfg\(debug_assertions\)\]\s*return Ok\(documents\.join\("fake-notes"\)\);/,
-    );
-    expect(rustSource).toMatch(
-      /#\[cfg\(not\(debug_assertions\)\)\]\s*Ok\(documents\.join\("futo-notes"\)\)/,
+      /fn default_folder_name\(debug_build: bool, identifier: &str\) -> &'static str \{\s*if debug_build \|\| [^{]*is_dev_identifier\(identifier\)\s*\{\s*"fake-notes"\s*\} else \{\s*"futo-notes"/,
     );
   });
 });
 
 describe('resolveNotesRoot', () => {
-  it('returns the override dir without recreating it', async () => {
+  it('asks Rust, which judges the folder before handing it out, and creates nothing', async () => {
     mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === 'notes_dir_override_load') return '/custom/notes';
+      if (cmd === 'resolve_notes_root') return '/custom/notes';
       throw new Error(`unexpected invoke: ${cmd}`);
     });
     const result = await resolveNotesRoot();
@@ -100,31 +99,23 @@ describe('resolveNotesRoot', () => {
     // `mkdir -p` succeeds under any writable ancestor, so recreating a custom root
     // here would silently replace a vanished vault (unmounted drive, revoked sandbox
     // grant) with an empty directory and defeat Rust's `Notes folder unavailable`.
-    // A custom root is created once, when it is picked.
+    // A custom root is created once, when it is picked. Crash 1739: Windows refused
+    // a mkdir here and the rejection escaped the recovery path.
     expect(mockMkdir).not.toHaveBeenCalled();
   });
 
-  it('returns the Rust-resolved default dir without creating it', async () => {
+  it('never resolves a folder the owner rule refused: the rejection reaches the caller', async () => {
+    const refusal =
+      "FUTO Notes won't open that folder /home/u/Notes: a production install of FUTO Notes uses it. Choose another folder.";
     mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === 'notes_dir_override_load') return null;
-      if (cmd === 'resolve_default_notes_root') return '/home/user/Documents/futo-notes';
+      // The override and the default are still readable for Settings; neither is
+      // the way to a root.
+      if (cmd === 'notes_dir_override_load') return '/home/u/Notes';
+      if (cmd === 'resolve_default_notes_root') return '/home/u/Documents/fake-notes';
+      if (cmd === 'resolve_notes_root') throw refusal;
       throw new Error(`unexpected invoke: ${cmd}`);
     });
-    const result = await resolveNotesRoot();
-    expect(result).toBe('/home/user/Documents/futo-notes');
-    // Crash 1739: Windows refused this mkdir and the rejection escaped the
-    // recovery path. Rust creates the default root; `vault_status` reports failure.
-    expect(mockMkdir).not.toHaveBeenCalled();
-  });
-
-  it('honors env-derived root from Rust (e.g. FUTO_NOTES_DATA_DIR for dev/test isolation)', async () => {
-    mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === 'notes_dir_override_load') return null;
-      if (cmd === 'resolve_default_notes_root') return '/tmp/wt-abc/data/notes';
-      throw new Error(`unexpected invoke: ${cmd}`);
-    });
-    const result = await resolveNotesRoot();
-    expect(result).toBe('/tmp/wt-abc/data/notes');
+    await expect(resolveNotesRoot()).rejects.toBe(refusal);
   });
 });
 

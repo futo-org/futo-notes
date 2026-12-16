@@ -412,4 +412,6 @@ fn io_error(error: std::io::Error) -> String {
 }
 
 #[cfg(test)]
+mod owner_mark_tests;
+#[cfg(test)]
 mod tests;

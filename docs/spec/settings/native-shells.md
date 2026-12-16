@@ -75,14 +75,19 @@ SettingsScreen.kt _(Android)_, SettingsView.swift _(iOS)_
   above the production `Documents/FUTO Notes` (M3; compared by real path). Separate
   apps cannot read each other's preferences, so every build that opens a folder
   writes `.futo-notes-owner` in it, holding its applicationId (a dotfile: never a
-  note, never synced), and the picker also refuses, with the reason, a folder whose
-  mark, or the mark of a folder around it or directly inside it, names the other kind
-  of build (dev ids end in `.dev`): a dev build refuses a production-marked folder
-  ("Development builds can't use the production notes folder."), a production build a
-  dev-marked one. A dev build also refuses an unmarked folder that already holds sync
-  state, which may be a production folder from before marks; its own default folder is
-  exempt. A saved folder refused at launch is not opened: that launch uses the default
-  folder and says why. A folder inside or above the current notes folder is not refused by
+  note, never synced), and a dev build's picker also refuses, with the reason, a folder
+  whose mark, or the mark of any folder above it or at any depth below it, names a
+  production install (dev ids end in `.dev`): "Development builds can't use the
+  production notes folder." A production build is never refused by a mark. A dev build
+  also refuses an unmarked folder that already holds sync state, on it, above it or below
+  it (which may be a production folder from before marks; its own default folder is
+  exempt), and a folder it cannot verify (more than 1000 subfolders, or an owner mark that
+  is a symlink). New folder is judged where the new folder would sit, so a production
+  folder elsewhere under Documents does not forbid one. The check repeats on every open:
+  at launch (the default folder too), Try again, a return to the app and a storage
+  switch. A saved folder refused at launch is not opened: that launch uses the default
+  folder, forgets the self-hosted sync password so nothing syncs to the refused folder's
+  server, and says why. A folder inside or above the current notes folder is not refused by
   the picker. Settings
   and missing-folder recovery refuse it after Use, even if the saved folder is
   absent, saying "You can't use a folder inside or around your current notes folder."; other apps' `Android/data`

@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use futo_notes_core::files::folder_owner::ClaimError;
 use tauri::AppHandle;
 
 /// The opening of the error a folder another kind of build owns gets, at pick
@@ -12,24 +13,53 @@ use tauri::AppHandle;
 pub(super) const FOLDER_OWNER_REFUSED: &str = "FUTO Notes won't open that folder";
 
 /// What this build's owner marks say about `folder` (`futo_notes_core::files::
-/// folder_owner`): a development build never opens a production install's
-/// folder and a production build never opens a development build's, because a
-/// reset or an edit there would reach the other's real notes. The build's own
-/// default folder and anything inside `FUTO_NOTES_DATA_DIR` are exempt from the
-/// unmarked-but-synced rule only; a mark naming the other kind always refuses.
+/// folder_owner`): a development build never opens a production install's folder
+/// (or one around or inside it), because a reset or an edit there would reach real
+/// notes. A production build is never refused. The build's own default folder and
+/// anything inside `FUTO_NOTES_DATA_DIR` are exempt from the unmarked-but-synced
+/// rule only; a production mark always refuses. The core resolves `folder`
+/// (symlinked ancestors included) before it reads any mark.
 pub(super) fn owner_refusal(
     app: &AppHandle,
     folder: &Path,
 ) -> Option<futo_notes_core::files::folder_owner::OwnerRefusal> {
+    refusal_for(&Build::of(app), folder)
+}
+
+/// What the owner rule needs to know about the running build.
+struct Build {
+    identifier: String,
+    default_root: Option<std::path::PathBuf>,
+    data_dir: Option<std::path::PathBuf>,
+}
+
+impl Build {
+    fn of(app: &AppHandle) -> Self {
+        Self {
+            identifier: app.config().identifier.clone(),
+            default_root: super::default_root(app).ok(),
+            data_dir: super::environment_data_dir(),
+        }
+    }
+}
+
+fn refusal_for(
+    build: &Build,
+    folder: &Path,
+) -> Option<futo_notes_core::files::folder_owner::OwnerRefusal> {
     let resolve = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let folder_now = resolve(folder);
-    let is_own_default = super::default_root(app)
-        .is_ok_and(|default| resolve(&default) == folder_now)
-        || super::environment_data_dir()
-            .is_some_and(|data_dir| folder_now.starts_with(resolve(&data_dir)));
+    let is_own_default = build
+        .default_root
+        .as_deref()
+        .is_some_and(|default| resolve(default) == folder_now)
+        || build
+            .data_dir
+            .as_deref()
+            .is_some_and(|data_dir| folder_now.starts_with(resolve(data_dir)));
     futo_notes_core::files::folder_owner::check_folder(
-        &app.config().identifier,
-        folder,
+        &build.identifier,
+        &folder_now,
         is_own_default,
     )
     .err()
@@ -42,10 +72,13 @@ fn owner_refusal_message(
     use futo_notes_core::files::folder_owner::OwnerRefusal;
     let reason = match refusal {
         OwnerRefusal::ProductionFolder => "a production install of FUTO Notes uses it",
-        OwnerRefusal::DevFolder => "a development build of FUTO Notes uses it",
         OwnerRefusal::UnmarkedSyncedFolder => {
             "it holds sync state that may belong to a production install"
         }
+        OwnerRefusal::TreeTooLarge => {
+            "it holds too many folders to check that none belongs to a production install"
+        }
+        OwnerRefusal::UnsafeMarker => "its owner mark is a link, so it cannot be trusted",
     };
     format!(
         "{FOLDER_OWNER_REFUSED} {}: {reason}. Choose another folder.",
@@ -53,24 +86,28 @@ fn owner_refusal_message(
     )
 }
 
-/// `root` as every command sees it, once this build may open it. Every command
-/// asks for the root and the check reads the folders around it, so a root that
-/// passed is not checked again this run. A saved override can name a folder
-/// another kind of build owns (picked by an older build, or marked since):
-/// refused at launch, as at pick.
+/// `root` as every command sees it, once this build may open it. A saved
+/// override can name a folder a production install owns (picked by an older
+/// build, or marked since): refused at launch, as at pick. Asked again on every
+/// resolve, never remembered by pathname: the folder at a path can be replaced.
+/// A production build is never refused, so for it this only writes the mark.
 pub(super) fn open(
     app: &AppHandle,
     root: std::path::PathBuf,
 ) -> Result<std::path::PathBuf, String> {
-    static OPENED: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
-    let mut opened = OPENED
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if opened.as_deref() != Some(root.as_path()) {
-        ensure_folder_is_ours(app, &root)?;
-        // Best effort: a folder that cannot take the mark is still the user's.
-        let _ = futo_notes_core::files::folder_owner::claim_folder(&app.config().identifier, &root);
-        *opened = Some(root.clone());
+    open_as(&Build::of(app), root)
+}
+
+fn open_as(build: &Build, root: std::path::PathBuf) -> Result<std::path::PathBuf, String> {
+    if let Some(refusal) = refusal_for(build, &root) {
+        return Err(owner_refusal_message(refusal, &root));
+    }
+    // Best effort for a folder that cannot take the mark: it is still the user's.
+    // A mark another kind of build wrote, or one that is a link, is not.
+    if let Err(ClaimError::Refused(refusal)) =
+        futo_notes_core::files::folder_owner::claim_folder(&build.identifier, &root)
+    {
+        return Err(owner_refusal_message(refusal, &root));
     }
     Ok(root)
 }
@@ -121,8 +158,9 @@ mod tests {
         let folder = scratch("owned");
         for (refusal, reason) in [
             (OwnerRefusal::ProductionFolder, "production install"),
-            (OwnerRefusal::DevFolder, "development build"),
             (OwnerRefusal::UnmarkedSyncedFolder, "sync state"),
+            (OwnerRefusal::TreeTooLarge, "too many folders"),
+            (OwnerRefusal::UnsafeMarker, "link"),
         ] {
             let message = owner_refusal_message(refusal, &folder);
             assert!(message.starts_with(FOLDER_OWNER_REFUSED), "{message}");
@@ -142,5 +180,90 @@ mod tests {
         assert!(!status.available);
         assert!(status.folder_refused);
         std::fs::remove_dir_all(existing).unwrap();
+    }
+
+    #[test]
+    fn a_dev_identifier_never_defaults_to_the_production_folder() {
+        assert_eq!(
+            super::super::default_folder_name(true, "com.futo.notes.dev"),
+            "fake-notes"
+        );
+        assert_eq!(
+            super::super::default_folder_name(true, "com.futo.notes"),
+            "fake-notes"
+        );
+        // The release-mode localdev build: dev identifier, no debug assertions.
+        assert_eq!(
+            super::super::default_folder_name(false, "com.futo.notes.dev"),
+            "fake-notes"
+        );
+        assert_eq!(
+            super::super::default_folder_name(false, "com.futo.notes"),
+            "futo-notes"
+        );
+    }
+
+    const PROD: &str = "com.futo.notes";
+    const DEV: &str = "com.futo.notes.dev";
+
+    fn build(identifier: &str) -> Build {
+        Build {
+            identifier: identifier.to_owned(),
+            default_root: None,
+            data_dir: None,
+        }
+    }
+
+    /// The approval of one folder is never carried over to whatever replaces it
+    /// at the same path: every resolve asks again.
+    #[test]
+    fn a_folder_replaced_by_a_production_folder_at_the_same_path_is_refused_on_the_next_open() {
+        let dev = build(DEV);
+        let path = scratch("replaced");
+        std::fs::create_dir_all(&path).unwrap();
+        assert_eq!(open_as(&dev, path.clone()), Ok(path.clone()));
+        std::fs::remove_dir_all(&path).unwrap();
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(
+            path.join(futo_notes_core::files::folder_owner::OWNER_MARKER_FILE),
+            format!("{PROD}\n"),
+        )
+        .unwrap();
+        let error = open_as(&dev, path.clone()).unwrap_err();
+        assert!(error.starts_with(FOLDER_OWNER_REFUSED), "{error}");
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    /// A production build opens any folder and leaves a dev mark alone.
+    #[test]
+    fn a_production_build_opens_a_dev_marked_folder() {
+        let path = scratch("prod-opens-dev");
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(
+            path.join(futo_notes_core::files::folder_owner::OWNER_MARKER_FILE),
+            format!("{DEV}\n"),
+        )
+        .unwrap();
+        assert_eq!(open_as(&build(PROD), path.clone()), Ok(path.clone()));
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    /// The path the user typed is not the folder: a symlinked ancestor must not
+    /// hide the production mark below it.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_through_a_symlinked_ancestor_is_judged_by_where_it_resolves() {
+        let real = scratch("real");
+        let vault = real.join("Notes");
+        std::fs::create_dir_all(vault.join("Sub")).unwrap();
+        futo_notes_core::files::folder_owner::claim_folder(PROD, &vault).unwrap();
+        let home = scratch("home");
+        std::fs::create_dir_all(&home).unwrap();
+        std::os::unix::fs::symlink(&real, home.join("shortcut")).unwrap();
+        let through = home.join("shortcut").join("Notes").join("Sub");
+        assert!(refusal_for(&build(DEV), &through).is_some());
+        assert!(refusal_for(&build(PROD), &through).is_none());
+        std::fs::remove_dir_all(real).unwrap();
+        std::fs::remove_dir_all(home).unwrap();
     }
 }

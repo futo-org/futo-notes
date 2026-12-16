@@ -58,28 +58,52 @@ internal fun MainActivity.openVault() {
         startupVaultMutex.withLock {
             if (storageSwitching.value || store.value != null) return@withLock
             storageResolving.value = true
-            var refusedByOwner = false
+            var refusedSavedFolder = false
+            var refusedRoot = false
             val choice = withContext(Dispatchers.IO) {
                 val mode = currentMode()
                 var chosen = if (mode == StorageMode.DEVICE) NotesStorage.chosenDeviceFolder(prefs) else null
-                // A saved folder the other kind of build owns (marked since it was chosen, or
-                // chosen before marks) is not opened: this launch uses the default folder,
-                // and says why (M3).
+                // A saved folder a dev build must not open (a production mark since it was
+                // chosen, or chosen before marks) is not opened: this launch uses the default
+                // folder. The app-wide self-hosted sync password belongs to the refused
+                // folder's server, so it is forgotten: the default folder must not upload
+                // there; reconnecting is the user's call (M3).
                 if (chosen != null && NotesStorage.folderOwnerRefusal(chosen) != null) {
-                    refusedByOwner = true
+                    refusedSavedFolder = true
                     chosen = null
+                    runCatching { secure.clearPassword() }
                 }
-                storageFolderChoice(mode, chosen)
+                storageFolderChoice(mode, chosen).also { picked ->
+                    // Every open is checked, the default folder too: a production mark at the
+                    // default path refuses it, and nothing is written there first.
+                    if (picked.mode == StorageMode.DEVICE && NotesStorage.folderOwnerRefusal(picked.root) != null) {
+                        refusedRoot = true
+                    }
+                }
             }
-            if (refusedByOwner) {
-                showToast(this@openVault, localization.localizedText("storage.android.folderOtherBuild"), long = true)
+            if (refusedSavedFolder) {
+                showToast(
+                    this@openVault,
+                    localization.localizedText("storage.android.folderOtherBuild") + "\n" +
+                        localization.localizedText("storage.android.folderOtherBuildSyncOff"),
+                    long = true,
+                )
             }
             val manager = SyncManager.forVault(choice.root.absolutePath, secure, prefs)
-            val usable = !manager.notesFolderMissing && withContext(Dispatchers.IO) {
-                choice.prepareFolder(noBackupFilesDir).also { opened ->
-                    // The mark that keeps the other kind of build out, written once the folder is open.
-                    if (opened && choice.mode == StorageMode.DEVICE) NotesStorage.claimFolder(choice.root)
+            val usable = !refusedRoot && !manager.notesFolderMissing && withContext(Dispatchers.IO) {
+                choice.prepareFolder(noBackupFilesDir).let { opened ->
+                    // The mark that keeps a dev build out of production's folder, written once the
+                    // folder is open and never over another kind's mark or through a link.
+                    if (opened && choice.mode == StorageMode.DEVICE && NotesStorage.claimFolder(choice.root) != null) {
+                        refusedRoot = true
+                        false
+                    } else {
+                        opened
+                    }
                 }
+            }
+            if (refusedRoot && !refusedSavedFolder) {
+                showToast(this@openVault, localization.localizedText("storage.android.folderOtherBuild"), long = true)
             }
             if (storageSwitching.value) return@withLock
             if (usable && !manager.notesFolderMissing) {
@@ -136,6 +160,13 @@ private fun MainActivity.planStorageChange(choice: StorageFolderChoice) {
     val from = currentMode()
     val copiesNotes = !(choice.mode == StorageMode.DEVICE && from == StorageMode.DEVICE)
     lifecycleScope.launch {
+        // Before anything is inspected, copied or created there (M3).
+        if (choice.mode == StorageMode.DEVICE &&
+            withContext(Dispatchers.IO) { NotesStorage.folderOwnerRefusal(to) } != null
+        ) {
+            showToast(this@planStorageChange, localization.localizedText("storage.android.folderOtherBuild"), long = true)
+            return@launch
+        }
         val canResumeCopy = copiesNotes && withContext(Dispatchers.IO) {
             hasPreparedCopyFor(from, choice)
         }
@@ -284,7 +315,19 @@ private fun MainActivity.performSwitch(choice: StorageFolderChoice, resumeInstal
                 secrets.clearAllHostedFor(to.absolutePath)
                 journal.write(prepared).getOrThrow()
             }
-            current.migrateVault(choice, resumeInstalledCopy, app.noBackupFilesDir)
+            val migrated = current.migrateVault(choice, resumeInstalledCopy, app.noBackupFilesDir)
+            // The verified copy carries this build's mark before the source can go (finalize
+            // below), so a restart does not refuse the only copy as an unmarked synced folder.
+            // Never over another kind's mark (M3).
+            if (newMode == StorageMode.DEVICE && migrated !is NotesStorage.MigrationOutcome.Failed &&
+                withContext(Dispatchers.IO) { NotesStorage.claimFolder(to) } != null
+            ) {
+                NotesStorage.MigrationOutcome.Failed(
+                    "The notes folder could not be moved. The original notes are unchanged.",
+                )
+            } else {
+                migrated
+            }
         }.getOrElse {
             NotesStorage.MigrationOutcome.Failed(
                 "The notes folder could not be moved. The original notes are unchanged.",

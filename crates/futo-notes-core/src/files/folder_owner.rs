@@ -1,22 +1,26 @@
 //! Which kind of FUTO Notes build a notes folder belongs to, so a development
-//! build and a production install never open each other's folders.
+//! build never opens a production install's folder.
 //!
 //! Separate apps cannot read each other's preferences, so the folder itself
 //! carries the mark: a hidden file in its root, [`OWNER_MARKER_FILE`], holding
 //! the identifier (Android applicationId, Tauri identifier) of the build that
-//! last opened it. Every build writes it when it opens a folder, and refuses a
-//! folder whose mark names the other kind of build. The note scan, the note
-//! list and sync all skip dotfiles, so the mark is never a note and never
-//! uploaded. The rule is pinned for every platform by
-//! `tests/conformance/folder-owner.json`; Kotlin (`NotesStorage`) mirrors it.
-//! iOS has no folder choice (its sandbox is per bundle), so it has no copy.
+//! first opened it. Every build writes it when it opens a folder; a development
+//! build refuses a folder, or one around or inside it at any depth, whose mark
+//! names a production install. A production build is never refused: the rule
+//! protects real notes from a dev build, and a production install locked out of
+//! its own user's folder protects nothing. The note scan, the note list and
+//! sync all skip dotfiles, so the mark is never a note and never uploaded. The
+//! rule is pinned for every platform by `tests/conformance/folder-owner.json`;
+//! Kotlin (`FolderOwner`) mirrors it. iOS has no folder choice (its sandbox is
+//! per bundle), so it has no copy.
 //!
-//! A folder with no mark is the user's own unless a development build would
-//! open it with sync state in it ([`has_sync_state`]): that is what a production
-//! folder from before this rule looks like, so the dev build declines it. The
-//! dev build's own default folder is exempt (it never carried a mark before),
-//! as is anything inside `FUTO_NOTES_DATA_DIR`.
+//! A folder with no mark is the user's own unless a development build would open
+//! it, or sit around or inside one, with sync state in it ([`has_sync_state`]):
+//! that is what a production folder from before this rule looks like, so the dev
+//! build declines it. The dev build's own default folder is exempt (it never
+//! carried a mark before), as is anything inside `FUTO_NOTES_DATA_DIR`.
 use std::fs;
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 
 use super::app_files::{LEGACY_SYNC_STATE_FILE, SYNC_ANCESTRY_FILE, SYNC_STATE_FILE};
@@ -24,16 +28,29 @@ use super::app_files::{LEGACY_SYNC_STATE_FILE, SYNC_ANCESTRY_FILE, SYNC_STATE_FI
 /// The hidden file, in a notes folder's root, naming the build that owns it.
 pub const OWNER_MARKER_FILE: &str = ".futo-notes-owner";
 
-/// Why a build must not open a folder.
+/// The most subfolders [`check_folder`] reads below a folder before a development
+/// build gives up and declines it: the picker asks per row and every desktop
+/// command asks per call, so the walk stays bounded. A notes folder is nowhere
+/// near this; a folder holding a whole projects tree is.
+pub const MAX_DESCENDANT_FOLDERS: usize = 1000;
+
+/// Why a development build must not open a folder. A production build is never
+/// refused: the rule protects real notes from a dev build, and a production
+/// install declining its own user's folder would protect nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerRefusal {
-    /// A development build, and the mark names a production install.
+    /// The mark (or one on the way: an ancestor, a subfolder at any depth)
+    /// names a production install.
     ProductionFolder,
-    /// A production build, and the mark names a development build.
-    DevFolder,
-    /// A development build, no mark, but sync state: possibly a production
-    /// folder from a build that did not mark folders.
+    /// No mark, but sync state: possibly a production folder from a build that
+    /// did not mark folders. Also read in ancestors and in subfolders.
     UnmarkedSyncedFolder,
+    /// More than [`MAX_DESCENDANT_FOLDERS`] subfolders: not provably free of
+    /// a production folder.
+    TreeTooLarge,
+    /// The mark is a symbolic link, or not a regular file, or cannot be read:
+    /// it cannot be trusted, and writing through it could reach any file.
+    UnsafeMarker,
 }
 
 /// Dev installs are the `.dev` identifiers (`com.futo.notes.dev`,
@@ -49,20 +66,20 @@ pub fn parse_marker(text: &str) -> Option<&str> {
 
 /// THE rule. `marker` is the mark's text, `None` when absent;
 /// `has_sync_state` and `is_own_default` only matter without a mark.
+/// A production build is never refused.
 pub fn decide(
     own_identifier: &str,
     marker: Option<&str>,
     has_sync_state: bool,
     is_own_default: bool,
 ) -> Result<(), OwnerRefusal> {
-    let own_is_dev = is_dev_identifier(own_identifier);
+    if !is_dev_identifier(own_identifier) {
+        return Ok(());
+    }
     match marker.and_then(parse_marker) {
-        Some(owner) if is_dev_identifier(owner) == own_is_dev => Ok(()),
-        Some(_) if own_is_dev => Err(OwnerRefusal::ProductionFolder),
-        Some(_) => Err(OwnerRefusal::DevFolder),
-        None if own_is_dev && has_sync_state && !is_own_default => {
-            Err(OwnerRefusal::UnmarkedSyncedFolder)
-        }
+        Some(owner) if is_dev_identifier(owner) => Ok(()),
+        Some(_) => Err(OwnerRefusal::ProductionFolder),
+        None if has_sync_state && !is_own_default => Err(OwnerRefusal::UnmarkedSyncedFolder),
         None => Ok(()),
     }
 }
@@ -74,210 +91,148 @@ pub fn has_sync_state(folder: &Path) -> bool {
         .any(|name| folder.join(name).is_file())
 }
 
-fn marker_of(folder: &Path) -> Option<String> {
-    fs::read_to_string(folder.join(OWNER_MARKER_FILE)).ok()
+/// What a folder's mark file is. Looked at without following a link.
+enum Marker {
+    Absent,
+    Text(String),
+    Unsafe,
 }
 
-/// [`decide`] on what `folder` holds, then on the marks around it: the note
-/// walk and sync both descend, so a folder inside another build's folder is
-/// walked (and uploaded) by that build, and a folder holding another build's
-/// folder walks it. Only the ancestors and the direct subfolders are read;
-/// a build's folder deeper down is not found.
+fn read_marker(folder: &Path) -> Marker {
+    let path = folder.join(OWNER_MARKER_FILE);
+    match fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Marker::Absent,
+        Ok(meta) if meta.file_type().is_file() => {
+            fs::read_to_string(&path).map_or(Marker::Unsafe, Marker::Text)
+        }
+        _ => Marker::Unsafe,
+    }
+}
+
+/// [`decide`] on what `folder` holds, with a mark that cannot be trusted refused.
+fn decide_folder(
+    own_identifier: &str,
+    folder: &Path,
+    is_own_default: bool,
+) -> Result<(), OwnerRefusal> {
+    match read_marker(folder) {
+        Marker::Unsafe => Err(OwnerRefusal::UnsafeMarker),
+        Marker::Text(text) => decide(own_identifier, Some(&text), false, is_own_default),
+        Marker::Absent => decide(own_identifier, None, has_sync_state(folder), is_own_default),
+    }
+}
+
+/// Whether a development build may open `folder`, by the marks on it and on
+/// every folder the note walk, sync and a Full reset can reach from it: its
+/// ancestors (a folder inside another build's folder is walked and uploaded by
+/// that build) and ALL its subfolders (a folder holding another build's folder
+/// walks it). `folder` is resolved first, so a path through a symlinked
+/// ancestor is judged where it really is; the walk never follows a symlinked
+/// subfolder and skips dot-folders, which no walk of notes enters. A production
+/// build is never refused, so none of this runs for it.
 pub fn check_folder(
     own_identifier: &str,
     folder: &Path,
     is_own_default: bool,
 ) -> Result<(), OwnerRefusal> {
-    decide(
-        own_identifier,
-        marker_of(folder).as_deref(),
-        has_sync_state(folder),
-        is_own_default,
-    )?;
-    let neighbours = folder.ancestors().skip(1).map(Path::to_owned).chain(
-        fs::read_dir(folder)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-            .map(|entry| entry.path()),
-    );
-    for neighbour in neighbours {
-        decide(
-            own_identifier,
-            marker_of(&neighbour).as_deref(),
-            false,
-            false,
-        )?;
+    if !is_dev_identifier(own_identifier) {
+        return Ok(());
+    }
+    let folder = fs::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
+    decide_folder(own_identifier, &folder, is_own_default)?;
+    for ancestor in folder.ancestors().skip(1) {
+        decide_folder(own_identifier, ancestor, false)?;
+    }
+    let mut pending = vec![folder];
+    let mut visited = 0_usize;
+    while let Some(directory) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir())
+                || entry.file_name().to_string_lossy().starts_with('.')
+            {
+                continue;
+            }
+            visited += 1;
+            if visited > MAX_DESCENDANT_FOLDERS {
+                return Err(OwnerRefusal::TreeTooLarge);
+            }
+            let path = entry.path();
+            decide_folder(own_identifier, &path, false)?;
+            pending.push(path);
+        }
     }
     Ok(())
 }
 
 /// Marks `folder` as this build's once it is open. Never creates the folder:
-/// a chosen folder that vanished stays vanished. Rewritten only when the text
-/// differs, so reopening a folder touches nothing.
-pub fn claim_folder(own_identifier: &str, folder: &Path) -> std::io::Result<()> {
+/// a chosen folder that vanished stays vanished.
+///
+/// A mark naming the other kind of build is never overwritten, and a mark that
+/// is a link or not a regular file is never written through. A development
+/// build gets those back as the refusal (open nothing); a production build, which
+/// is never refused, simply leaves the mark as it found it. The first mark is
+/// created exclusively (`create_new`, which does not follow a link), so two
+/// builds opening an unmarked folder at once cannot both write. A mark of this
+/// kind is left alone, whatever its exact text, so reopening touches nothing.
+pub fn claim_folder(own_identifier: &str, folder: &Path) -> Result<(), ClaimError> {
     if !folder.is_dir() {
         return Ok(());
     }
+    let own_is_dev = is_dev_identifier(own_identifier);
+    let declined = |refusal| {
+        if own_is_dev {
+            Err(ClaimError::Refused(refusal))
+        } else {
+            Ok(())
+        }
+    };
     let marker = folder.join(OWNER_MARKER_FILE);
     let text = format!("{own_identifier}\n");
-    if fs::read_to_string(&marker).is_ok_and(|current| current == text) {
-        return Ok(());
+    for attempt in 0..CLAIM_ATTEMPTS {
+        match read_marker(folder) {
+            Marker::Unsafe => return declined(OwnerRefusal::UnsafeMarker),
+            Marker::Text(current) => match parse_marker(&current) {
+                Some(owner) if is_dev_identifier(owner) == own_is_dev => return Ok(()),
+                Some(_) => return declined(OwnerRefusal::ProductionFolder),
+                // Blank: another build between creating the mark and writing it,
+                // so look again before it is taken for nothing.
+                None if attempt + 1 < CLAIM_ATTEMPTS => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                None => return fs::write(&marker, text).map_err(ClaimError::Io),
+            },
+            Marker::Absent => {
+                match fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&marker)
+                {
+                    Ok(mut file) => return file.write_all(text.as_bytes()).map_err(ClaimError::Io),
+                    // Lost the race: read what the winner wrote.
+                    Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                    Err(error) => return Err(ClaimError::Io(error)),
+                }
+            }
+        }
     }
-    fs::write(marker, text)
+    Ok(())
+}
+
+const CLAIM_ATTEMPTS: usize = 4;
+
+/// Why [`claim_folder`] did not leave this build's mark.
+#[derive(Debug)]
+pub enum ClaimError {
+    /// A development build found another kind of mark, or an unsafe one: do not
+    /// open the folder.
+    Refused(OwnerRefusal),
+    /// The mark could not be written. Best effort: the folder is still the
+    /// user's.
+    Io(std::io::Error),
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const PROD: &str = "com.futo.notes";
-    const DEV: &str = "com.futo.notes.dev";
-
-    fn scratch(label: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "futo-owner-{label}-{}-{}",
-            std::process::id(),
-            super::super::now_ms()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    #[derive(serde::Deserialize)]
-    struct Case {
-        name: String,
-        #[serde(rename = "ownIdentifier")]
-        own: String,
-        marker: Option<String>,
-        #[serde(rename = "hasSyncState")]
-        has_sync_state: bool,
-        #[serde(rename = "isOwnDefault")]
-        is_own_default: bool,
-        expected: String,
-    }
-
-    /// The same cases the Kotlin test reads: one rule, two implementations.
-    #[test]
-    fn the_rule_matches_the_cross_platform_cases() {
-        #[derive(serde::Deserialize)]
-        struct Fixture {
-            cases: Vec<Case>,
-        }
-        let fixture: Fixture = serde_json::from_str(include_str!(
-            "../../../../tests/conformance/folder-owner.json"
-        ))
-        .unwrap();
-        assert!(!fixture.cases.is_empty());
-        for case in fixture.cases {
-            let got = match decide(
-                &case.own,
-                case.marker.as_deref(),
-                case.has_sync_state,
-                case.is_own_default,
-            ) {
-                Ok(()) => "accept",
-                Err(OwnerRefusal::ProductionFolder) => "production-folder",
-                Err(OwnerRefusal::DevFolder) => "dev-folder",
-                Err(OwnerRefusal::UnmarkedSyncedFolder) => "unmarked-synced-folder",
-            };
-            assert_eq!(got, case.expected, "{}", case.name);
-        }
-    }
-
-    #[test]
-    fn claiming_writes_the_identifier_and_the_own_mark_is_accepted() {
-        let folder = scratch("own");
-        claim_folder(DEV, &folder).unwrap();
-        assert_eq!(
-            fs::read_to_string(folder.join(OWNER_MARKER_FILE)).unwrap(),
-            format!("{DEV}\n")
-        );
-        assert_eq!(check_folder(DEV, &folder, false), Ok(()));
-        fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn a_dev_build_refuses_a_folder_a_production_install_marked() {
-        let folder = scratch("prod-marked");
-        claim_folder(PROD, &folder).unwrap();
-        assert_eq!(
-            check_folder(DEV, &folder, false),
-            Err(OwnerRefusal::ProductionFolder)
-        );
-        // Not even its own default folder may be a production folder.
-        assert_eq!(
-            check_folder(DEV, &folder, true),
-            Err(OwnerRefusal::ProductionFolder)
-        );
-        fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn a_production_build_refuses_a_folder_a_dev_build_marked() {
-        let folder = scratch("dev-marked");
-        claim_folder(DEV, &folder).unwrap();
-        assert_eq!(
-            check_folder(PROD, &folder, false),
-            Err(OwnerRefusal::DevFolder)
-        );
-        fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn an_unmarked_folder_with_sync_state_is_refused_by_dev_unless_it_is_its_default() {
-        let folder = scratch("unmarked-synced");
-        fs::write(folder.join(SYNC_STATE_FILE), "{}").unwrap();
-        assert_eq!(
-            check_folder(DEV, &folder, false),
-            Err(OwnerRefusal::UnmarkedSyncedFolder)
-        );
-        assert_eq!(check_folder(DEV, &folder, true), Ok(()));
-        assert_eq!(check_folder(PROD, &folder, false), Ok(()));
-        fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn a_folder_inside_or_holding_the_other_builds_folder_is_refused() {
-        let outer = scratch("outer");
-        let inner = outer.join("Notes");
-        fs::create_dir_all(inner.join("Deeper")).unwrap();
-        claim_folder(PROD, &inner).unwrap();
-        // Holding it.
-        assert_eq!(
-            check_folder(DEV, &outer, false),
-            Err(OwnerRefusal::ProductionFolder)
-        );
-        // Inside it.
-        assert_eq!(
-            check_folder(DEV, &inner.join("Deeper"), false),
-            Err(OwnerRefusal::ProductionFolder)
-        );
-        // Its own kind is fine either way.
-        assert_eq!(check_folder(PROD, &outer, false), Ok(()));
-        fs::remove_dir_all(outer).unwrap();
-    }
-
-    #[test]
-    fn claiming_never_creates_a_vanished_folder_and_is_idempotent() {
-        let folder = scratch("vanished");
-        fs::remove_dir_all(&folder).unwrap();
-        claim_folder(DEV, &folder).unwrap();
-        assert!(!folder.exists());
-
-        fs::create_dir_all(&folder).unwrap();
-        claim_folder(DEV, &folder).unwrap();
-        let first = fs::metadata(folder.join(OWNER_MARKER_FILE))
-            .unwrap()
-            .modified()
-            .unwrap();
-        claim_folder(DEV, &folder).unwrap();
-        let again = fs::metadata(folder.join(OWNER_MARKER_FILE))
-            .unwrap()
-            .modified()
-            .unwrap();
-        assert_eq!(first, again);
-        fs::remove_dir_all(folder).unwrap();
-    }
-}
+mod tests;

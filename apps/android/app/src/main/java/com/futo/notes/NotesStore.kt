@@ -60,6 +60,14 @@ class NotesStore(
 
     internal var onRootMissing: (() -> Unit)? = null
 
+    /**
+     * Asked off-main before a return to the app reads the folder again: false when
+     * this build may no longer open it (a production mark appeared where a dev
+     * build's folder was, M3). The folder then counts as unavailable until relaunch,
+     * and nothing is read, saved or synced there.
+     */
+    internal var mayStillOpenRoot: (() -> Boolean)? = null
+
     internal fun markRootMissing(): Unit {
         if (rootMissing) return
         rootMissing = true
@@ -278,6 +286,10 @@ class NotesStore(
         val epoch = vaultEpoch
         foregroundRescan = scope.launch {
             val scanned = try {
+                if (withContext(Dispatchers.IO) { mayStillOpenRoot?.invoke() } == false) {
+                    markRootMissing()
+                    return@launch
+                }
                 withCore { core.scan() }
             } catch (e: CancellationException) {
                 throw e

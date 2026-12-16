@@ -50,6 +50,7 @@ function installCommandDefaults(): void {
     if (command === 'notes_dir_override_load') return null;
     if (command === 'notes_dir_override_save') return undefined;
     if (command === 'resolve_default_notes_root') return DEFAULT_ROOT;
+    if (command === 'resolve_notes_root') return DEFAULT_ROOT;
     if (command === 'fs_start_watcher') return undefined;
     throw new Error(`unexpected invoke: ${command}`);
   });
@@ -211,6 +212,7 @@ describe('Tauri adapter public contract', () => {
       if (command === 'app_data_write') return undefined;
       if (command === 'notes_dir_override_load') return null;
       if (command === 'resolve_default_notes_root') return DEFAULT_ROOT;
+      if (command === 'resolve_notes_root') return DEFAULT_ROOT;
       throw new Error(`unexpected invoke: ${command}`);
     });
     const { saveConfig } = await import('../tauri');
@@ -237,11 +239,31 @@ describe('Tauri adapter public contract', () => {
     });
   });
 
+  it('never hands a refused folder to the filesystem adapter: nothing is read, listed or deleted there', async () => {
+    const refusal =
+      "FUTO Notes won't open that folder /home/user/Notes: a production install of FUTO Notes uses it. Choose another folder.";
+    native.invoke.mockImplementation(async (command: string) => {
+      if (command === 'notes_dir_override_load') return '/home/user/Notes';
+      if (command === 'resolve_default_notes_root') return DEFAULT_ROOT;
+      if (command === 'resolve_notes_root') throw refusal;
+      throw new Error(`unexpected invoke: ${command}`);
+    });
+    const { tauriFS } = await import('../tauri');
+
+    await expect(tauriFS.readAppData('.settings.json')).rejects.toBe(refusal);
+    await expect(tauriFS.listAppData('.')).rejects.toBe(refusal);
+    await expect(tauriFS.deleteFile('stale.tmp')).rejects.toBe(refusal);
+    expect(native.readTextFile).not.toHaveBeenCalled();
+    expect(native.readDir).not.toHaveBeenCalled();
+    expect(native.remove).not.toHaveBeenCalled();
+  });
+
   it('caches the active root until changing the override invalidates it', async () => {
     let override: string | null = null;
     native.invoke.mockImplementation(async (command: string, args?: unknown) => {
       if (command === 'notes_dir_override_load') return override;
       if (command === 'resolve_default_notes_root') return DEFAULT_ROOT;
+      if (command === 'resolve_notes_root') return override ?? DEFAULT_ROOT;
       if (command === 'notes_dir_override_save') {
         override = (args as { dir: string | null }).dir;
         return undefined;
@@ -253,7 +275,7 @@ describe('Tauri adapter public contract', () => {
     await tauriFS.readAppData('.one.json');
     await tauriFS.readAppData('.two.json');
     expect(
-      native.invoke.mock.calls.filter(([command]) => command === 'notes_dir_override_load'),
+      native.invoke.mock.calls.filter(([command]) => command === 'resolve_notes_root'),
     ).toHaveLength(1);
 
     await setNotesDir('/custom/notes');

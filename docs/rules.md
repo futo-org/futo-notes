@@ -93,8 +93,10 @@ These are observed failures, not generic advice.
   `resolve_default_notes_root`, because `documentDir()` looks identical in dev and release — resolve
   it in JS and dev silently points at prod. A CHOSEN folder (desktop, Android) is guarded by the
   `.futo-notes-owner` mark each build writes in it: a dev build refuses a production-marked folder,
-  and the reverse (`futo_notes_core::files::folder_owner`, mirrored by Android `FolderOwner`).
-  Never weaken these independent guards or the `FUTO_NOTES_DATA_DIR` test override.
+  or one with a production mark anywhere above or below it, checked on every open
+  (`futo_notes_core::files::folder_owner`, mirrored by Android `FolderOwner`). A production build is
+  never refused by a mark, and no build overwrites the other kind's mark. A dev-identifier build uses
+  `fake-notes` even in release mode (the localdev build). Never weaken these independent guards or the `FUTO_NOTES_DATA_DIR` test override.
 - **M4 — Piecemeal reset.** Stop live sync, reset disk plus every module cache/watermark, and prefer
   a webview/process reload over trusting partial invalidation.
 - **M5 — Background jank.** Typing is sacred: only sanctioned hot-path code runs per keystroke;

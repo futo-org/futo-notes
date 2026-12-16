@@ -103,6 +103,7 @@ pub(crate) fn run() {
             crate::vault_location::notes_dir_override_load,
             crate::vault_location::notes_dir_override_save,
             crate::vault_location::resolve_default_notes_root,
+            crate::vault_location::resolve_notes_root,
             crate::vault_location::vault_status,
             crate::vault_location::vault_display_path,
             crate::desktop_settings::linux_desktop_settings,

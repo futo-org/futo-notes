@@ -143,9 +143,14 @@ compatibility requirements and must not be reintroduced.
 ## Safety boundaries
 
 - `vault_location.rs` alone selects the active root. Debug defaults to
-  `~/Documents/fake-notes`; release defaults to `~/Documents/futo-notes`.
+  `~/Documents/fake-notes`; release defaults to `~/Documents/futo-notes`, except a
+  build carrying a dev identifier (the release-mode localdev build is
+  `com.futo.notes.dev`), which defaults to `fake-notes`.
   The frontend delegates default selection through `resolve_default_notes_root`
-  in `src/lib/platform/tauri/notesRoot.ts`; it never reconstructs either path.
+  in `src/lib/platform/tauri/notesRoot.ts`; it never reconstructs either path. The
+  root its filesystem adapter uses comes from `resolve_notes_root`, which refuses a
+  folder the dev/prod owner rule forbids (vault-location.md), so a refused folder is
+  never read or cleaned from JS.
 - The default root is created on first use; a **custom** root is not. A custom
   root that has gone missing fails every command with the vault-unavailable
   error (`vault_location::VAULT_UNAVAILABLE`; the shell shows the unusable-vault

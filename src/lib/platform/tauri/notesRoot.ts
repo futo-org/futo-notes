@@ -62,7 +62,10 @@ export async function ensureDirectory(path: string): Promise<void> {
 
 // Creates nothing: Rust `vault_location` is the only owner of that rule — it
 // creates the default root at startup, and a root that cannot be created is
-// reported through `vaultStatus`, not thrown from here (crash 1739).
-export async function resolveNotesRoot(): Promise<string> {
-  return (await loadNotesDirOverride()) ?? resolveDefaultNotesRoot();
+// reported through `vaultStatus`, not thrown from here (crash 1739). It does
+// refuse a folder the owner rule (M3) forbids this build, by rejecting: this
+// root feeds the JS filesystem adapter, which reads the folder and deletes
+// stale files in it, so a refused folder must never be handed out.
+export function resolveNotesRoot(): Promise<string> {
+  return invoke<string>('resolve_notes_root');
 }

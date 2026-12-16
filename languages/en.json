@@ -1180,8 +1180,8 @@
           "androidFolder": "This folder belongs to Android. Choose another folder.",
           "notWritable": "FUTO Notes can't save files in this folder.",
           "productionNotes": "Development builds can't use the production notes folder.",
-          "developmentNotes": "This is a development build's notes folder. Choose another folder.",
-          "syncedUnmarked": "This folder already syncs notes and may be the production app's. Development builds can't use it."
+          "syncedUnmarked": "This folder already syncs notes and may be the production app's. Development builds can't use it.",
+          "unverifiable": "This folder holds too many folders, or a link in place of its owner mark, so a development build can't tell it from the production app's. Choose another folder."
         }
       },
       "missingFolder": {
@@ -1234,6 +1234,7 @@
         "folderUnavailable": "That notes folder can't be used. Check that nothing else is using that path.",
         "folderNested": "You can't use a folder inside or around your current notes folder.",
         "folderOtherBuild": "That folder is used by another build of FUTO Notes: production and development builds keep their notes apart.",
+        "folderOtherBuildSyncOff": "Sync is off for the default folder, so nothing in it reaches that folder's server. Reconnect in Settings if you want it.",
         "migrationFailed": "The notes folder could not be moved. The original notes are unchanged.",
         "activationFailed": "The storage move could not be activated. The original notes remain active.",
         "recoveryFailed": "The previous storage move could not be recovered. Both note folders were retained.",

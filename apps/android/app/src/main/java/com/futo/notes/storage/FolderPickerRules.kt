@@ -17,11 +17,11 @@ enum class FolderRefusal {
     /** A debug build next to the production notes folder (M3). */
     PRODUCTION_NOTES,
 
-    /** A production build on a folder a development build marked ([FolderOwner]). */
-    DEVELOPMENT_NOTES,
-
     /** A development build on an unmarked folder that already syncs: maybe the production app's. */
     SYNCED_UNMARKED,
+
+    /** A development build on a folder it cannot prove is free of production notes: too many subfolders, or an owner mark that is a link. */
+    UNVERIFIABLE_FOLDER,
 
     NOT_WRITABLE,
 }
@@ -43,8 +43,9 @@ fun folderRefusal(
     isAndroidFolder(segments) -> FolderRefusal.ANDROID_FOLDER
     isOtherAppsFolder(segments) -> FolderRefusal.OTHER_APPS
     touchesProductionNotes || owner == FolderOwnerRefusal.PRODUCTION_FOLDER -> FolderRefusal.PRODUCTION_NOTES
-    owner == FolderOwnerRefusal.DEV_FOLDER -> FolderRefusal.DEVELOPMENT_NOTES
     owner == FolderOwnerRefusal.UNMARKED_SYNCED_FOLDER -> FolderRefusal.SYNCED_UNMARKED
+    owner == FolderOwnerRefusal.TREE_TOO_LARGE || owner == FolderOwnerRefusal.UNSAFE_MARKER ->
+        FolderRefusal.UNVERIFIABLE_FOLDER
     !isWritable -> FolderRefusal.NOT_WRITABLE
     else -> null
 }

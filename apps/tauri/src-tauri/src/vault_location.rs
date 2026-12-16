@@ -85,11 +85,21 @@ pub(crate) fn default_root(app: &AppHandle) -> Result<PathBuf, String> {
         .or_else(|_| app.path().app_data_dir())
         .map_err(|error| error.to_string())?;
 
-    #[cfg(debug_assertions)]
-    return Ok(documents.join("fake-notes"));
+    Ok(documents.join(default_folder_name(
+        cfg!(debug_assertions),
+        &app.config().identifier,
+    )))
+}
 
-    #[cfg(not(debug_assertions))]
-    Ok(documents.join("futo-notes"))
+/// A debug build, or any build carrying a dev identifier (a release-mode
+/// `localdev` build is `com.futo.notes.dev`), keeps its notes in `fake-notes`:
+/// the production folder is never a dev build's default.
+fn default_folder_name(debug_build: bool, identifier: &str) -> &'static str {
+    if debug_build || futo_notes_core::files::folder_owner::is_dev_identifier(identifier) {
+        "fake-notes"
+    } else {
+        "futo-notes"
+    }
 }
 
 /// The stable opening of the message every command returns once the active
@@ -237,6 +247,23 @@ pub async fn notes_dir_override_save(app: AppHandle, dir: Option<String>) -> Res
 #[tauri::command]
 pub async fn resolve_default_notes_root(app: AppHandle) -> Result<String, String> {
     blocking(move || Ok(default_root(&app)?.to_string_lossy().into_owned())).await
+}
+
+/// The root for the frontend's own filesystem calls (app data, images, stale-file
+/// cleanup): refused, by the owner rule, for a folder this build must not open, so
+/// the JS adapter never reads or cleans it. Creates nothing; `vault_status` reports
+/// an unavailable vault.
+#[tauri::command]
+pub async fn resolve_notes_root(app: AppHandle) -> Result<String, String> {
+    blocking(move || {
+        let root = match load_override(&app) {
+            Some(custom) => custom,
+            None => default_root(&app)?,
+        };
+        ensure_folder_is_ours(&app, &root)?;
+        Ok(root.to_string_lossy().into_owned())
+    })
+    .await
 }
 
 #[tauri::command]

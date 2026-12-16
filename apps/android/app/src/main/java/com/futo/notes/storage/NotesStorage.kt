@@ -142,9 +142,10 @@ object NotesStorage {
         isDevBuild && touchesFolder(folder, defaultDeviceRoot(isDevBuild = false))
 
     /**
-     * Whether another kind of build owns [folder] (see [FolderOwner]). The dev
-     * build's own default folder never carried a mark, so it alone is exempt from
-     * the unmarked-but-synced rule. Disk reads: never on the main thread.
+     * Whether a dev build must not open [folder] (see [FolderOwner]); a production
+     * build is never refused. The dev build's own default folder never carried a
+     * mark, so it alone is exempt from the unmarked-but-synced rule. Disk reads:
+     * never on the main thread.
      */
     fun folderOwnerRefusal(folder: File): FolderOwnerRefusal? =
         FolderOwner.refusal(
@@ -153,8 +154,12 @@ object NotesStorage {
             isOwnDefault = canonicalSpelling(folder) == canonicalSpelling(defaultDeviceRoot(isDevBuild)),
         )
 
-    /** Marks Device storage's open [folder] as this build's. */
-    fun claimFolder(folder: File): Boolean = FolderOwner.claim(BuildConfig.APPLICATION_ID, folder)
+    /**
+     * Marks Device storage's open [folder] as this build's, never over a mark naming the
+     * other kind of build or through a link. Null when the build may go on, else why not
+     * (a dev build only). Disk writes: never on the main thread.
+     */
+    fun claimFolder(folder: File): FolderOwnerRefusal? = FolderOwner.claim(BuildConfig.APPLICATION_ID, folder)
 
     /** Device storage's folder: the chosen one, else the default. */
     fun deviceRoot(prefs: SharedPreferences, isDevBuild: Boolean): File =

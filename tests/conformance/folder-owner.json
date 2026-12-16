@@ -1,18 +1,18 @@
 {
-  "_comment": "Which builds may open a notes folder, by the owner mark (.futo-notes-owner) it holds. Consumers: crates/futo-notes-core/src/files/folder_owner.rs (decide) and apps/android/.../storage/NotesStorage.kt (folderOwnerRefusal), tested in FolderOwnerTest.kt. A dev identifier ends in .dev. `marker` is the file's text, null when absent.",
+  "_comment": "Which builds may open a notes folder, by the owner mark (.futo-notes-owner) it holds. Only a dev build (identifier ends in .dev) is ever refused; a production build accepts every folder. Consumers: crates/futo-notes-core/src/files/folder_owner.rs (decide) and apps/android/.../storage/FolderOwner.kt (decide), tested in FolderOwnerTest.kt. `marker` is the file's text, null when absent.",
   "cases": [
     { "name": "dev build opens a folder it marked", "ownIdentifier": "com.futo.notes.dev", "marker": "com.futo.notes.dev\n", "hasSyncState": true, "isOwnDefault": false, "expected": "accept" },
     { "name": "dev build opens a folder the perf dev build marked", "ownIdentifier": "com.futo.notes.dev", "marker": "com.futo.notes.perf.dev\n", "hasSyncState": false, "isOwnDefault": false, "expected": "accept" },
     { "name": "production build opens a folder it marked", "ownIdentifier": "com.futo.notes", "marker": "com.futo.notes\n", "hasSyncState": true, "isOwnDefault": false, "expected": "accept" },
     { "name": "dev build refuses a production mark", "ownIdentifier": "com.futo.notes.dev", "marker": "com.futo.notes\n", "hasSyncState": false, "isOwnDefault": false, "expected": "production-folder" },
     { "name": "dev build refuses a production mark even in its default folder", "ownIdentifier": "com.futo.notes.dev", "marker": "com.futo.notes", "hasSyncState": true, "isOwnDefault": true, "expected": "production-folder" },
-    { "name": "production build refuses a dev mark", "ownIdentifier": "com.futo.notes", "marker": "com.futo.notes.dev\n", "hasSyncState": false, "isOwnDefault": false, "expected": "dev-folder" },
-    { "name": "production build refuses a perf dev mark", "ownIdentifier": "com.futo.notes", "marker": "com.futo.notes.perf.dev\n", "hasSyncState": false, "isOwnDefault": false, "expected": "dev-folder" },
     { "name": "mark text is trimmed and its first line is the identifier", "ownIdentifier": "com.futo.notes.dev", "marker": "\n  com.futo.notes  \nignored\n", "hasSyncState": false, "isOwnDefault": false, "expected": "production-folder" },
     { "name": "dev build refuses an unmarked folder with sync state", "ownIdentifier": "com.futo.notes.dev", "marker": null, "hasSyncState": true, "isOwnDefault": false, "expected": "unmarked-synced-folder" },
     { "name": "dev build opens its own unmarked default folder with sync state", "ownIdentifier": "com.futo.notes.dev", "marker": null, "hasSyncState": true, "isOwnDefault": true, "expected": "accept" },
     { "name": "dev build opens an unmarked folder without sync state", "ownIdentifier": "com.futo.notes.dev", "marker": null, "hasSyncState": false, "isOwnDefault": false, "expected": "accept" },
     { "name": "an empty mark counts as no mark", "ownIdentifier": "com.futo.notes.dev", "marker": "  \n", "hasSyncState": true, "isOwnDefault": false, "expected": "unmarked-synced-folder" },
-    { "name": "production build opens an unmarked folder with sync state", "ownIdentifier": "com.futo.notes", "marker": null, "hasSyncState": true, "isOwnDefault": false, "expected": "accept" }
+    { "name": "production build opens an unmarked folder with sync state", "ownIdentifier": "com.futo.notes", "marker": null, "hasSyncState": true, "isOwnDefault": false, "expected": "accept" },
+    { "name": "production build opens a folder a dev build marked", "ownIdentifier": "com.futo.notes", "marker": "com.futo.notes.dev\n", "hasSyncState": false, "isOwnDefault": false, "expected": "accept" },
+    { "name": "production build opens a folder the perf dev build marked", "ownIdentifier": "com.futo.notes", "marker": "com.futo.notes.perf.dev\n", "hasSyncState": true, "isOwnDefault": false, "expected": "accept" }
   ]
 }

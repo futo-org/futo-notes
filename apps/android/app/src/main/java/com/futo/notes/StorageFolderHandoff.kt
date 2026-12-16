@@ -57,13 +57,13 @@ internal class StorageFolderHandoff(
             if (source?.inspectVaultDestination(choice.root.absolutePath)?.state == VaultDestinationState.NESTED) {
                 return StorageAdoptionFailure.DESTINATION_NESTED
             }
-            if (!choice.prepareFolder(context.noBackupFilesDir, mayCreate)) {
-                return StorageAdoptionFailure.DESTINATION_UNAVAILABLE
-            }
-            // Whatever reached here (a stale preference, a test hook), a folder the other
-            // kind of build owns is never opened (M3). Its mark is read once it exists.
+            // Whatever reached here (a stale preference, a test hook), a folder a dev build must
+            // not open is never opened (M3), and nothing is created or probed in it first.
             if (choice.mode == StorageMode.DEVICE && NotesStorage.folderOwnerRefusal(choice.root) != null) {
                 return StorageAdoptionFailure.DESTINATION_OTHER_BUILD
+            }
+            if (!choice.prepareFolder(context.noBackupFilesDir, mayCreate)) {
+                return StorageAdoptionFailure.DESTINATION_UNAVAILABLE
             }
             null
         }

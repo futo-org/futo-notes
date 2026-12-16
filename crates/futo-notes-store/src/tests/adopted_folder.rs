@@ -32,6 +32,34 @@ fn an_adopted_store_never_renames_text_files() {
     assert!(!root.0.join(".txt-migration-done").exists());
 }
 
+/// One note an adopted folder's reset cannot remove stops none of the others:
+/// the removable notes and the sync checkpoints still go, and the error says what
+/// stayed.
+#[test]
+fn an_adopted_reset_continues_past_an_entry_it_cannot_remove() {
+    use futo_notes_core::files::vault_fs::{allow_writes_in, refuse_writes_in};
+    let root = TestRoot::new();
+    let store = LocalNoteStore::adopted(root.0.clone());
+    store.write("a", "body", None).unwrap();
+    store.write("Locked/stuck", "body", None).unwrap();
+    store.write("z", "body", None).unwrap();
+    fs::write(root.0.join(".e2ee-state.json"), "checkpoint").unwrap();
+    let locked = root.0.join("Locked");
+    refuse_writes_in(&locked);
+
+    let result = store.reset();
+
+    allow_writes_in(&locked);
+    let Err(ResetError::Incomplete { notes_left, .. }) = result else {
+        panic!("expected an incomplete reset, got {result:?}");
+    };
+    assert_eq!(notes_left, Some(1));
+    assert!(!root.0.join("a.md").exists());
+    assert!(!root.0.join("z.md").exists());
+    assert!(!root.0.join(".e2ee-state.json").exists());
+    assert!(root.0.join("Locked/stuck.md").exists());
+}
+
 #[test]
 fn reset_of_an_adopted_folder_removes_only_notes_and_app_files() {
     let root = TestRoot::new();

@@ -34,6 +34,7 @@ vi.mock('@tauri-apps/api/core', () => ({
       options?: { headers: Record<string, string> },
     ) => {
       if (cmd === 'resolve_default_notes_root') return ROOT;
+      if (cmd === 'resolve_notes_root') return ROOT;
       if (cmd === 'notes_dir_override_load') return null;
       if (cmd === 'fs_image_path') return rustFileFor((body as { image: VaultImage }).image);
       if (cmd === 'fs_read_image') {

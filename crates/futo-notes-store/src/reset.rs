@@ -116,8 +116,16 @@ fn every_folder_readable(folder: &Path) -> bool {
 }
 
 fn remove_owned_entries(root: &Path, notes: impl Iterator<Item = PathBuf>) -> Result<(), String> {
+    // One entry that will not go (a read-only note, a locked file) must not leave
+    // the removable ones, or the sync checkpoints, behind: remove everything that
+    // can be removed, then say what could not.
+    let mut failures = Vec::new();
     let mut removed = notes.collect::<Vec<_>>();
-    removed.extend(files_named(root, |name| {
+    let mut gather = |listed: Result<Vec<PathBuf>, String>| match listed {
+        Ok(paths) => removed.extend(paths),
+        Err(reason) => failures.push(reason),
+    };
+    gather(files_named(root, |name| {
         is_sync_claim_name(name)
             || is_write_temp_name(name)
             || is_parked_backup_name(name)
@@ -128,20 +136,29 @@ fn remove_owned_entries(root: &Path, notes: impl Iterator<Item = PathBuf>) -> Re
                     | SYNC_ANCESTRY_FILE
                     | TXT_MIGRATION_SENTINEL
             )
-    })?);
+    }));
     for folder in vault::folders(root) {
-        removed.extend(files_named(&root.join(folder), |name| {
+        gather(files_named(&root.join(folder), |name| {
             is_write_temp_name(name) || is_parked_backup_name(name)
-        })?);
+        }));
     }
     for path in &removed {
         if let Some(relative) = vault_fs::relative_name(root, path) {
-            vault_fs::remove(root, &relative)?;
+            if let Err(reason) = vault_fs::remove(root, &relative) {
+                failures.push(reason);
+            }
         }
     }
     // Folders the removed notes leave empty stay: folders live until deleted,
     // and in a chosen folder they are the user's too.
-    Ok(())
+    match failures.as_slice() {
+        [] => Ok(()),
+        [only] => Err(only.clone()),
+        [first, ..] => Err(format!(
+            "{first} ({} more could not be removed)",
+            failures.len() - 1
+        )),
+    }
 }
 
 fn files_named(folder: &Path, matches: impl Fn(&str) -> bool) -> Result<Vec<PathBuf>, String> {

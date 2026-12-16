@@ -130,7 +130,7 @@ internal fun refusalKey(refusal: FolderRefusal): String = when (refusal) {
     FolderRefusal.ANDROID_FOLDER -> "storage.folderPicker.refusal.androidFolder"
     FolderRefusal.OTHER_APPS -> "storage.folderPicker.otherApps"
     FolderRefusal.PRODUCTION_NOTES -> "storage.folderPicker.refusal.productionNotes"
-    FolderRefusal.DEVELOPMENT_NOTES -> "storage.folderPicker.refusal.developmentNotes"
     FolderRefusal.SYNCED_UNMARKED -> "storage.folderPicker.refusal.syncedUnmarked"
+    FolderRefusal.UNVERIFIABLE_FOLDER -> "storage.folderPicker.refusal.unverifiable"
     FolderRefusal.NOT_WRITABLE -> "storage.folderPicker.refusal.notWritable"
 }

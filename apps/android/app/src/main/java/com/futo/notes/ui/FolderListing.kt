@@ -83,7 +83,11 @@ internal fun readFolder(folder: File, spaces: List<StorageSpace>): FolderListing
     // Which build marked the folder, and the folders around it (M3): read here, off-main.
     val owner = NotesStorage.folderOwnerRefusal(folder)
     // Any name stands in for the folder the user would make: the rules read
-    // only where it sits, and a folder another build owns holds none of ours.
-    val canCreateInside = owner == null && refusalFor(File(folder, "new"), segments + "new", null) == null
+    // only where it sits. The mark is read for that new folder, not for [folder]:
+    // a production folder somewhere below [folder] (Documents holds the production
+    // notes folder) must not stop an unrelated sibling being made beside it.
+    val newFolder = File(folder, "new")
+    val canCreateInside =
+        refusalFor(newFolder, segments + "new", NotesStorage.folderOwnerRefusal(newFolder)) == null
     return FolderListing(folder, entries, refusalFor(folder, segments, owner), canCreateInside)
 }

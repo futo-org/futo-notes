@@ -1180,8 +1180,8 @@
           "androidFolder": "Esta carpeta pertenece a Android. Elige otra carpeta.",
           "notWritable": "FUTO Notas no puede guardar archivos en esta carpeta.",
           "productionNotes": "Las versiones de desarrollo no pueden usar la carpeta de notas de producción.",
-          "developmentNotes": "Esta es la carpeta de notas de una versión de desarrollo. Elige otra carpeta.",
-          "syncedUnmarked": "Esta carpeta ya sincroniza notas y puede ser la de la versión de producción. Las versiones de desarrollo no pueden usarla."
+          "syncedUnmarked": "Esta carpeta ya sincroniza notas y puede ser la de la versión de producción. Las versiones de desarrollo no pueden usarla.",
+          "unverifiable": "Esta carpeta contiene demasiadas carpetas, o un enlace en lugar de su marca de propietario, por lo que una versión de desarrollo no puede distinguirla de la de la versión de producción. Elige otra carpeta."
         }
       },
       "missingFolder": {
@@ -1234,6 +1234,7 @@
         "folderUnavailable": "No se puede usar esa carpeta de notas. Comprueba que nada más esté usando esa ruta.",
         "folderNested": "No puedes usar una carpeta que esté dentro de tu carpeta de notas actual o que la contenga.",
         "folderOtherBuild": "Esa carpeta la usa otra versión de FUTO Notas: las versiones de producción y de desarrollo guardan sus notas por separado.",
+        "folderOtherBuildSyncOff": "La sincronización está desactivada para la carpeta predeterminada, así que nada de lo que contiene llega al servidor de esa carpeta. Vuelve a conectar en Configuración si la quieres.",
         "migrationFailed": "No se pudo mover la carpeta de notas. Las notas originales no se modificaron.",
         "activationFailed": "No se pudo activar el traslado del almacenamiento. Las notas originales siguen activas.",
         "recoveryFailed": "No se pudo recuperar el traslado anterior del almacenamiento. Se conservaron ambas carpetas de notas.",

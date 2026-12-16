@@ -5,7 +5,9 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use futo_notes_core::files::{app_files::TXT_MIGRATION_SENTINEL, write_atomic_text};
+use futo_notes_core::files::{
+    app_files::TXT_MIGRATION_SENTINEL, folder_owner::OWNER_MARKER_FILE, write_atomic_text,
+};
 use sha2::{Digest, Sha256};
 
 use super::{io_error, ManifestEntry};
@@ -61,7 +63,14 @@ impl VaultCopyPlan {
         self.entries.is_empty()
     }
 
+    /// Whether `actual` is exactly the planned copy. The owner mark
+    /// (`folder_owner`) is the one thing a destination may carry that the plan
+    /// does not: a development build marks the copy as its own as soon as it is
+    /// verified, before the source goes (a build that did not could not reopen its
+    /// only copy), and the mark is not the user's notes.
     pub(super) fn matches(&self, actual: &BTreeMap<PathBuf, ManifestEntry>) -> bool {
+        let mark = Path::new(OWNER_MARKER_FILE);
+        let planned_mark = self.entries.contains_key(mark);
         self.entries
             .iter()
             .map(|(relative, planned)| {
@@ -72,7 +81,9 @@ impl VaultCopyPlan {
                 };
                 (relative, entry)
             })
-            .eq(actual)
+            .eq(actual
+                .iter()
+                .filter(|(relative, _)| planned_mark || relative.as_path() != mark))
     }
 
     pub(super) fn write_to(&self, source: &Path, staging: &Path) -> Result<(), String> {

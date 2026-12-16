@@ -1180,8 +1180,8 @@
           "androidFolder": "Ce dossier appartient à Android. Choisissez-en un autre.",
           "notWritable": "FUTO Notes ne peut pas enregistrer de fichiers dans ce dossier.",
           "productionNotes": "Les versions de développement ne peuvent pas utiliser le dossier de notes de production.",
-          "developmentNotes": "Il s’agit du dossier de notes d’une version de développement. Choisissez un autre dossier.",
-          "syncedUnmarked": "Ce dossier synchronise déjà des notes et pourrait être celui de l’application de production. Les versions de développement ne peuvent pas l’utiliser."
+          "syncedUnmarked": "Ce dossier synchronise déjà des notes et pourrait être celui de l’application de production. Les versions de développement ne peuvent pas l’utiliser.",
+          "unverifiable": "Ce dossier contient trop de dossiers, ou un lien à la place de sa marque de propriétaire, si bien qu’une version de développement ne peut pas le distinguer de celui de l’application de production. Choisissez un autre dossier."
         }
       },
       "missingFolder": {
@@ -1234,6 +1234,7 @@
         "folderUnavailable": "Ce dossier de notes ne peut pas être utilisé. Vérifiez que rien d’autre n’utilise ce chemin.",
         "folderNested": "Vous ne pouvez pas utiliser un dossier situé dans votre dossier de notes actuel ou qui le contient.",
         "folderOtherBuild": "Ce dossier est utilisé par une autre version de FUTO Notes : les versions de production et de développement gardent leurs notes séparées.",
+        "folderOtherBuildSyncOff": "La synchronisation est désactivée pour le dossier par défaut : rien de ce qu’il contient n’atteint le serveur de cet autre dossier. Reconnectez-vous dans Paramètres si vous le souhaitez.",
         "migrationFailed": "Le dossier des notes n’a pas pu être déplacé. Les notes d’origine restent inchangées.",
         "activationFailed": "Le changement de stockage n’a pas pu être activé. Les notes d’origine restent actives.",
         "recoveryFailed": "Le déplacement précédent du stockage n’a pas pu être récupéré. Les deux dossiers de notes ont été conservés.",

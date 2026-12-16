@@ -1,7 +1,9 @@
 package com.futo.notes
 
 import androidx.lifecycle.lifecycleScope
+import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.RunningStorageSwitch
+import com.futo.notes.storage.StorageMode
 import com.futo.notes.ui.showToast
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -30,15 +32,25 @@ internal fun MainActivity.requestMissingFolderRetry(
     val app = applicationContext
     storageSwitchMessage.value = "storage.android.openingNotes"
     storageSwitching.value = true
+    val deviceStorage = currentMode() == StorageMode.DEVICE
     RunningStorageSwitch.job = (manager?.scope ?: lifecycleScope).launch {
         var restarting = false
+        var refusedByOwner = false
         try {
             manager?.halting?.join()
             current?.beginStorageMigrationWhenIdle()
             when (retryMissingNotesFolder(
                 prepareFolder = {
                     withContext(Dispatchers.IO) {
-                        CrashReportQueue.prepareVaultWithCrashQueue(app.noBackupFilesDir, root, mayCreate)
+                        // The folder that went missing can come back as another build's (a
+                        // production mark at the same path): checked on every try, before anything
+                        // is written there (M3).
+                        if (deviceStorage && NotesStorage.folderOwnerRefusal(root) != null) {
+                            refusedByOwner = true
+                            false
+                        } else {
+                            CrashReportQueue.prepareVaultWithCrashQueue(app.noBackupFilesDir, root, mayCreate)
+                        }
                     }
                 },
                 saveEdits = {
@@ -46,7 +58,9 @@ internal fun MainActivity.requestMissingFolderRetry(
                 },
             )) {
                 MissingFolderRetryOutcome.Stay -> {
-                    if (mayCreate && current != null) {
+                    if (refusedByOwner) {
+                        showToast(app, localization.localizedText("storage.android.folderOtherBuild"), long = true)
+                    } else if (mayCreate && current != null) {
                         showToast(app, localization.localizedText("storage.android.folderUnavailable"), long = true)
                     }
                     return@launch

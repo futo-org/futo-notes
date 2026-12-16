@@ -1180,8 +1180,8 @@
           "androidFolder": "Dieser Ordner gehört zu Android. Wähle einen anderen Ordner.",
           "notWritable": "FUTO Notes kann in diesem Ordner keine Dateien speichern.",
           "productionNotes": "Entwicklungs-Builds können den Notizordner der Produktionsversion nicht verwenden.",
-          "developmentNotes": "Das ist der Notizordner eines Entwicklungs-Builds. Wähle einen anderen Ordner.",
-          "syncedUnmarked": "In diesem Ordner werden bereits Notizen synchronisiert, und er gehört möglicherweise zur Produktionsversion. Entwicklungs-Builds können ihn nicht verwenden."
+          "syncedUnmarked": "In diesem Ordner werden bereits Notizen synchronisiert, und er gehört möglicherweise zur Produktionsversion. Entwicklungs-Builds können ihn nicht verwenden.",
+          "unverifiable": "In diesem Ordner liegen zu viele Ordner, oder anstelle seiner Eigentümermarkierung liegt ein Link. Ein Entwicklungs-Build kann ihn deshalb nicht von dem der Produktionsversion unterscheiden. Wähle einen anderen Ordner."
         }
       },
       "missingFolder": {
@@ -1234,6 +1234,7 @@
         "folderUnavailable": "Dieser Notizordner kann nicht verwendet werden. Stelle sicher, dass nichts anderes diesen Pfad verwendet.",
         "folderNested": "Du kannst keinen Ordner verwenden, der in deinem aktuellen Notizordner liegt oder ihn enthält.",
         "folderOtherBuild": "Dieser Ordner wird von einem anderen Build von FUTO Notes verwendet: Produktions- und Entwicklungs-Builds halten ihre Notizen getrennt.",
+        "folderOtherBuildSyncOff": "Die Synchronisierung ist für den Standardordner deaktiviert, daher gelangt nichts daraus auf den Server dieses Ordners. Verbinde dich in den Einstellungen erneut, wenn du sie willst.",
         "migrationFailed": "Der Notizordner konnte nicht verschoben werden. Die ursprünglichen Notizen sind unverändert.",
         "activationFailed": "Der Speicherwechsel konnte nicht aktiviert werden. Die ursprünglichen Notizen bleiben aktiv.",
         "recoveryFailed": "Der vorherige Speicherwechsel konnte nicht wiederhergestellt werden. Beide Notizordner wurden beibehalten.",
