@@ -14,7 +14,7 @@ extension TextFirstEditorController {
         ) { [weak self] item in self?.toolbar(item) }
         textView.inputAccessoryView = accessory
         // Tracking starts when the guide is first asked for: ask now, so the Table button
-        // finds a floating keyboard measured (`keyboardFloats`).
+        // finds a floating keyboard measured (`floatingKeyboard(in:)`).
         textView.keyboardLayoutGuide.followsUndockedKeyboard = true
         toolbarInstalled = true
         syncToolbar()
@@ -165,14 +165,13 @@ extension TextFirstEditorController {
     /// going away, the note deleted elsewhere).
     func closeTablePopover() {
         guard let popover = tablePopover, !popover.isBeingDismissed else { return }
-        popover.closedByEditor = true
         popover.picker.leave()
         popover.dismiss(animated: true)
     }
 
-    /// The Table button swaps the keyboard for a size picker (a popover on iPad); tapping it
-    /// again, Cancel, or the keyboard going away puts the keyboard back without a table, as
-    /// does a tap outside the popover.
+    /// The Table button swaps the keyboard for a size picker on iPhone, and opens it in a
+    /// popover on iPad; tapping it again, Cancel, or the keyboard going away closes it without
+    /// a table (the keyboard comes back on iPhone), as does a tap outside the popover.
     func toggleTablePicker() {
         if tablePopover != nil {
             closeTablePopover()
@@ -199,64 +198,70 @@ extension TextFirstEditorController {
     }
 
     /// iPad: never swap the keyboard (crash #1884 threw inside UIKit's swap). The picker opens
-    /// in a popover pointing at the Table button with the keyboard left as it is; a floating
-    /// keyboard would cover it (the keyboard draws above the app), so then the keyboard is put
-    /// away and the picker shows in the middle of the window, and a cancel brings it back.
+    /// in a popover pointing at the Table button with the keyboard left as it is, or against a
+    /// floating keyboard that would cover that (`TablePopoverPlacement`).
     private func presentTablePopover(_ picker: TableSizePickerView) {
         guard let presenter = textView.window?.rootViewController?.topmost,
             let host = presenter.viewIfLoaded
         else { return }
-        let floating = keyboardFloats
-        var rect = CGRect(x: host.bounds.midX, y: host.bounds.maxY, width: 0, height: 0)
-        if floating {
-            rect.origin.y = host.bounds.midY
-        } else if let toolbar = textView.inputAccessoryView, let screen = toolbar.window?.screen {
-            let button =
-                toolbarState.tableButtonFrame
-                ?? CGRect(x: toolbar.bounds.midX, y: 0, width: 0, height: toolbar.bounds.height)
-            // The toolbar is in the keyboard's window, not the app's: through the screen.
-            rect = host.convert(
-                toolbar.convert(button, to: screen.coordinateSpace), from: screen.coordinateSpace)
+        let popover = TableSizePopoverController(picker: picker, owner: self, from: host) {
+            [weak self, weak host] content in
+            guard let self, let host else { return nil }
+            return self.tablePopoverPlacement(content, in: host)
         }
-        let popover = TableSizePopoverController(
-            picker: picker, owner: self, from: host, rect: rect, keyboardPutAway: floating)
         picker.onFinish = { [weak self, weak popover] size, fromWindow in
-            guard let self else { return }
             if !fromWindow, let popover, popover.presentingViewController != nil {
                 popover.dismiss(animated: true)
             }
-            let refocus = popover.map { $0.keyboardPutAway && !$0.closedByEditor } ?? false
-            if size == nil, refocus, !self.closed { self.textView.becomeFirstResponder() }
-            self.insertTable(size, refocus: refocus)
+            self?.insertTable(size)
         }
-        if floating { textView.resignFirstResponder() }
         presenter.present(popover, animated: true)
     }
 
-    /// The keyboard floats (iPad): the keyboard layout guide, following an undocked keyboard,
-    /// is narrower than the window (measured on iPadOS 27.2: 334 of 1032 points floating, the
-    /// full width docked, in portrait and landscape). An unmeasured guide is empty: docked.
-    private var keyboardFloats: Bool {
-        guard let window = textView.window else { return false }
+    /// Where the picker's popover of `content` size goes in `host`.
+    private func tablePopoverPlacement(_ content: CGSize, in host: UIView)
+        -> TablePopoverPlacement
+    {
+        var button = CGRect(x: host.bounds.midX, y: host.bounds.maxY, width: 0, height: 0)
+        var area = host.bounds.inset(by: host.safeAreaInsets)
+        if let toolbar = textView.inputAccessoryView, let screen = toolbar.window?.screen {
+            // The toolbar is in the keyboard's window, not the app's: through the screen.
+            func inHost(_ rect: CGRect) -> CGRect {
+                host.convert(
+                    toolbar.convert(rect, to: screen.coordinateSpace), from: screen.coordinateSpace)
+            }
+            let bar = toolbar.bounds
+            button = inHost(
+                toolbarState.tableButtonFrame
+                    ?? CGRect(x: bar.midX, y: 0, width: 0, height: bar.height))
+            area.size.height = max(0, min(area.maxY, inHost(bar).minY) - area.minY)
+        }
+        return .place(
+            content: content, button: button, keyboard: floatingKeyboard(in: host), area: area)
+    }
+
+    /// A floating keyboard's frame in `view` (iPad), else nil. The keyboard layout guide,
+    /// following an undocked keyboard, then is narrower than the window or stops short of its
+    /// bottom; docked, it spans the window's width at its bottom (measured on iPadOS 27.2: 334
+    /// of 1032 points floating). An unmeasured guide is empty: docked.
+    private func floatingKeyboard(in view: UIView) -> CGRect? {
+        guard let window = textView.window else { return nil }
         let frame = textView.convert(textView.keyboardLayoutGuide.layoutFrame, to: window)
-        return frame.width > 0 && frame.height > 0 && frame.width < window.bounds.width - 1
+        let bounds = window.bounds
+        guard frame.width > 0, frame.height > 0,
+            frame.width < bounds.width - 1 || frame.maxY < bounds.maxY - 1
+        else { return nil }
+        return view.convert(frame, from: window)
     }
 
     /// Add: the engine leaves the caret in the header's first cell; open its field there, as a
     /// tap on that cell would.
-    /// `refocus`: the keyboard was put away for the picker, so an Add the engine refuses (or
-    /// cannot run) gives it back to the note rather than leaving nothing focused.
-    private func insertTable(_ size: TableSizePickerView.Size?, refocus: Bool = false) {
-        guard let size else { return }
-        guard !closed, !engineBusy else {
-            if refocus, !closed { textView.becomeFirstResponder() }
-            return
-        }
+    private func insertTable(_ size: TableSizePickerView.Size?) {
+        guard let size, !closed, !engineBusy else { return }
         block(.table(rows: UInt16(size.rows), columns: UInt16(size.columns))) { [weak self] in
             guard let self, !self.closed else { return }
             self.openCellEditorAtSelection()
             self.cellEditor?.scrollCellIntoView()
-            if refocus, self.cellEditor == nil { self.textView.becomeFirstResponder() }
         }
     }
 }

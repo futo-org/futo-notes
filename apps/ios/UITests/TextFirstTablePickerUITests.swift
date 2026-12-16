@@ -53,8 +53,8 @@ final class TextFirstTablePickerUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
     }
 
-    /// Tap Table, then close the picker with Table again and with Cancel (the system keyboard
-    /// comes back each time), then Add a table.
+    /// Tap Table, then close the picker with Table again and with Cancel (on iPhone the system
+    /// keyboard comes back each time; on iPad it never went), then Add a table.
     @MainActor
     private func cycle(_ app: XCUIApplication, _ file: URL, _ name: String) {
         let table = app.buttons["Table"]
@@ -113,45 +113,57 @@ final class TextFirstTablePickerUITests: XCTestCase {
         cycle(app, file, "landscape")
     }
 
-    /// iPad only, with the on-screen keyboard floating: it would cover the popover, so the
-    /// keyboard goes away while the picker is open, and Cancel or a tap outside brings it back.
+    /// iPad only, with the on-screen keyboard floating where it would cover the Table button's
+    /// popover (it draws above the app; a floating keyboard starts in the middle, low down):
+    /// the popover sits just above it and the keyboard stays up. Cancel and a tap outside
+    /// leave typing going to the note.
     @MainActor
-    func testAFloatingKeyboardGoesAwayForThePicker() throws {
+    func testThePickerStaysClearOfAFloatingKeyboard() throws {
         try XCTSkipUnless(isPad, "iPad keyboards float")
         let (app, editor, file) = try open(floating: true)
         let keyboard = app.keyboards.firstMatch
-        try XCTSkipUnless(keyboard.exists, "no software keyboard on screen")
-        XCTAssertTrue(floats(app), "the keyboard floats")
-        shot(app, "floating-keyboard")
         let table = app.buttons["Table"]
         let add = app.buttons["table-picker-add"]
-
+        try XCTSkipUnless(keyboard.exists, "no software keyboard on screen")
+        XCTAssertTrue(floats(app), "the keyboard floats")
+        XCTAssertGreaterThan(keyboard.frame.maxY, table.frame.minY - 346, "under the popover")
+        XCTAssertLessThan(
+            abs(keyboard.frame.midX - table.frame.midX), 200 + keyboard.frame.width / 2)
+        shot(app, "floating-keyboard")
         table.tap()
-        XCTAssertTrue(add.waitForExistence(timeout: 10), "the picker opened")
-        XCTAssertTrue(app.popovers.firstMatch.exists)
-        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 10), "the keyboard went away")
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        let popover = app.popovers.firstMatch
+        XCTAssertTrue(keyboard.exists, "the keyboard stays up")
+        // XCUITest's keyboard is its keys alone: the suggestion bar above them, about 100
+        // points (iPadOS 27.2), is not in it.
+        let keys = keyboard.frame
+        let k = keys.inset(by: UIEdgeInsets(top: -100, left: 0, bottom: 0, right: 0))
+        let p = popover.frame
+        XCTAssertFalse(p.intersects(k), "the keyboard covers the picker: \(p), \(k)")
+        // Against the keyboard: above it (from a fresh simulator's spot), or beside it; not
+        // on the Table button, which it would end just above.
+        let near = { (gap: CGFloat) in gap > -1 && gap < 40 }
+        XCTAssertTrue(
+            near(k.minY - p.maxY) || near(k.minX - p.maxX) || near(p.minX - k.maxX),
+            "against the keyboard: \(p), \(k)")
+        XCTAssertLessThan(p.maxY, table.frame.minY - 10, "off the Table button")
         shot(app, "floating-picker")
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(add.waitForNonExistence(timeout: 10), "Cancel closes the picker")
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "the keyboard came back")
-        XCTAssertTrue(floats(app), "still floating")
-        editor.typeText("X")
-        XCTAssertTrue(saved(file) { $0.contains("X") }, "typing goes on in the note")
-
+        XCTAssertTrue(add.waitForNonExistence(timeout: 10))
+        app.typeText("Q")
+        XCTAssertTrue(saved(file) { $0.contains("Q") }, "typing after Cancel goes to the note")
         table.tap()
         XCTAssertTrue(add.waitForExistence(timeout: 10))
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)).tap()
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
         XCTAssertTrue(add.waitForNonExistence(timeout: 10), "a tap outside closes it")
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "the keyboard came back")
-
-        table.tap()
-        XCTAssertTrue(add.waitForExistence(timeout: 10))
-        add.tap()
-        XCTAssertTrue(saved(file) { $0.contains("| --- | --- |") }, "the table went in")
-        shot(app, "floating-added")
-        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(keyboard.exists, "the keyboard stays up")
+        app.typeText("Z")
+        XCTAssertTrue(saved(file) { $0.contains("Z") }, "typing after a tap outside")
+        cycle(app, file, "floating")
     }
 
+    /// A floating keyboard is under half the window's width (334 points). Not the editor's
+    /// bottom-edge rule: XCUITest reports a docked keyboard's frame short of the window's bottom.
     @MainActor
     private func floats(_ app: XCUIApplication) -> Bool {
         let keyboard = app.keyboards.firstMatch

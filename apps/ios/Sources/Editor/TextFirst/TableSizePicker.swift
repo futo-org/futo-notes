@@ -17,7 +17,8 @@ final class TableSizePickerView: UIInputView {
     /// Points per second the grid scrolls with the finger held at its edge (about 4 columns).
     static let edgeSpeed: CGFloat = 220
 
-    /// nil = cancelled. `fromWindow` is true when the keyboard went away under the picker.
+    /// nil = cancelled. `fromWindow` is true when the picker is already leaving (the keyboard
+    /// went away under it, or the editor or a tap outside closed its popover): nothing to close.
     var onFinish: ((Size?, _ fromWindow: Bool) -> Void)?
     /// The picker's height changed (a footer taller than one row): its popover follows.
     var onHeightChange: (() -> Void)?
