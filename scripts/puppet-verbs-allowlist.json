@@ -39,5 +39,6 @@
   "apps/ios/Sources/Editor/TextFirst/TextFirstCompletionList.swift": "a suggestion row is the native editor's AcceptSuggestion (PuppetNativeVerbs.swift); its Close is a real tap, as DismissWikilinkCompletion's 501 says",
   "apps/ios/Sources/Notes/List/DuoPagesParts.swift": "the pages shell's folder column, footer, empty pane and search field run the list's acts: a folder row is OpenFolder, Sync OpenSync, Settings OpenSettings, New folder OpenCreateFolderDialog and New note CreateNote (FolderContentsView), the field SetSearchQuery and ClearSearchQuery; a folder row's context menu is system UI reached by real touch",
   "apps/ios/Sources/Notes/List/DuoPagesView.swift": "the pages shell around the list: a search hit is OpenNote, the footer's buttons are DuoPagesParts' (OpenSync, OpenSettings, OpenCreateFolderDialog), and the title's folder menu is a system Menu reached by real touch",
-  "apps/ios/Sources/Chat/ChatTranscriptRows.swift": "the chat transcript's rows: Retry and Continue are RetryChat (ChatView), and the Reasoning and tool-call disclosure groups are reached by real touch"
+  "apps/ios/Sources/Chat/ChatTranscriptRows.swift": "the chat transcript's rows: Retry and Continue are RetryChat (ChatView), and the Reasoning and tool-call disclosure groups are reached by real touch",
+  "src/app/installReloadKeyGuard.ts": "its one keydown handler only cancels the desktop page's reload keys (F5, Ctrl/Cmd+R, Refresh) so a reload never drops unsaved text; it is a guard, not a user action, so there is no verb to add"
 }
