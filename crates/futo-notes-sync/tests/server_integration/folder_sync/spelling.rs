@@ -9,23 +9,21 @@
 //! with `udisksctl loop-setup` + `mount`, then `chattr +F <dir>`). Where the
 //! temp dir is case-insensitive already (macOS) it needs no variable. Anywhere
 //! else the tests report a skip and the unit tests in `sync/folders/tests`
-//! carry the rule.
+//! carry the rule. The peer that keeps two spellings of one folder at once
+//! needs a case-sensitive disk: the temp dir on Linux, a case-sensitive APFS
+//! image that `hdiutil` attaches for the test on macOS.
 
 use super::*;
 
-/// A directory on a case-insensitive filesystem, if this machine has one.
+/// Whether `parent` folds the case of directory names.
 /// Asked by creating a second spelling, not by looking one up: an iOS
 /// Simulator process looks names up case-sensitively on the Mac's
 /// case-insensitive volume, which still refuses a second spelling.
-#[allow(clippy::print_stderr)] // The skip must be loud: a silent pass proves nothing.
-fn case_insensitive_parent(test: &str) -> Option<PathBuf> {
-    let parent = std::env::var_os("FUTO_TEST_CASEFOLD_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+fn folds_case(parent: &Path) -> bool {
     let probe = parent.join(common::unique("casefold-probe"));
     std::fs::create_dir_all(&probe).expect("create the probe directory");
     let variant = parent.join(probe.file_name().unwrap().to_ascii_uppercase());
-    let insensitive = match std::fs::create_dir(&variant) {
+    let folds = match std::fs::create_dir(&variant) {
         Ok(()) => {
             let _ = std::fs::remove_dir(&variant);
             false
@@ -33,7 +31,16 @@ fn case_insensitive_parent(test: &str) -> Option<PathBuf> {
         Err(error) => error.kind() == std::io::ErrorKind::AlreadyExists,
     };
     let _ = std::fs::remove_dir_all(&probe);
-    if !insensitive {
+    folds
+}
+
+/// A directory on a case-insensitive filesystem, if this machine has one.
+#[allow(clippy::print_stderr)] // The skip must be loud: a silent pass proves nothing.
+fn case_insensitive_parent(test: &str) -> Option<PathBuf> {
+    let parent = std::env::var_os("FUTO_TEST_CASEFOLD_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    if !folds_case(&parent) {
         eprintln!(
             "[skip] {test}: no case-insensitive filesystem; set FUTO_TEST_CASEFOLD_DIR \
              to a directory on one (see this file's header)"
@@ -41,6 +48,62 @@ fn case_insensitive_parent(test: &str) -> Option<PathBuf> {
         return None;
     }
     Some(parent)
+}
+
+/// A directory on a case-SENSITIVE filesystem, for the peer that keeps two
+/// spellings of one folder side by side. The temp dir folds case on macOS, so
+/// there the peer lives on a case-sensitive APFS volume attached for the
+/// test's length. Hold the value until the test ends.
+struct CaseSensitiveParent {
+    path: PathBuf,
+    /// The disk image and its mount point, when this value attached them.
+    attached: Option<(PathBuf, PathBuf)>,
+}
+
+impl Drop for CaseSensitiveParent {
+    fn drop(&mut self) {
+        if let Some((image, mount)) = &self.attached {
+            let _ = std::process::Command::new("hdiutil")
+                .args(["detach", "-force"])
+                .arg(mount)
+                .output();
+            let _ = std::fs::remove_file(image);
+        }
+    }
+}
+
+#[allow(clippy::print_stderr)] // The skip must be loud: a silent pass proves nothing.
+fn case_sensitive_parent(test: &str) -> Option<CaseSensitiveParent> {
+    let temp = std::env::temp_dir();
+    if !folds_case(&temp) {
+        return Some(CaseSensitiveParent {
+            path: temp,
+            attached: None,
+        });
+    }
+    // Needs no root: `hdiutil` attaches a disk image the caller owns.
+    let image = temp.join(format!("{}.dmg", common::unique("futo-it-casesensitive")));
+    let volume = common::unique("futo-it-cs");
+    let made = std::process::Command::new("hdiutil")
+        .args(["create", "-size", "32m", "-fs", "Case-sensitive APFS"])
+        .args(["-volname", &volume, "-attach"])
+        .arg(&image)
+        .output();
+    let mount = PathBuf::from("/Volumes").join(&volume);
+    match made {
+        Ok(out) if out.status.success() && mount.is_dir() => Some(CaseSensitiveParent {
+            path: mount.clone(),
+            attached: Some((image, mount)),
+        }),
+        _ => {
+            let _ = std::fs::remove_file(&image);
+            eprintln!(
+                "[skip] {test}: the temp dir folds case and no case-sensitive volume \
+                 could be attached (hdiutil)"
+            );
+            None
+        }
+    }
 }
 
 /// Every directory name in the vault root that equals `name` ignoring case.
@@ -235,10 +298,15 @@ async fn a_rename_that_arrives_in_two_cycles_is_not_pushed_back_by_a_case_insens
     let Some(parent) = case_insensitive_parent("case-only rename in two cycles") else {
         return;
     };
+    // A keeps `Ios-x` and `ios-x` side by side for a cycle, which only a
+    // case-sensitive disk can do; B is the case-insensitive one.
+    let Some(a_parent) = case_sensitive_parent("case-only rename in two cycles") else {
+        return;
+    };
     let server = server();
     let stem = common::unique("spell-two");
     let (old, new) = (format!("Ios-{stem}"), format!("ios-{stem}"));
-    let mut a = Device::connect(&server).await;
+    let mut a = Device::connect_in(&server, &a_parent.path).await;
     let titles = ["one", "two", "three"];
     for title in titles {
         a.store
