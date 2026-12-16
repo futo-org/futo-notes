@@ -39,6 +39,14 @@ export const APP_DATA_FOLDER_REFUSED_OPENING = 'FUTO Notes keeps its own data in
  *  `FOLDER_OWNER_REFUSED`, kept equal by tests/conformance/constants.json. */
 export const FOLDER_OWNER_REFUSED_OPENING = "FUTO Notes won't open that folder";
 
+/** Sync stopped itself on a folder another kind of build owns (the engine asks
+ *  before every cycle): the vault status says so too, so the unusable-vault banner
+ *  and the edit lock follow, exactly as for a failed note command. Any other
+ *  failure is not the folder's and is left alone. */
+export function reportFolderOwnerRefusal(error: unknown): void {
+  if (isFolderOwnerRefusal(error)) vaultCommandFailed();
+}
+
 /** A picked vault folder was refused because another kind of build owns it. */
 export function isFolderOwnerRefusal(error: unknown): boolean {
   const message = error instanceof Error ? error.message : error;

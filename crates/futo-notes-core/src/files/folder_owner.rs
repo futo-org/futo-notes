@@ -53,6 +53,23 @@ pub enum OwnerRefusal {
     UnsafeMarker,
 }
 
+impl OwnerRefusal {
+    /// Why, as the clause a refusal message ends on ("... : <reason>"), for the
+    /// shells that word the refusal themselves.
+    pub fn reason(self) -> &'static str {
+        match self {
+            Self::ProductionFolder => "a production install of FUTO Notes uses it",
+            Self::UnmarkedSyncedFolder => {
+                "it holds sync state that may belong to a production install"
+            }
+            Self::TreeTooLarge => {
+                "it holds too many folders to check that none belongs to a production install"
+            }
+            Self::UnsafeMarker => "its owner mark is a link, so it cannot be trusted",
+        }
+    }
+}
+
 /// Dev installs are the `.dev` identifiers (`com.futo.notes.dev`,
 /// `com.futo.notes.perf.dev`), the same split the data folders follow.
 pub fn is_dev_identifier(identifier: &str) -> bool {

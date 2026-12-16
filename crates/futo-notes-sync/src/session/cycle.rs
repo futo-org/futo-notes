@@ -10,7 +10,25 @@ use crate::checkpoint::{
 use crate::journal::SyncRunJournal;
 use crate::server::HttpClients;
 use crate::sync::combine;
-use crate::sync::{self, PreWrite, Progress, SaveCheckpoint, SyncErrorKind, SyncSummary};
+use crate::sync::{
+    self, PreWrite, Progress, RootGuard, SaveCheckpoint, SyncErrorKind, SyncSummary,
+};
+
+/// Asks the shell's guard about `root`, off the async threads (it reads the
+/// folder's marks). No guard, no veto.
+pub(super) async fn check_root(
+    guard: Option<&Arc<RootGuard>>,
+    root: &Path,
+) -> Result<(), SyncErrorKind> {
+    let Some(guard) = guard else {
+        return Ok(());
+    };
+    let (guard, root) = (Arc::clone(guard), root.to_owned());
+    tokio::task::spawn_blocking(move || guard(&root))
+        .await
+        .map_err(|error| SyncErrorKind::Io(error.to_string()))?
+        .map_err(SyncErrorKind::FolderRefused)
+}
 
 pub(super) async fn run(
     state: &Arc<Mutex<Option<ConnectedState>>>,
@@ -20,6 +38,7 @@ pub(super) async fn run(
     pre_write: &PreWrite,
     run_journal: &SyncRunJournal,
     clients: &HttpClients,
+    root_guard: Option<&Arc<RootGuard>>,
 ) -> Result<SyncSummary, SyncErrorKind> {
     run_with_checkpoint_and_clients(
         state,
@@ -30,6 +49,7 @@ pub(super) async fn run(
         &checkpoint::save,
         run_journal,
         clients,
+        root_guard,
     )
     .await
 }
@@ -54,6 +74,7 @@ async fn run_with_checkpoint(
         save_checkpoint,
         run_journal,
         &clients,
+        None,
     )
     .await
 }
@@ -67,11 +88,16 @@ async fn run_with_checkpoint_and_clients(
     save_checkpoint: &SaveCheckpoint,
     run_journal: &SyncRunJournal,
     clients: &HttpClients,
+    root_guard: Option<&Arc<RootGuard>>,
 ) -> Result<SyncSummary, SyncErrorKind> {
     let _gate = gate.lock().await;
     let mut rerun_after: Option<SyncSummary> = None;
     let mut may_rerun = true;
     loop {
+        // Before anything reads the folder or the held checkpoint is matched to
+        // it, and again for a rerun after a swap: the folder at `root` is
+        // whatever is there now, not what the shell approved when it started.
+        check_root(root_guard, root).await?;
         let held = state
             .lock()
             .await

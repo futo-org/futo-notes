@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.StorageMigrationGate
 import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.localization.Localization
@@ -209,10 +210,28 @@ class SyncManager(
         }
     }
 
+    /** Whether the vault is a Device storage folder: the only place a folder carries an
+     *  owner mark and another app can replace it, so the only one whose Rust client asks
+     *  [FolderOwner][com.futo.notes.storage.FolderOwner]'s rule before every cycle. Set
+     *  by the activity as it opens the vault, before any session is built. */
+    internal var guardsDeviceFolder = false
+
     /** Builds the Rust client for a new session. A property so a JVM test can
      *  hand over a stand-in with no native library behind it. */
     internal var makeClient: (notesRoot: String, serverUrl: String) -> SyncClient =
-        { notesRoot, serverUrl -> SyncClient(notesRoot, serverUrl) }
+        { notesRoot, serverUrl ->
+            SyncClient(notesRoot, serverUrl).also { client ->
+                // The client keeps the folder it was built for as long as live sync runs;
+                // a folder swapped under it for a production one (M3) must stop it there,
+                // not wait for the next rescan.
+                if (guardsDeviceFolder) {
+                    client.setFolderOwner(
+                        BuildConfig.APPLICATION_ID,
+                        NotesStorage.defaultDeviceRoot(NotesStorage.isDevBuild).absolutePath,
+                    )
+                }
+            }
+        }
 
     // Visible for testing: the boolean-driven seed selection is pure (no
     // BuildConfig), so the SyncManagerDefaultsTest unit test can pin both

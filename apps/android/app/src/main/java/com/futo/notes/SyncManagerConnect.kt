@@ -223,7 +223,7 @@ internal fun SyncManager.applyHostedConnectFailure(e: HostedException) {
  * live loop would outlive the session it belongs to.
  */
 suspend fun SyncManager.signOutHosted(notesRoot: String, setup: HostedSetupClientInterface) {
-    val target = client ?: SyncClient(notesRoot, setup.serverUrl())
+    val target = client ?: makeClient(notesRoot, setup.serverUrl())
     try {
         setup.signOut(target)
     } finally {
@@ -241,7 +241,7 @@ suspend fun SyncManager.signOutHosted(notesRoot: String, setup: HostedSetupClien
  * `SyncManager.forgetHosted`.
  */
 suspend fun SyncManager.forgetHosted(notesRoot: String, setup: HostedSetupClientInterface) {
-    val target = client ?: SyncClient(notesRoot, setup.serverUrl())
+    val target = client ?: makeClient(notesRoot, setup.serverUrl())
     try {
         setup.forgetVault(target)
     } finally {
@@ -259,7 +259,7 @@ suspend fun SyncManager.revokeHosted(
     setup: HostedSetupClientInterface,
     sessionId: String,
 ): RevokeOutcome {
-    val target = client ?: SyncClient(notesRoot, setup.serverUrl())
+    val target = client ?: makeClient(notesRoot, setup.serverUrl())
     val outcome = setup.revokeSession(target, sessionId)
     if (outcome == RevokeOutcome.SIGNED_OUT) forgetSession()
     return outcome

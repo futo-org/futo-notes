@@ -213,6 +213,9 @@ impl From<SyncErrorKind> for SyncError {
             // The sentence naming the folder, never its bare path.
             SyncErrorKind::VaultMissing(_) => Self::VaultMissing(error.to_string()),
             SyncErrorKind::NotConnected => Self::NotConnected,
+            // The whole sentence, as an `Io` payload: a variant of its own would
+            // reach every generated Swift `switch` over `SyncError`.
+            SyncErrorKind::FolderRefused(message) => Self::Io(message),
             SyncErrorKind::AccountPendingDeletion { purge_at } => {
                 Self::AccountPendingDeletion { purge_at }
             }

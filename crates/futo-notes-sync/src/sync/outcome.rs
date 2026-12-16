@@ -69,6 +69,11 @@ pub enum SyncErrorKind {
     VaultMissing(String),
     #[error("not connected")]
     NotConnected,
+    /// The shell's root guard refused the vault folder before the cycle touched
+    /// it (a development build and a folder a production install owns). Carries
+    /// the whole sentence. Nothing a retry changes: live sync stops on it.
+    #[error("{0}")]
+    FolderRefused(String),
     /// Hosted: the account is scheduled for deletion, and every sync route
     /// answers `403` until it is restored. `purge_at` is when the purge may
     /// begin (RFC 3339), read from `GET /api/account`; `None` when that read

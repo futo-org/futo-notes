@@ -2,6 +2,7 @@
 //! of build owns (`futo_notes_core::files::folder_owner`), at pick and at launch.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use futo_notes_core::files::folder_owner::ClaimError;
 use tauri::AppHandle;
@@ -69,20 +70,10 @@ fn owner_refusal_message(
     refusal: futo_notes_core::files::folder_owner::OwnerRefusal,
     folder: &Path,
 ) -> String {
-    use futo_notes_core::files::folder_owner::OwnerRefusal;
-    let reason = match refusal {
-        OwnerRefusal::ProductionFolder => "a production install of FUTO Notes uses it",
-        OwnerRefusal::UnmarkedSyncedFolder => {
-            "it holds sync state that may belong to a production install"
-        }
-        OwnerRefusal::TreeTooLarge => {
-            "it holds too many folders to check that none belongs to a production install"
-        }
-        OwnerRefusal::UnsafeMarker => "its owner mark is a link, so it cannot be trusted",
-    };
     format!(
-        "{FOLDER_OWNER_REFUSED} {}: {reason}. Choose another folder.",
-        crate::portal_vault::display_path(folder)
+        "{FOLDER_OWNER_REFUSED} {}: {}. Choose another folder.",
+        crate::portal_vault::display_path(folder),
+        refusal.reason()
     )
 }
 
@@ -117,6 +108,26 @@ pub(super) fn refused_in_status(app: &AppHandle, custom: Option<std::path::PathB
     custom
         .or_else(|| super::default_root(app).ok())
         .is_some_and(|folder| folder.is_dir() && owner_refusal(app, &folder).is_some())
+}
+
+/// The sync engine's veto over its vault folder (`SyncSession::set_root_guard`):
+/// the same rule as every command's resolve, asked before each cycle, connect and
+/// disconnect. The engine keeps the root it was started with for as long as live
+/// sync runs, so without this a folder replaced by a production install's after
+/// `start_live` would be synced into and written to. Reads only: unlike [`open`]
+/// it leaves no mark.
+pub(crate) fn sync_root_guard(app: &AppHandle) -> Arc<futo_notes_sync::RootGuard> {
+    let app = app.clone();
+    guard_with(move || Build::of(&app))
+}
+
+fn guard_with(
+    build: impl Fn() -> Build + Send + Sync + 'static,
+) -> Arc<futo_notes_sync::RootGuard> {
+    Arc::new(move |root: &Path| match refusal_for(&build(), root) {
+        Some(refusal) => Err(owner_refusal_message(refusal, root)),
+        None => Ok(()),
+    })
 }
 
 pub(super) fn ensure_folder_is_ours(app: &AppHandle, folder: &Path) -> Result<(), String> {
@@ -245,6 +256,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!(open_as(&build(PROD), path.clone()), Ok(path.clone()));
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    /// The engine holds its root for as long as live sync runs: a folder a
+    /// production install came to own since is refused by the guard it asks
+    /// before every cycle, and a production build is never refused.
+    #[test]
+    fn the_sync_guard_refuses_a_folder_that_became_production_owned() {
+        let path = scratch("sync-guard");
+        std::fs::create_dir_all(&path).unwrap();
+        let dev = guard_with(|| build(DEV));
+        let prod = guard_with(|| build(PROD));
+        assert_eq!(dev(&path), Ok(()));
+        std::fs::write(
+            path.join(futo_notes_core::files::folder_owner::OWNER_MARKER_FILE),
+            format!("{PROD}\n"),
+        )
+        .unwrap();
+        let refused = dev(&path).unwrap_err();
+        assert!(refused.starts_with(FOLDER_OWNER_REFUSED), "{refused}");
+        assert_eq!(prod(&path), Ok(()));
         std::fs::remove_dir_all(path).unwrap();
     }
 

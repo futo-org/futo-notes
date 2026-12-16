@@ -2,6 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '$lib/platform';
 import type { NoteSession } from '$features/notes/noteSession.svelte';
 import { writeSuppressor } from '$lib/platform/writeSuppression';
+import { reportFolderOwnerRefusal } from '$lib/platform/tauri/vaultCommands';
 import { createSyncCoordinator, type SyncCoordinator } from './syncCoordinator';
 import type { FileChangeEvent } from '$lib/platform/types';
 import type { SyncSummary } from './syncServiceE2ee';
@@ -317,6 +318,7 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
 
   function handleLiveState(payload: LiveStatePayload): void {
     live = payload.live;
+    reportFolderOwnerRefusal(payload.message);
     // The stream fails between sync cycles; refresh the link answer for the next one.
     if (payload.message) void refreshNetworkLink();
     if (payload.message && isNoNetworkFailure(payload.message)) {
@@ -386,6 +388,7 @@ export function createSyncManager(deps: SyncManagerDeps): SyncManager {
     startAutoSync({
       onSyncComplete: (summary, trigger) => void handleSyncComplete(summary, trigger),
       onSyncError: (err, trigger) => {
+        reportFolderOwnerRefusal(err);
         // No network is not a failure to wait out or escalate: the status bar
         // says offline, and the next cycle that gets through clears it.
         // Sync now still reports it, because the person asked.

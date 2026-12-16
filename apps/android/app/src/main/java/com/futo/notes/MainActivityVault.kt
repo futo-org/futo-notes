@@ -150,6 +150,7 @@ internal fun MainActivity.initVault(choice: StorageFolderChoice, manager: SyncMa
     sync = manager
     manager.vaultOpening = true
     s.onRootMissing = manager::haltForMissingNotesFolder
+    manager.guardsDeviceFolder = choice.mode == StorageMode.DEVICE
     if (choice.mode == StorageMode.DEVICE) {
         // A return to the app re-reads the folder: another app may have replaced it with a
         // production one since it was opened (M3).

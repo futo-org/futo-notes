@@ -12,6 +12,28 @@ use super::{
 fn no_progress(_progress: SyncProgress) {}
 fn no_pre_write(_filename: &str) {}
 
+fn folder_owner_guard(
+    identifier: String,
+    own_default_folder: Option<PathBuf>,
+) -> Arc<futo_notes_sync::RootGuard> {
+    Arc::new(move |root: &std::path::Path| {
+        let resolve =
+            |path: &std::path::Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+        let folder = resolve(root);
+        let is_own_default = own_default_folder
+            .as_deref()
+            .is_some_and(|default| resolve(default) == folder);
+        futo_notes_core::files::folder_owner::check_folder(&identifier, &folder, is_own_default)
+            .map_err(|refusal| {
+                format!(
+                    "FUTO Notes won't open the folder {}: {}.",
+                    root.display(),
+                    refusal.reason()
+                )
+            })
+    })
+}
+
 #[derive(uniffi::Object)]
 pub struct SyncClient {
     notes_root: PathBuf,
@@ -37,6 +59,23 @@ impl SyncClient {
             server_url,
             session: SyncSession::new(),
         })
+    }
+
+    /// Has this client refuse a vault folder another kind of build owns
+    /// (`futo_notes_core::files::folder_owner`), before every cycle, connect and
+    /// disconnect: the client holds its root for as long as live sync runs, so a
+    /// folder replaced by a production install's since the shell last checked
+    /// must be caught here. Call it for Device storage only (the shell marks no
+    /// other folder), with the build's applicationId and its own default device
+    /// folder, which alone is exempt from the unmarked-but-synced rule. A
+    /// production applicationId is never refused. A refused cycle ends with an
+    /// `Io` error carrying the sentence, having touched nothing, and live sync
+    /// stops.
+    pub fn set_folder_owner(&self, identifier: String, own_default_folder: Option<String>) {
+        self.session.set_root_guard(folder_owner_guard(
+            identifier,
+            own_default_folder.map(PathBuf::from),
+        ));
     }
 
     pub async fn connect(self: Arc<Self>, password: String) -> Result<ConnectInfo, SyncError> {

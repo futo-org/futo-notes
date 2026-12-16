@@ -40,8 +40,8 @@ pub use pairing::{
 pub use session::connect::AuthenticatedSession;
 pub use session::{HostedCredentials, ResumeCredentials, SyncSession, SyncSessionListener};
 pub use sync::{
-    ConnectInfo, FailureKind, PreWrite, Progress, RenamePair, SyncErrorKind, SyncFailure,
-    SyncProgress, SyncSummary, WriteRefusal,
+    ConnectInfo, FailureKind, PreWrite, Progress, RenamePair, RootGuard, SyncErrorKind,
+    SyncFailure, SyncProgress, SyncSummary, WriteRefusal,
 };
 pub use tls::bundled_roots_client_config;
 #[cfg(target_os = "android")]

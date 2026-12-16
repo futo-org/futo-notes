@@ -15,7 +15,7 @@ mod app_data_refusal;
 use app_data_refusal::{ensure_outside_app_data, AppDataFolders};
 mod create_check;
 use create_check::ensure_can_create_files_in;
-mod folder_owner;
+pub(crate) mod folder_owner;
 use folder_owner::{ensure_folder_is_ours, refused_in_status};
 
 const OVERRIDE_FILE: &str = "notes-dir-override.json";
