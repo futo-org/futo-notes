@@ -61,7 +61,7 @@ shells are single-document. → TabsStrip.svelte, tabsStore.svelte.ts
   still types its character (# { [). → registerNotesShellShortcuts.ts
 - Editor: Ctrl/Cmd+B bold, Ctrl/Cmd+I italic, Ctrl/Cmd+E inline code,
   Ctrl/Cmd+Alt+X strikethrough, Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z undo/redo,
-  Tab/Shift+Tab indent/dedent, Ctrl/Cmd+Alt+1…6 headings and Ctrl/Cmd+Alt+0 body
+  Tab/Shift+Tab and Ctrl/Cmd+] / Ctrl/Cmd+[ indent/dedent, Ctrl/Cmd+Alt+1…6 headings and Ctrl/Cmd+Alt+0 body
   text. These come from the editor's own keys, not from app chrome. →
   src/features/editor/desktop/keys.ts (desktop: editor/desktop/editing.md);
   crates/futo-notes-editor (mobile)

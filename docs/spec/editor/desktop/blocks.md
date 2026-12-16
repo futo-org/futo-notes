@@ -75,8 +75,10 @@ character itself never shows. Fenced code blocks are [code-blocks.md](code-block
   tests/desktop-editor-block-stories.mjs
 - Mod+Alt+8 makes the caret's or the selection's lines a bullet list, Mod+Alt+7 an ordered
   list and Mod+Shift+B a quote, through the engine's block commands; there is no task-list
-  shortcut. Mod+] and Mod+[ indent and outdent as the toolbar's Indent and Outdent do (a list
-  item, or code lines), as they did in 1.9. → keys.ts `formatShortcut`, formatting.ts `block`
+  shortcut. Mod+] and Mod+[ run the toolbar's Indent and Outdent: on a list item they act as
+  Tab and Shift+Tab do, as they did in 1.9; in code they put a tab on, or take one off, each
+  touched line (toolbar-commands.md). A bracket typed on a digit key (Programmer Dvorak) is
+  left to the tab-number chord (tabs.md). → keys.ts `formatShortcut`, formatting.ts `block`
 - A copy of list lines carries their Markdown markers, and pasted Markdown lists become lists
   (the engine's clipboard rules). → input.ts `copy`, tests/desktop-editor-block-stories.mjs
 - An edit redraws only the lines whose block or text changed: an Enter in the middle of an

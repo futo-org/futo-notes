@@ -32,7 +32,7 @@ describe('formatShortcut', () => {
     expect(formatShortcut(key({ key: '9', ctrlKey: true, altKey: true }), false)).toBeNull();
   });
 
-  it('indents on Mod+] and outdents on Mod+[, as 1.9 did', () => {
+  it('indents on Mod+] and outdents on Mod+[, as the toolbar does', () => {
     expect(formatShortcut(key({ key: ']', ctrlKey: true }), false)).toEqual({ block: 'Indent' });
     expect(formatShortcut(key({ key: '[', ctrlKey: true }), false)).toEqual({ block: 'Outdent' });
     expect(formatShortcut(key({ key: ']', metaKey: true }), true)).toEqual({ block: 'Indent' });
@@ -40,8 +40,12 @@ describe('formatShortcut', () => {
     expect(formatShortcut(key({ key: ']', ctrlKey: true }), true)).toBeNull();
     expect(formatShortcut(key({ key: ']', ctrlKey: true, altKey: true }), false)).toBeNull();
     expect(formatShortcut(key({ key: '}', ctrlKey: true, shiftKey: true }), false)).toBeNull();
-    const altGraph = key({ key: ']', code: 'Digit9', ctrlKey: true, altKey: true }, true);
+    // German types [ with AltGr+8: Mod+Alt+8 would otherwise be a bullet list.
+    const altGraph = key({ key: '[', code: 'Digit8', ctrlKey: true, altKey: true }, true);
     expect(formatShortcut(altGraph, false)).toBeNull();
+    // Programmer Dvorak's [ is on the 2 key, whose place is the shell's Ctrl+2 tab chord.
+    const dvorak = key({ key: '[', code: 'Digit2', ctrlKey: true });
+    expect(formatShortcut(dvorak, false)).toBeNull();
   });
 
   it('is Quote with Shift and B, else none with Shift held, nor an AltGr chord', () => {

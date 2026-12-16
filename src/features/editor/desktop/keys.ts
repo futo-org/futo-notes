@@ -17,9 +17,11 @@ const ALT_BLOCKS: Record<string, BlockCommand> = { '7': 'OrderedList', '8': 'Bul
 
 /** The format shortcut `event` is: Mod+B, Mod+I, Mod+E, Mod+Alt+X, Mod+Alt+0…6 (body text and
  *  headings), Mod+Alt+7 (ordered list), Mod+Alt+8 (bullet list), Mod+Shift+B (quote) and
- *  Mod+] and Mod+[ (indent and outdent, as Tab and Shift+Tab), Mod being Cmd on Apple and
- *  Ctrl elsewhere. Any other chord held with Shift is none, whatever Caps Lock does to its
- *  key, and so is an AltGr chord, which types a character. Option and
+ *  Mod+] and Mod+[ (the toolbar's Indent and Outdent), Mod being Cmd on Apple and Ctrl
+ *  elsewhere. A bracket on a digit key (Programmer Dvorak's [ is on 2) is none: that chord
+ *  is the tab number the key's place names (registerNotesShellShortcuts.ts). Any other chord
+ *  held with Shift is none, whatever Caps Lock does to its key, and so is an AltGr chord,
+ *  which types a character. Option and
  *  Alt change the key's character (Option+X types ≈), so then the key's place names it. */
 export function formatShortcut(event: KeyboardEvent, apple: boolean): FormatShortcut | null {
   const mod = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
@@ -28,7 +30,8 @@ export function formatShortcut(event: KeyboardEvent, apple: boolean): FormatShor
     ? event.key.toLowerCase()
     : /^(?:Key|Digit)([A-Z0-9])$/.exec(event.code)?.[1].toLowerCase();
   if (event.shiftKey) return !event.altKey && key === 'b' ? { block: 'Quote' } : null;
-  if (!event.altKey && (event.key === ']' || event.key === '[')) {
+  if (event.key === ']' || event.key === '[') {
+    if (event.altKey || event.code.startsWith('Digit')) return null;
     return { block: event.key === ']' ? 'Indent' : 'Outdent' };
   }
   if (!event.altKey) {
