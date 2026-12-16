@@ -2,3 +2,6 @@
 # branches never conflict on the log. Duplicate lines are harmless — the fold
 # is first-wins and `papercuts add` is duplicate-safe.
 .papercuts.jsonl merge=union
+
+# Bash reads this fixture as a shell file; core.autocrlf must not give it CRLF.
+apps/tauri/src-tauri/tests/fixtures/relaunch-home/.bashrc text eol=lf

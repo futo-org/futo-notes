@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { PendingUpdate } from './updater';
 
 const checkMock = vi.fn();
-const relaunchMock = vi.fn();
+const relaunchMock = vi.hoisted(() => vi.fn());
 
 vi.mock('$lib/platform', () => ({ isTauri: true }));
 vi.mock('@tauri-apps/plugin-updater', () => ({ check: checkMock }));
-vi.mock('@tauri-apps/plugin-process', () => ({ relaunch: relaunchMock }));
+vi.mock('$lib/platform/tauri', () => ({ relaunchDesktopApp: relaunchMock }));
 
 import { checkForUpdate, installUpdate, relaunchApp, selfUpdateSupported } from './updater';
 import { registerExitFlushSource } from '$shared/lifecycle/flushBeforeExit';

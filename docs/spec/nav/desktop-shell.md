@@ -97,6 +97,17 @@
   > Wayland a focus request would also need an activation token, which a
   > relaunched process does not have.
 
+- _(macOS)_ A relaunch of the installed app (after an update installs, after the
+  notes folder changes) comes back on a single Dock icon, the pinned one if the app
+  is pinned: the new process starts only once the old one has exited. A helper then
+  asks LaunchServices up to 500 times whether it still lists the old process,
+  stopping when it does not, and waits a quarter of a second more before reopening, which
+  gives the Dock time to see the old process end; the Dock offers no signal to wait on.
+  If that wait cannot start, Tauri's restart tries to start the new process while
+  the old one still runs, on a second Dock icon; the old one ends either way. An
+  update from a version without this wait is relaunched by that version, so that
+  one relaunch still opens on a second icon until the app quits. → app_relaunch.rs
+
 - Window size, position, maximized and fullscreen state persist across launches.
   The saved position gets a best-effort check: it is restored only when a corner
   of the saved window lies on a monitor attached now, otherwise the OS places
