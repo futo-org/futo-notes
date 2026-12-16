@@ -12,9 +12,7 @@ use futo_notes_core::files::app_files::{
 use futo_notes_core::files::rename_journal::set_rename_scope_locked;
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
 
-use crate::{
-    editor_session, note_filename, relink, vault, welcome_seed, FileChange, LocalNoteStore,
-};
+use crate::{editor_session, note_filename, vault, welcome_seed, FileChange, LocalNoteStore};
 
 /// Why a full reset failed. `Incomplete` is the one a person can act on: the
 /// reset removed what it could and `notes_left` notes are still in the vault,
@@ -141,9 +139,8 @@ fn remove_owned_entries(root: &Path, notes: impl Iterator<Item = PathBuf>) -> Re
             vault_fs::remove(root, &relative)?;
         }
     }
-    for path in &removed {
-        relink::prune_empty_parents(root, path);
-    }
+    // Folders the removed notes leave empty stay: folders live until deleted,
+    // and in a chosen folder they are the user's too.
     Ok(())
 }
 

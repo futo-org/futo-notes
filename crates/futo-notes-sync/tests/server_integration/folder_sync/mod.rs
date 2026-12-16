@@ -77,6 +77,7 @@ impl Device {
         let listed = self.listed.take().unwrap_or_else(|| {
             self.store
                 .snapshot()
+                .unwrap()
                 .notes
                 .into_iter()
                 .map(|note| note.id)
@@ -148,6 +149,7 @@ impl Device {
         let mut folders = self
             .store
             .snapshot()
+            .unwrap()
             .folders
             .into_iter()
             .filter(|folder| folder == top || folder.starts_with(&prefix))

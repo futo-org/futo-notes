@@ -100,6 +100,7 @@ fn reset_of_an_adopted_folder_removes_only_notes_and_app_files() {
             ".sf-wtmp-12-0.path",
             "Empty",
             "Kept",
+            "Projects",
             "readme.txt"
         ]
     );
