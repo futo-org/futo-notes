@@ -78,7 +78,8 @@ SettingsScreen.kt _(Android)_, SettingsView.swift _(iOS)_
   absent, saying "You can't use a folder inside or around your current notes folder."; other apps' `Android/data`
   and `Android/obb` folders and unreadable folders cannot be opened. **New
   folder**, at the top of the list wherever a folder made there could be used,
-  names a folder with the notes list's folder-name rules, makes it, and opens it.
+  names a folder with the notes list's folder-name rules, makes it, and opens it;
+  a dev build refuses to make the production folder, with the same reason as Use.
   Choosing another Device folder never copies: it asks with the same
   confirmation as an occupied target below (an empty folder says so), then opens
   the folder as it is and the old folder keeps its notes.

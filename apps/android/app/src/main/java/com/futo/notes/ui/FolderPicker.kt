@@ -118,8 +118,12 @@ internal fun FolderPicker(
     fun createFolder(name: String) {
         val parent = here ?: return
         creatingFolder = false
+        val folder = File(parent, name)
+        if (NotesStorage.isProductionFolderForDevBuild(folder)) {
+            showToast(context, localization.localizedText("storage.folderPicker.refusal.productionNotes"))
+            return
+        }
         scope.launch {
-            val folder = File(parent, name)
             val made = withContext(Dispatchers.IO) {
                 try {
                     folder.mkdir()
