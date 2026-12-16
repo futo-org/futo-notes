@@ -32,6 +32,18 @@ describe('formatShortcut', () => {
     expect(formatShortcut(key({ key: '9', ctrlKey: true, altKey: true }), false)).toBeNull();
   });
 
+  it('indents on Mod+] and outdents on Mod+[, as 1.9 did', () => {
+    expect(formatShortcut(key({ key: ']', ctrlKey: true }), false)).toEqual({ block: 'Indent' });
+    expect(formatShortcut(key({ key: '[', ctrlKey: true }), false)).toEqual({ block: 'Outdent' });
+    expect(formatShortcut(key({ key: ']', metaKey: true }), true)).toEqual({ block: 'Indent' });
+    expect(formatShortcut(key({ key: '[', metaKey: true }), true)).toEqual({ block: 'Outdent' });
+    expect(formatShortcut(key({ key: ']', ctrlKey: true }), true)).toBeNull();
+    expect(formatShortcut(key({ key: ']', ctrlKey: true, altKey: true }), false)).toBeNull();
+    expect(formatShortcut(key({ key: '}', ctrlKey: true, shiftKey: true }), false)).toBeNull();
+    const altGraph = key({ key: ']', code: 'Digit9', ctrlKey: true, altKey: true }, true);
+    expect(formatShortcut(altGraph, false)).toBeNull();
+  });
+
   it('is Quote with Shift and B, else none with Shift held, nor an AltGr chord', () => {
     expect(formatShortcut(key({ key: 'B', metaKey: true }), true)).toEqual({ format: 'Bold' });
     const quote = { block: 'Quote' };

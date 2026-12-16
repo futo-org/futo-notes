@@ -75,7 +75,8 @@ character itself never shows. Fenced code blocks are [code-blocks.md](code-block
   tests/desktop-editor-block-stories.mjs
 - Mod+Alt+8 makes the caret's or the selection's lines a bullet list, Mod+Alt+7 an ordered
   list and Mod+Shift+B a quote, through the engine's block commands; there is no task-list
-  shortcut. → keys.ts `formatShortcut`, formatting.ts `block`
+  shortcut. Mod+] and Mod+[ indent and outdent as the toolbar's Indent and Outdent do (a list
+  item, or code lines), as they did in 1.9. → keys.ts `formatShortcut`, formatting.ts `block`
 - A copy of list lines carries their Markdown markers, and pasted Markdown lists become lists
   (the engine's clipboard rules). → input.ts `copy`, tests/desktop-editor-block-stories.mjs
 - An edit redraws only the lines whose block or text changed: an Enter in the middle of an

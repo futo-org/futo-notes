@@ -16,9 +16,10 @@ export type FormatShortcut = { format: InlineFormat } | { block: BlockCommand };
 const ALT_BLOCKS: Record<string, BlockCommand> = { '7': 'OrderedList', '8': 'BulletList' };
 
 /** The format shortcut `event` is: Mod+B, Mod+I, Mod+E, Mod+Alt+X, Mod+Alt+0…6 (body text and
- *  headings), Mod+Alt+7 (ordered list), Mod+Alt+8 (bullet list) and Mod+Shift+B (quote), Mod
- *  being Cmd on Apple and Ctrl elsewhere. Any other chord held with Shift is none, whatever
- *  Caps Lock does to its key, and so is an AltGr chord, which types a character. Option and
+ *  headings), Mod+Alt+7 (ordered list), Mod+Alt+8 (bullet list), Mod+Shift+B (quote) and
+ *  Mod+] and Mod+[ (indent and outdent, as Tab and Shift+Tab), Mod being Cmd on Apple and
+ *  Ctrl elsewhere. Any other chord held with Shift is none, whatever Caps Lock does to its
+ *  key, and so is an AltGr chord, which types a character. Option and
  *  Alt change the key's character (Option+X types ≈), so then the key's place names it. */
 export function formatShortcut(event: KeyboardEvent, apple: boolean): FormatShortcut | null {
   const mod = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
@@ -27,6 +28,9 @@ export function formatShortcut(event: KeyboardEvent, apple: boolean): FormatShor
     ? event.key.toLowerCase()
     : /^(?:Key|Digit)([A-Z0-9])$/.exec(event.code)?.[1].toLowerCase();
   if (event.shiftKey) return !event.altKey && key === 'b' ? { block: 'Quote' } : null;
+  if (!event.altKey && (event.key === ']' || event.key === '[')) {
+    return { block: event.key === ']' ? 'Indent' : 'Outdent' };
+  }
   if (!event.altKey) {
     const format = ({ b: 'Bold', i: 'Italic', e: 'Code' } as const)[key as 'b' | 'i' | 'e'];
     return format ? { format } : null;
