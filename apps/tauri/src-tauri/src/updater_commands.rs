@@ -177,9 +177,11 @@ pub(crate) async fn app_update_install(
                 .map_err(|error| error.to_string())
         })
         .await?;
-    // macOS and Linux swapped the app in place. Restart through the event loop,
-    // so `RunEvent::Exit` saves the open note.
-    app.request_restart();
+    // macOS and Linux swapped the app in place. Restart through `relaunch_app`,
+    // which ends the process through the event loop, so `RunEvent::Exit` saves the
+    // open note, and on macOS reopens the app only once this process is gone, onto
+    // the pinned Dock icon.
+    crate::app_relaunch::relaunch_app(app);
     Ok(())
 }
 
