@@ -126,9 +126,13 @@ final class TextFirstTablePickerUITests: XCTestCase {
         let add = app.buttons["table-picker-add"]
         try XCTSkipUnless(keyboard.exists, "no software keyboard on screen")
         XCTAssertTrue(floats(app), "the keyboard floats")
+        // Where the Table button's popover would go (380 wide, kept 10 points inside the
+        // window, so pushed left on a narrow iPad): the keyboard is under it.
+        let left = min(table.frame.midX - 190, app.windows.firstMatch.frame.maxX - 390)
         XCTAssertGreaterThan(keyboard.frame.maxY, table.frame.minY - 346, "under the popover")
-        XCTAssertLessThan(
-            abs(keyboard.frame.midX - table.frame.midX), 200 + keyboard.frame.width / 2)
+        XCTAssertTrue(
+            keyboard.frame.maxX > left && keyboard.frame.minX < left + 380,
+            "under the popover: \(keyboard.frame), from x \(left)")
         shot(app, "floating-keyboard")
         table.tap()
         XCTAssertTrue(add.waitForExistence(timeout: 10))
