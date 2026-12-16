@@ -13,7 +13,6 @@ export function makeFakeUpdate(version: string): PendingUpdate {
     version,
     currentVersion: FAKE_FROM_VERSION,
     notes: 'Simulated update (dev VITE_FAKE_UPDATE)',
-    handle: undefined as unknown as PendingUpdate['handle'],
   };
 }
 
@@ -27,4 +26,6 @@ export async function simulateInstall(
     await new Promise((r) => setTimeout(r, 200));
   }
   onDownloadComplete?.();
+  // Stands in for the restart Rust makes; without it the title stays read-only.
+  location.reload();
 }

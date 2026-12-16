@@ -273,6 +273,23 @@ fn reload_reads_back_the_note_the_token_holds() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// The Windows update installer's exit: the page still sends an edit after the
+/// save, and it must not come back as "no note is attached" (a crash report).
+#[test]
+fn save_attached_writes_the_draft_and_keeps_accepting_edits() {
+    let (root, store) = vault("ab");
+    let hosts = EditorHostState::default();
+    let (opened, mut page) = open(&hosts, &store, "plain");
+    type_at_end(&hosts, opened.token, &mut page, "c");
+
+    hosts.save_attached();
+    assert_eq!(read(&store, "plain").as_deref(), Some("abc"));
+    type_at_end(&hosts, opened.token, &mut page, "d");
+
+    hosts.close_all();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn stale_tokens_are_refused_and_close_releases_the_lease() {
     let (root, store) = vault("ab");

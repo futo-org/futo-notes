@@ -209,13 +209,11 @@
         "downloadingProgress": "Téléchargement… {percent} %",
         "restarting": "Redémarrage…",
         "updateAndRestart": "Mettre à jour et redémarrer",
-        "restartNow": "Redémarrer maintenant pour terminer",
         "retryVersion": "Réessayer la mise à jour — v{currentVersion} → v{newVersion}",
         "checkForUpdates": "Rechercher des mises à jour",
         "latestVersion": "Vous utilisez la dernière version (v{version}).",
         "versionTransition": "Version {currentVersion} → version {newVersion}",
         "pleaseWait": "Veuillez patienter : l’application va redémarrer automatiquement.",
-        "installedRestart": "Mise à jour installée. Redémarrez pour terminer.",
         "currentVersion": "Version actuellement utilisée : {version}.",
         "failed": "Échec de la mise à jour"
       },

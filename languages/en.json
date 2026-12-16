@@ -209,13 +209,11 @@
         "downloadingProgress": "Downloading… {percent}%",
         "restarting": "Restarting…",
         "updateAndRestart": "Update & restart",
-        "restartNow": "Restart now to finish",
         "retryVersion": "Retry update — v{currentVersion} → v{newVersion}",
         "checkForUpdates": "Check for updates",
         "latestVersion": "You're on the latest version (v{version}).",
         "versionTransition": "v{currentVersion} → v{newVersion}",
         "pleaseWait": "Please wait — the app will restart automatically.",
-        "installedRestart": "Update installed. Restart to finish.",
         "currentVersion": "Currently running v{version}.",
         "failed": "Update failed"
       },

@@ -1,19 +1,34 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { PendingUpdate } from './updater';
 
-const checkMock = vi.fn();
-const relaunchMock = vi.hoisted(() => vi.fn());
+const invokeMock = vi.fn();
 
 vi.mock('$lib/platform', () => ({ isTauri: true }));
-vi.mock('@tauri-apps/plugin-updater', () => ({ check: checkMock }));
-vi.mock('$lib/platform/tauri', () => ({ relaunchDesktopApp: relaunchMock }));
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+  Channel: class {
+    onmessage: (message: unknown) => void = () => {};
+  },
+}));
+const drainMock = vi.fn(async () => {});
+vi.mock('$shared/lifecycle/flushBeforeExit', () => ({
+  flushPendingSaveBeforeExit: () => drainMock(),
+}));
 
-import { checkForUpdate, installUpdate, relaunchApp, selfUpdateSupported } from './updater';
-import { registerExitFlushSource } from '$shared/lifecycle/flushBeforeExit';
+import { checkForUpdate, installUpdate, selfUpdateSupported } from './updater';
+
+/** Answers `app_update_install` by sending `events` down the channel it was given. */
+function installSends(events: unknown[]): void {
+  invokeMock.mockImplementation(
+    async (command: string, args: { onProgress: { onmessage: (e: unknown) => void } }) => {
+      if (command !== 'app_update_install') throw new Error(`unexpected ${command}`);
+      for (const event of events) args.onProgress.onmessage(event);
+    },
+  );
+}
 
 beforeEach(() => {
-  checkMock.mockReset();
-  relaunchMock.mockReset();
+  invokeMock.mockReset();
+  drainMock.mockClear();
   vi.unstubAllEnvs();
 });
 
@@ -23,195 +38,118 @@ describe('fake update mode (dev VITE_FAKE_UPDATE)', () => {
     expect(await selfUpdateSupported()).toBe(true);
   });
 
-  it('checkForUpdate returns a synthetic update without hitting the plugin', async () => {
+  it('checkForUpdate returns a synthetic update without asking Rust', async () => {
     vi.stubEnv('VITE_FAKE_UPDATE', '2.0.0');
     const u = await checkForUpdate();
     expect(u?.version).toBe('2.0.0');
     expect(u?.currentVersion).toBe('0.1.0');
-    expect(checkMock).not.toHaveBeenCalled();
+    expect(invokeMock).not.toHaveBeenCalled();
   });
 
-  it('installUpdate simulates progress to 100, signals completion, never relaunches', async () => {
+  it('installUpdate simulates progress to 100, then the restart, never installs', async () => {
     vi.stubEnv('VITE_FAKE_UPDATE', '2.0.0');
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload });
     vi.useFakeTimers();
-    const u = await checkForUpdate();
     const progress: Array<[number, number | null]> = [];
     const done = vi.fn();
-    const p = installUpdate(u!, (received, total) => progress.push([received, total]), done);
+    const p = installUpdate('2.0.0', (received, total) => progress.push([received, total]), done);
     await vi.advanceTimersByTimeAsync(200 * 6 + 50);
     await p;
     expect(progress.at(-1)).toEqual([100, 100]);
     expect(done).toHaveBeenCalledOnce();
-    expect(relaunchMock).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(invokeMock).not.toHaveBeenCalled();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
-  it('relaunchApp is a no-op (does not kill the dev app)', async () => {
-    vi.stubEnv('VITE_FAKE_UPDATE', '2.0.0');
-    await relaunchApp();
-    expect(relaunchMock).not.toHaveBeenCalled();
-  });
-
-  it('with fake off, checkForUpdate falls through to the real plugin', async () => {
-    checkMock.mockResolvedValue(null);
+  it('with fake off, checkForUpdate asks Rust', async () => {
+    invokeMock.mockResolvedValue(null);
     expect(await checkForUpdate()).toBeNull();
-    expect(checkMock).toHaveBeenCalledOnce();
+    expect(invokeMock).toHaveBeenCalledWith('app_update_check');
   });
 });
 
 describe('checkForUpdate', () => {
-  it('returns null when already up to date', async () => {
-    checkMock.mockResolvedValue(null);
-    expect(await checkForUpdate()).toBeNull();
-  });
-
-  it('maps version/notes/date from the plugin Update', async () => {
-    checkMock.mockResolvedValue({
-      version: '1.6.0',
-      currentVersion: '1.5.4',
-      body: 'Bug fixes',
-      date: '2026-06-23T00:00:00Z',
-    });
-    const u = await checkForUpdate();
-    expect(u).toMatchObject({
+  it("returns Rust's summary of the update it found", async () => {
+    invokeMock.mockResolvedValue({ version: '1.6.0', currentVersion: '1.5.4', notes: 'Bug fixes' });
+    expect(await checkForUpdate()).toEqual({
       version: '1.6.0',
       currentVersion: '1.5.4',
       notes: 'Bug fixes',
-      date: '2026-06-23T00:00:00Z',
     });
-    expect(u?.handle).toBeDefined();
-  });
-
-  it('normalizes empty notes/date to undefined', async () => {
-    checkMock.mockResolvedValue({ version: '1.6.0', currentVersion: '1.5.4', body: '', date: '' });
-    const u = await checkForUpdate();
-    expect(u?.notes).toBeUndefined();
-    expect(u?.date).toBeUndefined();
   });
 
   it('propagates endpoint/network errors to the caller', async () => {
-    checkMock.mockRejectedValue(new Error('network down'));
-    await expect(checkForUpdate()).rejects.toThrow('network down');
+    invokeMock.mockRejectedValue('network down');
+    await expect(checkForUpdate()).rejects.toBe('network down');
   });
 
-  it('returns null without hitting the endpoint when unsupported', async () => {
+  it('returns null without asking Rust when unsupported', async () => {
     vi.resetModules();
     vi.doMock('$lib/platform', () => ({ isTauri: false }));
-    vi.doMock('@tauri-apps/plugin-updater', () => ({ check: checkMock }));
     const { checkForUpdate: cfu, updaterSupported: us } = await import('./updater');
-    checkMock.mockClear();
     expect(us()).toBe(false);
     expect(await cfu()).toBeNull();
-    expect(checkMock).not.toHaveBeenCalled();
+    expect(invokeMock).not.toHaveBeenCalled();
+    vi.doUnmock('$lib/platform');
     vi.resetModules();
   });
 });
 
 describe('installUpdate', () => {
-  it.each([
-    [
-      'accumulates byte progress then relaunches',
-      [
-        { event: 'Started', data: { contentLength: 100 } },
-        { event: 'Progress', data: { chunkLength: 40 } },
-        { event: 'Progress', data: { chunkLength: 60 } },
-        { event: 'Finished' },
-      ],
-      [
-        [0, 100],
-        [40, 100],
-        [100, 100],
-        [100, 100],
-      ],
-    ],
-    [
-      'handles a missing contentLength (unknown total)',
-      [
-        { event: 'Started', data: {} },
-        { event: 'Progress', data: { chunkLength: 25 } },
-        { event: 'Finished' },
-      ],
-      [
-        [0, null],
-        [25, null],
-        [25, null],
-      ],
-    ],
-  ])('%s', async (_name, events, expected) => {
-    const download = vi.fn(async (cb: (e: unknown) => void) => {
-      for (const e of events) cb(e);
-    });
-    const update = {
-      handle: { download, install: vi.fn(async () => {}) },
-    } as unknown as PendingUpdate;
-
+  it('passes the download progress through, then signals the download complete', async () => {
+    installSends([
+      { event: 'downloading', received: 40, total: 100 },
+      { event: 'downloading', received: 100, total: 100 },
+      { event: 'downloaded' },
+    ]);
     const progress: Array<[number, number | null]> = [];
-    await installUpdate(update, (received, total) => progress.push([received, total]));
-
-    expect(progress).toEqual(expected);
-    expect(relaunchMock).toHaveBeenCalledOnce();
-  });
-
-  it('fires onDownloadComplete on the Finished event (before relaunch)', async () => {
-    const events = [
-      { event: 'Started', data: { contentLength: 50 } },
-      { event: 'Progress', data: { chunkLength: 50 } },
-      { event: 'Finished' },
-    ];
-    const download = vi.fn(async (cb: (e: unknown) => void) => {
-      for (const e of events) cb(e);
-    });
-    const update = {
-      handle: { download, install: vi.fn(async () => {}) },
-    } as unknown as PendingUpdate;
-
     const onDownloadComplete = vi.fn();
-    await installUpdate(update, undefined, onDownloadComplete);
+    await installUpdate(
+      '1.6.0',
+      (received, total) => progress.push([received, total]),
+      onDownloadComplete,
+    );
+    expect(progress).toEqual([
+      [40, 100],
+      [100, 100],
+    ]);
     expect(onDownloadComplete).toHaveBeenCalledOnce();
-    expect(relaunchMock).toHaveBeenCalledOnce();
   });
 
-  it('drains the pending save between the download and the install, and again before the relaunch (RC-87)', async () => {
-    const order: string[] = [];
-    const unregister = registerExitFlushSource({
-      flushSave: async () => {
-        order.push('flush');
-      },
-    });
-    relaunchMock.mockImplementationOnce(async () => {
-      order.push('relaunch');
-    });
-    const update = {
-      handle: {
-        download: vi.fn(async () => {
-          order.push('download');
-        }),
-        install: vi.fn(async () => {
-          order.push('install');
-        }),
-      },
-    } as unknown as PendingUpdate;
-
-    await installUpdate(update);
-    unregister();
-
-    expect(order).toEqual(['download', 'flush', 'install', 'flush', 'relaunch']);
+  it('leaves the restart to Rust, which saves the open note on the way out', async () => {
+    installSends([]);
+    await installUpdate('1.6.0');
+    expect(invokeMock).toHaveBeenCalledOnce();
   });
 
-  it('relaunchApp drains the pending save before it relaunches (RC-87)', async () => {
-    const order: string[] = [];
-    const unregister = registerExitFlushSource({
-      flushSave: async () => {
-        order.push('flush');
-      },
-    });
-    relaunchMock.mockImplementationOnce(async () => {
-      order.push('relaunch');
-    });
+  it('names the version the page showed, so Rust refuses another one', async () => {
+    installSends([]);
+    await installUpdate('1.6.0');
+    expect(invokeMock).toHaveBeenCalledWith(
+      'app_update_install',
+      expect.objectContaining({ version: '1.6.0' }),
+    );
+  });
 
-    await relaunchApp();
-    unregister();
+  it('saves the pending title rename before Rust takes over the exit', async () => {
+    installSends([]);
+    let drained!: () => void;
+    drainMock.mockImplementationOnce(() => new Promise<void>((resolve) => (drained = resolve)));
+    const install = installUpdate('1.6.0');
+    // Long enough for the install's imports to settle and reach Rust if nothing held it.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(drainMock).toHaveBeenCalledOnce();
+    expect(invokeMock).not.toHaveBeenCalled();
+    drained();
+    await install;
+    expect(invokeMock).toHaveBeenCalledOnce();
+  });
 
-    expect(order).toEqual(['flush', 'relaunch']);
+  it('propagates a failed download or install', async () => {
+    invokeMock.mockRejectedValue('signature mismatch');
+    await expect(installUpdate('1.6.0')).rejects.toBe('signature mismatch');
   });
 });

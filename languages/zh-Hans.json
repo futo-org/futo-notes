@@ -208,13 +208,11 @@
         "downloadingProgress": "正在下载… {percent}%",
         "restarting": "正在重新启动…",
         "updateAndRestart": "更新并重新启动",
-        "restartNow": "立即重新启动以完成更新",
         "retryVersion": "重试更新 — v{currentVersion} → v{newVersion}",
         "checkForUpdates": "检查更新",
         "latestVersion": "你正在使用最新版本（v{version}）。",
         "versionTransition": "版本：v{currentVersion} → v{newVersion}",
         "pleaseWait": "请稍候，应用将自动重新启动。",
-        "installedRestart": "更新已安装。请重新启动以完成更新。",
         "currentVersion": "当前运行版本为 v{version}。",
         "failed": "更新失败"
       },

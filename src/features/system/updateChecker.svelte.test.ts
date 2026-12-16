@@ -4,16 +4,16 @@ import type { PendingUpdate } from './updater';
 
 const checkMock = vi.fn();
 const installMock = vi.fn();
-const relaunchMock = vi.fn();
 const supportedMock = vi.fn(() => true);
 const selfSupportedMock = vi.fn(async () => true);
+const installingMock = vi.fn(async () => false);
 
 vi.mock('./updater', () => ({
   checkForUpdate: checkMock,
   installUpdate: installMock,
-  relaunchApp: relaunchMock,
   updaterSupported: supportedMock,
   selfUpdateSupported: selfSupportedMock,
+  readAppUpdateInstalling: installingMock,
 }));
 
 const loadPreferencesMock = vi.fn(async () => ({ updates: { enabled: true } }));
@@ -24,7 +24,6 @@ function makeUpdate(version = '1.6.0', notes?: string): PendingUpdate {
     version,
     currentVersion: '1.5.0',
     notes,
-    handle: {} as PendingUpdate['handle'],
   };
 }
 
@@ -37,9 +36,9 @@ async function fresh() {
 beforeEach(() => {
   checkMock.mockReset();
   installMock.mockReset();
-  relaunchMock.mockReset();
   supportedMock.mockReset().mockReturnValue(true);
   selfSupportedMock.mockReset().mockResolvedValue(true);
+  installingMock.mockReset().mockResolvedValue(false);
   loadPreferencesMock.mockReset().mockResolvedValue({ updates: { enabled: true } });
 });
 
@@ -110,12 +109,13 @@ describe('check (silent / background)', () => {
     expect(upd.phase).toBe('idle');
   });
 
-  it('does not clobber an install already in progress', async () => {
+  it('does not check during an install', async () => {
     const upd = await fresh();
     upd.phase = 'downloading';
     checkMock.mockResolvedValue(makeUpdate('9.9.9'));
     await upd.check({ silent: true });
     expect(upd.phase).toBe('downloading');
+    expect(checkMock).not.toHaveBeenCalled();
   });
 
   it('does not clobber an engaged error state (preserves the retry banner)', async () => {
@@ -145,6 +145,21 @@ describe('check (silent / background)', () => {
     expect(upd.bannerVisible).toBe(true);
   });
 
+  it('a retracted release clears a failed install and its retry banner', async () => {
+    const upd = await fresh();
+    checkMock.mockResolvedValue(makeUpdate('2.0.0'));
+    await upd.check();
+    installMock.mockRejectedValue(new Error('network down'));
+    await upd.install();
+    expect(upd.bannerVisible).toBe(true);
+    checkMock.mockResolvedValue(null);
+    await upd.check({ silent: true });
+    expect(upd.phase).toBe('idle');
+    expect(upd.pending).toBeNull();
+    expect(upd.error).toBe('');
+    expect(upd.bannerVisible).toBe(false);
+  });
+
   it('retracts a stale "available" when the offered release is gone (yanked)', async () => {
     const upd = await fresh();
     checkMock.mockResolvedValue(makeUpdate('2.0.0'));
@@ -159,19 +174,19 @@ describe('check (silent / background)', () => {
 });
 
 describe('install', () => {
-  it('forwards progress, then auto-relaunches when installUpdate returns', async () => {
+  it('forwards progress, then shows the restart the install started', async () => {
     const upd = await fresh();
     checkMock.mockResolvedValue(makeUpdate('2.0.0'));
     await upd.check();
     installMock.mockImplementation(
-      async (_u: PendingUpdate, onProgress: (r: number, t: number | null) => void) => {
+      async (_version: string, onProgress: (r: number, t: number | null) => void) => {
         onProgress(40, 100);
       },
     );
     await upd.install();
     expect(installMock).toHaveBeenCalledOnce();
+    expect(installMock.mock.calls[0][0]).toBe('2.0.0');
     expect(upd.percent).toBe(40);
-    expect(relaunchMock).toHaveBeenCalledOnce();
     expect(upd.phase).toBe('restart');
   });
 
@@ -198,7 +213,7 @@ describe('install', () => {
     await upd.check();
     installMock.mockImplementation(
       async (
-        _u: PendingUpdate,
+        _version: string,
         onProgress: (r: number, t: number | null) => void,
         onDownloadComplete: () => void,
       ) => {
@@ -214,11 +229,37 @@ describe('install', () => {
 });
 
 describe('start', () => {
-  it('no-ops when self-update is unsupported', async () => {
+  it('no-ops outside the desktop app', async () => {
     supportedMock.mockReturnValue(false);
     const upd = await fresh();
     await upd.start();
     expect(checkMock).not.toHaveBeenCalled();
+  });
+
+  it('no-ops where the app cannot self-update and no install is running', async () => {
+    selfSupportedMock.mockResolvedValue(false);
+    const upd = await fresh();
+    await upd.start();
+    expect(checkMock).not.toHaveBeenCalled();
+    expect(upd.phase).toBe('idle');
+  });
+
+  it('a page reloaded during an install keeps the title locked and offers nothing', async () => {
+    installingMock.mockResolvedValue(true);
+    const upd = await fresh();
+    await upd.start();
+    expect(upd.phase).toBe('installing');
+    expect(upd.installRunning).toBe(true);
+    expect(upd.busy).toBe(true);
+    expect(checkMock).not.toHaveBeenCalled();
+  });
+
+  it('a reloaded page knows the install even where the app cannot self-update by itself', async () => {
+    selfSupportedMock.mockResolvedValue(false);
+    installingMock.mockResolvedValue(true);
+    const upd = await fresh();
+    await upd.start();
+    expect(upd.phase).toBe('installing');
   });
 
   it('no-ops when updates are disabled in preferences', async () => {

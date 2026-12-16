@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mount, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
+import { registeredVerbs } from '$app/puppet/puppetRegistry';
 
 const upd = vi.hoisted(() => ({
   bannerVisible: false,
@@ -10,7 +11,6 @@ const upd = vi.hoisted(() => ({
   error: '',
   busy: false,
   install: vi.fn(),
-  restart: vi.fn(),
 }));
 
 vi.mock('./updateChecker.svelte', () => ({ updateChecker: upd }));
@@ -34,7 +34,6 @@ describe('UpdateBanner', () => {
     upd.error = '';
     upd.busy = false;
     upd.install.mockReset();
-    upd.restart.mockReset();
     target = document.createElement('div');
     document.body.appendChild(target);
   });
@@ -93,13 +92,30 @@ describe('UpdateBanner', () => {
   it('restart: shows "Restarting…" and is inert (auto-relaunch, no click needed)', () => {
     upd.bannerVisible = true;
     upd.phase = 'restart';
+    upd.busy = true;
     const el = render();
 
     expect(el.querySelector('.update-pill-label')?.textContent).toContain('Restarting…');
     const pill = el.querySelector('.update-pill') as HTMLButtonElement;
     expect(pill.disabled).toBe(true);
     pill.click();
-    expect(upd.restart).not.toHaveBeenCalled();
+    expect(upd.install).not.toHaveBeenCalled();
+  });
+
+  it('offers InstallUpdate only while the pill can install', () => {
+    upd.bannerVisible = true;
+    upd.phase = 'available';
+    upd.pending = { version: '1.6.0', currentVersion: '1.5.0' };
+    render();
+    flushSync();
+    expect(registeredVerbs().map((verb) => verb.name)).toContain('InstallUpdate');
+    unmount(app!);
+
+    upd.phase = 'installing';
+    upd.busy = true;
+    render();
+    flushSync();
+    expect(registeredVerbs().map((verb) => verb.name)).not.toContain('InstallUpdate');
   });
 
   it('error: shows a localized title without exposing the diagnostic, retries on click', () => {

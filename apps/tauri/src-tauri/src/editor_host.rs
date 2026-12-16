@@ -255,6 +255,22 @@ impl EditorHostState {
         self.hold.set(held)
     }
 
+    /// Saves the attached note's draft and keeps it attached, for an exit the
+    /// page outlives by a moment (the Windows update installer): an edit that
+    /// still arrives lands in the draft instead of failing as "no note is
+    /// attached to the editor", which the page reports as a crash.
+    pub(crate) fn save_attached(&self) {
+        let Some(jobs) = self.slot().as_ref().and_then(|worker| worker.sender().ok()) else {
+            return;
+        };
+        let saved = ask(jobs, Job::Checkpoint)
+            .map_err(EditorCheckpointError::from)
+            .and_then(|saved| saved);
+        if let Err(error) = saved {
+            futo_notes_core::log_to_stderr!("[editor] save before exit failed: {error:?}");
+        }
+    }
+
     pub(crate) fn close_all(&self) {
         let worker = self.slot().take();
         drop(worker);

@@ -8,7 +8,6 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "process:allow-exit",
-    "updater:default",
     "clipboard-manager:allow-write-text",
     "opener:default",
     "deep-link:default",

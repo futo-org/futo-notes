@@ -234,6 +234,8 @@
   a text field, or on a live selection still opens the native menu — Cut/Copy/
   Paste, Look Up, Share and spellcheck suggestions. The app's own note and
   folder context menus are unaffected. → installDesktopContextMenuGuard.ts
+- F5, Ctrl/⌘+R (with or without Shift) and the Refresh key do nothing; the page
+  never reloads like a browser tab. → installReloadKeyGuard.ts
 - _(macOS)_ Opening a context menu never also activates what is under it: a
   control-click, which WebKit reports as a `click` (and a second one as a
   `dblclick`) alongside the `contextmenu`, leaves the note unopened, the
@@ -256,9 +258,14 @@
   `NSTerminateLater`, closes the window, and replies once the flush has exited
   the app (`RunEvent::ExitRequested`), so a logout or shutdown waits for the
   flush and proceeds instead of being canceled. On Linux, SIGTERM and SIGHUP
-  (logout, shutdown, `kill`) close the window the same way. The updater's install and every relaunch (vault change,
-  Update & restart) drain the save first too (RC-87). → app_menu.rs,
+  (logout, shutdown, `kill`) close the window the same way. A vault-change
+  relaunch drains the save first too (RC-87). Update & restart drains the
+  pending title rename and keeps the title read-only until the app exits or the
+  install fails; a page reloaded during the install keeps it read-only until the
+  app restarts. Rust saves the open note's body before the process ends: through
+  `RunEvent::Exit` when it restarts, and in the updater's before-exit hook on
+  Windows, whose installer ends the process without one. → app_menu.rs,
   macos_terminate.rs, terminate.rs, registerNotesShellShortcuts.ts, startNativeShell.ts,
-  flushBeforeExit.ts, tests/macos-quit-flush.mjs
+  flushBeforeExit.ts, updater_commands.rs, tests/macos-quit-flush.mjs
 - The system "Reduce Motion" setting removes the shell's transitions and
   animations. → desktop-native.css

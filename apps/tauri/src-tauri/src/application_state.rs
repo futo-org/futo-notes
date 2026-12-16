@@ -12,4 +12,5 @@ pub(crate) struct AppState {
     pub(crate) license: crate::license::LicenseLinkInbox,
     /// "Export to PDF" jobs: which window is printing, and printed files awaiting publish.
     pub(crate) pdf_exports: crate::pdf_export::PdfJobs,
+    pub(crate) update: crate::updater_commands::CheckedUpdate,
 }

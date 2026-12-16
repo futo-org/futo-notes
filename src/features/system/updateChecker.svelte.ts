@@ -1,8 +1,8 @@
 import {
   checkForUpdate,
   installUpdate,
-  relaunchApp,
   selfUpdateSupported,
+  readAppUpdateInstalling,
   updaterSupported,
   type PendingUpdate,
 } from './updater';
@@ -10,7 +10,6 @@ import { loadPreferences } from '$shared/state/appState';
 import { errorText } from '$shared/errorText';
 
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;
-const CHECK_TIMEOUT_MS = 30 * 1000;
 
 export type UpdPhase =
   | 'idle'
@@ -37,7 +36,12 @@ class UpdateChecker {
   #startGen = 0;
 
   get busy(): boolean {
-    return this.phase === 'checking' || this.phase === 'downloading' || this.phase === 'installing';
+    return this.phase === 'checking' || this.installRunning;
+  }
+
+  /** From Update until the app exits: the title, tags and body are read-only, so no edit is left unsaved. */
+  get installRunning(): boolean {
+    return this.phase === 'downloading' || this.phase === 'installing' || this.phase === 'restart';
   }
 
   get percent(): number | null {
@@ -66,7 +70,17 @@ class UpdateChecker {
     this.#enabled = true;
     const gen = ++this.#startGen;
 
-    if (!updaterSupported() || !(await selfUpdateSupported())) {
+    if (!updaterSupported()) {
+      this.#started = false;
+      return;
+    }
+    // This page was reloaded during an install, which ends in a restart. Asked before the
+    // support gate: a debug build cannot self-update on its own, but Settings can still install.
+    if (await readAppUpdateInstalling()) {
+      if (this.#startGen === gen) this.phase = 'installing';
+      return;
+    }
+    if (!(await selfUpdateSupported())) {
       if (this.#startGen === gen) this.#started = false;
       return;
     }
@@ -102,11 +116,12 @@ class UpdateChecker {
     const silent = opts.silent ?? false;
 
     if (silent) {
-      if (this.#silentInFlight) return;
+      // Nothing to offer while an install runs; skip the request.
+      if (this.#silentInFlight || this.busy) return;
       this.#silentInFlight = true;
       try {
-        const update = await checkForUpdate(CHECK_TIMEOUT_MS);
-        if (this.#enabled && !this.busy && this.phase !== 'restart') {
+        const update = await checkForUpdate();
+        if (this.#enabled && !this.busy) {
           if (update) {
             const sameFailedVersion =
               this.phase === 'error' && this.pending?.version === update.version;
@@ -114,9 +129,11 @@ class UpdateChecker {
               this.pending = update;
               this.phase = 'available';
             }
-          } else if (this.phase === 'available') {
+          } else if (this.phase === 'available' || this.phase === 'error') {
+            // The release was retracted: there is nothing left to install or retry.
             this.pending = null;
             this.phase = 'idle';
+            this.error = '';
           }
         }
       } catch (e) {
@@ -131,7 +148,7 @@ class UpdateChecker {
     this.phase = 'checking';
     this.error = '';
     try {
-      const update = await checkForUpdate(CHECK_TIMEOUT_MS);
+      const update = await checkForUpdate();
       if (update) {
         this.pending = update;
         this.phase = 'available';
@@ -147,6 +164,7 @@ class UpdateChecker {
 
   async install(): Promise<void> {
     if (!this.pending || this.busy) return;
+    const version = this.pending.version;
     this.#engaged = true;
     this.phase = 'downloading';
     this.received = 0;
@@ -154,27 +172,17 @@ class UpdateChecker {
     this.error = '';
     try {
       await installUpdate(
-        this.pending,
+        version,
         (received, total) => {
           this.received = received;
           this.total = total;
-          if (total != null && received >= total) this.phase = 'installing';
         },
         () => {
           this.phase = 'installing';
         },
       );
+      // The install restarts the app itself.
       this.phase = 'restart';
-      await this.restart();
-    } catch (e) {
-      this.error = errorText(e);
-      this.phase = 'error';
-    }
-  }
-
-  async restart(): Promise<void> {
-    try {
-      await relaunchApp();
     } catch (e) {
       this.error = errorText(e);
       this.phase = 'error';

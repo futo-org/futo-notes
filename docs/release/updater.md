@@ -125,6 +125,7 @@ the local mirror that IS validated.
 
 ## Tested by
 
+The unit tests in `apps/tauri/src-tauri/src/updater_commands.rs`,
 `src/features/system/updater.test.ts`, `src/features/system/updateChecker.svelte.test.ts`,
 `src/features/system/UpdateBanner.svelte.test.ts`, the config conformance guard
 `src/lib/platform/updaterConfig.test.ts` (base HTTPS-only/no-insecure/

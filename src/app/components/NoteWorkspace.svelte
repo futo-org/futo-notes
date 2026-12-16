@@ -12,6 +12,7 @@
   import type { EditorLinkGesture } from '$features/editor/editorLinkGesture';
   import FolderPickerModal from '$features/folders/FolderPickerModal.svelte';
   import { vaultAvailability } from '$features/storage/vaultAvailability.svelte';
+  import { updateChecker } from '$features/system/updateChecker.svelte';
   import { localizedText } from '$shared/localization';
 
   import type { createCurrentNoteActions } from '../createCurrentNoteActions.svelte';
@@ -84,6 +85,10 @@
     titleEl = $bindable(),
   }: Props = $props();
 
+  // An install ends in the process exiting, after one last save: an edit made meanwhile would
+  // be lost, so the title, the tags and the body all refuse input until the app restarts.
+  const locked = $derived(vaultAvailability.unavailable || updateChecker.installRunning);
+
   let headerTags = $state<string[]>([]);
   let headerTagEdits = $state<HeaderTagEdits | null>(null);
 
@@ -153,6 +158,9 @@
               (args) => {
                 if (vaultAvailability.unavailable) {
                   return puppetRefusal(409, 'the vault is unavailable, so the title is read-only');
+                }
+                if (updateChecker.installRunning) {
+                  return puppetRefusal(409, 'an update is installing, so the title is read-only');
                 }
                 if (!session.setTitle(args.title as string)) {
                   return puppetRefusal(409, 'no title field is mounted');
@@ -233,7 +241,7 @@
       rows="1"
       spellcheck="false"
       placeholder={localizedText('notes.untitledPlaceholder')}
-      readonly={vaultAvailability.unavailable || rulesLoadError !== null}
+      readonly={locked || rulesLoadError !== null}
       oninput={session.handleTitleInput}
       onkeydown={session.handleTitleKeydown}
       {@attach (title) =>
@@ -254,7 +262,7 @@
     tags={headerTags}
     edits={headerTagEdits}
     {notes}
-    readonly={vaultAvailability.unavailable}
+    readonly={locked}
     onreturntonote={() => editorApi?.focus()}
   />
 
@@ -271,7 +279,7 @@
       onsaved={session.editorSaved}
       onfindstate={(state) => (find = state)}
       {onopenlink}
-      readonly={vaultAvailability.unavailable}
+      readonly={locked}
     />
   </div>
 
