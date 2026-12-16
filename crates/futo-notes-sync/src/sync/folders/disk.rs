@@ -322,37 +322,47 @@ fn restore_hop(
 /// read it as deleted. The folder goes back to the spelling the checkpoint
 /// still records (a respell updates the checkpoint only after both renames),
 /// and the pull applies the rename again. Run at the start of a push and of a
-/// pull, beside the tombstone claims' recovery.
-pub(in crate::sync) fn recover_interrupted_respells(root: &Path, pre_write: &PreWrite) {
+/// pull, beside the tombstone claims' recovery. Err names a hop that is still
+/// in place (a read-only vault, no free name): the caller must not scan, or
+/// its notes read as deleted and the push tombstones them.
+pub(in crate::sync) fn recover_interrupted_respells(
+    root: &Path,
+    pre_write: &PreWrite,
+) -> Result<(), String> {
     let Ok(entries) = std::fs::read_dir(root) else {
-        return;
+        return Ok(());
     };
     let sidecars: Vec<String> = entries
         .flatten()
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| name.starts_with(HOP_PREFIX) && name.ends_with(HOP_SIDECAR_SUFFIX))
         .collect();
+    let mut unrecovered = None;
     for sidecar in sidecars {
-        let Ok(_vault_mutation) = vault_mutation_guard() else {
-            return;
-        };
+        let _vault_mutation = vault_mutation_guard()?;
         let hop = sidecar.trim_end_matches(HOP_SIDECAR_SUFFIX);
-        match vault_fs::exists(root, hop) {
+        let recovered = match vault_fs::exists(root, hop) {
             // The crash came before the first rename or after the second.
             Ok(false) => {
                 let _ = vault_fs::remove(root, &sidecar);
+                Ok(())
             }
             Ok(true) => {
                 let intent = vault_fs::read(root, &sidecar)
                     .ok()
                     .and_then(|bytes| serde_json::from_slice::<(String, String)>(&bytes).ok());
-                if let Some((from, to)) = intent {
-                    let _ = restore_hop(root, hop, &sidecar, &from, &to, pre_write);
+                match intent {
+                    Some((from, to)) => restore_hop(root, hop, &sidecar, &from, &to, pre_write),
+                    None => Err(format!("cannot read where the folder in {hop} came from")),
                 }
             }
-            Err(_) => {}
+            Err(error) => Err(error),
+        };
+        if let Err(error) = recovered {
+            unrecovered.get_or_insert(error);
         }
     }
+    unrecovered.map_or(Ok(()), Err)
 }
 
 /// Rename `from` to `to`, which differ only in case. The folder passes through

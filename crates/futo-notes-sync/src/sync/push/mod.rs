@@ -212,7 +212,12 @@ async fn push_files(
     held_back: &HashSet<String>,
 ) -> Result<(SyncSummary, ConnectedState), CycleFailure> {
     recover_stale_claims(root, pre_write);
-    super::folders::recover_interrupted_respells(root, pre_write);
+    super::folders::recover_interrupted_respells(root, pre_write).map_err(|error| {
+        CycleFailure {
+            kind: SyncErrorKind::Io(error),
+            state: state.clone(),
+        }
+    })?;
     #[cfg(test)]
     scan_hook::around("before");
     let scan = local_scan(root).map_err(|error| CycleFailure {
@@ -334,7 +339,12 @@ async fn push_files(
     )
     .await
     {
-        return Err(CycleFailure { kind, state: next });
+        let stopped = StoppedStep {
+            kind,
+            summary,
+            reached: next,
+        };
+        return ended_by_swap(root, state, stopped);
     }
     append_derived_renames(&mut summary, &state.object_map, &next.object_map);
     if save_checkpoint(root, &mut next).is_err() {

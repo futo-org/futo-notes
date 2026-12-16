@@ -29,7 +29,7 @@ use futo_notes_core::files::{
     classify_incoming_sync_path, collision_key, vault_mutation_guard, IncomingSyncPath,
 };
 
-use crate::checkpoint::ConnectedState;
+use crate::checkpoint::{require_folder_checkpoint, ConnectedState};
 use crate::server::{Http, Mutation, Object};
 
 use super::encrypted_note::encrypt;

@@ -190,6 +190,9 @@ pub(in crate::sync) async fn push_folders(
             .map(|(id, version)| (id.clone(), *version))
             .collect();
         for (object_id, version) in records {
+            // A delete is only what the user did if the map still describes this
+            // folder; a folder swapped since the scan lacks folders nobody deleted.
+            require_folder_checkpoint(context.root, context.state)?;
             match delete_record(context, &object_id, version).await {
                 Ok(()) => {
                     if let Some(records) = context.state.folders.records.get_mut(&folder) {

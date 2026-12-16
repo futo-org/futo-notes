@@ -115,7 +115,7 @@ fn a_restored_folder_takes_the_rename_again_on_the_next_pull() {
     let state = synced_proj(root.path(), "http://127.0.0.1:1");
     crash_in_respell(root.path(), &state);
 
-    recover_interrupted_respells(root.path(), &no_pre);
+    recover_interrupted_respells(root.path(), &no_pre).unwrap();
     let mut retried = state.clone();
     let failed = apply_removals(
         &mut retried,
@@ -143,7 +143,7 @@ fn an_intent_without_a_hop_is_discarded() {
     let (_, sidecar) = hop_names("Proj", "proj");
     root.file(&sidecar, r#"["Proj","proj"]"#);
 
-    recover_interrupted_respells(root.path(), &no_pre);
+    recover_interrupted_respells(root.path(), &no_pre).unwrap();
 
     assert!(hop_leftovers(root.path()).is_empty());
     assert!(exact_folder_exists(root.path(), "Proj").unwrap());
@@ -163,7 +163,7 @@ fn a_taken_spelling_never_swallows_the_stranded_folder() {
     root.dir("Proj");
     root.file("Proj/new.md", "someone else's");
 
-    recover_interrupted_respells(root.path(), &no_pre);
+    recover_interrupted_respells(root.path(), &no_pre).unwrap();
 
     assert_eq!(
         std::fs::read_to_string(root.path().join("proj/a.md")).unwrap(),
@@ -177,11 +177,71 @@ fn a_taken_spelling_never_swallows_the_stranded_folder() {
     root.file(&format!("{hop}/b.md"), "bravo");
     root.file(&sidecar, r#"["Proj","proj"]"#);
 
-    recover_interrupted_respells(root.path(), &no_pre);
+    recover_interrupted_respells(root.path(), &no_pre).unwrap();
 
     assert_eq!(
         std::fs::read_to_string(root.path().join("Proj (interrupted rename)/b.md")).unwrap(),
         "bravo"
     );
     assert!(hop_leftovers(root.path()).is_empty());
+}
+
+/// Every name the folder could go back to is taken, so the restore fails and
+/// the folder stays hidden in its hop. The cycle must stop with an error, not
+/// scan without the folder's notes and tombstone them; once a name is free the
+/// next cycle recovers the folder.
+#[tokio::test]
+async fn a_failed_restore_stops_the_push_before_any_delete_and_the_next_cycle_recovers() {
+    let root = TempRoot::new();
+    let server = FaultServer::new().start();
+    let mut state = synced_proj(root.path(), &server.base_url);
+    let (hop, sidecar) = hop_names("Proj", "Other");
+    std::fs::rename(root.path().join("Proj"), root.path().join(&hop)).unwrap();
+    root.file(&sidecar, r#"["Proj","Other"]"#);
+    root.dir("Proj");
+    root.dir("Other");
+    root.dir("Proj (interrupted rename)");
+    // The occupied names are part of the map's folder; the checkpoint stays valid.
+    checkpoint::save(root.path(), &mut state).unwrap();
+
+    assert!(recover_interrupted_respells(root.path(), &no_pre).is_err());
+    let failed = cycle(
+        &state,
+        root.path(),
+        &|_| {},
+        &no_pre,
+        &SyncRunJournal::disabled(),
+    )
+    .await;
+
+    assert!(failed.is_err(), "the cycle refused to scan");
+    assert_eq!(
+        server.requests(Route::DeleteObject),
+        0,
+        "nothing tombstoned"
+    );
+    assert!(
+        root.exists(&format!("{hop}/a.md")),
+        "the notes are untouched"
+    );
+
+    std::fs::remove_dir(root.path().join("Proj")).unwrap();
+    let (summary, after) = cycle(
+        &state,
+        root.path(),
+        &|_| {},
+        &no_pre,
+        &SyncRunJournal::disabled(),
+    )
+    .await
+    .unwrap();
+
+    assert!(summary.failures.is_empty(), "{summary:?}");
+    assert_eq!(server.requests(Route::DeleteObject), 0);
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("Proj/a.md")).unwrap(),
+        "alpha"
+    );
+    assert!(hop_leftovers(root.path()).is_empty());
+    assert!(after.object_map.contains_key("Proj/a.md"));
 }

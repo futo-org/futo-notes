@@ -340,7 +340,12 @@ pub(super) async fn pull_with_checkpoint_protected_client(
     protected_paths: &HashSet<String>,
 ) -> Result<(SyncSummary, ConnectedState), CycleFailure> {
     recover_stale_claims(root, pre_write);
-    super::folders::recover_interrupted_respells(root, pre_write);
+    super::folders::recover_interrupted_respells(root, pre_write).map_err(|error| {
+        CycleFailure {
+            kind: SyncErrorKind::Io(error),
+            state: state.clone(),
+        }
+    })?;
     let objects = match http.objects(&state.collection_id, since).await {
         Ok(objects) => objects,
         Err(error) => {
