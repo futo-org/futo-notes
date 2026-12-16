@@ -1,5 +1,6 @@
 import { isTauri } from '$lib/platform';
 import { flushPendingSaveBeforeExit } from '$shared/lifecycle/flushBeforeExit';
+import { relaunchAfterFlush } from '$shared/lifecycle/relaunchAfterFlush';
 
 export interface PendingUpdate {
   version: string;
@@ -25,13 +26,6 @@ export async function selfUpdateSupported(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Every relaunch drains the open note's pending save first: `relaunch` ends the process without a CloseRequested. */
-async function relaunchAfterFlush(): Promise<void> {
-  await flushPendingSaveBeforeExit();
-  const { relaunch } = await import('@tauri-apps/plugin-process');
-  await relaunch();
 }
 
 export async function relaunchApp(): Promise<void> {

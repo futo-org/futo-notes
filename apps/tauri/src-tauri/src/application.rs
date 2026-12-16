@@ -62,6 +62,8 @@ fn register_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
 }
 
 pub(crate) fn run() {
+    #[cfg(target_os = "macos")]
+    crate::app_relaunch::prepare_relaunch_pipe();
     #[cfg(all(target_os = "macos", debug_assertions))]
     crate::dev_app_name::relaunch_under_dev_app_name();
     #[cfg(debug_assertions)]
@@ -108,6 +110,7 @@ pub(crate) fn run() {
             crate::window_reveal::window_reveal,
             crate::external_file_open::external_file_open_requests,
             crate::updater_commands::app_self_update_supported,
+            crate::app_relaunch::relaunch_app,
             crate::license::license_status,
             crate::license::license_enter_key,
             crate::license::license_remove,

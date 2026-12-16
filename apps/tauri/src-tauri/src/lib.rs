@@ -6,6 +6,7 @@
 
 mod app_data;
 mod app_menu;
+mod app_relaunch;
 mod application;
 mod application_state;
 mod background_tasks;

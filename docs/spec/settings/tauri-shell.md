@@ -49,7 +49,7 @@
 - Images in a sandboxed vault render through `asset://` like any other vault: the
   asset-protocol scope includes `/run/user/*/doc/**`. → tauri.conf.json
 - A picked directory the app cannot use — a folder it cannot create, a folder it
-  may not create files in, a refused relaunch — toasts "Could not use that folder."
+  may not create files in — toasts "Could not use that folder."
   rather than leaving the pick to do nothing. Whether files may be created is asked
   of the OS (`access` on Unix, a directory open for `FILE_ADD_FILE` on Windows);
   nothing is written to find out, so Windows Controlled Folder Access, which only

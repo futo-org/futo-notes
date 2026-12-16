@@ -2,9 +2,9 @@
  * Drains the open note's pending save before the process goes away.
  *
  * Every way the desktop app ends has to call this first: the window close
- * handler (startNativeShell.ts), and the two restarts, the updater's install
- * and the vault-location change, which used to `relaunch()` straight away and
- * dropped an edit typed in the last ~0.5 s (RC-87).
+ * handler (startNativeShell.ts), and relaunchAfterFlush.ts for the two restarts,
+ * the updater's install and the vault-location change, which used to relaunch
+ * straight away and dropped an edit typed in the last ~0.5 s (RC-87).
  *
  * Bounded on purpose: a hung or failed save must never trap the exit.
  */

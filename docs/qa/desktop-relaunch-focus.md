@@ -119,5 +119,5 @@ an earlier build with the same first reveal.
   dropped.
 - A real downloaded update: the stand-in played the old app's restart; the updater's
   download and, on macOS, the bundle swap did not run.
-- Relaunches from Tauri 2.12.5 and later, which go through `open -n` on macOS and are
-  activated by LaunchServices anyway; only a probe app ran that path.
+- Relaunches since app_relaunch.rs, which on macOS `open -n -g` the bundle once the old
+  process has exited; this run predates that path.
