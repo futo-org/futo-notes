@@ -160,6 +160,21 @@ fn store_guard_with(
     )
 }
 
+/// Why a Full reset of the vault folder is refused, `None` when it may run: the
+/// owner rule read as far as the reset clears (dot-folders too), on the folder as
+/// it resolves now, creating and marking nothing. Asked before the store is
+/// opened, because opening it over a refused folder fails first with a plain
+/// error. `None` too when the folder cannot be resolved: opening reports that.
+pub(crate) fn reset_refusal(app: &AppHandle) -> Option<String> {
+    let root = super::resolve_root(super::load_override(app), || super::default_root(app)).ok()?;
+    reset_refusal_as(&Build::of(app), &root)
+}
+
+fn reset_refusal_as(build: &Build, folder: &Path) -> Option<String> {
+    refusal_reaching(build, folder, Reach::Everything)
+        .map(|refusal| owner_refusal_message(refusal, folder))
+}
+
 pub(super) fn ensure_folder_is_ours(app: &AppHandle, folder: &Path) -> Result<(), String> {
     match owner_refusal(app, folder) {
         Some(refusal) => Err(owner_refusal_message(refusal, folder)),
@@ -326,6 +341,42 @@ mod tests {
         let prod = store_guard_with(|| build(PROD));
         assert_eq!(prod(&path, Reach::Everything), Ok(()));
         std::fs::remove_dir_all(path).unwrap();
+    }
+
+    /// A Full reset's check refuses, as a refusal, every folder the store's open
+    /// refuses: a production mark at the root, on an ancestor, or in a visible
+    /// subfolder fails the open first, and a check that opened the store first
+    /// reported that as a plain failure (2.0.8 QA, D7b). It also reads hidden
+    /// folders, which the open does not.
+    #[test]
+    fn a_reset_check_refuses_every_folder_the_store_open_refuses() {
+        let dev = build(DEV);
+        for mark in ["", "proj", "..", ".private/Notes"] {
+            let base = scratch("reset-check");
+            let root = base.join("Notes");
+            std::fs::create_dir_all(root.join("proj")).unwrap();
+            std::fs::create_dir_all(root.join(".private").join("Notes")).unwrap();
+            let marked = root.join(mark).canonicalize().unwrap();
+            futo_notes_core::files::folder_owner::claim_folder(PROD, &marked).unwrap();
+            let refused = reset_refusal_as(&dev, &root);
+            assert!(
+                refused
+                    .as_deref()
+                    .is_some_and(|reason| reason.starts_with(FOLDER_OWNER_REFUSED)),
+                "mark at {mark:?}: {refused:?}"
+            );
+            assert_eq!(
+                open_as(&dev, root.clone()).is_err(),
+                !mark.starts_with(".p"),
+                "mark at {mark:?}"
+            );
+            assert_eq!(reset_refusal_as(&build(PROD), &root), None);
+            std::fs::remove_dir_all(base).unwrap();
+        }
+        let clean = scratch("reset-check-clean");
+        std::fs::create_dir_all(&clean).unwrap();
+        assert_eq!(reset_refusal_as(&dev, &clean), None);
+        std::fs::remove_dir_all(clean).unwrap();
     }
 
     /// A production build opens a dev-marked folder and takes its mark over, so

@@ -16,6 +16,10 @@ pub async fn local_notes_reset_check(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), ResetFailure> {
+    // Before the store: its open refuses such a folder too, as a plain failure.
+    if let Some(reason) = crate::vault_location::folder_owner::reset_refusal(&app) {
+        return Err(ResetFailure::Refused { reason });
+    }
     let store = store(&app, &state)?;
     blocking(move || Ok(store.check_reset()))
         .await?
