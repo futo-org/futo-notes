@@ -11,8 +11,9 @@ fn a_timer_save_merges_an_outside_edit_and_offers_it() {
         .unwrap()
         .opened;
     let mut page = PortableSession::from_snapshot(opened.snapshot.clone()).unwrap();
-    type_at_end(&hosts, opened.token, &mut page, "end");
+    // Written before the edit, so the timer's save is the one that merges it.
     std::fs::write(root.join("plain.md"), "outside\n\nsecond\n").unwrap();
+    type_at_end(&hosts, opened.token, &mut page, "end");
     let outcome = saved.recv_timeout(Duration::from_secs(5)).unwrap().outcome;
     let merged = "outside\n\nsecond\nend";
     assert!(outcome.saved && !outcome.parked);

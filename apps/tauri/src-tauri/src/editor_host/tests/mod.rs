@@ -87,7 +87,8 @@ fn read(store: &LocalNoteStore, id: &str) -> Option<String> {
 /// Holds the 500 ms autosave (the page's `holdSaves` hook) so a test can assert
 /// what is on disk before a save without racing the timer on a loaded runner.
 /// While held the worker arms no timer, and releasing does not re-arm it until
-/// the next job, so the job the test sends next is what saves.
+/// the next job, so the job the test sends next is what saves. The hook exists
+/// only with debug assertions; no CI job or recipe runs these tests in release.
 fn hold_saves(hosts: &EditorHostState, held: bool) {
     hosts.hold_saves(held).unwrap();
 }
@@ -126,9 +127,15 @@ fn a_switch_opens_the_next_note_before_it_releases_the_previous() {
     type_at_end(&hosts, opened.token, &mut page, "c");
 
     // The next note cannot open: nothing changes, the previous one stays attached.
-    assert!(hosts
+    let refused = hosts
         .switch(store.clone(), "missing".into(), false, no_events())
-        .is_err());
+        .unwrap_err();
+    // The next note's open fails first. Were the previous one released before
+    // it, the hold would refuse that release instead, with a different message.
+    let EditorCheckpointError::Failed { message } = refused else {
+        panic!("unexpected error kind: {refused:?}")
+    };
+    assert!(message.contains("note does not exist"), "{message}");
     type_at_end(&hosts, opened.token, &mut page, "d");
     assert_eq!(read(&store, "plain").as_deref(), Some("ab"));
     hold_saves(&hosts, false);
@@ -151,11 +158,12 @@ fn a_failed_release_keeps_the_previous_note_and_drops_the_next() {
     let (root, store) = vault("ab");
     let hosts = EditorHostState::default();
     let (opened, mut page) = open(&hosts, &store, "plain");
-    type_at_end(&hosts, opened.token, &mut page, "c");
-    // A directory where the note file belongs makes its save fail.
+    // A directory where the note file belongs makes its save fail. Placed
+    // before the edit: the clean note has no timer to recreate the file.
     let note = root.join("plain.md");
     std::fs::remove_file(&note).unwrap();
     std::fs::create_dir(&note).unwrap();
+    type_at_end(&hosts, opened.token, &mut page, "c");
 
     assert!(hosts
         .switch(store.clone(), "other".into(), false, no_events())
@@ -266,7 +274,10 @@ fn a_switch_to_the_attached_note_saves_and_reads_it_back_under_a_new_token() {
     assert_eq!(reloaded.closed.unwrap().stamp, 2);
     assert!(hosts.request(opened.token, page.resume().unwrap()).is_err());
     let mut page = PortableSession::from_snapshot(reloaded.opened.snapshot.clone()).unwrap();
+    // Held: a timer save would take the stamp the checkpoint is asserted to get.
+    hold_saves(&hosts, true);
     type_at_end(&hosts, reloaded.opened.token, &mut page, "!");
+    hold_saves(&hosts, false);
     assert_eq!(hosts.checkpoint(reloaded.opened.token).unwrap().stamp, 1);
     hosts.close(reloaded.opened.token, false).unwrap();
     assert_eq!(read(&store, "plain").as_deref(), Some("outside!"));
@@ -402,15 +413,19 @@ fn a_failed_timer_save_is_a_stamped_outcome() {
         .unwrap()
         .opened;
     let mut page = PortableSession::from_snapshot(opened.snapshot.clone()).unwrap();
-    type_at_end(&hosts, opened.token, &mut page, "c");
-    // A directory where the note file belongs makes the timer's save fail.
+    // A directory where the note file belongs makes the timer's save fail. Placed
+    // before the edit, so the timer cannot save the file first.
     let note = root.join("plain.md");
     std::fs::remove_file(&note).unwrap();
     std::fs::create_dir(&note).unwrap();
+    type_at_end(&hosts, opened.token, &mut page, "c");
     let failed = saved.recv_timeout(Duration::from_secs(5)).unwrap().outcome;
     assert!(failed.error.is_some() && !failed.saved);
     assert_eq!(failed.stamp, 1);
+    // The failure schedules a retry in 2 s; held, it cannot take stamp 2.
+    hold_saves(&hosts, true);
     std::fs::remove_dir(&note).unwrap();
+    hold_saves(&hosts, false);
     let next = hosts.checkpoint(opened.token).unwrap();
     assert_eq!((next.stamp, next.saved), (2, true));
     let json = serde_json::to_value(EditorSaved {
