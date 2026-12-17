@@ -1,9 +1,11 @@
 package com.futo.notes.storage
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Environment
 import com.futo.notes.BuildConfig
+import com.futo.notes.Prefs
 import java.io.File
 
 /** Where the note vault lives on disk. Mirrors Obsidian's two storage modes. */
@@ -14,8 +16,9 @@ enum class StorageRootState { PRESENT, ABSENT, UNAVAILABLE }
 /**
  * The single source of truth for the vault location + how to move it.
  *
- *  - DEVICE   — a folder in shared storage (`Documents/FUTO Notes`) the user can
- *               open from the Files app, back up, and sync with other apps.
+ *  - DEVICE   — a folder in shared storage the user can open from the Files
+ *               app, back up, and sync with other apps: the one they chose
+ *               ([Prefs.DEVICE_FOLDER]), else `Documents/FUTO Notes`.
  *               Needs the "All files access" (`MANAGE_EXTERNAL_STORAGE`) special
  *               permission (Android 11+).
  *  - APP      — the app-specific external dir
@@ -119,17 +122,126 @@ object NotesStorage {
         File(context.getExternalFilesDir(null) ?: context.filesDir, VAULT_DIR)
 
     @Suppress("DEPRECATION")
-    fun deviceRoot(isDevBuild: Boolean): File =
+    fun defaultDeviceRoot(isDevBuild: Boolean): File =
         File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
             deviceFolderName(isDevBuild),
         )
 
+    /** The folder the user chose for Device storage, or null for the default. A dev
+     *  build never reads back a production folder, however it was saved (M3). */
+    fun chosenDeviceFolder(prefs: SharedPreferences): File? =
+        prefs.getString(Prefs.DEVICE_FOLDER, null)?.let(::File)?.takeUnless(::isProductionFolderForDevBuild)
+
+    /**
+     * A dev build next to, inside, or above the production notes folder (M3).
+     * The picker refuses these with a reason; every switch also checks here, so
+     * no other entry point (a test hook, a stale preference) can reach one.
+     */
+    fun isProductionFolderForDevBuild(folder: File): Boolean =
+        isDevBuild && touchesFolder(folder, defaultDeviceRoot(isDevBuild = false))
+
+    /**
+     * Whether a dev build must not open [folder] (see [FolderOwner]); a production
+     * build is never refused. The dev build's own default folder never carried a
+     * mark, so it alone is exempt from the unmarked-but-synced rule. Disk reads:
+     * never on the main thread.
+     */
+    fun folderOwnerRefusal(folder: File): FolderOwnerRefusal? =
+        FolderOwner.refusal(
+            BuildConfig.APPLICATION_ID,
+            folder,
+            isOwnDefault = canonicalSpelling(folder) == canonicalSpelling(defaultDeviceRoot(isDevBuild)),
+        )
+
+    /**
+     * Marks Device storage's open [folder] as this build's, never over a mark naming the
+     * other kind of build or through a link. Null when the build may go on, else why not
+     * (a dev build only). Disk writes: never on the main thread.
+     */
+    fun claimFolder(folder: File): FolderOwnerRefusal? = FolderOwner.claim(BuildConfig.APPLICATION_ID, folder)
+
+    /**
+     * For a Device folder a copy just filled, before the source is removed: claims its mark
+     * (a failed write fails it) and runs the exact ownership check every launch runs on the
+     * populated folder. Null when this build can reopen it. Disk reads and writes: never on
+     * the main thread.
+     */
+    fun claimAndVerifyMigratedFolder(folder: File): FolderOwner.Unverified? =
+        FolderOwner.claimAndVerify(
+            BuildConfig.APPLICATION_ID,
+            folder,
+            isOwnDefault = canonicalSpelling(folder) == canonicalSpelling(defaultDeviceRoot(isDevBuild)),
+        )
+
+    /** What a launch does about the Device folder saved in preferences. */
+    data class SavedDeviceFolder(
+        /** The folder to open, null for the default. */
+        val chosen: File?,
+        /** A saved folder was not opened: the launch fell back to the default. */
+        val fellBack: Boolean,
+    )
+
+    /**
+     * The saved Device folder a launch may open. A saved folder this build must not open
+     * (a production or unverifiable mark, or [chosenDeviceFolder] rejecting it: the production
+     * default, or a path around or inside it) is not opened: the launch falls back to the
+     * default folder, and the fallback is made permanent here. The app-wide self-hosted
+     * password belongs to the refused folder's server, so [forgetPassword] runs (the default
+     * folder must not reconnect old credentials), and the saved folder is cleared from
+     * preferences (new credentials entered for the default folder must not attach to the old
+     * folder if it becomes acceptable again). Disk reads: never on the main thread.
+     */
+    fun resolveSavedDeviceFolder(
+        prefs: SharedPreferences,
+        forgetPassword: () -> Unit,
+        savedFolder: (SharedPreferences) -> File? = ::chosenDeviceFolder,
+        refusalOf: (File) -> FolderOwnerRefusal? = ::folderOwnerRefusal,
+    ): SavedDeviceFolder {
+        if (prefs.getString(Prefs.DEVICE_FOLDER, null) == null) return SavedDeviceFolder(null, false)
+        val chosen = savedFolder(prefs)
+        if (chosen != null && refusalOf(chosen) == null) return SavedDeviceFolder(chosen, false)
+        runCatching { forgetPassword() }
+        prefs.edit().remove(Prefs.DEVICE_FOLDER).commit()
+        return SavedDeviceFolder(null, true)
+    }
+
+    /** Device storage's folder: the chosen one, else the default. */
+    fun deviceRoot(prefs: SharedPreferences, isDevBuild: Boolean): File =
+        chosenDeviceFolder(prefs) ?: defaultDeviceRoot(isDevBuild)
+
+    fun putDeviceFolder(editor: SharedPreferences.Editor, chosenFolder: File?) {
+        if (chosenFolder == null) editor.remove(Prefs.DEVICE_FOLDER)
+        else editor.putString(Prefs.DEVICE_FOLDER, chosenFolder.absolutePath)
+    }
+
+    fun commitStorageFolderChoice(
+        prefs: SharedPreferences, mode: StorageMode, chosenFolder: File?,
+    ): Boolean {
+        val previous = listOf(
+            Prefs.STORAGE_MODE, Prefs.DEVICE_FOLDER, Prefs.SYNC_PASSWORD_IV, Prefs.SYNC_PASSWORD_CT,
+        ).associateWith { prefs.getString(it, null) }
+        val saved = prefs.edit()
+            .putString(Prefs.STORAGE_MODE, mode.name)
+            .apply { if (mode == StorageMode.DEVICE) putDeviceFolder(this, chosenFolder) }
+            .remove(Prefs.SYNC_PASSWORD_IV)
+            .remove(Prefs.SYNC_PASSWORD_CT)
+            .commit()
+        if (saved) return true
+
+        // SharedPreferences.commit() updates the cache even when the disk write returns false.
+        prefs.edit().apply { previous.forEach { (key, value) -> putString(key, value) } }.commit()
+        return false
+    }
+
     fun rootFor(context: Context, mode: StorageMode, isDevBuild: Boolean): File = when (mode) {
         StorageMode.INTERNAL -> internalRoot(context)
         StorageMode.APP -> appRoot(context)
-        StorageMode.DEVICE -> deviceRoot(isDevBuild)
+        StorageMode.DEVICE -> deviceRoot(preferences(context), isDevBuild)
     }
+
+    private fun preferences(context: Context): SharedPreferences =
+        context.getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
 
     fun sourceStateForRecovery(
         context: Context,
@@ -154,7 +266,7 @@ object NotesStorage {
                 ) {
                     return StorageRootState.UNAVAILABLE
                 }
-                deviceRoot(isDevBuild)
+                deviceRoot(preferences(context), isDevBuild)
             }
         }
         if (root.exists()) return StorageRootState.PRESENT

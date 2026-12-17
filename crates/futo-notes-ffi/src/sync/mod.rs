@@ -7,6 +7,7 @@ mod pairing;
 #[cfg(target_os = "android")]
 mod platform_trust;
 
+pub(crate) use client::folder_owner_check;
 pub use client::SyncClient;
 pub use contract::{
     classify_open_note, ConnectInfo, KeepDraftReason, OpenNoteDisposition, OpenNoteFacts,

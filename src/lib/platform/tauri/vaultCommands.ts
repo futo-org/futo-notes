@@ -34,6 +34,25 @@ export const VAULT_UNAVAILABLE_OPENING = "Can't find your vault folder at";
  *  tests/conformance/constants.json. */
 export const APP_DATA_FOLDER_REFUSED_OPENING = 'FUTO Notes keeps its own data in';
 
+/** How a folder the other kind of build owns is refused, at pick and at launch (a dev
+ *  build on a production install's folder, or the reverse): Rust `vault_location`
+ *  `FOLDER_OWNER_REFUSED`, kept equal by tests/conformance/constants.json. */
+export const FOLDER_OWNER_REFUSED_OPENING = "FUTO Notes won't open that folder";
+
+/** Sync stopped itself on a folder another kind of build owns (the engine asks
+ *  before every cycle): the vault status says so too, so the unusable-vault banner
+ *  and the edit lock follow, exactly as for a failed note command. Any other
+ *  failure is not the folder's and is left alone. */
+export function reportFolderOwnerRefusal(error: unknown): void {
+  if (isFolderOwnerRefusal(error)) vaultCommandFailed();
+}
+
+/** A picked vault folder was refused because another kind of build owns it. */
+export function isFolderOwnerRefusal(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : error;
+  return typeof message === 'string' && message.startsWith(FOLDER_OWNER_REFUSED_OPENING);
+}
+
 /** A picked vault folder was refused for being the app's own data folder. */
 export function isAppDataFolderRefusal(error: unknown): boolean {
   const message = error instanceof Error ? error.message : error;

@@ -116,8 +116,8 @@ class TauriLocalNoteStore implements LocalNoteStore {
     return invoke<void>('local_notes_rescan');
   }
 
-  scrubCrashReport(reportJson: string) {
-    return invoke<string | null>('local_notes_scrub_crash_report', { reportJson });
+  scrubCrashReport(filename: string, reportJson: string) {
+    return invoke<string | null>('local_notes_scrub_crash_report', { filename, reportJson });
   }
 }
 

@@ -5,10 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.StorageMigrationGate
 import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.localization.Localization
@@ -53,6 +55,12 @@ class SyncManager(
         // (SyncScreen + prefs) is unchanged — this only changes the seed.
         prefs?.getString(Prefs.SYNC_SERVER_URL, defaultServer()) ?: defaultServer(),
     )
+
+    /** The server the last Connect saved: where a restore or a heal reconnects with the
+     *  stored password, whatever [serverUrl] holds now (a Settings field edited and not
+     *  yet connected). A property so a test can hand over its own. */
+    internal var savedServerUrl: () -> String =
+        { prefs?.getString(Prefs.SYNC_SERVER_URL, defaultServer()) ?: defaultServer() }
     var connected by mutableStateOf(false)
         internal set
     var statusMessage by mutableStateOf(LocalizedMessage("sync.status.notConnected"))
@@ -126,6 +134,12 @@ class SyncManager(
      *  Main thread only, like the lifecycle callbacks that set it. */
     internal var inForeground = true
 
+    internal var vaultOpening = false
+    internal val vaultSyncPaused: Boolean get() = vaultOpening || notesFolderMissing
+
+    internal var notesFolderMissing = false
+    internal var halting: Job? = null
+
     /** Drains connect/heal/manual/resume work before a vault migration starts
      * and rejects any new sync work until the old vault is resumed or the app
      * restarts on the migrated root. */
@@ -196,10 +210,28 @@ class SyncManager(
         }
     }
 
+    /** Whether the vault is a Device storage folder: the only place a folder carries an
+     *  owner mark and another app can replace it, so the only one whose Rust client asks
+     *  [FolderOwner][com.futo.notes.storage.FolderOwner]'s rule before every cycle. Set
+     *  by the activity as it opens the vault, before any session is built. */
+    internal var guardsDeviceFolder = false
+
     /** Builds the Rust client for a new session. A property so a JVM test can
      *  hand over a stand-in with no native library behind it. */
     internal var makeClient: (notesRoot: String, serverUrl: String) -> SyncClient =
-        { notesRoot, serverUrl -> SyncClient(notesRoot, serverUrl) }
+        { notesRoot, serverUrl ->
+            SyncClient(notesRoot, serverUrl).also { client ->
+                // The client keeps the folder it was built for as long as live sync runs;
+                // a folder swapped under it for a production one (M3) must stop it there,
+                // not wait for the next rescan.
+                if (guardsDeviceFolder) {
+                    client.setFolderOwner(
+                        BuildConfig.APPLICATION_ID,
+                        NotesStorage.defaultDeviceRoot(NotesStorage.isDevBuild).absolutePath,
+                    )
+                }
+            }
+        }
 
     // Visible for testing: the boolean-driven seed selection is pure (no
     // BuildConfig), so the SyncManagerDefaultsTest unit test can pin both

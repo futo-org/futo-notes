@@ -16,7 +16,10 @@ use crate::{
     RunEnd, TranscriptItem,
 };
 
+mod cancel;
 mod web_tools;
+
+use cancel::{blocking, cancellable};
 
 const NOT_SHOWN: &str = r#"{"status":"not_shown","reason":"Only one proposal can wait for approval at a time. Propose this again after the user has decided on the first one."}"#;
 
@@ -88,8 +91,12 @@ async fn model_call(inner: &Arc<Inner>, cancel: &mut watch::Receiver<bool>) -> F
         Err(failure) => return fail(&mut inner.lock(), None, failure),
     };
     let store = inner.store.clone();
-    let Some(folders) = blocking(cancel, move || store.snapshot().folders).await else {
+    let Some(snapshot) = blocking(cancel, move || store.snapshot()).await else {
         return stopped_cleanup(&mut inner.lock(), None, None);
+    };
+    let folders = match snapshot {
+        Ok(snapshot) => snapshot.folders,
+        Err(message) => return fail(&mut inner.lock(), None, other(&message)),
     };
     // Fails closed: no strict zero-retention endpoint, no request.
     let routing = tokio::select! {
@@ -488,42 +495,6 @@ fn client(inner: &Inner) -> Result<reqwest::Client, Failure> {
     let client = openrouter::http_client()?;
     let _ = inner.client.set(client.clone());
     Ok(client)
-}
-
-/// Awaits `work` unless the run is cancelled first (None).
-async fn cancellable<T>(
-    cancel: &mut watch::Receiver<bool>,
-    work: impl std::future::Future<Output = T>,
-) -> Option<T> {
-    if *cancel.borrow() {
-        return None;
-    }
-    tokio::select! {
-        biased;
-        _ = cancel.changed() => None,
-        done = work => Some(done),
-    }
-}
-
-/// Runs blocking store work off the runtime; None when the run is cancelled first.
-async fn blocking<T, F>(cancel: &mut watch::Receiver<bool>, work: F) -> Option<T>
-where
-    T: Send + 'static,
-    F: FnOnce() -> T + Send + 'static,
-{
-    if *cancel.borrow() {
-        return None;
-    }
-    let task = tokio::task::spawn_blocking(work);
-    tokio::select! {
-        biased;
-        _ = cancel.changed() => None,
-        done = task => match done {
-            Ok(value) => Some(value),
-            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
-            Err(_) => None,
-        },
-    }
 }
 
 fn other(detail: &str) -> Failure {

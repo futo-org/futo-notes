@@ -9,6 +9,7 @@ import {
 } from './__test__/syncManagerHarness';
 import { currentWriteRefusal } from './hostedWriteRefusal.svelte';
 import type { SyncSummary } from './syncServiceE2ee';
+import { onVaultCommandFailed } from '$lib/platform/tauri/vaultCommands';
 
 beforeEach(resetSyncManagerHarness);
 
@@ -97,6 +98,40 @@ describe('sync outcome state', () => {
       await manager.handleSyncComplete(emptySummary, 'poll');
       expect(currentWriteRefusal()).toBeNull();
     });
+  });
+});
+
+describe('a vault folder another build owns', () => {
+  const refusal =
+    "FUTO Notes won't open that folder /home/me/notes: a production install of FUTO Notes uses it. Choose another folder.";
+
+  afterEach(() => onVaultCommandFailed(() => {}));
+
+  /** The engine refuses the folder itself and stops live sync; the vault status is
+   *  asked again, so the unusable-vault banner and the edit lock follow. */
+  it('re-reads the vault status when live sync or a cycle reports the refusal', () => {
+    const rechecks = vi.fn();
+    onVaultCommandFailed(rechecks);
+    const { manager } = makeManager();
+    manager.start();
+
+    manager.handleLiveState({ live: true, status: 'cycle-error', message: refusal });
+    autoSyncCallbacks!.onSyncError(new Error(refusal), 'poll');
+    autoSyncCallbacks!.onSyncError(refusal, 'manual');
+
+    expect(rechecks).toHaveBeenCalledTimes(3);
+  });
+
+  it('leaves the vault status alone for every other sync failure', () => {
+    const rechecks = vi.fn();
+    onVaultCommandFailed(rechecks);
+    const { manager } = makeManager();
+    manager.start();
+
+    manager.handleLiveState({ live: false, status: 'reconnecting', message: 'connect: timed out' });
+    autoSyncCallbacks!.onSyncError(new TypeError('Load failed'), 'poll');
+
+    expect(rechecks).not.toHaveBeenCalled();
   });
 });
 

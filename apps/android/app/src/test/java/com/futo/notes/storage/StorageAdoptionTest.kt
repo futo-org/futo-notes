@@ -1,110 +1,132 @@
 package com.futo.notes.storage
 
+import com.futo.notes.NativeEditorDraft
+import com.futo.notes.settleNativeTitlesForVaultHandoff
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Opening an already-populated folder retires the migration journal before it
- * re-points the preference, which leaves the preference as the ONLY record of
- * the user's choice. Every step that can fail therefore has to keep the current
- * folder rather than relaunch: a relaunch rebuilds the shell from the preference
- * and looks identical to success, which is how a failed switch reads as a
- * spontaneous revert to the old folder.
- */
 class StorageAdoptionTest {
     private class Recorder {
         val steps = mutableListOf<String>()
-        var syncConnected = false
+        var drainSucceeds = true
         var flushSucceeds = true
+        var settleTitles: suspend () -> Boolean = { true }
+        var recheckFailure: StorageAdoptionFailure? = null
+        var destinationFailure: StorageAdoptionFailure? = null
         var journalClearSucceeds = true
         var commitSucceeds = true
-        var committedMode: StorageMode? = null
 
-        suspend fun run(mode: StorageMode = StorageMode.DEVICE): StorageAdoptionOutcome =
-            adoptExistingVault(
-                mode = mode,
-                isSyncConnected = { steps += "sync"; syncConnected },
-                flushDrafts = { steps += "flush"; flushSucceeds },
-                clearJournal = { steps += "journal"; journalClearSucceeds },
-                commitPreference = { requested ->
-                    steps += "commit"
-                    committedMode = requested
-                    commitSucceeds
+        suspend fun run(discardUnsavedEdit: Boolean = false): StorageAdoptionOutcome = adoptExistingVault(
+            StorageAdoptionSteps(
+                flushDrafts = { steps += "flush"; settleTitles() && flushSucceeds },
+                drainSync = { steps += "drain"; drainSucceeds },
+                validateDestination = { mayCreate ->
+                    steps += if (mayCreate) "validate" else "recheck"
+                    if (mayCreate) destinationFailure else recheckFailure
                 },
-            )
+                clearJournal = { steps += "journal"; journalClearSucceeds },
+                commitPreference = { steps += "commit"; commitSucceeds },
+                endSync = { steps += "end" },
+            ),
+            discardUnsavedEdit = discardUnsavedEdit,
+        )
     }
 
     @Test
-    fun aClearRunCommitsTheModeAndRestarts() = runBlocking {
+    fun aClearRunCommitsBeforeEndingSync() = runBlocking {
         val recorder = Recorder()
 
-        val outcome = recorder.run(StorageMode.DEVICE)
-
-        assertEquals(StorageAdoptionOutcome.Restart, outcome)
-        assertEquals(StorageMode.DEVICE, recorder.committedMode)
-        assertEquals(listOf("sync", "flush", "journal", "commit"), recorder.steps)
+        assertEquals(StorageAdoptionOutcome.Restart, recorder.run())
+        assertEquals(listOf("flush", "drain", "validate", "journal", "recheck", "commit", "end"), recorder.steps)
     }
 
-    /**
-     * The blocker this test exists for: the preference commit result was ignored
-     * and the app restarted anyway, so a failed commit relaunched on the OLD
-     * folder — with the journal already retired, nothing was left to correct it.
-     */
     @Test
-    fun aFailedPreferenceCommitKeepsTheCurrentFolderInsteadOfRestarting() = runBlocking {
+    fun aFailedPreferenceCommitKeepsTheCurrentFolderAndSession() = runBlocking {
         val recorder = Recorder().apply { commitSucceeds = false }
-
-        val outcome = recorder.run()
 
         assertEquals(
             StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.PREFERENCE_SAVE_FAILED),
-            outcome,
+            recorder.run(),
         )
+        assertEquals(listOf("flush", "drain", "validate", "journal", "recheck", "commit"), recorder.steps)
+    }
+
+    @Test
+    fun anUnusableDestinationKeepsTheCurrentJournalAndSession() = runBlocking {
+        val recorder = Recorder().apply { destinationFailure = StorageAdoptionFailure.DESTINATION_UNAVAILABLE }
+
+        assertEquals(
+            StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.DESTINATION_UNAVAILABLE),
+            recorder.run(),
+        )
+        assertEquals(listOf("flush", "drain", "validate"), recorder.steps)
     }
 
     @Test
     fun aFailedJournalRetirementStopsBeforeTouchingThePreference() = runBlocking {
         val recorder = Recorder().apply { journalClearSucceeds = false }
 
-        val outcome = recorder.run()
-
         assertEquals(
             StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.JOURNAL_CLEAR_FAILED),
-            outcome,
+            recorder.run(),
         )
-        assertEquals(listOf("sync", "flush", "journal"), recorder.steps)
+        assertEquals(listOf("flush", "drain", "validate", "journal"), recorder.steps)
     }
 
-    /** Drafts are flushed before anything is retired, so a failed flush costs nothing. */
     @Test
-    fun anUnflushableDraftStopsBeforeTheJournalIsRetired() = runBlocking {
+    fun aMissingSourceCannotCommitAfterFailedCheckpointWithoutConfirmation(): Unit = runBlocking {
         val recorder = Recorder().apply { flushSucceeds = false }
 
-        val outcome = recorder.run()
-
-        assertEquals(
-            StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.DRAFT_FLUSH_FAILED),
-            outcome,
-        )
-        assertEquals(listOf("sync", "flush"), recorder.steps)
+        assertEquals(StorageAdoptionOutcome.ConfirmDraftDiscard, recorder.run())
+        assertEquals(listOf("flush"), recorder.steps)
     }
 
-    /**
-     * Sync is re-checked here, not only when the plan was made: it can connect
-     * while the confirmation dialog is up, and opening a folder adopts whatever
-     * sync checkpoint that folder carries.
-     */
     @Test
-    fun syncConnectingDuringTheConfirmationRefusesBeforeAnythingIsTouched() = runBlocking {
-        val recorder = Recorder().apply { syncConnected = true }
+    fun confirmedDiscardCommitsWithoutCheckpointingAgain(): Unit = runBlocking {
+        val recorder = Recorder().apply { flushSucceeds = false }
 
-        val outcome = recorder.run()
+        assertEquals(StorageAdoptionOutcome.ConfirmDraftDiscard, recorder.run())
+        assertEquals(StorageAdoptionOutcome.Restart, recorder.run(discardUnsavedEdit = true))
+        assertEquals(listOf("flush", "drain", "validate", "journal", "recheck", "commit", "end"), recorder.steps)
+    }
+
+    @Test
+    fun aDestinationLostBeforeCommitCannotBeOpened() = runBlocking {
+        val recorder = Recorder().apply { recheckFailure = StorageAdoptionFailure.DESTINATION_UNAVAILABLE }
 
         assertEquals(
-            StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.SYNC_CONNECTED),
-            outcome,
+            StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.DESTINATION_UNAVAILABLE),
+            recorder.run(),
         )
-        assertEquals(listOf("sync"), recorder.steps)
+        assertEquals(listOf("flush", "drain", "validate", "journal", "recheck"), recorder.steps)
+    }
+
+    @Test
+    fun syncThatCannotBeDrainedKeepsTheCurrentFolder() = runBlocking {
+        val recorder = Recorder().apply { drainSucceeds = false }
+
+        assertEquals(
+            StorageAdoptionOutcome.KeepCurrent(StorageAdoptionFailure.SYNC_END_FAILED),
+            recorder.run(),
+        )
+        assertEquals(listOf("flush", "drain"), recorder.steps)
+    }
+    @Test
+    fun aFailedTitleRenameRequiresDiscardEvenWithACleanBody(): Unit = runBlocking {
+        var renames = 0
+        val draft = NativeEditorDraft(
+            checkpoint = { true },
+            unsavedNoteId = { null },
+            settleTitleForMigration = { renames++; false },
+        )
+        val recorder = Recorder().apply {
+            settleTitles = { settleNativeTitlesForVaultHandoff(listOf(draft)) }
+        }
+
+        assertEquals(StorageAdoptionOutcome.ConfirmDraftDiscard, recorder.run())
+        assertEquals(listOf("flush"), recorder.steps)
+        assertEquals(StorageAdoptionOutcome.Restart, recorder.run(discardUnsavedEdit = true))
+        assertEquals(1, renames)
     }
 }

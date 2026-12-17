@@ -43,6 +43,7 @@ pub(super) async fn run_live_task(
         pre_write,
         journal,
         clients,
+        root_guard,
     } = context;
     let mut schedule = LiveSchedule::start().await;
     let mut reconnect_backoff = RECONNECT_BACKOFF_MIN;
@@ -54,7 +55,8 @@ pub(super) async fn run_live_task(
         pre_write.as_ref(),
         &journal,
         &clients,
-    );
+    )
+    .guarded_by(root_guard.as_ref());
 
     loop {
         let (response, generation) = match connect_event_stream(

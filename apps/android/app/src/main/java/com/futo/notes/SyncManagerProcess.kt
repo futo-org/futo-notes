@@ -9,6 +9,12 @@ import uniffi.futo_notes_ffi.SyncSummary
 /** The process's one manager and the vault it syncs. */
 private var process: Pair<String, SyncManager>? = null
 
+internal fun SyncManager.Companion.currentProcessSyncManager(): SyncManager? = process?.second
+
+internal fun SyncManager.retireProcessSyncManager() {
+    if (process?.second === this) process = null
+}
+
 /**
  * The manager for [notesRoot], one per process. A recreated activity
  * (Back at the root, a fold, split-screen, a keyboard attached, "Don't
@@ -83,7 +89,10 @@ internal fun SyncManager.reportLocalTreeChanged(summary: SyncSummary) {
 }
 
 /** [activity]'s store now receives sync summaries, held ones first. */
-fun SyncManager.attachStore(activity: Any, report: (SyncSummary) -> Unit) {
+fun SyncManager.attachStore(
+    activity: Any,
+    report: (SyncSummary) -> Unit,
+) {
     bindings.stores[activity] = report
     val held = bindings.held.toList()
     bindings.held.clear()

@@ -6,7 +6,7 @@ use futo_notes_editor::{
     InlineFormat, ProjectionSlice, Revision, SelectionChange, ViewChange,
 };
 
-use crate::{paths, FlushDraftResult, LocalNoteStore, NOTE_NOT_FOUND};
+use crate::{paths, FlushDraftResult, LocalNoteStore, Reach, NOTE_NOT_FOUND};
 
 mod checkpoint;
 mod clipboard;

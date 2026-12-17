@@ -83,7 +83,7 @@ fn the_list_cache_never_changes_what_a_vault_open_returns() {
     assert_eq!(cold, uncached(&root));
     let written = fs::read(&cache_file).unwrap();
     store.list_cache.set_built_at_for_test(trusted_now);
-    assert_eq!(store.snapshot(), uncached(&root));
+    assert_eq!(store.snapshot().unwrap(), uncached(&root));
     store.list_cache.wait_for_pending_write();
     assert_eq!(
         fs::read(&cache_file).unwrap(),
@@ -108,7 +108,7 @@ fn the_list_cache_never_changes_what_a_vault_open_returns() {
     );
     store.list_cache.wait_for_pending_write();
     store.list_cache.set_built_at_for_test(trusted_now);
-    let hit = store.snapshot();
+    let hit = store.snapshot().unwrap();
     assert_eq!(
         hit.notes
             .iter()
@@ -133,7 +133,7 @@ fn the_list_cache_never_changes_what_a_vault_open_returns() {
     fs::remove_file(root.0.join("Area/Deeper/Code.md")).unwrap();
     fs::write(root.0.join("Added.md"), "new #fresh").unwrap();
     store.list_cache.set_built_at_for_test(trusted_now);
-    assert_eq!(store.snapshot(), uncached(&root));
+    assert_eq!(store.snapshot().unwrap(), uncached(&root));
     store.list_cache.wait_for_pending_write();
 
     // A corrupt file is a cold start, never an error.

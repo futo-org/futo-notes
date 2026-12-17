@@ -100,8 +100,6 @@
       "storage": {
         "notesFolder": "Carpeta de notas",
         "storageLocation": "Ubicación de almacenamiento",
-        "folder": "Carpeta",
-        "sharedFolderDescription": "Carpeta compartida · visible en Archivos",
         "appFolderDescription": "Carpeta de la app · privada",
         "legacyInternalDescription": "Interna · privada (antigua)",
         "unreachableCurrentWarning": "Ya no se puede acceder a esta carpeta. Vuelve a elegirla o restablece la ubicación predeterminada.",
@@ -112,6 +110,7 @@
         "unableToRead": "No se puede leer la carpeta de notas",
         "useFolderFailed": "No se pudo usar esa carpeta.",
         "appDataFolderRefused": "Esa carpeta contiene los datos propios de FUTO Notas. Elige una carpeta fuera de ella.",
+        "folderOwnerRefused": "Esa carpeta la usa otra versión de FUTO Notas: las versiones de producción y de desarrollo guardan sus notas por separado. Elige otra carpeta.",
         "changeDirectory": "Cambiar carpeta",
         "resetToDefault": "Restablecer ubicación predeterminada"
       },
@@ -1146,6 +1145,7 @@
         "uncreatableDefault": "No tiene permiso para crear su carpeta de notas en {folderPath}.",
         "missingCustom": "No encuentra tu carpeta de notas en {folderPath}.",
         "accessRefused": "No tiene permiso para modificar tu carpeta de notas en {folderPath}.",
+        "otherBuildFolder": "La carpeta de notas en {folderPath} la usa otra versión de FUTO Notas: las versiones de producción y de desarrollo guardan sus notas por separado.",
         "chooseFolder": "Elegir otra carpeta"
       },
       "onboarding": {
@@ -1157,46 +1157,91 @@
         "appStorage": "Almacenamiento de la aplicación",
         "appStoragePrivacy": "Solo FUTO Notas puede acceder a tus notas.",
         "appStorageUninstallWarning": "Android elimina tus notas si desinstalas la aplicación.",
-        "recommended": "RECOMENDADO"
+        "recommended": "RECOMENDADO",
+        "current": "ACTUAL",
+        "chooseFolder": "Elegir una carpeta para tus notas",
+        "changeFolder": "Cambiar carpeta"
+      },
+      "folderPicker": {
+        "title": "Elegir una carpeta",
+        "currentFolder": "Carpeta actual",
+        "storageSpaces": "Almacenamiento",
+        "folders": "Carpetas",
+        "noFolders": "No hay carpetas aquí",
+        "use": "Usar “{folderName}”",
+        "useThisFolder": "Usar esta carpeta",
+        "useDefault": "Usar la carpeta predeterminada",
+        "openSpaceFirst": "Abre primero una unidad de almacenamiento.",
+        "isCurrent": "Esta es tu carpeta actual.",
+        "otherApps": "Pertenece a otras aplicaciones",
+        "unreadable": "No se puede abrir esta carpeta",
+        "refusal": {
+          "volumeRoot": "Elige una carpeta dentro de esta unidad de almacenamiento, no la unidad completa.",
+          "androidFolder": "Esta carpeta pertenece a Android. Elige otra carpeta.",
+          "notWritable": "FUTO Notas no puede guardar archivos en esta carpeta.",
+          "productionNotes": "Las versiones de desarrollo no pueden usar la carpeta de notas de producción.",
+          "syncedUnmarked": "Esta carpeta ya sincroniza notas y puede ser la de la versión de producción. Las versiones de desarrollo no pueden usarla.",
+          "unverifiable": "Esta carpeta contiene demasiadas carpetas, o un enlace en lugar de su marca de propietario, por lo que una versión de desarrollo no puede distinguirla de la de la versión de producción. Elige otra carpeta."
+        }
+      },
+      "missingFolder": {
+        "heading": "No se encuentra tu carpeta de notas",
+        "tryAgain": "Reintentar",
+        "android": {
+          "openFailed": "No se pudo abrir tu carpeta de notas",
+          "body": "FUTO Notas no encuentra tu carpeta de notas en {folderPath}. Si está en una tarjeta SD, vuelve a insertarla."
+        },
+        "ios": {
+          "body": "FUTO Notas no encuentra su carpeta de notas, {folderName}, en la aplicación Archivos. Si la eliminaste, restáurala desde “Eliminados recientemente” y vuelve a intentarlo.",
+          "startEmpty": "Empezar con una carpeta vacía"
+        }
       },
       "android": {
         "permission": {
           "heading": "Permite el acceso a tus archivos",
           "explanation": "Para guardar tus notas en una carpeta que puedas abrir desde la aplicación Archivos, respaldar y sincronizar con otras aplicaciones, FUTO Notas necesita el permiso “Acceso a todos los archivos” de Android.\n\nEn la siguiente pantalla, activa “Permitir el acceso para administrar todos los archivos”.",
           "privacy": "FUTO Notas solo accede a su propia carpeta de notas. Tus notas nunca salen de tu dispositivo, a menos que configures la sincronización.",
+          "regrantExplanation": "Tus notas están en {path}, pero FUTO Notas necesita el permiso “Acceso a todos los archivos” de Android para abrirlas.\n\nEn la siguiente pantalla, activa “Permitir el acceso para administrar todos los archivos”.",
           "grantAccess": "Conceder acceso",
           "usePrivateStorage": "Usar el almacenamiento privado de la aplicación",
           "denied": "FUTO Notas necesita “Acceso a todos los archivos” para usar una carpeta compartida.",
           "unsupported": "El almacenamiento del dispositivo requiere Android 11 o una versión posterior."
         },
-        "movingNotes": "Moviendo notas…",
-        "openExistingHeading": "¿Abrir las notas que ya hay ahí?",
-        "openExistingAction": "Abrir esa carpeta",
-        "adoption": {
-          "plural": "destinationNotes",
+        "copyingNotes": "Copiando notas…",
+        "openingNotes": "Abriendo notas…",
+        "switchHeading": "¿Cambiar a “{folderName}”?",
+        "switchKeepsNotes": "Tus notas actuales se quedan donde están.",
+        "copyKeepsSource": "Tus notas se copiarán en el almacenamiento de la aplicación. También se quedarán en “{folderName}”.",
+        "copyRemovesSource": "Tus notas se copiarán en “{folderName}” y luego se eliminarán del almacenamiento de la aplicación.",
+        "noteCount": {
+          "plural": "count",
           "variants": {
-            "=0": "Esa carpeta ya contiene archivos, pero ninguna nota.\n\nFUTO Notas la abrirá. Notas en tu carpeta actual: {currentNotes}. Esas notas no se mueven ni se eliminan; permanecen en {currentPath}.",
-            "one": "Esa carpeta ya contiene {destinationNotes} nota.\n\nFUTO Notas la abrirá. Notas en tu carpeta actual: {currentNotes}. Esas notas no se mueven ni se eliminan; permanecen en {currentPath}.",
-            "other": "Esa carpeta ya contiene {destinationNotes} notas.\n\nFUTO Notas la abrirá. Notas en tu carpeta actual: {currentNotes}. Esas notas no se mueven ni se eliminan; permanecen en {currentPath}."
+            "one": "{count} nota",
+            "other": "{count} notas"
           }
         },
-        "adoptionWithLastChanged": {
-          "plural": "destinationNotes",
+        "folderCount": {
+          "plural": "count",
           "variants": {
-            "one": "Esa carpeta ya contiene {destinationNotes} nota. Último cambio: {lastChanged}.\n\nFUTO Notas la abrirá. Notas en tu carpeta actual: {currentNotes}. Esas notas no se mueven ni se eliminan; permanecen en {currentPath}.",
-            "other": "Esa carpeta ya contiene {destinationNotes} notas. Último cambio: {lastChanged}.\n\nFUTO Notas la abrirá. Notas en tu carpeta actual: {currentNotes}. Esas notas no se mueven ni se eliminan; permanecen en {currentPath}."
+            "one": "{count} carpeta",
+            "other": "{count} carpetas"
           }
         },
-        "saveInProgress": "Todavía se está guardando una nota o una imagen. Vuelve a intentar cambiar el almacenamiento.",
-        "disconnectSyncFirst": "Desconecta la sincronización antes de cambiar a una carpeta que ya tiene notas.",
+        "folderContents": "{noteCount} · {folderCount}",
+        "lastChanged": "Último cambio: {lastChanged}",
+        "syncEnds": "La sincronización se desconectará y se olvidará su contraseña.",
+        "syncEndFailed": "No se pudo desconectar la sincronización, así que no se cambió la carpeta de notas.",
         "folderUnavailable": "No se puede usar esa carpeta de notas. Comprueba que nada más esté usando esa ruta.",
+        "folderNested": "No puedes usar una carpeta que esté dentro de tu carpeta de notas actual o que la contenga.",
+        "folderOtherBuild": "Esa carpeta la usa otra versión de FUTO Notas: las versiones de producción y de desarrollo guardan sus notas por separado.",
+        "folderOtherBuildSyncOff": "La sincronización está desactivada para la carpeta predeterminada, así que nada de lo que contiene llega al servidor de esa carpeta. Vuelve a conectar en Configuración si la quieres.",
         "migrationFailed": "No se pudo mover la carpeta de notas. Las notas originales no se modificaron.",
         "activationFailed": "No se pudo activar el traslado del almacenamiento. Las notas originales siguen activas.",
         "recoveryFailed": "No se pudo recuperar el traslado anterior del almacenamiento. Se conservaron ambas carpetas de notas.",
         "recoverySourceUnavailable": "No se puede revisar la carpeta de notas anterior. Vuelve a conectar su almacenamiento y reinicia.",
         "recoverySaveFailed": "No se pudo guardar la carpeta de notas recuperada. Se conservaron ambas carpetas de notas.",
         "recoveryRecordFailed": "No se pudo registrar el estado del almacenamiento recuperado. Se conservaron ambas carpetas de notas.",
-        "adoptionSaveFailed": "No se pudieron guardar primero tus notas, así que la carpeta de notas no cambió.",
+        "discardUnsavedEdit": "Este cambio sin guardar se perderá.",
         "adoptionRecordFailed": "No se pudo cerrar el traslado anterior, así que la carpeta de notas no cambió.",
         "adoptionPreferenceFailed": "No se pudo guardar esa carpeta como ubicación de las notas, así que no cambió."
       }

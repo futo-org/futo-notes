@@ -95,6 +95,34 @@ class SyncManagerLifecycleTest {
     }
 
     @Test
+    fun drainingAFolderHandoffKeepsTheClientAvailableToResume() = runTest {
+        val manager = SyncManager()
+        val client = StandInClient()
+        client.stopFinished.complete(Unit)
+        manager.client = client
+        manager.connected = true
+        manager.sessionMode = SyncManager.SessionMode.SELF_HOSTED
+
+        manager.activityStarted("activity")
+        manager.drainForFolderHandoff()
+
+        assertSame(client, manager.client)
+        assertEquals(1, client.gracefulStops)
+        assertEquals(0, client.disconnects)
+
+        manager.resumeAfterStorageMigrationFailure()
+
+        assertSame(client, manager.client)
+        assertEquals(2, client.liveStarts)
+
+        manager.drainForFolderHandoff()
+        manager.endForFolderSwitch()
+
+        assertFalse(manager.connected)
+        assertEquals(1, client.disconnects)
+    }
+
+    @Test
     fun backgroundedDuringAConnectsFirstCycleItDoesNotGoLiveUntilTheNextForeground() = runTest {
         val mgr = SyncManager()
         val client = StandInClient()

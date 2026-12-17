@@ -19,8 +19,8 @@ import org.json.JSONObject
  * Process deaths Android recorded for this app (API 30+,
  * `ActivityManager.getHistoricalProcessExitReasons`) that no in-process handler
  * can see — a native crash, an ANR kill, a low-memory or excessive-resource kill
- * — written as pending crash reports into `<vault>/.crashlogs/`, where
- * [CrashReporter.loadPendingReports] scrubs and offers them like any other.
+ * — written as private pending crash reports, where
+ * [CrashReportQueue] promotes and offers them like any other.
  *
  * Only a death this feature's process marked ([markProcess]) counts, which
  * leaves out older history and other processes, and only one the user could
@@ -78,7 +78,7 @@ object ProcessExitReports {
      * Binder call + disk — off-main.
      */
     @Synchronized
-    fun importNewExits(context: Context, vaultRoot: File, prefs: SharedPreferences): Boolean {
+    fun importNewExits(context: Context, crashlogsDir: File, prefs: SharedPreferences): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true
         return try {
             val exits = context.getSystemService(ActivityManager::class.java)
@@ -88,7 +88,7 @@ object ProcessExitReports {
             val seenKeys = writeNewReports(
                 exits,
                 importedKeys,
-                File(vaultRoot, CrashReporter.CRASHLOGS_DIR),
+                crashlogsDir,
                 context.packageName,
                 CrashReporter.deviceInfo,
             )
@@ -104,16 +104,16 @@ object ProcessExitReports {
 
     /** A failed exit import must not block the independent JVM/Rust pipeline.
      *  Exit files wait until import progress is durable, even across launches. */
-    fun readyPendingReports(
-        pending: List<CrashReporter.PendingCrashReport>,
+    internal fun readyPendingReports(
+        pending: List<PendingCrashReport>,
         exitsImported: Boolean,
-    ): List<CrashReporter.PendingCrashReport> =
+    ): List<PendingCrashReport> =
         if (exitsImported) pending else pending.filterNot { it.file.name.contains("-exit-") }
 
     /** Write [exits]' reports ([reportsFor]) into [crashlogsDir] and return the
      *  keys in Android's bounded history — the progress to keep, without a
      *  wall-clock watermark. Files first, so a write cut short rewrites the same
-     *  names next time. Failure throws; a missing vault is never recreated. */
+     *  names next time. Failure throws. */
     fun writeNewReports(
         exits: List<RecordedExit>,
         importedKeys: Set<String>,
@@ -123,7 +123,7 @@ object ProcessExitReports {
     ): Set<String> {
         val reports = reportsFor(exits, importedKeys, packageName, deviceInfo)
         if (reports.isNotEmpty()) {
-            if (!crashlogsDir.isDirectory && !crashlogsDir.mkdir()) {
+            if (!crashlogsDir.isDirectory && !crashlogsDir.mkdirs()) {
                 throw IOException("Crash exit report directory is unavailable")
             }
             reports.forEach { File(crashlogsDir, it.fileName).writeText(it.report.toString()) }

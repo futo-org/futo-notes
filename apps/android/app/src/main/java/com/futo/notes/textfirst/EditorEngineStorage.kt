@@ -148,22 +148,27 @@ internal fun EditorEngine.checkpointForHandoff(done: (Boolean) -> Unit) {
 /** Migration holds the vault gate while draining accepted IME work on its owner thread. */
 internal fun EditorEngine.checkpointForMigration(done: (Boolean) -> Unit) {
     if (!handler.post {
-        val saved = checkpointSession()
+        val saved = checkpointSession(forMigration = true)
         ui.post { done(saved) }
     }) ui.post { done(false) }
 }
 
-private fun EditorEngine.checkpointSession(): Boolean {
-    val s = session
+private fun EditorEngine.checkpointSession(forMigration: Boolean = false): Boolean {
+    val session = session ?: return true
+    if (closed) return true
     return try {
-        if (!closed && s != null) {
-            if (mirror.overlay != null) commitComposition(null)
-            val result = s.checkpoint()
+        if (mirror.overlay != null) commitComposition(null)
+        val onSaved: (FlushDraftResult) -> Unit = { result ->
             drainAfterCheckpoint()
-            val id = s.noteId()
+            val id = session.noteId()
             ui.post { sink.onCheckpoint(result, id) }
         }
-        true
+        if (forMigration) {
+            checkpointMigrationDraft(session, storageGate?.canSaveEditorDraft() != false, onSaved)
+        } else {
+            onSaved(session.checkpoint())
+            true
+        }
     } catch (e: EditorSessionException) {
         handleFailure(e)
         false

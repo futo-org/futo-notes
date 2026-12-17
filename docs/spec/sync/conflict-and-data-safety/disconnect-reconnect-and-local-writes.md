@@ -55,6 +55,12 @@
   `recover_restores_a_note_stranded_in_a_parked_backup` and
   `recover_returns_a_divergent_backup_as_terminal`
 
+- Vault startup and sync recovery only sweep regular files with the app's
+  working-file names. Startup looks for parked backups and write temps at the
+  vault root and inside non-dot note folders. Files with a shared prefix and a
+  different filename stay in place. → `files/app_files.rs`,
+  `scan_parked_entries`, `recover_stale_claims`
+
 - A save may only persist content read from a **live** editor view. The desktop
   shell's editor read returns `undefined` (never `''`) when no editor component
   is mounted, and every save path treats `undefined` as "no editor — skip". An

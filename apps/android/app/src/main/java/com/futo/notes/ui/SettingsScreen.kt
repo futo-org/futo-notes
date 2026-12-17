@@ -61,8 +61,9 @@ enum class ThemeMode { LIGHT, DARK, AUTO }
 
 private const val SOURCE_URL = "https://gitlab.futo.org/futo-notes/futo-notes"
 
-private fun storageModeLabel(mode: StorageMode, localization: Localization): String = when (mode) {
-    StorageMode.DEVICE -> localization.localizedText("settings.storage.sharedFolderDescription")
+/** Device storage reads as its folder, the others by what they are. */
+private fun storageModeLabel(mode: StorageMode, rootPath: String, localization: Localization): String = when (mode) {
+    StorageMode.DEVICE -> rootPath
     StorageMode.APP -> localization.localizedText("settings.storage.appFolderDescription")
     StorageMode.INTERNAL -> localization.localizedText("settings.storage.legacyInternalDescription")
 }
@@ -119,7 +120,7 @@ fun SettingsScreen(
     /** The confirmed Full reset, from the dialog or its verb. [resetting] is already set. */
     suspend fun resetAll() {
         try {
-            resetFailure = fullReset(store, sync, license, appIcons) { path ->
+            resetFailure = fullReset(context.noBackupFilesDir, store, sync, license, appIcons) { path ->
                 showToast(context, localization.localizedText(path), long = true)
             }
         } finally {
@@ -338,7 +339,7 @@ fun SettingsScreen(
             SettingsGroup(localization.localizedText("settings.sections.storage")) {
                 SettingsRow(
                     title = localization.localizedText("settings.storage.storageLocation"),
-                    subtitle = storageModeLabel(storageMode, localization),
+                    subtitle = storageModeLabel(storageMode, store.rootPath, localization),
                     onClick = onChangeStorage,
                 ) {
                     Icon(
@@ -348,11 +349,6 @@ fun SettingsScreen(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                Divider()
-                SettingsRow(
-                    title = localization.localizedText("settings.storage.folder"),
-                    subtitle = store.rootPath,
-                )
             }
 
             SettingsGroup(localization.localizedText("settings.sections.about")) {

@@ -13,6 +13,10 @@ use crate::background_tasks::{blocking, io_error};
 
 mod app_data_refusal;
 use app_data_refusal::{ensure_outside_app_data, AppDataFolders};
+mod create_check;
+use create_check::ensure_can_create_files_in;
+pub(crate) mod folder_owner;
+use folder_owner::{ensure_folder_is_ours, refused_in_status};
 
 const OVERRIDE_FILE: &str = "notes-dir-override.json";
 
@@ -54,50 +58,9 @@ fn save_override(app: &AppHandle, directory: Option<&str>) -> Result<(), String>
         let directory = std::path::Path::new(directory);
         ensure_outside_app_data(directory, &AppDataFolders::of(app)?)?;
         ensure_can_create_files_in(directory)?;
+        ensure_folder_is_ours(app, directory)?;
     }
     write_override_file(&override_path(app)?, directory)
-}
-
-/// Refuses a picked folder this process may not create files in (crash #1788: a
-/// vault owned by another user). The OS answers from permissions alone, so
-/// nothing is written, and only a pick asks: a vault that refuses a write later
-/// is caught by that write (`vault_fs::access_refused`).
-fn ensure_can_create_files_in(directory: &std::path::Path) -> Result<(), String> {
-    can_create_files_in(directory).map_err(|error| {
-        format!(
-            "FUTO Notes can't create files in {}: {error}",
-            crate::portal_vault::display_path(directory)
-        )
-    })
-}
-
-/// The kernel's access check: ownership, mode bits, ACLs, read-only mounts. Plain
-/// `access`, not `faccessat(AT_EACCESS)`: glibc sends that as `faccessat2`, which
-/// an old container's seccomp filter refuses for every folder.
-#[cfg(unix)]
-fn can_create_files_in(directory: &std::path::Path) -> std::io::Result<()> {
-    use std::os::unix::ffi::OsStrExt;
-    let path = std::ffi::CString::new(directory.as_os_str().as_bytes())?;
-    // SAFETY: `path` is a valid NUL-terminated string that outlives the call.
-    if unsafe { libc::access(path.as_ptr(), libc::W_OK | libc::X_OK) } == 0 {
-        Ok(())
-    } else {
-        Err(std::io::Error::last_os_error())
-    }
-}
-
-/// Opening the directory asking only for the right to add a file makes Windows
-/// run its full access check at open time; the handle is closed immediately.
-#[cfg(windows)]
-fn can_create_files_in(directory: &std::path::Path) -> std::io::Result<()> {
-    use std::os::windows::fs::OpenOptionsExt;
-    const FILE_ADD_FILE: u32 = 0x0002;
-    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-    fs::OpenOptions::new()
-        .access_mode(FILE_ADD_FILE)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(directory)
-        .map(drop)
 }
 
 /// Stores the picked directory verbatim, document-portal paths included: the
@@ -122,11 +85,21 @@ pub(crate) fn default_root(app: &AppHandle) -> Result<PathBuf, String> {
         .or_else(|_| app.path().app_data_dir())
         .map_err(|error| error.to_string())?;
 
-    #[cfg(debug_assertions)]
-    return Ok(documents.join("fake-notes"));
+    Ok(documents.join(default_folder_name(
+        cfg!(debug_assertions),
+        &app.config().identifier,
+    )))
+}
 
-    #[cfg(not(debug_assertions))]
-    Ok(documents.join("futo-notes"))
+/// A debug build, or any build carrying a dev identifier (a release-mode
+/// `localdev` build is `com.futo.notes.dev`), keeps its notes in `fake-notes`:
+/// the production folder is never a dev build's default.
+fn default_folder_name(debug_build: bool, identifier: &str) -> &'static str {
+    if debug_build || futo_notes_core::files::folder_owner::is_dev_identifier(identifier) {
+        "fake-notes"
+    } else {
+        "futo-notes"
+    }
 }
 
 /// The stable opening of the message every command returns once the active
@@ -143,11 +116,12 @@ pub(crate) const VAULT_UNAVAILABLE: &str = "Can't find your vault folder at";
 /// root is created once, when it is picked). The setup hook calls this before the
 /// webview loads, which is what lets `vault_status` answer read-only.
 pub(crate) fn root(app: &AppHandle) -> Result<PathBuf, String> {
-    resolve_root(load_override(app), || {
+    let root = resolve_root(load_override(app), || {
         let root = default_root(app)?;
         fs::create_dir_all(&root).map_err(io_error)?;
         Ok(root)
-    })
+    })?;
+    folder_owner::open(app, root)
 }
 
 /// THE availability rule — every consumer (commands via [`root`], the frontend via
@@ -204,6 +178,10 @@ pub struct VaultStatus {
     /// Folder Access over an existing folder, a read-only mount. Learned from the
     /// first refused operation, never by probing the vault.
     access_refused: bool,
+    /// The folder is there but belongs to the other kind of build (a development
+    /// build on a production install's folder, or the reverse), so it is not
+    /// opened. Unlike `access_refused` it is known without touching a vault.
+    folder_refused: bool,
     /// True when the OS trash cannot accept deletions from this vault, so the
     /// delete confirmations must stop implying they are recoverable.
     deletes_are_permanent: bool,
@@ -214,10 +192,13 @@ pub struct VaultStatus {
 }
 
 fn status(app: &AppHandle) -> VaultStatus {
+    let custom = load_override(app);
+    let folder_refused = refused_in_status(app, custom.clone());
     status_of(
-        load_override(app),
+        custom,
         default_root(app),
         futo_notes_core::files::vault_fs::access_refused(),
+        folder_refused,
     )
 }
 
@@ -225,6 +206,7 @@ fn status_of(
     custom: Option<PathBuf>,
     default: Result<PathBuf, String>,
     access_refused: bool,
+    folder_refused: bool,
 ) -> VaultStatus {
     // Where the vault is supposed to be — named even when unreachable, so Settings
     // can say which folder went missing.
@@ -239,8 +221,10 @@ fn status_of(
         // to create the default root, so one that is not a directory could not be
         // created (Windows Controlled Folder Access, crash 1739) or has since gone.
         available: !access_refused
+            && !folder_refused
             && resolve_root(custom, || default).is_ok_and(|root| root.is_dir()),
         access_refused,
+        folder_refused,
         deletes_are_permanent: located
             .as_deref()
             .is_some_and(crate::system_trash::deletes_are_permanent),
@@ -263,6 +247,23 @@ pub async fn notes_dir_override_save(app: AppHandle, dir: Option<String>) -> Res
 #[tauri::command]
 pub async fn resolve_default_notes_root(app: AppHandle) -> Result<String, String> {
     blocking(move || Ok(default_root(&app)?.to_string_lossy().into_owned())).await
+}
+
+/// The root for the frontend's own filesystem calls (app data, images, stale-file
+/// cleanup): refused, by the owner rule, for a folder this build must not open, so
+/// the JS adapter never reads or cleans it. Creates nothing; `vault_status` reports
+/// an unavailable vault.
+#[tauri::command]
+pub async fn resolve_notes_root(app: AppHandle) -> Result<String, String> {
+    blocking(move || {
+        let root = match load_override(&app) {
+            Some(custom) => custom,
+            None => default_root(&app)?,
+        };
+        ensure_folder_is_ours(&app, &root)?;
+        Ok(root.to_string_lossy().into_owned())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -425,7 +426,7 @@ mod tests {
         let blocked = parent.join("notes");
         fs::write(&blocked, "").unwrap();
 
-        let status = status_of(None, Ok(blocked.clone()), false);
+        let status = status_of(None, Ok(blocked.clone()), false, false);
         assert!(
             !status.available,
             "an uncreatable default root must be unavailable"
@@ -442,7 +443,7 @@ mod tests {
     fn a_missing_default_root_is_unavailable_and_not_created() {
         let missing = scratch("missing-default").join("notes");
 
-        assert!(!status_of(None, Ok(missing.clone()), false).available);
+        assert!(!status_of(None, Ok(missing.clone()), false, false).available);
         assert!(!missing.exists(), "vault_status must not create anything");
     }
 
@@ -451,7 +452,7 @@ mod tests {
         let existing = scratch("existing-default");
         fs::create_dir_all(&existing).unwrap();
 
-        assert!(status_of(None, Ok(existing.clone()), false).available);
+        assert!(status_of(None, Ok(existing.clone()), false, false).available);
 
         fs::remove_dir_all(existing).unwrap();
     }
@@ -463,7 +464,7 @@ mod tests {
         let existing = scratch("refused-default");
         fs::create_dir_all(&existing).unwrap();
 
-        let status = status_of(None, Ok(existing.clone()), true);
+        let status = status_of(None, Ok(existing.clone()), true, false);
         assert!(!status.available);
         assert!(status.access_refused);
 

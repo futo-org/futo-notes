@@ -25,13 +25,41 @@ impl StoreEditorSession<'_> {
         f(&mut state)
     }
 
+    /// The store gate for a save. A vault that refuses it (its folder gone) fails
+    /// before the save runs, so the pending save is pushed back as a failed write
+    /// would be: a host re-arming from the old deadline would otherwise spin.
+    ///
+    /// The shell's owner guard is asked as well (`LocalNoteStore::set_owner_guard`),
+    /// with the gate held: a root another kind of build came to own since the
+    /// session opened refuses the write as a failed save, so the draft stays in
+    /// memory and nothing reaches that folder. It reads the root and its
+    /// ancestors only (`Reach::Spine`): a few reads, cheap enough for every
+    /// autosave.
+    fn lock_gate_for_save(&self) -> Result<std::sync::MutexGuard<'_, ()>, EditorStoreError> {
+        let refuse = |error: EditorStoreError| {
+            let mut state = self.lock_state();
+            if state.save_delay().is_some() {
+                state.schedule_retry();
+            }
+            error
+        };
+        let gate = self
+            .store
+            .lock_gate()
+            .map_err(|error| refuse(EditorStoreError::Open(error)))?;
+        self.store
+            .require_owner(Reach::Spine)
+            .map_err(|error| refuse(EditorStoreError::Checkpoint(error)))?;
+        Ok(gate)
+    }
+
     /// Gate, then vault guard, then state lock (this order), then the terminal check.
     /// Only workflows that touch the vault (saving) use this.
     pub(super) fn mutate<R>(
         &self,
         f: impl FnOnce(&mut Attachment, &LocalNoteStore) -> Result<R, EditorStoreError>,
     ) -> Result<R, EditorStoreError> {
-        let _gate = self.store.lock_gate().map_err(EditorStoreError::Open)?;
+        let _gate = self.lock_gate_for_save()?;
         let _vault =
             futo_notes_core::files::vault_mutation_guard().map_err(EditorStoreError::Open)?;
         let mut state = self.lock_state();
@@ -74,7 +102,7 @@ impl StoreEditorSession<'_> {
     /// Save, then release the attachment. A failed save returns its error and
     /// leaves the session attached so the caller can retry or copy the draft.
     pub fn close(&mut self) -> Result<FlushDraftResult, EditorStoreError> {
-        let _gate = self.store.lock_gate().map_err(EditorStoreError::Open)?;
+        let _gate = self.lock_gate_for_save()?;
         let _vault =
             futo_notes_core::files::vault_mutation_guard().map_err(EditorStoreError::Open)?;
         let mut state = self.lock_state();
@@ -426,7 +454,7 @@ impl StoreEditorSession<'_> {
     /// attachment follows the draft to its final id; on failure it stays where
     /// it was.
     pub fn rename_title(&mut self, title: &str) -> Result<RenameDraftResult, EditorStoreError> {
-        let _gate = self.store.lock_gate().map_err(EditorStoreError::Open)?;
+        let _gate = self.lock_gate_for_save()?;
         let _vault =
             futo_notes_core::files::vault_mutation_guard().map_err(EditorStoreError::Open)?;
         // Not held across the workflow: its rename locks this attachment to move it.

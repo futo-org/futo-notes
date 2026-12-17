@@ -13,7 +13,7 @@ use futo_notes_core::journal::Journal;
 use crate::checkpoint::{self, ConnectedState};
 use crate::journal::{SyncRunJournal, SyncTrigger};
 use crate::server::{HttpClients, HttpError};
-use crate::sync::{ConnectInfo, PreWrite, Progress, SyncErrorKind, SyncSummary};
+use crate::sync::{ConnectInfo, PreWrite, Progress, RootGuard, SyncErrorKind, SyncSummary};
 
 use live::LiveTask;
 
@@ -69,6 +69,9 @@ pub struct SyncSession {
     cycle_gate: Arc<Mutex<()>>,
     live: Arc<std::sync::Mutex<LiveSlot>>,
     journal: std::sync::Mutex<Journal>,
+    /// The shell's veto over the vault folder (see [`RootGuard`]), asked before
+    /// every cycle, connect and disconnect. None: nothing is vetoed.
+    root_guard: std::sync::Mutex<Option<Arc<RootGuard>>>,
     clients: Result<HttpClients, HttpError>,
     /// Whether the connected token came from [`SyncSession::connect_hosted`]
     /// (a hosted sign-in or a paired agent) rather than a password login. It
@@ -84,6 +87,7 @@ impl Default for SyncSession {
             cycle_gate: Arc::default(),
             live: Arc::default(),
             journal: std::sync::Mutex::default(),
+            root_guard: std::sync::Mutex::default(),
             clients: HttpClients::new(),
             hosted_login: std::sync::atomic::AtomicBool::new(false),
         }
@@ -110,6 +114,25 @@ impl SyncSession {
         }
     }
 
+    /// Has every later cycle, connect and disconnect ask `guard` about the vault
+    /// folder first. A refused cycle ends with [`SyncErrorKind::FolderRefused`]
+    /// having read and written nothing, and live sync stops on it. A development
+    /// build installs one that applies the folder-owner rule, so a folder a
+    /// production install came to own after the session started is never synced.
+    pub fn set_root_guard(&self, guard: Arc<RootGuard>) {
+        if let Ok(mut current) = self.root_guard.lock() {
+            *current = Some(guard);
+        }
+    }
+
+    fn root_guard_handle(&self) -> Option<Arc<RootGuard>> {
+        self.root_guard.lock().ok().and_then(|guard| guard.clone())
+    }
+
+    async fn check_root(&self, root: &Path) -> Result<(), SyncErrorKind> {
+        cycle::check_root(self.root_guard_handle().as_ref(), root).await
+    }
+
     fn journal_handle(&self) -> Journal {
         self.journal
             .lock()
@@ -125,6 +148,7 @@ impl SyncSession {
     ) -> Result<ConnectInfo, SyncErrorKind> {
         self.stop_live();
         let _gate = self.cycle_gate.lock().await;
+        self.check_root(root).await?;
         let (state, info) = connect::connect(self.clients()?, root, server, password).await?;
         self.install(state, false).await;
         Ok(info)
@@ -141,6 +165,7 @@ impl SyncSession {
     ) -> Result<(), SyncErrorKind> {
         self.stop_live();
         let _gate = self.cycle_gate.lock().await;
+        self.check_root(root).await?;
         let state = connect::hosted(self.clients()?, root, credentials)?;
         self.install(state, true).await;
         Ok(())
@@ -153,6 +178,7 @@ impl SyncSession {
     ) -> Result<(), SyncErrorKind> {
         self.stop_live();
         let _gate = self.cycle_gate.lock().await;
+        self.check_root(root).await?;
         let state = connect::resume(
             self.clients()?,
             root,
@@ -202,6 +228,7 @@ impl SyncSession {
             pre_write,
             &SyncRunJournal::new(self.journal_handle(), SyncTrigger::Manual),
             self.clients()?,
+            self.root_guard_handle().as_ref(),
         )
         .await
     }
@@ -235,6 +262,9 @@ impl SyncSession {
             }
         }
         *self.state.lock().await = None;
+        // The session is gone either way; a folder the guard refuses is not
+        // written to, not even to demote its checkpoint.
+        self.check_root(root).await?;
         checkpoint::demote(root).map_err(SyncErrorKind::Io)
     }
 
@@ -255,6 +285,7 @@ impl SyncSession {
         let state = Arc::clone(&self.state);
         let cycle_gate = Arc::clone(&self.cycle_gate);
         let journal = self.journal_handle();
+        let root_guard = self.root_guard_handle();
         let clients = self.clients().cloned();
         async move {
             if state.lock().await.is_none() {
@@ -269,7 +300,7 @@ impl SyncSession {
                 task.abort();
             }
             live.task = Some(live::spawn_live_task(
-                state, cycle_gate, root, listener, pre_write, journal, clients,
+                state, cycle_gate, root, listener, pre_write, journal, clients, root_guard,
             ));
             Ok(())
         }
@@ -333,6 +364,8 @@ fn live_lock_poisoned() -> SyncErrorKind {
 
 #[cfg(test)]
 mod disconnect_tests;
+#[cfg(test)]
+mod root_guard_tests;
 
 #[cfg(test)]
 mod tests {

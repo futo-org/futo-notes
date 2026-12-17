@@ -14,6 +14,7 @@ internal data class NativeEditorDraft(
     val checkpoint: suspend () -> Boolean,
     val unsavedNoteId: () -> String?,
     val checkpointForMigration: suspend () -> Boolean = checkpoint,
+    val settleTitleForMigration: suspend () -> Boolean = { true },
 )
 
 internal suspend fun checkpointNativeDrafts(
@@ -24,6 +25,14 @@ internal suspend fun checkpointNativeDrafts(
     for (draft in drafts) {
         val saved = if (forMigration) draft.checkpointForMigration() else draft.checkpoint()
         if (!saved) allSaved = false
+    }
+    return allSaved
+}
+
+internal suspend fun settleNativeTitlesForVaultHandoff(drafts: List<NativeEditorDraft>): Boolean {
+    var allSaved = true
+    for (draft in drafts) {
+        if (!draft.settleTitleForMigration()) allSaved = false
     }
     return allSaved
 }

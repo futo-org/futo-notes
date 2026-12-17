@@ -94,11 +94,13 @@ compatibility requirements and must not be reintroduced.
   and images alike. →
   `vault_fs::contract_tests::*::a_temp_file_taken_before_install_is_written_again`
 - A crash mid-save can leave its hidden `.sf-wtmp-*` temp in the vault. Opening
-  the vault, under the vault guard, deletes those older than 10 minutes in every
-  folder; a younger one may belong to a save in another process. Rename hops
-  (`.sf-hop-*`, and the older `.sf-tmp-*`) hold the only copy of a note and are
-  never swept. →
+  the vault, under the vault guard, deletes those older than 10 minutes at the
+  root and in non-dot note folders. A younger one may belong to a save in
+  another process. Rename hops (`.sf-hop-*` and the older `.sf-tmp-*`) hold the
+  only copy of a note and are never swept. →
   `files::parked_backup::tests::recover_sweeps_the_temp_a_crash_left_behind`
+- Bootstrap also sweeps parked writes in folders returned by rename recovery
+  before the first note scan. → `LocalNoteStore::prepare_bootstrap`
 - A watcher echo consumes one suppression entry. A later external edit inside
   the expiry window is therefore still delivered.
 - After a Full reset that failed partway, every suppression entry whose path is
@@ -141,9 +143,14 @@ compatibility requirements and must not be reintroduced.
 ## Safety boundaries
 
 - `vault_location.rs` alone selects the active root. Debug defaults to
-  `~/Documents/fake-notes`; release defaults to `~/Documents/futo-notes`.
+  `~/Documents/fake-notes`; release defaults to `~/Documents/futo-notes`, except a
+  build carrying a dev identifier (the release-mode localdev build is
+  `com.futo.notes.dev`), which defaults to `fake-notes`.
   The frontend delegates default selection through `resolve_default_notes_root`
-  in `src/lib/platform/tauri/notesRoot.ts`; it never reconstructs either path.
+  in `src/lib/platform/tauri/notesRoot.ts`; it never reconstructs either path. The
+  root its filesystem adapter uses comes from `resolve_notes_root`, which refuses a
+  folder the dev/prod owner rule forbids (vault-location.md), so a refused folder is
+  never read or cleaned from JS.
 - The default root is created on first use; a **custom** root is not. A custom
   root that has gone missing fails every command with the vault-unavailable
   error (`vault_location::VAULT_UNAVAILABLE`; the shell shows the unusable-vault

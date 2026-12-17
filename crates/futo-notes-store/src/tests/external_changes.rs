@@ -215,7 +215,25 @@ fn reported_external_changes_never_remove_a_folder_the_pull_emptied() {
 
     let expected = ["Projects", "Projects/Plans", "Projects/Plans/Deep"];
     assert_eq!(mutation.folders, expected);
-    assert_eq!(store.snapshot().folders, expected);
+    assert_eq!(store.snapshot().unwrap().folders, expected);
+}
+
+// A rescan only observed another app's delete; the folder it left behind stays
+// (folders live until deleted).
+#[test]
+fn disk_changes_from_a_rescan_never_remove_the_folder_the_note_left() {
+    let root = TestRoot::new();
+    let store = store(&root);
+    store.write("Projects/Plans/roadmap", "body", None).unwrap();
+    fs::remove_file(root.0.join("Projects/Plans/roadmap.md")).unwrap();
+
+    let mutation = store
+        .refresh_disk_changes(&[], &["Projects/Plans/roadmap".to_owned()])
+        .unwrap();
+
+    assert_eq!(mutation.removed, ["Projects/Plans/roadmap"]);
+    assert!(root.0.join("Projects/Plans").is_dir());
+    assert_eq!(mutation.folders, ["Projects", "Projects/Plans"]);
 }
 
 // An empty folder the user deliberately created, and a still-populated one,

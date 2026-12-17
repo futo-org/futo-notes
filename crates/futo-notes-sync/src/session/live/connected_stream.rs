@@ -9,7 +9,7 @@ use tokio::time::{interval, Instant, MissedTickBehavior};
 use crate::checkpoint::ConnectedState;
 use crate::journal::{SyncRunJournal, SyncTrigger};
 use crate::server::HttpClients;
-use crate::sync::{PreWrite, SyncErrorKind};
+use crate::sync::{PreWrite, RootGuard, SyncErrorKind};
 
 use super::super::{cycle, SyncSessionListener};
 use super::event_stream::EventStream;
@@ -44,6 +44,7 @@ pub(super) struct LiveCycle<'a> {
     pre_write: &'a PreWrite,
     journal: &'a Journal,
     clients: &'a HttpClients,
+    root_guard: Option<&'a Arc<RootGuard>>,
 }
 
 impl<'a> LiveCycle<'a> {
@@ -64,7 +65,15 @@ impl<'a> LiveCycle<'a> {
             pre_write,
             journal,
             clients,
+            root_guard: None,
         }
+    }
+
+    /// Has every cycle ask `root_guard` about the root first (see
+    /// [`crate::RootGuard`]).
+    pub(super) fn guarded_by(mut self, root_guard: Option<&'a Arc<RootGuard>>) -> Self {
+        self.root_guard = root_guard;
+        self
     }
 }
 
@@ -167,6 +176,7 @@ pub(super) async fn run_cycle_and_notify(
         live_cycle.pre_write,
         &SyncRunJournal::new(live_cycle.journal.clone(), trigger),
         live_cycle.clients,
+        live_cycle.root_guard,
     )
     .await
     {
@@ -192,6 +202,9 @@ fn classify_cycle_error(error: &SyncErrorKind) -> (CycleOutcome, String) {
         SyncErrorKind::AccountPendingDeletion { .. }
         | SyncErrorKind::NoRegion
         | SyncErrorKind::SessionRevoked => (CycleOutcome::Stop, error.message()),
+        // The folder is another build's: every later cycle would be refused the
+        // same way, until the person picks another folder.
+        SyncErrorKind::FolderRefused(_) => (CycleOutcome::Stop, error.message()),
         _ => (CycleOutcome::Continue, error.message()),
     }
 }
@@ -254,6 +267,62 @@ mod tests {
             self.errors.lock().unwrap().push(message);
         }
         fn on_stopped(&self) {}
+    }
+
+    /// A folder the shell's guard refuses ends live sync, whatever started the
+    /// cycle: every later cycle would be refused the same way. The cycle read
+    /// and wrote nothing, and the person is told why.
+    #[tokio::test]
+    async fn a_refused_root_stops_the_live_cycle_and_says_why() {
+        let root = std::env::temp_dir().join(format!("futo-live-refused-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("note.md"), "body").unwrap();
+        let state = Arc::new(Mutex::new(Some(ConnectedState::new(
+            "http://127.0.0.1:1".into(),
+            "token".into(),
+            "user".into(),
+            "collection".into(),
+            [3; 32],
+        ))));
+        let cycle_gate = Arc::new(Mutex::new(()));
+        let (listener, _synced_cycles) = Recorder::new();
+        let journal = Journal::disabled();
+        let clients = HttpClients::new().unwrap();
+        let guard: Arc<RootGuard> = Arc::new(|_: &Path| Err("not your folder".to_owned()));
+        let live_cycle = LiveCycle::new(
+            &state,
+            &cycle_gate,
+            &root,
+            &listener,
+            &|_| {},
+            &journal,
+            &clients,
+        )
+        .guarded_by(Some(&guard));
+
+        for trigger in [
+            SyncTrigger::LiveCatchUp,
+            SyncTrigger::LocalChange,
+            SyncTrigger::RemoteChange,
+            SyncTrigger::SafetyPoll,
+        ] {
+            assert_eq!(
+                run_cycle_and_notify(&live_cycle, trigger).await,
+                CycleOutcome::Stop
+            );
+        }
+
+        assert_eq!(
+            listener.errors.lock().unwrap().first().map(String::as_str),
+            Some("not your folder")
+        );
+        let mut names: Vec<_> = std::fs::read_dir(&root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["note.md"]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Real time only bounds the wait; the cycle's own completion ends it.

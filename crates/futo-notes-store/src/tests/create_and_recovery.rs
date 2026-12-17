@@ -117,6 +117,7 @@ fn a_divergent_backup_is_parked_visibly_and_never_resurrects_a_deleted_note() {
     );
     let recovered: Vec<_> = store
         .snapshot()
+        .unwrap()
         .notes
         .into_iter()
         .filter(|note| note.id.contains("recovered"))
@@ -192,6 +193,7 @@ fn re_parking_after_a_crash_does_not_duplicate_the_recovered_note() {
 
     let recovered: Vec<_> = store
         .snapshot()
+        .unwrap()
         .notes
         .into_iter()
         .filter(|note| note.id.contains("recovered"))
@@ -286,6 +288,7 @@ fn a_recovered_note_keeps_its_subfolder() {
 
     let recovered: Vec<_> = store
         .snapshot()
+        .unwrap()
         .notes
         .into_iter()
         .filter(|note| note.id.contains("recovered"))
@@ -321,6 +324,7 @@ fn opening_the_vault_sweeps_the_temp_a_crashed_save_left_behind() {
     assert_eq!(store.read("Welcome").unwrap(), "installed");
     assert!(store
         .snapshot()
+        .unwrap()
         .notes
         .iter()
         .all(|note| !note.id.contains("sf-wtmp")));

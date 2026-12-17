@@ -289,7 +289,8 @@ internal fun copyImageIntoVault(vaultRoot: File, ext: String, open: () -> InputS
  * Returns the reserved (empty) file, or null if it can't be created.
  */
 private fun reserveImageFile(vaultRoot: File, ext: String): File? {
-    vaultRoot.mkdirs()
+    // Never created here: a notes folder the user chose that has vanished stays gone.
+    if (!vaultRoot.isDirectory) return null
     val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
     var name = "image-$stamp.$ext"
     var n = 2

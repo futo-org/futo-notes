@@ -11,7 +11,7 @@ final class LiveListener: SyncEventListener {
 
     func onSynced(summary: SyncSummary) {
         Task { @MainActor in
-            guard let manager, !manager.resetting else { return }
+            guard let manager, !manager.syncHalted else { return }
             // A retired listener's last cycle may have written to disk: project
             // that, and nothing else.
             if manager.accepts(self) {
@@ -45,7 +45,7 @@ extension SyncManager {
     // ── Live-listener callbacks (invoked on the main actor by LiveListener) ──
 
     fileprivate func accepts(_ listener: LiveListener) -> Bool {
-        !resetting && liveListener === listener
+        !syncHalted && liveListener === listener
     }
 
     func applyLiveSummary(_ s: SyncSummary) {

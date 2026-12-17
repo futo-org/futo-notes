@@ -100,7 +100,10 @@ fn snippet(text: &str, query: &str) -> String {
 pub(super) fn list(store: &LocalNoteStore, args: &Value) -> Value {
     let folder = args.get("folder").and_then(Value::as_str).unwrap_or("");
     let offset = uint(args, "offset").unwrap_or(0) as usize;
-    let snapshot = store.snapshot();
+    let snapshot = match store.snapshot() {
+        Ok(snapshot) => snapshot,
+        Err(message) => return error(message),
+    };
     if !folder.is_empty() && !snapshot.folders.iter().any(|name| name == folder) {
         return error(format!("no folder named {folder}"));
     }
@@ -170,7 +173,16 @@ pub(super) fn read(store: &LocalNoteStore, args: &Value) -> ReadOutcome {
     let offset = uint(args, "offset").unwrap_or(0) as usize;
     // Only a listed note, by its exact id: a case-insensitive disk would read "plan" as
     // "Plan", and a path the listing hides (".private/x") must stay unreadable.
-    let all_ids: Vec<String> = store.snapshot().notes.into_iter().map(|n| n.id).collect();
+    let snapshot = match store.snapshot() {
+        Ok(snapshot) => snapshot,
+        Err(message) => {
+            return ReadOutcome {
+                result: error(message).to_string(),
+                seen: None,
+            };
+        }
+    };
+    let all_ids: Vec<String> = snapshot.notes.into_iter().map(|note| note.id).collect();
     let Some(id) = resolve_wikilink(asked, &all_ids) else {
         return missing(asked);
     };

@@ -25,7 +25,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import com.futo.notes.NotesStore
 import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbRefusal
 import com.futo.notes.puppet.PuppetVerbScope
@@ -41,22 +40,22 @@ import uniffi.futo_notes_ffi.validateTitle
 /**
  * Name dialog for a new folder under [parent] ("" = root) [list.md]. The
  * name is sanitized by the SAME Rust filename rules as a note title (a folder
- * name is a path segment); empty names, case-insensitive-duplicate siblings and
- * names carrying a forbidden character can't be created — [folderNameVerdict]
- * owns that decision and its wording. Confirm hands back the FULL folder path.
- * [renaming] makes it the rename dialog, whose verbs are SetNewName and SubmitRename.
+ * name is a path segment); empty names, names matching one of [siblingNames]
+ * (the folders beside it, case-insensitively) and names carrying a forbidden
+ * character can't be created — [folderNameVerdict] owns that decision and its
+ * wording. Confirm hands back the FULL folder path. [renaming] makes it the
+ * rename dialog, whose verbs are SetNewName and SubmitRename.
  * Both open focused with the whole name selected and confirm on Enter, as desktop does.
  */
 @Composable
 fun NewFolderDialog(
     parent: String,
-    store: NotesStore,
+    siblingNames: List<String>,
     onCreate: (path: String) -> Unit,
     onDismiss: () -> Unit,
     initialName: String = "",
     title: String? = null,
     confirmLabel: String? = null,
-    excludePath: String? = null,
     renaming: Boolean = false,
 ) {
     val c = FutoTheme.colors
@@ -71,9 +70,7 @@ fun NewFolderDialog(
     fun check(typed: String): Pair<String, FolderNameVerdict> {
         val raw = typed.trim()
         val clean = sanitizeTitle(raw)
-        val duplicate = clean.isNotEmpty() && store.subfolders(parent)
-            .filter { it != excludePath }
-            .any { it.substringAfterLast('/').equals(clean, ignoreCase = true) }
+        val duplicate = clean.isNotEmpty() && siblingNames.any { it.equals(clean, ignoreCase = true) }
         // The verdict comes from the canonical Rust rules, never a Kotlin copy of
         // them (M6): sanitizeTitle above, and validateTitle's issue kinds here.
         return clean to folderNameVerdict(

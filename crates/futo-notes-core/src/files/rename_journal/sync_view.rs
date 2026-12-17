@@ -232,8 +232,19 @@ fn with_rename_journal_locked<R>(
 /// another. Interrupted moves are left for recovery.
 pub fn set_rename_scope(root: &Path, scope: Option<&str>) -> Result<(), String> {
     let _vault_mutation = vault_mutation_guard()?;
+    set_rename_scope_locked(root, scope)
+}
+
+/// The caller must hold the vault mutation guard.
+pub fn set_rename_scope_locked(root: &Path, scope: Option<&str>) -> Result<(), String> {
     let mut journal = load(root)?;
-    if journal.scope.as_deref() == scope {
+    if journal.scope.as_deref() == scope
+        && (scope.is_some()
+            || journal
+                .transactions
+                .iter()
+                .all(|tx| tx.phase != Phase::Committed))
+    {
         return Ok(());
     }
     journal.scope = scope.map(str::to_owned);

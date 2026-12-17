@@ -33,6 +33,12 @@ pub use outcome::{
 };
 pub(crate) use pull::pull;
 pub(crate) use push::push;
+/// A shell's veto over a vault folder, asked before any cycle, connect or
+/// disconnect reads or writes it: `Err` carries the sentence to show. The engine
+/// holds a folder for as long as a live task runs, so a folder that changed hands
+/// since the shell last resolved it must be caught here, not only by the shell.
+pub type RootGuard = dyn Fn(&Path) -> Result<(), String> + Send + Sync;
+
 pub(crate) type SaveCheckpoint =
     dyn Fn(&Path, &mut ConnectedState) -> Result<(), String> + Send + Sync;
 

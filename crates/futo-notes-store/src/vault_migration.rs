@@ -12,7 +12,7 @@ use durability::{
     make_existing_destination_durable, nearest_existing_directory, sync_directory_chain,
     sync_manifest_directories,
 };
-use manifest::{copy_manifest, file_count, manifest};
+use manifest::{manifest, VaultCopyPlan};
 
 #[cfg(test)]
 thread_local! {
@@ -48,18 +48,22 @@ pub enum VaultDestinationState {
     Empty,
     /// Holds entries already. Copying into it is refused, so it is opened instead.
     Occupied,
-    /// Cannot host a vault: not a directory, unreadable, or nested with the
-    /// current root.
+    /// Cannot host a vault: not a directory or unreadable.
     Unusable,
+    /// Inside, or around, the current root: a vault cannot hold another.
+    Nested,
 }
 
 /// [`VaultDestinationState`] plus what a user needs to tell two folders apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VaultDestinationInspection {
     pub state: VaultDestinationState,
-    /// Notes the folder holds — 0 for [`VaultDestinationState::Empty`], and for
-    /// an occupied folder that holds only non-note files.
+    /// Notes the folder holds, subfolders' included — 0 for
+    /// [`VaultDestinationState::Empty`], and for an occupied folder that holds
+    /// only non-note files.
     pub notes: u32,
+    /// Folders inside it, at any depth.
+    pub folders: u32,
     /// Newest note mtime in milliseconds since the epoch, 0 when there is none.
     pub last_modified_ms: u64,
 }
@@ -68,16 +72,18 @@ pub(super) fn inspect(source: &Path, destination: &Path) -> VaultDestinationInsp
     let unusable = VaultDestinationInspection {
         state: VaultDestinationState::Unusable,
         notes: 0,
+        folders: 0,
         last_modified_ms: 0,
     };
     let Ok(destination) = canonical_absolute(destination) else {
         return unusable;
     };
-    // Canonicalizing the source only matters for the containment check, and an
-    // absent source cannot contain anything.
-    if let Ok(source) = fs::canonicalize(source) {
+    if let Ok(source) = canonical_absolute(source) {
         if destination.starts_with(&source) || source.starts_with(&destination) {
-            return unusable;
+            return VaultDestinationInspection {
+                state: VaultDestinationState::Nested,
+                ..unusable
+            };
         }
     }
     match fs::metadata(&destination) {
@@ -85,6 +91,7 @@ pub(super) fn inspect(source: &Path, destination: &Path) -> VaultDestinationInsp
             return VaultDestinationInspection {
                 state: VaultDestinationState::Empty,
                 notes: 0,
+                folders: 0,
                 last_modified_ms: 0,
             };
         }
@@ -99,6 +106,7 @@ pub(super) fn inspect(source: &Path, destination: &Path) -> VaultDestinationInsp
         return VaultDestinationInspection {
             state: VaultDestinationState::Empty,
             notes: 0,
+            folders: 0,
             last_modified_ms: 0,
         };
     }
@@ -106,6 +114,10 @@ pub(super) fn inspect(source: &Path, destination: &Path) -> VaultDestinationInsp
     VaultDestinationInspection {
         state: VaultDestinationState::Occupied,
         notes: notes.len().try_into().unwrap_or(u32::MAX),
+        folders: crate::vault::folders(&destination)
+            .len()
+            .try_into()
+            .unwrap_or(u32::MAX),
         last_modified_ms: notes
             .iter()
             .filter_map(|(_, path)| newest_modified_ms(path))
@@ -130,9 +142,38 @@ struct ManifestEntry {
     digest: String,
 }
 
-pub(super) fn stage(source: &Path, destination: &Path) -> Result<VaultMigrationOutcome, String> {
-    let source = canonical_existing_directory(source, "current notes folder")?;
-    let destination = canonical_absolute(destination)?;
+pub(super) struct VaultCopySource<'a> {
+    pub(super) root: &'a Path,
+    pub(super) adopted: bool,
+}
+
+pub(super) fn matches_installed_copy(origin: VaultCopySource<'_>, destination: &Path) -> bool {
+    let (Ok(source), Ok(destination)) = (
+        canonical_existing_directory(origin.root, "current notes folder"),
+        canonical_existing_directory(destination, "new notes folder"),
+    ) else {
+        return false;
+    };
+    if source.starts_with(&destination) || destination.starts_with(&source) {
+        return false;
+    }
+    VaultCopyPlan::new(&source, origin.adopted).is_ok_and(|plan| {
+        !plan.is_empty() && manifest(&destination).is_ok_and(|actual| plan.matches(&actual))
+    })
+}
+
+pub(super) fn stage(
+    origin: VaultCopySource<'_>,
+    destination: &Path,
+    allow_destination_creation: bool,
+    resume_installed_copy: bool,
+) -> Result<VaultMigrationOutcome, String> {
+    let source = canonical_existing_directory(origin.root, "current notes folder")?;
+    let destination = if allow_destination_creation {
+        canonical_absolute(destination)?
+    } else {
+        canonical_existing_directory(destination, "new notes folder")?
+    };
     if source == destination {
         return Ok(VaultMigrationOutcome {
             status: VaultMigrationStatus::AlreadyAtDestination,
@@ -145,23 +186,24 @@ pub(super) fn stage(source: &Path, destination: &Path) -> Result<VaultMigrationO
         );
     }
 
-    let source_manifest = manifest(&source)?;
+    let copy_plan = VaultCopyPlan::new(&source, origin.adopted)?;
     let destination_manifest = if destination.exists() {
         if !destination.is_dir() {
             return Err("the new notes folder is not a directory".into());
         }
         Some(manifest(&destination)?)
-    } else {
+    } else if allow_destination_creation {
         None
+    } else {
+        return Err("the chosen notes folder disappeared before staging".into());
     };
-    if source_manifest.is_empty() {
+    if copy_plan.is_empty() {
         if destination_manifest
             .as_ref()
             .is_some_and(|manifest| !manifest.is_empty())
         {
             return Err(
-                "the new notes folder already contains different files; neither vault was changed"
-                    .into(),
+                "the new notes folder already contains files; neither vault was changed".into(),
             );
         }
         return Ok(VaultMigrationOutcome {
@@ -169,10 +211,11 @@ pub(super) fn stage(source: &Path, destination: &Path) -> Result<VaultMigrationO
             files: 0,
         });
     }
+    let files = copy_plan.source_files;
     if let Some(destination_manifest) = destination_manifest {
         if !destination_manifest.is_empty() {
-            if destination_manifest == source_manifest {
-                make_existing_destination_durable(&destination, &source_manifest).map_err(
+            if resume_installed_copy && copy_plan.matches(&destination_manifest) {
+                make_existing_destination_durable(&destination, &destination_manifest).map_err(
                     |error| {
                         format!(
                             "unable to make the verified notes copy durable: {error}; the original notes folder remains unchanged"
@@ -181,12 +224,11 @@ pub(super) fn stage(source: &Path, destination: &Path) -> Result<VaultMigrationO
                 )?;
                 return Ok(VaultMigrationOutcome {
                     status: VaultMigrationStatus::Migrated,
-                    files: file_count(&source_manifest),
+                    files,
                 });
             }
             return Err(
-                "the new notes folder already contains different files; neither vault was changed"
-                    .into(),
+                "the new notes folder already contains files; neither vault was changed".into(),
             );
         }
     }
@@ -195,18 +237,20 @@ pub(super) fn stage(source: &Path, destination: &Path) -> Result<VaultMigrationO
         .parent()
         .ok_or_else(|| "unable to resolve the new notes folder parent".to_owned())?;
     let existing_parent_ancestor = nearest_existing_directory(parent)?;
-    fs::create_dir_all(parent).map_err(io_error)?;
+    if allow_destination_creation {
+        fs::create_dir_all(parent).map_err(io_error)?;
+    }
     let staging = create_staging_directory(parent, &destination)?;
-    let staged = copy_manifest(&source, &staging, &source_manifest)
+    let staged = copy_plan
+        .write_to(&source, &staging)
         .and_then(|()| manifest(&staging))
         .and_then(|staged_manifest| {
-            if staged_manifest == source_manifest {
-                Ok(())
+            if copy_plan.matches(&staged_manifest) {
+                sync_manifest_directories(&staging, &staged_manifest)
             } else {
                 Err("the notes copy could not be verified".into())
             }
-        })
-        .and_then(|()| sync_manifest_directories(&staging, &source_manifest));
+        });
     if let Err(error) = staged {
         let _ = fs::remove_dir_all(&staging);
         return Err(format!(
@@ -214,9 +258,11 @@ pub(super) fn stage(source: &Path, destination: &Path) -> Result<VaultMigrationO
         ));
     }
 
-    if destination.exists() {
-        fs::remove_dir(&destination)
-            .map_err(|error| format!("unable to prepare the empty destination: {error}"))?;
+    if let Err(error) = fs::remove_dir(&destination) {
+        if !allow_destination_creation || error.kind() != std::io::ErrorKind::NotFound {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(format!("unable to prepare the empty destination: {error}"));
+        }
     }
     if let Err(error) = fs::rename(&staging, &destination) {
         let _ = fs::remove_dir_all(&staging);
@@ -224,7 +270,7 @@ pub(super) fn stage(source: &Path, destination: &Path) -> Result<VaultMigrationO
             "unable to install the verified notes copy: {error}; the original notes folder remains unchanged"
         ));
     }
-    if manifest(&destination)? != source_manifest {
+    if !copy_plan.matches(&manifest(&destination)?) {
         return Err("the installed notes copy could not be verified".into());
     }
     if let Err(error) = sync_directory_chain(parent, &existing_parent_ancestor) {
@@ -235,16 +281,17 @@ pub(super) fn stage(source: &Path, destination: &Path) -> Result<VaultMigrationO
 
     Ok(VaultMigrationOutcome {
         status: VaultMigrationStatus::Migrated,
-        files: file_count(&source_manifest),
+        files,
     })
 }
 
 pub(super) fn finalize(
-    source: &Path,
+    origin: VaultCopySource<'_>,
     destination: &Path,
     allow_source_removal: bool,
+    allow_destination_creation: bool,
 ) -> Result<VaultMigrationFinalization, String> {
-    match source.try_exists() {
+    match origin.root.try_exists() {
         Ok(false) => return Ok(VaultMigrationFinalization::Finalized),
         Ok(true) => {}
         Err(error) => {
@@ -253,9 +300,9 @@ pub(super) fn finalize(
             ));
         }
     }
-    let source = canonical_existing_directory(source, "current notes folder")?;
-    let source_manifest = manifest(&source)?;
-    if source_manifest.is_empty() && !destination.exists() {
+    let source = canonical_existing_directory(origin.root, "current notes folder")?;
+    let copy_plan = VaultCopyPlan::new(&source, origin.adopted)?;
+    if allow_destination_creation && copy_plan.is_empty() && !destination.exists() {
         return Ok(if allow_source_removal {
             remove_source(&source)
         } else {
@@ -269,7 +316,7 @@ pub(super) fn finalize(
     if source == destination {
         return Ok(VaultMigrationFinalization::Finalized);
     }
-    if source_manifest != manifest(&destination)? {
+    if !copy_plan.matches(&manifest(&destination)?) {
         return Ok(VaultMigrationFinalization::DestinationChanged);
     }
     Ok(if allow_source_removal {
@@ -364,5 +411,7 @@ fn io_error(error: std::io::Error) -> String {
     error.to_string()
 }
 
+#[cfg(test)]
+mod owner_mark_tests;
 #[cfg(test)]
 mod tests;

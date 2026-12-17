@@ -260,9 +260,15 @@ fn stale_claim_sweep_cleans_orphan_sidecars_without_guessing_claim_paths() {
     recover_stale_claims(root.path(), &no_pre);
     assert!(!sidecar.exists());
 
+    let unrelated = root.path().join(".sf-tomb-project.path");
+    std::fs::write(&unrelated, "project metadata").unwrap();
     std::fs::write(&claim, "unknown origin").unwrap();
     recover_stale_claims(root.path(), &no_pre);
     assert_eq!(std::fs::read_to_string(&claim).unwrap(), "unknown origin");
+    assert_eq!(
+        std::fs::read_to_string(unrelated).unwrap(),
+        "project metadata"
+    );
 }
 
 #[test]

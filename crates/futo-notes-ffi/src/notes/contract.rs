@@ -73,6 +73,15 @@ impl From<store::Snapshot> for NoteSnapshot {
     }
 }
 
+impl From<store::NoteRename> for crate::RenamePair {
+    fn from(pair: store::NoteRename) -> Self {
+        Self {
+            from_id: pair.from,
+            to_id: pair.to,
+        }
+    }
+}
+
 #[derive(uniffi::Record)]
 pub struct UpsertedNote {
     pub note: NoteMetadata,
@@ -115,14 +124,7 @@ impl From<store::MutationResult> for NoteMutation {
         Self {
             upserted: mutation.upserted.into_iter().map(Into::into).collect(),
             removed: mutation.removed,
-            renamed: mutation
-                .renamed
-                .into_iter()
-                .map(|pair| crate::RenamePair {
-                    from_id: pair.from,
-                    to_id: pair.to,
-                })
-                .collect(),
+            renamed: mutation.renamed.into_iter().map(Into::into).collect(),
             folders: mutation.folders,
             final_id: mutation.final_id,
             final_folder: mutation.final_folder,
@@ -164,12 +166,26 @@ pub enum NoteError {
         notes_left: Option<u32>,
         reason: String,
     },
+    /// The notes folder is gone (deleted, its SD card out): the shell shows
+    /// its missing-folder screen.
+    #[error("{}", store::VAULT_ROOT_MISSING)]
+    VaultRootMissing,
+}
+
+impl From<String> for NoteError {
+    fn from(error: String) -> Self {
+        if error == store::VAULT_ROOT_MISSING {
+            Self::VaultRootMissing
+        } else {
+            Self::Io(error)
+        }
+    }
 }
 
 impl From<store::ResetError> for NoteError {
     fn from(error: store::ResetError) -> Self {
         match error {
-            store::ResetError::Failed(reason) => Self::Io(reason),
+            store::ResetError::Failed(reason) => Self::from(reason),
             store::ResetError::Incomplete { notes_left, reason } => Self::ResetIncomplete {
                 notes_left: notes_left.map(|count| u32::try_from(count).unwrap_or(u32::MAX)),
                 reason,
@@ -217,6 +233,7 @@ pub enum VaultDestinationState {
     Empty,
     Occupied,
     Unusable,
+    Nested,
 }
 
 impl From<store::VaultDestinationState> for VaultDestinationState {
@@ -225,6 +242,7 @@ impl From<store::VaultDestinationState> for VaultDestinationState {
             store::VaultDestinationState::Empty => Self::Empty,
             store::VaultDestinationState::Occupied => Self::Occupied,
             store::VaultDestinationState::Unusable => Self::Unusable,
+            store::VaultDestinationState::Nested => Self::Nested,
         }
     }
 }
@@ -233,6 +251,7 @@ impl From<store::VaultDestinationState> for VaultDestinationState {
 pub struct VaultDestinationInspection {
     pub state: VaultDestinationState,
     pub notes: u32,
+    pub folders: u32,
     pub last_modified_ms: u64,
 }
 
@@ -241,6 +260,7 @@ impl From<store::VaultDestinationInspection> for VaultDestinationInspection {
         Self {
             state: inspection.state.into(),
             notes: inspection.notes,
+            folders: inspection.folders,
             last_modified_ms: inspection.last_modified_ms,
         }
     }

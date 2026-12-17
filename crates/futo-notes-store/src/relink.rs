@@ -109,7 +109,7 @@ impl LocalNoteStore {
     /// after a crash there is none, and in-process leftovers are only ever a
     /// failed commit record, whose rewrite already ran.
     pub(crate) fn recover_renames_locked(&self) -> Result<Vec<String>, String> {
-        let recovered = rename_journal::recover(&self.root)?;
+        let recovered = rename_journal::recover(self)?;
         let mut warnings = recovered.warnings;
         for (id, mappings) in recovered.finished {
             let relinks = prepare_relinks_detached(&self.root, &mappings)?;

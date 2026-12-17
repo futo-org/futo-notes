@@ -1,10 +1,12 @@
 use std::borrow::Cow;
 use std::path::Path;
 
+use futo_notes_core::files::app_files::LEGACY_SYNC_STATE_FILE;
+
 use super::{DiskState, FolderState};
 
 pub(super) fn read_legacy(root: &Path) -> Option<DiskState<'static>> {
-    let raw = std::fs::read_to_string(root.join(".app-state.json")).ok()?;
+    let raw = std::fs::read_to_string(root.join(LEGACY_SYNC_STATE_FILE)).ok()?;
     let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
     let map = value.get("e2eeObjectMap")?.as_object()?;
     let object_map = map

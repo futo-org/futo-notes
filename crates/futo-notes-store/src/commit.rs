@@ -5,7 +5,7 @@ use std::fs;
 use std::sync::PoisonError;
 
 use futo_notes_core::files::vault_fs::WriteError;
-use futo_notes_core::files::{collides_but_differs, now_ms, vault_fs};
+use futo_notes_core::files::{collides_but_differs, now_ms, vault_fs, RecoveredBackup};
 use futo_notes_model::{make_id, split_id};
 
 use crate::{
@@ -147,16 +147,25 @@ impl LocalNoteStore {
         Ok(Some(metadata))
     }
 
+    pub(crate) fn install_recovered_backups(
+        &self,
+        backups: Vec<RecoveredBackup>,
+        warnings: &mut Vec<String>,
+    ) {
+        for backup in backups {
+            if let Err(error) = self.park_recovered_backup(&backup) {
+                warnings.push(format!("recovered note {}: {error}", backup.leaf));
+            }
+        }
+    }
+
     /// Park a divergent recovered backup (see
     /// `futo_notes_core::files::recover_parked_backups_locked`) as a visible
     /// "<title> (recovered)" note through the no-replace create path, then
     /// consume the backup file. This is a NEW note — it never overwrites the
     /// live note holding the original name, and the terminal backup can never
     /// resurrect a later-deleted note (C1).
-    pub(crate) fn park_recovered_backup(
-        &self,
-        recovered: &futo_notes_core::files::RecoveredBackup,
-    ) -> Result<(), String> {
+    fn park_recovered_backup(&self, recovered: &RecoveredBackup) -> Result<(), String> {
         // Folder = the backup's directory relative to the vault root, so a
         // recovered note in a subfolder stays in that subfolder (D4).
         let folder = recovered

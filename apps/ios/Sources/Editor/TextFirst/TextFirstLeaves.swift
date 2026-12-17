@@ -224,9 +224,7 @@ enum TextFirstLeaves {
                     print(
                         "text-first: detach \(controller.noteId) failed (\(entry.failures)): \(error)"
                     )
-                    if entry.failures == 1 {
-                        store.showTransient(LocalizedMessage("notes.save.failedPending"))
-                    }
+                    if entry.failures == 1 { store.reportSaveFailure(error) }
                     if entry.claimed { continue }
                     let pause = delay(afterFailures: entry.failures)
                     entry.nap = Task { await pacing.sleep(pause) }

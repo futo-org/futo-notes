@@ -25,10 +25,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.sync.Mutex
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.RunningStorageSwitch
 import com.futo.notes.storage.StorageMigrationJournal
-import com.futo.notes.storage.StorageMode
 import com.futo.notes.storage.StorageRecoveryFailure
 import com.futo.notes.storage.recoverStorageStartup
 import com.futo.notes.storage.storageRecoveryMessage
@@ -39,8 +39,6 @@ import com.futo.notes.testhook.TestHooks
 import com.futo.notes.ui.components.ClearFocusOnImeDismiss
 import com.futo.notes.ui.components.imeTargetVisible
 import com.futo.notes.ui.navigation.DropLicenseLandingWithoutShell
-import com.futo.notes.ui.StorageOnboarding
-import com.futo.notes.ui.StorageRegrantScreen
 import com.futo.notes.ui.ThemeMode
 import com.futo.notes.ui.showToast
 import com.futo.notes.ui.theme.FutoNotesTheme
@@ -78,7 +76,7 @@ class MainActivity : ComponentActivity() {
     // Scrubbed crash reports found by the startup scan; non-empty shows the
     // crash dialog, and Send posts exactly these. Compose state so setContent
     // reacts when the off-main scan lands.
-    internal val pendingCrashReports = mutableStateOf<List<CrashReporter.PendingCrashReport>>(emptyList())
+    internal val pendingCrashReports = mutableStateOf<List<PendingCrashReport>>(emptyList())
 
     // True once the launch check finds a hosted recovery key not yet confirmed
     // saved: the shell opens the Sync screen, whose step read shows it again.
@@ -108,10 +106,17 @@ class MainActivity : ComponentActivity() {
     internal val store = mutableStateOf<NotesStore?>(null)
     internal val showOnboarding = mutableStateOf(false)
     internal val showRegrant = mutableStateOf(false)
+    /** The chosen Device folder, gone at launch; never recreated. */
+    internal val missingFolder = mutableStateOf<File?>(null)
+    internal val vaultOpenFailed = mutableStateOf(false)
     internal val storageSwitching = mutableStateOf(false)
+    internal val startupVaultMutex = Mutex()
+    /** What the overlay says while [storageSwitching]: copying the vault, or opening a folder as it is. */
+    internal val storageSwitchMessage = mutableStateOf("storage.android.copyingNotes")
     internal val storageResolving = mutableStateOf(true)
     internal val storageRecoveryFailure = mutableStateOf<StorageRecoveryFailure?>(null)
-    internal val pendingStorageAdoption = mutableStateOf<PendingStorageAdoption?>(null)
+    internal val pendingStorageSwitch = mutableStateOf<PendingStorageSwitch?>(null)
+    internal val pendingDraftDiscard = mutableStateOf<(() -> Unit)?>(null)
     internal val themeMode = mutableStateOf(ThemeMode.AUTO)
 
     // The All-files-access settings screen returns no result code, so we
@@ -121,8 +126,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (::sync.isInitialized) sync.activityStarted(this)
+        if (store.value?.hasBootstrapped == true) sync.activityStarted(this)
         restoreStorePurchases()
+    }
+
+    // Resume, not start: a return from a dialog, the share sheet, or Settings
+    // beside the app in split screen pauses without stopping, and another app
+    // may have changed the folder or the grant meanwhile.
+    override fun onResume() {
+        super.onResume()
+        store.value?.rescanForeground()
+        openVaultIfRegranted()
     }
 
     override fun onStop() {
@@ -280,6 +294,7 @@ class MainActivity : ComponentActivity() {
                                     themeMode.value = it
                                     prefs.edit().putString(Prefs.THEME, it.name).apply()
                                 }, dark = dark)
+                                if (s.rootMissing) MissingFolderOverlay(s)
                                 if (vaultSurface.showMovingOverlay) {
                                     // The tap swallow below has a Back twin: without
                                     // it Back reaches the shell underneath and pops
@@ -297,26 +312,13 @@ class MainActivity : ComponentActivity() {
                                         ) {
                                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                 CircularProgressIndicator()
-                                                Text(currentLocalization.localizedText("storage.android.movingNotes"))
+                                                Text(currentLocalization.localizedText(storageSwitchMessage.value))
                                             }
                                         }
                                     }
                                 }
                             }
-                            showRegrant.value -> StorageRegrantScreen(
-                                onGrant = { requestDeviceAccess { showRegrant.value = false; initVault(NotesStorage.deviceRoot(NotesStorage.isDevBuild)) } },
-                                onUseAppStorage = {
-                                    // commit() — restartApp() kills the process before an
-                                    // async apply() would flush (see performSwitch).
-                                    prefs.edit().putString(Prefs.STORAGE_MODE, StorageMode.APP.name).commit()
-                                    restartApp()
-                                },
-                            )
-                            s == null -> StorageOnboarding(
-                                initialMode = StorageMode.DEVICE,
-                                deviceModeSupported = NotesStorage.deviceModeSupported(),
-                                onConfirm = { chooseStorage(it) },
-                            )
+                            else -> NoVaultScreen()
                         }
                     }
                 }

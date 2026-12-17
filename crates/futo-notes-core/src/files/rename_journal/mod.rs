@@ -33,8 +33,8 @@ use serde::{Deserialize, Serialize};
 use crate::files::{safe_note_path, vault_fs};
 
 pub use sync_view::{
-    forget_deleted_locked, set_rename_scope, with_rename_journal, IntentKey, RenameChain,
-    RenameIntent, RenameJournal,
+    forget_deleted_locked, set_rename_scope, set_rename_scope_locked, with_rename_journal,
+    IntentKey, RenameChain, RenameIntent, RenameJournal,
 };
 
 pub const FILE: &str = ".local-renames.json";

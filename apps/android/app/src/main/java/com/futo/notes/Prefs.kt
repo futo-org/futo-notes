@@ -19,6 +19,11 @@ object Prefs {
     // install (non-empty internal vault) is grandfathered on INTERNAL.
     const val STORAGE_MODE = "storage_mode"
 
+    // The Device storage folder the user chose, as an absolute path. Absent =
+    // the default `Documents/FUTO Notes`. Read only while STORAGE_MODE is
+    // DEVICE; written with it in one commit (StorageChoice).
+    const val DEVICE_FOLDER = "device_folder"
+
     // Sync session persistence [sync.md:91]. The server URL is plain; the
     // password is Keystore-encrypted by SecureStore (iv + ciphertext only).
     const val SYNC_SERVER_URL = "sync_server_url"

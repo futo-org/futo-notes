@@ -23,8 +23,15 @@ suspend fun SyncManager.connectAndSync(notesRoot: String, password: String) {
     }
 }
 
-/** Connect while [storageMigrationGate] is already held by the caller. */
-internal suspend fun SyncManager.connectAndSyncLocked(notesRoot: String, password: String) {
+/** Connect while [storageMigrationGate] is already held by the caller. [serverUrl] is what
+ *  the Settings field holds, which only a person pressing Connect answers for; a reconnect
+ *  with the stored password passes [SyncManager.savedServerUrl] instead. */
+internal suspend fun SyncManager.connectAndSyncLocked(
+    notesRoot: String,
+    password: String,
+    serverUrl: String = this.serverUrl,
+): Unit {
+    if (vaultSyncPaused) return
     // Be forgiving about whitespace, but catch the common mistake of a
     // schemeless URL up front with an actionable message instead of letting
     // it surface as a cryptic transport error [sync.md].
@@ -99,11 +106,14 @@ internal suspend fun SyncManager.retireClient() {
  * same `syncNow` path every later trigger goes through, not a second one
  * written for hosted. Mirrors iOS `SyncManager.afterConnect`.
  */
-internal suspend fun SyncManager.afterConnect(c: SyncClient, mode: SessionMode, status: LocalizedMessage) {
+internal suspend fun SyncManager.afterConnect(
+    c: SyncClient, mode: SessionMode, status: LocalizedMessage,
+): Unit {
     client = c
     sessionMode = mode
     connected = true
     statusMessage = status
+    if (vaultSyncPaused) return
     val initial = c.syncNow()
     applyOutcome(initial)
     // Refresh the list/editor if the initial (catch-up) sync changed
@@ -111,7 +121,8 @@ internal suspend fun SyncManager.afterConnect(c: SyncClient, mode: SessionMode, 
     if (wroteLocalChanges(initial)) reportLocalTreeChanged(initial)
     // Not if the app went to the background during that cycle: the next
     // foreground's resumeLiveAsync goes live instead.
-    startLiveInForeground { startLiveWithNewListener(c) } // onConnected flips `live`
+    if (vaultSyncPaused) return
+    startLiveInForeground { startLiveWithNewListener(c) }
 }
 
 // ── Hosted sessions ─────────────────────────────────────────────────────
@@ -136,7 +147,8 @@ suspend fun SyncManager.connectHosted(notesRoot: String, setup: HostedSetupClien
 internal suspend fun SyncManager.connectHostedLocked(
     notesRoot: String,
     setup: HostedSetupClientInterface,
-) {
+): Unit {
+    if (vaultSyncPaused) return
     val entry = hostedConnectEntry(connected, client != null, healing, sessionMode)
     if (entry == HostedConnectEntry.SKIP) return
     busy = true
@@ -160,6 +172,7 @@ internal suspend fun SyncManager.connectHostedLocked(
         afterConnect(
             c, SessionMode.HOSTED, LocalizedMessage("sync.status.hostedConnectedAndSyncing"))
     } catch (e: HostedException) {
+        if (e is HostedException.NotSignedIn && sessionMode == SessionMode.HOSTED) forgetSession()
         lastErrorDiagnostic = describe(e)
         applyHostedConnectFailure(e)
     } catch (e: Exception) {
@@ -210,7 +223,7 @@ internal fun SyncManager.applyHostedConnectFailure(e: HostedException) {
  * live loop would outlive the session it belongs to.
  */
 suspend fun SyncManager.signOutHosted(notesRoot: String, setup: HostedSetupClientInterface) {
-    val target = client ?: SyncClient(notesRoot, setup.serverUrl())
+    val target = client ?: makeClient(notesRoot, setup.serverUrl())
     try {
         setup.signOut(target)
     } finally {
@@ -228,7 +241,7 @@ suspend fun SyncManager.signOutHosted(notesRoot: String, setup: HostedSetupClien
  * `SyncManager.forgetHosted`.
  */
 suspend fun SyncManager.forgetHosted(notesRoot: String, setup: HostedSetupClientInterface) {
-    val target = client ?: SyncClient(notesRoot, setup.serverUrl())
+    val target = client ?: makeClient(notesRoot, setup.serverUrl())
     try {
         setup.forgetVault(target)
     } finally {
@@ -246,7 +259,7 @@ suspend fun SyncManager.revokeHosted(
     setup: HostedSetupClientInterface,
     sessionId: String,
 ): RevokeOutcome {
-    val target = client ?: SyncClient(notesRoot, setup.serverUrl())
+    val target = client ?: makeClient(notesRoot, setup.serverUrl())
     val outcome = setup.revokeSession(target, sessionId)
     if (outcome == RevokeOutcome.SIGNED_OUT) forgetSession()
     return outcome
@@ -280,11 +293,3 @@ fun SyncManager.endHostedSession() {
     c.stopLive()
     forgetSession()
 }
-
-/**
- * Does this vault have hosted secrets to resume? A local Keystore read in
- * Rust, never a request — which is what lets boot restore ask it before it
- * has a network, and treat a refusal to answer as "not hosted".
- */
-internal suspend fun SyncManager.hasSavedVault(setup: HostedSetupClientInterface): Boolean =
-    runCatching { setup.hasSavedVault() }.getOrDefault(false)

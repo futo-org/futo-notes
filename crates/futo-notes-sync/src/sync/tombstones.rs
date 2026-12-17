@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use futo_notes_core::conflict_names::{collision_conflict_filename, conflict_filename};
+use futo_notes_core::files::app_files::is_sync_claim_name;
 use futo_notes_core::files::{classify_incoming_sync_path, vault_mutation_guard, IncomingSyncPath};
 use futo_notes_core::hash::hash_sha256;
 use futo_notes_core::image::is_image_filename;
@@ -94,8 +95,9 @@ pub(super) fn recover_stale_claims(root: &Path, pre_write: &PreWrite) {
     };
     let names: Vec<String> = entries
         .flatten()
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.starts_with(CLAIM_PREFIX))
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| is_sync_claim_name(name))
         .collect();
 
     for name in names

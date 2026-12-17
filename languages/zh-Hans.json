@@ -100,8 +100,6 @@
       "storage": {
         "notesFolder": "笔记文件夹",
         "storageLocation": "存储位置",
-        "folder": "文件夹",
-        "sharedFolderDescription": "共享文件夹 · 可在“文件”中查看",
         "appFolderDescription": "应用文件夹 · 私有",
         "legacyInternalDescription": "内部存储 · 私有（旧版）",
         "unreachableCurrentWarning": "此文件夹已无法访问。请重新选择它，或恢复默认位置。",
@@ -112,6 +110,7 @@
         "unableToRead": "无法读取笔记目录",
         "useFolderFailed": "无法使用该文件夹。",
         "appDataFolderRefused": "该文件夹存放着 FUTO 笔记自身的应用数据。请选择该文件夹之外的其他文件夹。",
+        "folderOwnerRefused": "该文件夹正被另一个版本的 FUTO 笔记使用：正式版与开发版的笔记彼此分开存放。请选择其他文件夹。",
         "changeDirectory": "更改目录",
         "resetToDefault": "恢复默认位置"
       },
@@ -1136,6 +1135,7 @@
         "uncreatableDefault": "它无权在 {folderPath} 创建笔记文件夹。",
         "missingCustom": "它找不到位于 {folderPath} 的笔记文件夹。",
         "accessRefused": "它无权更改位于 {folderPath} 的笔记文件夹。",
+        "otherBuildFolder": "位于 {folderPath} 的笔记文件夹正被另一个版本的 FUTO 笔记使用：正式版与开发版的笔记彼此分开存放。",
         "chooseFolder": "选择其他文件夹"
       },
       "onboarding": {
@@ -1147,44 +1147,89 @@
         "appStorage": "应用存储空间",
         "appStoragePrivacy": "你的笔记仅供 FUTO 笔记访问。",
         "appStorageUninstallWarning": "卸载应用时，Android 会删除你的笔记。",
-        "recommended": "推荐"
+        "recommended": "推荐",
+        "current": "当前",
+        "chooseFolder": "为笔记选择文件夹",
+        "changeFolder": "更改文件夹"
+      },
+      "folderPicker": {
+        "title": "选择文件夹",
+        "currentFolder": "当前文件夹",
+        "storageSpaces": "存储空间",
+        "folders": "文件夹",
+        "noFolders": "此处没有文件夹",
+        "use": "使用“{folderName}”",
+        "useThisFolder": "使用此文件夹",
+        "useDefault": "使用默认文件夹",
+        "openSpaceFirst": "请先打开一个存储空间。",
+        "isCurrent": "这是你当前的文件夹。",
+        "otherApps": "属于其他应用",
+        "unreadable": "无法打开此文件夹",
+        "refusal": {
+          "volumeRoot": "请选择此存储空间内的文件夹，而不是整个存储空间。",
+          "androidFolder": "此文件夹属于 Android。请选择其他文件夹。",
+          "notWritable": "FUTO 笔记无法在此文件夹中保存文件。",
+          "productionNotes": "开发版无法使用正式版的笔记文件夹。",
+          "syncedUnmarked": "此文件夹已在同步笔记，可能是正式版应用的文件夹。开发版无法使用。",
+          "unverifiable": "此文件夹包含的文件夹过多，或用链接代替了它的所有者标记，开发版无法将它与正式版应用的文件夹区分开。请选择其他文件夹。"
+        }
+      },
+      "missingFolder": {
+        "heading": "找不到你的笔记文件夹",
+        "tryAgain": "重试",
+        "android": {
+          "openFailed": "无法打开你的笔记文件夹",
+          "body": "FUTO 笔记找不到位于 {folderPath} 的笔记文件夹。如果它在 SD 卡上，请把 SD 卡插回去。"
+        },
+        "ios": {
+          "body": "FUTO 笔记在“文件”应用中找不到它的笔记文件夹 {folderName}。如果你删除了它，请从“最近删除”中恢复，然后重试。",
+          "startEmpty": "使用一个空文件夹重新开始"
+        }
       },
       "android": {
         "permission": {
           "heading": "允许访问你的文件",
           "explanation": "为了将笔记保存在可通过“文件”应用打开、备份并与其他应用同步的文件夹中，FUTO 笔记需要 Android 的“所有文件访问权限”。\n\n请在下一个屏幕中开启“允许管理所有文件”。",
           "privacy": "FUTO 笔记只会访问自己的笔记文件夹。除非你设置同步，否则笔记不会离开此设备。",
+          "regrantExplanation": "你的笔记位于 {path}，但 FUTO 笔记需要 Android 的“所有文件访问权限”才能打开它们。\n\n请在下一个屏幕中开启“允许管理所有文件”。",
           "grantAccess": "授予访问权限",
           "usePrivateStorage": "改用私有应用存储空间",
           "denied": "FUTO 笔记需要“所有文件访问权限”才能使用共享文件夹。",
           "unsupported": "设备存储空间需要 Android 11 或更高版本。"
         },
-        "movingNotes": "正在移动笔记…",
-        "openExistingHeading": "要打开其中已有的笔记吗？",
-        "openExistingAction": "打开该文件夹",
-        "adoption": {
-          "plural": "destinationNotes",
+        "copyingNotes": "正在复制笔记…",
+        "openingNotes": "正在打开笔记…",
+        "switchHeading": "要改用“{folderName}”吗？",
+        "switchKeepsNotes": "你当前的笔记会保留在原处。",
+        "copyKeepsSource": "你的笔记将被复制到应用存储空间。它们也会保留在“{folderName}”中。",
+        "copyRemovesSource": "你的笔记将被复制到“{folderName}”，然后从应用存储空间中移除。",
+        "noteCount": {
+          "plural": "count",
           "variants": {
-            "=0": "该文件夹中已有文件，但没有笔记。\n\nFUTO 笔记将打开该文件夹。当前文件夹中有 {currentNotes} 篇笔记；这些笔记不会移动或删除，仍保留在 {currentPath}。",
-            "other": "该文件夹中已有 {destinationNotes} 篇笔记。\n\nFUTO 笔记将打开该文件夹。当前文件夹中有 {currentNotes} 篇笔记；这些笔记不会移动或删除，仍保留在 {currentPath}。"
+            "other": "{count} 篇笔记"
           }
         },
-        "adoptionWithLastChanged": {
-          "plural": "destinationNotes",
+        "folderCount": {
+          "plural": "count",
           "variants": {
-            "other": "该文件夹中已有 {destinationNotes} 篇笔记。最后修改：{lastChanged}。\n\nFUTO 笔记将打开该文件夹。当前文件夹中有 {currentNotes} 篇笔记；这些笔记不会移动或删除，仍保留在 {currentPath}。"
+            "other": "{count} 个文件夹"
           }
         },
-        "saveInProgress": "一篇笔记或一张图片仍在保存中。请稍后再尝试更改存储位置。",
-        "disconnectSyncFirst": "切换到已有笔记的文件夹前，请先断开同步连接。",
+        "folderContents": "{noteCount}，{folderCount}",
+        "lastChanged": "最后修改：{lastChanged}",
+        "syncEnds": "同步将断开连接，并忘记其密码。",
+        "syncEndFailed": "无法断开同步连接，因此笔记文件夹未更改。",
         "folderUnavailable": "无法使用该笔记文件夹。请检查是否有其他程序正在使用此路径。",
+        "folderNested": "无法使用位于当前笔记文件夹内或包含当前笔记文件夹的文件夹。",
+        "folderOtherBuild": "该文件夹正被另一个版本的 FUTO 笔记使用：正式版与开发版的笔记彼此分开存放。",
+        "folderOtherBuildSyncOff": "默认文件夹的同步已关闭，其中的内容不会到达那个文件夹的服务器。如需同步，请在设置中重新连接。",
         "migrationFailed": "无法移动笔记文件夹。原始笔记未发生更改。",
         "activationFailed": "无法启用新的存储位置。原始笔记文件夹仍处于活动状态。",
         "recoveryFailed": "无法恢复上一次存储位置移动。两个笔记文件夹均已保留。",
         "recoverySourceUnavailable": "无法检查之前的笔记文件夹。请重新连接其存储设备并重新启动。",
         "recoverySaveFailed": "无法保存恢复的笔记文件夹。两个笔记文件夹均已保留。",
         "recoveryRecordFailed": "无法记录恢复后的存储状态。两个笔记文件夹均已保留。",
-        "adoptionSaveFailed": "无法先保存你的笔记，因此未更改笔记文件夹。",
+        "discardUnsavedEdit": "这项未保存的编辑将丢失。",
         "adoptionRecordFailed": "无法结束上一次移动，因此未更改笔记文件夹。",
         "adoptionPreferenceFailed": "无法将该文件夹保存为笔记位置，因此未进行更改。"
       }

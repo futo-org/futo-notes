@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::server::StorageBroker;
 
+use futo_notes_core::files::app_files::SYNC_STATE_FILE as STATE_FILE;
 use serde::{Deserialize, Serialize, Serializer};
 
 mod ancestry;
@@ -22,8 +23,6 @@ pub(crate) use folder_match::{
 };
 pub(crate) use load::{load, reload};
 pub(crate) use save::save;
-
-const STATE_FILE: &str = ".e2ee-state.json";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

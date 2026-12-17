@@ -84,6 +84,12 @@ struct HostedSyncSections: View {
         }
         .puppetVerbs { puppetVerbs }
         .task { await model.load() }
+        // A self-hosted device opens on its own server's panel, not on a login
+        // prompt for an account it does not use. Only ever opens it: closing
+        // the panel afterwards is the person's choice and stays.
+        .onChange(of: usesSelfHostedServer, initial: true) {
+            if usesSelfHostedServer { model.selfHostedOpen = true }
+        }
         // The save screen holds the sheet open until the key is confirmed saved.
         .onChange(of: model.screen, initial: true) {
             navigation.syncSheetLocked = model.screen == .recoveryKey
@@ -101,6 +107,12 @@ struct HostedSyncSections: View {
         .onReceive(NotificationCenter.default.publisher(for: .hostedSessionChanged)) { _ in
             Task { await model.refreshStep() }
         }
+    }
+
+    private var usesSelfHostedServer: Bool {
+        SyncManager.usesSelfHostedServer(
+            connected: sync.connected, mode: sync.sessionMode,
+            hasStoredPassword: Keychain.syncPassword != nil)
     }
 
     /// The section's own controls; each step's are verbs in its view. The banners'

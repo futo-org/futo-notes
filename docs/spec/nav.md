@@ -50,7 +50,7 @@ navigation below. Desktop multi-tab lives in [tabs.md](tabs.md).
   the second finished the activity (github#28, reproduced and fixed on an API 34
   emulator 2026-08-18). _(Android)_ → AppNavigation.kt `Screen.StorageLocation`,
   MainActivity.kt `AppShell`
-- A blocking progress overlay ("Moving notes…", "Deleting all notes…") swallows
+- A blocking progress overlay ("Copying notes…", "Opening notes…", "Deleting all notes…") swallows
   Back as well as taps, so neither operation can be left part-way by a Back press
   the shell underneath would have handled. _(Android)_ → MainActivity.kt,
   SettingsScreen.kt

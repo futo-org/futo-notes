@@ -2,7 +2,7 @@ package com.futo.notes.textfirst
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.futo.notes.NotesStore
-import com.futo.notes.tryBeginStorageMigration
+import com.futo.notes.beginStorageMigrationWhenIdle
 import com.futo.notes.resumeAfterStorageMigrationFailure
 import java.io.File
 import java.util.UUID
@@ -39,7 +39,7 @@ class TextFirstExternalRefreshTest {
                 }
                 File(root, "draft.md").writeText("peer base")
                 store.core.refreshExternalChanges(listOf("draft"), emptyList(), emptyList())
-                assertTrue(store.tryBeginStorageMigration())
+                store.beginStorageMigrationWhenIdle()
                 controller.onCheckpointed = { _, _ -> saved.complete(Unit) }
                 controller.reconcileExternalChanges()
                 assertEquals("base", controller.sourceText())

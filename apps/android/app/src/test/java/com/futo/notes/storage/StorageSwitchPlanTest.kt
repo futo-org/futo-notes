@@ -1,6 +1,8 @@
 package com.futo.notes.storage
 
+import com.futo.notes.localization.LocalizedMessage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,19 +19,29 @@ class StorageSwitchPlanTest {
     @Test
     fun anEmptyDestinationIsMigratedInto() {
         assertEquals(
-            StorageSwitchPlan.Migrate,
-            storageSwitchPlan(StorageDestination.Empty, isSyncConnected = false),
+            StorageSwitchPlan.Migrate(),
+            storageSwitchPlan(StorageDestination.Empty),
+        )
+    }
+
+    @Test
+    fun onlyAnInterruptedCopyCanResumeAtAnOccupiedDestination() {
+        val installed = StorageDestination.Occupied(2, 1, lastModifiedMs = 0)
+        val interrupted = installed.copy(resumableCopy = true)
+
+        assertEquals(StorageSwitchPlan.OpenExisting(2, 1, lastModifiedMs = 0), storageSwitchPlan(installed))
+        assertEquals(StorageSwitchPlan.Migrate(interrupted), storageSwitchPlan(interrupted))
+        assertEquals(
+            StorageSwitchPlan.OpenExisting(2, 1, lastModifiedMs = 0),
+            storageSwitchPlan(interrupted, copiesNotes = false),
         )
     }
 
     @Test
     fun anOccupiedDestinationIsOpenedWithWhatItHolds() {
         assertEquals(
-            StorageSwitchPlan.OpenExisting(notes = 12, lastModifiedMs = 1_700_000_000_000),
-            storageSwitchPlan(
-                StorageDestination.Occupied(notes = 12, lastModifiedMs = 1_700_000_000_000),
-                isSyncConnected = false,
-            ),
+            StorageSwitchPlan.OpenExisting(notes = 12, folders = 3, lastModifiedMs = 1_700_000_000_000),
+            storageSwitchPlan(StorageDestination.Occupied(notes = 12, folders = 3, lastModifiedMs = 1_700_000_000_000)),
         )
     }
 
@@ -38,8 +50,7 @@ class StorageSwitchPlanTest {
     @Test
     fun aLeftoverBackupNoLongerBlocksSwitchingBack() {
         val plan = storageSwitchPlan(
-            StorageDestination.Occupied(notes = 3, lastModifiedMs = 1_600_000_000_000),
-            isSyncConnected = false,
+            StorageDestination.Occupied(notes = 3, folders = 0, lastModifiedMs = 1_600_000_000_000),
         )
         assertTrue(
             "an occupied destination must be openable, never a refusal",
@@ -52,45 +63,78 @@ class StorageSwitchPlanTest {
     @Test
     fun aDestinationWithFilesButNoNotesIsStillOpenedRatherThanCopiedInto() {
         assertEquals(
-            StorageSwitchPlan.OpenExisting(notes = 0, lastModifiedMs = 0),
-            storageSwitchPlan(
-                StorageDestination.Occupied(notes = 0, lastModifiedMs = 0),
-                isSyncConnected = false,
-            ),
+            StorageSwitchPlan.OpenExisting(notes = 0, folders = 0, lastModifiedMs = 0),
+            storageSwitchPlan(StorageDestination.Occupied(notes = 0, folders = 0, lastModifiedMs = 0)),
         )
     }
 
     @Test
     fun anUnusableDestinationIsRefused() {
         assertEquals(
-            StorageSwitchPlan.Refuse(StorageRefusalReason.DESTINATION_UNUSABLE),
-            storageSwitchPlan(StorageDestination.Unusable, isSyncConnected = false),
-        )
-    }
-
-    /**
-     * Opening a populated folder adopts that folder's `.e2ee-state.json`, so a live
-     * session would reconcile a different note set against the current watermark
-     * and park every drifted note as a conflict copy. A migration carries the state
-     * file along, so it stays allowed.
-     */
-    @Test
-    fun openingAnOccupiedFolderIsRefusedWhileSyncIsConnected() {
-        val plan = storageSwitchPlan(
-            StorageDestination.Occupied(notes = 5, lastModifiedMs = 1_700_000_000_000),
-            isSyncConnected = true,
-        )
-        assertEquals(
-            StorageSwitchPlan.Refuse(StorageRefusalReason.SYNC_CONNECTED),
-            plan,
+            StorageSwitchPlan.Refuse,
+            storageSwitchPlan(StorageDestination.Unusable),
         )
     }
 
     @Test
-    fun migratingIntoAnEmptyFolderStaysAllowedWhileSyncIsConnected() {
+    fun aDestinationNestedWithTheCurrentFolderIsRefusedAsNested() {
         assertEquals(
-            StorageSwitchPlan.Migrate,
-            storageSwitchPlan(StorageDestination.Empty, isSyncConnected = true),
+            StorageSwitchPlan.RefuseNested,
+            storageSwitchPlan(StorageDestination.Nested),
+        )
+    }
+
+    /** Moving between two Device folders never copies: even an empty folder is
+     *  opened as it is, and the old folder keeps its notes. */
+    @Test
+    fun aFolderSwapOpensAnEmptyFolderInsteadOfCopyingIntoIt() {
+        assertEquals(
+            StorageSwitchPlan.OpenExisting(notes = 0, folders = 0, lastModifiedMs = 0, isEmpty = true),
+            storageSwitchPlan(StorageDestination.Empty, copiesNotes = false),
+        )
+    }
+
+    @Test
+    fun theConfirmationShowsAKnownPastLastChange() {
+        val plan = StorageSwitchPlan.OpenExisting(notes = 4, folders = 1, lastModifiedMs = NOW - 3 * DAY_MS)
+        assertEquals(NOW - 3 * DAY_MS, shownLastChanged(plan, NOW))
+    }
+
+    @Test
+    fun theConfirmationOmitsAnUnknownOrFutureLastChange() {
+        for (lastModifiedMs in listOf(0L, NOW + 5 * DAY_MS)) {
+            val plan = StorageSwitchPlan.OpenExisting(notes = 4, folders = 1, lastModifiedMs = lastModifiedMs)
+            assertNull(shownLastChanged(plan, NOW))
+        }
+    }
+
+    @Test
+    fun theConfirmationOmitsTheLastChangeOfAFolderWithNoNotes() {
+        val plan = StorageSwitchPlan.OpenExisting(notes = 0, folders = 2, lastModifiedMs = NOW - DAY_MS)
+        assertNull(shownLastChanged(plan, NOW))
+    }
+
+    private companion object {
+        const val NOW = 1_700_000_000_000L
+        const val DAY_MS = 24 * 60 * 60 * 1000L
+    }
+
+    @Test
+    fun onlyADeviceFolderKeepsItsNotesAfterACopy() {
+        assertTrue(copyKeepsSource(StorageMode.DEVICE))
+        assertEquals(false, copyKeepsSource(StorageMode.APP))
+        assertEquals(false, copyKeepsSource(StorageMode.INTERNAL))
+    }
+
+    @Test
+    fun theCopyNoticeNamesThePlaceThatKeepsOrLosesTheNotes() {
+        assertEquals(
+            LocalizedMessage("storage.android.copyKeepsSource", mapOf("folderName" to "FUTO Notes")),
+            storageCopyNotice(StorageMode.DEVICE, fromName = "FUTO Notes", toName = "App storage"),
+        )
+        assertEquals(
+            LocalizedMessage("storage.android.copyRemovesSource", mapOf("folderName" to "Journal")),
+            storageCopyNotice(StorageMode.APP, fromName = "App storage", toName = "Journal"),
         )
     }
 }

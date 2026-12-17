@@ -260,7 +260,7 @@ final class CrashReporter: ObservableObject {
                 guard
                     let reportJson = try? String(
                         contentsOf: dir.appendingPathComponent(name), encoding: .utf8),
-                    let scrubbed = vault.scrubCrashReport(reportJson),
+                    let scrubbed = vault.scrubCrashReport(filename: name, reportJson: reportJson),
                     let report = (try? JSONSerialization.jsonObject(with: Data(scrubbed.utf8)))
                         as? [String: Any]
                 else { continue }

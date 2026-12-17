@@ -2,9 +2,10 @@
 
 use std::path::Path;
 
-use futo_notes_core::files::vault_fs;
+use futo_notes_core::files::{recover_parked_folder_locked, vault_fs};
 
 use super::moves::{commit_in, move_entry};
+use crate::LocalNoteStore;
 use futo_notes_core::files::rename_journal::{
     load, remove_staging, save, staged, staged_folder, Journal, Moves, Phase, Transaction,
 };
@@ -20,7 +21,8 @@ pub(crate) struct Recovered {
 /// Finish or undo every interrupted transaction. The caller holds the vault
 /// guard, replays the backlink rewrite for `finished`, then calls
 /// [`commit_recovered`] for each.
-pub(crate) fn recover(root: &Path) -> Result<Recovered, String> {
+pub(crate) fn recover(store: &LocalNoteStore) -> Result<Recovered, String> {
+    let root = store.root();
     let mut journal = load(root)?;
     let mut recovered = Recovered {
         finished: Vec::new(),
@@ -38,13 +40,22 @@ pub(crate) fn recover(root: &Path) -> Result<Recovered, String> {
     for tx in pending {
         match tx.phase {
             Phase::Prepared => {
-                restore_sources(root, &tx, &mut recovered.warnings)?;
+                if let Some(folder) = restore_sources(root, &tx, &mut recovered.warnings)? {
+                    sweep_restored_folder(store, &folder, &mut recovered.warnings);
+                }
                 journal.transactions.retain(|other| other.id != tx.id);
             }
             Phase::Staged => {
                 let mappings =
                     place_destinations(root, &mut journal, tx.id, &mut recovered.warnings)?;
                 recovered.finished.push((tx.id, mappings));
+                if let Some(Transaction {
+                    moves: Moves::Folder { to, .. },
+                    ..
+                }) = transaction(&journal, tx.id)
+                {
+                    sweep_restored_folder(store, to, &mut recovered.warnings);
+                }
             }
             Phase::Committed => {}
         }
@@ -53,6 +64,12 @@ pub(crate) fn recover(root: &Path) -> Result<Recovered, String> {
     super::moves::step("recovered")?;
     save(root, &journal)?;
     Ok(recovered)
+}
+
+fn sweep_restored_folder(store: &LocalNoteStore, folder: &str, warnings: &mut Vec<String>) {
+    let (backups, errors) = recover_parked_folder_locked(store.root(), folder);
+    warnings.extend(errors);
+    store.install_recovered_backups(backups, warnings);
 }
 
 pub(crate) fn commit_recovered(root: &Path, id: u64) -> Result<(), String> {
@@ -76,7 +93,7 @@ pub(super) fn restore_sources(
     root: &Path,
     tx: &Transaction,
     warnings: &mut Vec<String>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     for (index, stage) in staged_entries(tx) {
         if !vault_fs::exists(root, &stage)? {
             continue;
@@ -118,8 +135,11 @@ pub(super) fn restore_sources(
                 format!("an interrupted rename of {source} was undone as {home}: the name was taken")
             });
         }
+        if folder {
+            return Ok(Some(home));
+        }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Finish a `Staged` transaction. A destination a newcomer took is replaced

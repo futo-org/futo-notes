@@ -21,9 +21,12 @@ use serde_json::Value;
 use scrubber::Scrubber;
 
 mod relative_path;
+mod report_name;
 mod scrubber;
 mod spellings;
 mod text_matching;
+
+pub use report_name::is_crash_report_name;
 
 /// What the scrubber knows about the user's machine and vault.
 #[derive(Debug, Clone, Default)]

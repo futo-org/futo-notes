@@ -66,6 +66,9 @@ function setupInvokeMock(overrides: Partial<Record<string, unknown>> = {}) {
     resolve_default_notes_root: '/home/user/Documents/futo-notes',
     ...overrides,
   };
+  // The root the filesystem adapter uses: the override when set, else the default.
+  defaults.resolve_notes_root ??=
+    (defaults.notes_dir_override_load as string | null) ?? defaults.resolve_default_notes_root;
   mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === 'app_data_write') {
       appDataWrites.push(args as { path: string; content: string });

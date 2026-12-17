@@ -103,6 +103,7 @@ pub(crate) fn run() {
             crate::vault_location::notes_dir_override_load,
             crate::vault_location::notes_dir_override_save,
             crate::vault_location::resolve_default_notes_root,
+            crate::vault_location::resolve_notes_root,
             crate::vault_location::vault_status,
             crate::vault_location::vault_display_path,
             crate::desktop_settings::linux_desktop_settings,
@@ -248,6 +249,7 @@ fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayl
 
 /// Everything the app installs once its handle exists, in order.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    use tauri::Manager;
     let handle = app.handle();
     if let Ok(root) = crate::vault_location::root(handle) {
         futo_notes_core::panic_reporter::install(
@@ -277,6 +279,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     crate::window_reveal::install(handle)?;
     crate::puppet_input::keep_drawing_when_hidden(handle);
     crate::instance_journal::install(handle);
+    // Before the frontend can start a cycle: a dev build never syncs into a
+    // folder a production install owns, whenever it came to own it.
+    handle
+        .state::<crate::application_state::AppState>()
+        .sync
+        .set_root_guard(crate::vault_location::folder_owner::sync_root_guard(handle));
     // Before the frontend exists, so its first sign-in already names this computer.
     crate::device_identity::install(handle);
     crate::close_deadline::watch_web_process(handle);

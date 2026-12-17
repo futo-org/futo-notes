@@ -3,6 +3,7 @@ package com.futo.notes
 import android.content.Intent
 import android.provider.Settings
 import com.futo.notes.storage.StorageMode
+import java.io.File
 import com.futo.notes.testhook.TestHooks
 
 // ── Automation hooks (debug builds only) ──
@@ -27,8 +28,16 @@ internal fun MainActivity.testHooks(): Map<String, (Intent) -> Map<String, Any?>
             // ordinary screen now, so it is observed by its own label.
             "onboarding" to showOnboarding.value,
             "movingNotes" to storageSwitching.value,
-            "awaitingStorageConfirmation" to (pendingStorageAdoption.value != null),
+            "awaitingStorageConfirmation" to (pendingStorageSwitch.value != null),
+            // The folder the missing-folder screen names: found gone at launch,
+            // or by a store call while the app runs. Else null.
+            "missingFolder" to (
+                missingFolder.value?.path ?: store.value?.takeIf { it.rootMissing }?.rootPath
+            ),
             "shellVisible" to (store.value != null && !storageSwitching.value),
+            // Whether the app-wide self-hosted password is stored: read off the
+            // prefs keys, since decrypting it is Keystore work for off-main.
+            "syncPasswordSaved" to prefs.contains(Prefs.SYNC_PASSWORD_CT),
             // The License row's state, read from the app rather than from
             // an accessibility dump (M21): "LOADING" until the stored pair
             // has been read off IO, then Rust's verdict.
@@ -43,15 +52,24 @@ internal fun MainActivity.testHooks(): Map<String, (Intent) -> Map<String, Any?>
             runCatching { StorageMode.valueOf(requested) }.getOrElse {
                 error("no such storage mode: $requested")
             },
+            // Device storage's folder, as the picker would hand it over; absent = the default.
+            intent.getStringExtra("folder")?.let(::File),
         )
         null
     },
+    // A self-hosted password as a connect saves it, so a story can check what
+    // opening another folder does with it without a server.
+    "seed-sync-password" to {
+        secure.storePassword("storage-story-password")
+        // storePassword uses apply(); a commit() waits for outstanding applies,
+        // so a force-stop right after the ack cannot lose the seed.
+        check(prefs.edit().commit()) { "the seeded password was not written" }
+        null
+    },
     "confirm-storage" to {
-        val adoption = checkNotNull(pendingStorageAdoption.value) {
-            "no storage switch is awaiting confirmation"
-        }
-        pendingStorageAdoption.value = null
-        adoptExistingStorage(adoption)
+        confirmStorageSwitch(
+            checkNotNull(pendingStorageSwitch.value) { "no storage switch is awaiting confirmation" },
+        )
         null
     },
 )

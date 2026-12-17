@@ -1,5 +1,4 @@
-//! Rust panic reporter — writes a crash-report JSON into the vault's
-//! `.crashlogs/` folder, which every client's next-launch scan reads. It sees
+//! Rust panic reporter — writes JSON into the shell's crash-report directory. It sees
 //! panics the shells cannot: on desktop the process unwinds before the JS
 //! handler runs, and on mobile UniFFI turns a panic into a thrown error.
 //!
@@ -107,8 +106,7 @@ fn write_report(reporter: &PanicReporter, info: &std::panic::PanicHookInfo<'_>) 
     }
 }
 
-/// Creates `.crashlogs` but never the vault around it: a vault that has gone
-/// missing gets no report rather than being recreated as an empty folder.
+/// Creating only the leaf avoids recreating a missing vault on iOS or desktop.
 fn ensure_crashlog_dir(dir: &Path) -> bool {
     std::fs::create_dir(dir).is_ok() || dir.is_dir()
 }
@@ -179,7 +177,7 @@ mod tests {
         assert_eq!(report["session_id"], "abc");
     }
 
-    /// `.crashlogs` lives inside the vault; `create_dir_all` recreated a custom
+    /// On iOS and desktop, `.crashlogs` lives inside the vault; `create_dir_all` recreated a custom
     /// vault that had gone missing (an unmounted drive) as an empty folder,
     /// which `vault_status` then reported available.
     #[test]

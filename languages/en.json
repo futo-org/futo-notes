@@ -100,8 +100,6 @@
       "storage": {
         "notesFolder": "Notes folder",
         "storageLocation": "Storage location",
-        "folder": "Folder",
-        "sharedFolderDescription": "Shared folder · visible in Files",
         "appFolderDescription": "App folder · private",
         "legacyInternalDescription": "Internal · private (legacy)",
         "unreachableCurrentWarning": "This folder is no longer reachable. Choose it again, or reset to the default location.",
@@ -112,6 +110,7 @@
         "unableToRead": "Unable to read notes directory",
         "useFolderFailed": "Could not use that folder.",
         "appDataFolderRefused": "That folder holds FUTO Notes' own app data. Choose a folder outside it.",
+        "folderOwnerRefused": "That folder is used by another build of FUTO Notes: production and development builds keep their notes apart. Choose another folder.",
         "changeDirectory": "Change directory",
         "resetToDefault": "Reset to default"
       },
@@ -1146,6 +1145,7 @@
         "uncreatableDefault": "It isn't allowed to create its notes folder at {folderPath}.",
         "missingCustom": "It can't find your notes folder at {folderPath}.",
         "accessRefused": "It isn't allowed to change your notes folder at {folderPath}.",
+        "otherBuildFolder": "The notes folder at {folderPath} is used by another build of FUTO Notes: production and development builds keep their notes apart.",
         "chooseFolder": "Choose another folder"
       },
       "onboarding": {
@@ -1157,46 +1157,91 @@
         "appStorage": "App storage",
         "appStoragePrivacy": "Your notes stay private to FUTO Notes.",
         "appStorageUninstallWarning": "Android deletes your notes if you uninstall the app.",
-        "recommended": "RECOMMENDED"
+        "recommended": "RECOMMENDED",
+        "current": "CURRENT",
+        "chooseFolder": "Choose a folder for your notes",
+        "changeFolder": "Change folder"
+      },
+      "folderPicker": {
+        "title": "Choose a folder",
+        "currentFolder": "Current folder",
+        "storageSpaces": "Storage",
+        "folders": "Folders",
+        "noFolders": "No folders in here",
+        "use": "Use “{folderName}”",
+        "useThisFolder": "Use this folder",
+        "useDefault": "Use the default folder",
+        "openSpaceFirst": "Open a storage space first.",
+        "isCurrent": "This is your current folder.",
+        "otherApps": "Belongs to other apps",
+        "unreadable": "Can't open this folder",
+        "refusal": {
+          "volumeRoot": "Choose a folder inside this storage space, not the whole space.",
+          "androidFolder": "This folder belongs to Android. Choose another folder.",
+          "notWritable": "FUTO Notes can't save files in this folder.",
+          "productionNotes": "Development builds can't use the production notes folder.",
+          "syncedUnmarked": "This folder already syncs notes and may be the production app's. Development builds can't use it.",
+          "unverifiable": "This folder holds too many folders, or a link in place of its owner mark, so a development build can't tell it from the production app's. Choose another folder."
+        }
+      },
+      "missingFolder": {
+        "heading": "Can't find your notes folder",
+        "tryAgain": "Try again",
+        "android": {
+          "openFailed": "Couldn't open your notes folder",
+          "body": "FUTO Notes can't find your notes folder at {folderPath}. If it's on an SD card, put the card back in."
+        },
+        "ios": {
+          "body": "FUTO Notes can't find its notes folder, {folderName}, in the Files app. If you deleted it, restore it from Recently Deleted, then try again.",
+          "startEmpty": "Start with an empty folder"
+        }
       },
       "android": {
         "permission": {
           "heading": "Allow access to your files",
           "explanation": "To keep your notes in a folder you can open from the Files app, back up, and sync with other apps, FUTO Notes needs Android’s “All files access” permission.\n\nOn the next screen, turn on “Allow access to manage all files”.",
           "privacy": "FUTO Notes only ever touches its own notes folder. Your notes never leave your device unless you set up sync.",
+          "regrantExplanation": "Your notes are in {path}, but FUTO Notes needs Android’s “All files access” permission to open them.\n\nOn the next screen, turn on “Allow access to manage all files”.",
           "grantAccess": "Grant access",
           "usePrivateStorage": "Use private app storage instead",
           "denied": "FUTO Notes needs “All files access” to use a shared folder.",
           "unsupported": "Device storage requires Android 11 or newer."
         },
-        "movingNotes": "Moving notes…",
-        "openExistingHeading": "Open the notes already there?",
-        "openExistingAction": "Open that folder",
-        "adoption": {
-          "plural": "destinationNotes",
+        "copyingNotes": "Copying notes…",
+        "openingNotes": "Opening notes…",
+        "switchHeading": "Switch to using “{folderName}”?",
+        "switchKeepsNotes": "Your current notes stay where they are.",
+        "copyKeepsSource": "Your notes will be copied to App storage. They’ll stay in “{folderName}” too.",
+        "copyRemovesSource": "Your notes will be copied to “{folderName}”, then removed from App storage.",
+        "noteCount": {
+          "plural": "count",
           "variants": {
-            "=0": "That folder already has files in it, but no notes.\n\nFUTO Notes will open it. Your current folder's note count is {currentNotes}. Those notes are not moved or deleted; they stay in {currentPath}.",
-            "one": "That folder already has {destinationNotes} note.\n\nFUTO Notes will open it. Your current folder's note count is {currentNotes}. Those notes are not moved or deleted; they stay in {currentPath}.",
-            "other": "That folder already has {destinationNotes} notes.\n\nFUTO Notes will open it. Your current folder's note count is {currentNotes}. Those notes are not moved or deleted; they stay in {currentPath}."
+            "one": "{count} note",
+            "other": "{count} notes"
           }
         },
-        "adoptionWithLastChanged": {
-          "plural": "destinationNotes",
+        "folderCount": {
+          "plural": "count",
           "variants": {
-            "one": "That folder already has {destinationNotes} note. Last changed: {lastChanged}.\n\nFUTO Notes will open it. Your current folder's note count is {currentNotes}. Those notes are not moved or deleted; they stay in {currentPath}.",
-            "other": "That folder already has {destinationNotes} notes. Last changed: {lastChanged}.\n\nFUTO Notes will open it. Your current folder's note count is {currentNotes}. Those notes are not moved or deleted; they stay in {currentPath}."
+            "one": "{count} folder",
+            "other": "{count} folders"
           }
         },
-        "saveInProgress": "A note or image is still being saved. Try changing storage again.",
-        "disconnectSyncFirst": "Disconnect sync before switching to a folder that already has notes.",
+        "folderContents": "{noteCount} · {folderCount}",
+        "lastChanged": "Last changed: {lastChanged}",
+        "syncEnds": "Sync will be disconnected and its password forgotten.",
+        "syncEndFailed": "Sync could not be disconnected, so the notes folder was not changed.",
         "folderUnavailable": "That notes folder can't be used. Check that nothing else is using that path.",
+        "folderNested": "You can't use a folder inside or around your current notes folder.",
+        "folderOtherBuild": "That folder is used by another build of FUTO Notes: production and development builds keep their notes apart.",
+        "folderOtherBuildSyncOff": "Sync is off for the default folder, so nothing in it reaches that folder's server. Reconnect in Settings if you want it.",
         "migrationFailed": "The notes folder could not be moved. The original notes are unchanged.",
         "activationFailed": "The storage move could not be activated. The original notes remain active.",
         "recoveryFailed": "The previous storage move could not be recovered. Both note folders were retained.",
         "recoverySourceUnavailable": "The previous notes folder cannot be inspected. Reconnect its storage and restart.",
         "recoverySaveFailed": "The recovered notes folder could not be saved. Both note folders were retained.",
         "recoveryRecordFailed": "The recovered storage state could not be recorded. Both note folders were retained.",
-        "adoptionSaveFailed": "Your notes could not be saved first, so the notes folder was not changed.",
+        "discardUnsavedEdit": "This unsaved edit will be lost.",
         "adoptionRecordFailed": "The previous move could not be closed out, so the notes folder was not changed.",
         "adoptionPreferenceFailed": "That folder could not be saved as the notes location, so it was not changed."
       }

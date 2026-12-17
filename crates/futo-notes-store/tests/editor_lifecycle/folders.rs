@@ -59,6 +59,6 @@ fn every_identity_workflow_preserves_the_attached_draft_and_exact_history() {
             store.open_editor(expected).unwrap().source_text(),
             "__日😀!__\r\n"
         );
-        assert_eq!(store.snapshot().notes.len(), 2);
+        assert_eq!(store.snapshot().unwrap().notes.len(), 2);
     }
 }

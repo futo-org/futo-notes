@@ -1,4 +1,6 @@
+pub mod app_files;
 pub(crate) mod atomic_write;
+pub mod folder_owner;
 mod parked_backup;
 mod paths;
 mod timestamps;
@@ -14,7 +16,9 @@ pub use futo_notes_model::title::{
     validate_title, FilenameIssue, FilenameIssueKind, FALLBACK_TITLE, MAX_FOLDER_DEPTH,
     MAX_TITLE_LENGTH,
 };
-pub use parked_backup::{recover_parked_backups_locked, RecoveredBackup};
+pub use parked_backup::{
+    recover_parked_backups_locked, recover_parked_folder_locked, RecoveredBackup,
+};
 pub use paths::{
     classify_incoming_sync_path, ensure_safe_note_id, note_id_from_filename,
     note_id_from_relative_path, safe_appdata_path, safe_note_path, IncomingSyncPath,

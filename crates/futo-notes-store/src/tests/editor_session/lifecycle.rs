@@ -50,7 +50,7 @@ fn failed_delete_leaves_the_attachment_untouched() {
         FlushDisposition::Wrote
     );
     assert_eq!(store.read("old").unwrap(), "old draft!");
-    assert_eq!(store.snapshot().notes.len(), 1);
+    assert_eq!(store.snapshot().unwrap().notes.len(), 1);
 }
 
 #[test]

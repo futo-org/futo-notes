@@ -4,13 +4,14 @@ import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.lifecycleScope
-import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.puppet.PuppetServerStart
 import com.futo.notes.puppet.PuppetScreen
 import com.futo.notes.storage.NotesStorage
-import com.futo.notes.storage.storageAdoptionMessage
-import com.futo.notes.storage.StorageAdoptionSummary
-import com.futo.notes.ui.components.ConfirmDialog
+import com.futo.notes.storage.StorageMode
+import com.futo.notes.storage.StorageSwitchPlan
+import com.futo.notes.storage.copyKeepsSource
+import com.futo.notes.storage.shownLastChanged
+import com.futo.notes.storage.storageCopyNotice
 import com.futo.notes.ui.CrashReportDialog
 import com.futo.notes.ui.FeedbackScreen
 import com.futo.notes.ui.navigation.AppNavigation
@@ -20,11 +21,14 @@ import com.futo.notes.ui.NoteListScreen
 import com.futo.notes.ui.SearchScreen
 import com.futo.notes.ui.SettingsScreen
 import com.futo.notes.ui.StorageOnboarding
+import com.futo.notes.ui.StorageSwitchDialog
 import com.futo.notes.ui.SyncScreen
 import com.futo.notes.ui.pairing.AgentAccessScreen
 import com.futo.notes.ui.pairing.DevicesAccessScreen
 import com.futo.notes.ui.pairing.PairScreen
 import com.futo.notes.ui.ThemeMode
+import com.futo.notes.ui.switchFolder
+import com.futo.notes.ui.components.ConfirmDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -116,14 +120,15 @@ internal fun MainActivity.AppShell(
             )
             // Settings -> Storage location. A screen, not an overlay: Back and
             // Cancel are the same pop, and the Settings entry stays underneath
-            // it (github#28). Confirming migrates + restarts.
+            // it (github#28). Confirming migrates + restarts; a confirm dialog
+            // cancelled on the way leaves the user here, choice intact.
             is Screen.StorageLocation -> StorageOnboarding(
-                initialMode = currentMode(),
+                currentMode = currentMode(),
+                currentDeviceFolder = notesRoot.takeIf { currentMode() == StorageMode.DEVICE },
                 deviceModeSupported = NotesStorage.deviceModeSupported(),
-                onConfirm = {
-                    navigator.goBack()
-                    performStorageChange(it)
-                },
+                onRequestDeviceAccess = { requestDeviceAccess(it) },
+                onChooseApp = { performStorageChange(StorageMode.APP) },
+                onChooseFolder = { folder -> performStorageChange(StorageMode.DEVICE, folder) },
                 onCancel = navigator::goBack,
             )
             is Screen.Sync -> SyncScreen(
@@ -173,46 +178,58 @@ internal fun MainActivity.AppShell(
                 pendingCrashReports.value = emptyList()
                 if (alwaysSend) prefs.edit().putBoolean(Prefs.CRASH_ALWAYS_SEND, true).apply()
                 lifecycleScope.launch(Dispatchers.IO) {
-                    CrashReporter.sendPendingReports(reports, userNote)
+                    CrashReportQueue.sendPendingReports(reports, userNote)
                 }
             },
             onDontSend = {
                 pendingCrashReports.value = emptyList()
                 prefs.edit().putBoolean(Prefs.CRASH_ENABLED, false).apply()
                 lifecycleScope.launch(Dispatchers.IO) {
-                    CrashReporter.discard(reports)
+                    CrashReportQueue.discard(reports)
                 }
             },
         )
     }
 
-    // The target folder already has notes, so the switch opens it instead of
-    // copying. Both folders are named with what they hold so the user can
-    // tell a current vault from a leftover one before committing.
-    pendingStorageAdoption.value?.let { adoption ->
-        val currentLocalization = LocalLocalization.current
-        val adoptionMessage = storageAdoptionMessage(
-            StorageAdoptionSummary(
-                destinationNotes = adoption.plan.notes,
-                destinationLastModifiedMillis = adoption.plan.lastModifiedMs,
-                currentPath = notesRoot.path,
-                currentNotes = store.value?.notes?.size ?: 0,
-                currentTimeMillis = System.currentTimeMillis(),
-            ),
-            currentLocalization::localizedRelativeTime,
-        )
+    if (pendingDraftDiscard.value != null) {
         ConfirmDialog(
-            title = currentLocalization.localizedText("storage.android.openExistingHeading"),
-            body = currentLocalization.localizedText(
-                adoptionMessage.path,
-                adoptionMessage.arguments,
-            ),
-            confirmLabelKey = "storage.android.openExistingAction",
+            title = localization.localizedText("notes.save.discardQuestion"),
+            body = localization.localizedText("storage.android.discardUnsavedEdit"),
+            confirmLabelKey = "notes.save.discard",
             onConfirm = {
-                pendingStorageAdoption.value = null
-                adoptExistingStorage(adoption)
+                val discard = pendingDraftDiscard.value
+                pendingDraftDiscard.value = null
+                discard?.invoke()
             },
-            onDismiss = { pendingStorageAdoption.value = null },
+            onDismiss = { pendingDraftDiscard.value = null },
+        )
+    }
+
+    pendingStorageSwitch.value?.let { pending ->
+        val existing = pending.plan as? StorageSwitchPlan.OpenExisting
+        val resumedCopy = (pending.plan as? StorageSwitchPlan.Migrate)?.installedCopy
+        val from = switchFolder(
+            currentMode(),
+            notesRoot,
+            notes = store.value?.notes?.size ?: 0,
+            folders = store.value?.folders?.size ?: 0,
+        )
+        val to = switchFolder(
+            pending.choice.mode,
+            pending.choice.root,
+            notes = existing?.notes ?: resumedCopy?.notes ?: 0,
+            folders = existing?.folders ?: resumedCopy?.folders ?: 0,
+            isEmpty = existing?.isEmpty ?: (resumedCopy == null),
+            lastChangedMs = existing?.let { shownLastChanged(it, System.currentTimeMillis()) },
+        )
+        StorageSwitchDialog(
+            from = from,
+            to = to,
+            endsSync = pending.endsSync,
+            copyNotice = if (existing == null) storageCopyNotice(currentMode(), from.name, to.name) else null,
+            removesSource = existing == null && !copyKeepsSource(currentMode()),
+            onConfirm = { confirmStorageSwitch(pending) },
+            onDismiss = { pendingStorageSwitch.value = null },
         )
     }
 }

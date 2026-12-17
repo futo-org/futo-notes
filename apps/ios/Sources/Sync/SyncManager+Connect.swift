@@ -1,9 +1,12 @@
 import Foundation
 
 extension SyncManager {
-    /// Connect (login + unwrap vault key) then run an initial sync.
-    func connectAndSync(notesRoot: String, password: String) async {
-        guard !resetting, !busy else { return }
+    /// Connect (login + unwrap vault key) then run an initial sync. `url` nil means the Settings
+    /// field (a person pressing Connect); a restore passes the saved server, so a half-edited
+    /// field never receives the saved password.
+    func connectAndSync(notesRoot: String, password: String, url: String? = nil) async {
+        guard !syncHalted, !busy else { return }
+        let serverURL = url ?? self.serverURL
         busy = true
         lastErrorMessage = nil
         liveErrorMessage = nil
@@ -25,13 +28,14 @@ extension SyncManager {
         // URL must not reach SyncClient untrimmed — that reintroduces the
         // opaque transport failure the validation exists to prevent. → sync.md
         let normalizedURL = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        UserDefaults.standard.set(normalizedURL, forKey: "futo.serverURL")
         do {
-            let c = SyncClient(notesRoot: notesRoot, serverUrl: normalizedURL)
+            let c = makeClient(notesRoot, normalizedURL)
             let info = try await c.connect(password: password)
-            // Persist the (now-validated) password so a cold relaunch can
-            // auto-reconnect — see `restoreSession`. Cleared on `disconnect`.
+            // Saved only once validated, so a failed login never leaves its URL beside a
+            // password saved for another server. A relaunch reconnects from them
+            // (`restoreSession`); `disconnect` clears them.
             Keychain.syncPassword = password
+            UserDefaults.standard.set(normalizedURL, forKey: "futo.serverURL")
             try await afterConnect(
                 c,
                 mode: .selfHosted,
@@ -59,6 +63,7 @@ extension SyncManager {
         sessionMode = mode
         connected = true
         statusMessage = status
+        guard !syncHalted else { return }
         let summary = try await c.syncNow()
         applyOutcome(summary)
         // Refresh the list/editor if the initial (catch-up) sync changed
@@ -81,7 +86,7 @@ extension SyncManager {
     /// `restoreSession` down the self-hosted branch with a password no server
     /// accepts.
     func connectHosted(notesRoot: String, setup: HostedSetupClientProtocol) async {
-        guard !resetting, !busy else { return }
+        guard !syncHalted, !busy else { return }
         let entry = Self.hostedConnectEntry(
             connected: connected, hasClient: client != nil, healing: healing, mode: sessionMode)
         if entry == .skip { return }
@@ -101,12 +106,13 @@ extension SyncManager {
         statusMessage = LocalizedMessage("sync.status.connecting")
         self.notesRoot = notesRoot
         do {
-            let c = SyncClient(notesRoot: notesRoot, serverUrl: setup.serverUrl())
+            let c = makeClient(notesRoot, setup.serverUrl())
             try await setup.connectSync(sync: c)
             try await afterConnect(
                 c, mode: .hosted,
                 status: LocalizedMessage("sync.status.hostedConnectedAndSyncing"))
         } catch let error as HostedError {
+            if case .NotSignedIn = error { await endHostedSession() }
             NSLog("[Sync] hosted connect failed: %@", "\(error)")
             applyHostedConnectFailure(error)
         } catch {
@@ -212,20 +218,34 @@ extension SyncManager {
     /// `restoreBranch` owns the choice, including the one device that answers
     /// to both; read its doc before changing the order here.
     func restoreSession(notesRoot: String) async {
-        guard !connected, !busy else { return }
+        guard !syncHalted, !connected, !busy, !restoringSession else { return }
+        restoringSession = true
+        defer {
+            restoringSession = false
+            signalIdle()
+        }
         let setup = makeHostedSetup(notesRoot)
-        let hasHostedVault = if let setup { await hasSavedVault(setup) } else { false }
-        switch Self.restoreBranch(
-            hasStoredPassword: Keychain.syncPassword != nil, hasHostedVault: hasHostedVault)
-        {
+        let hasHostedVault: Bool
+        let password: String?
+        do {
+            hasHostedVault = try await setup?.hasSavedVault() ?? false
+            password = hasHostedVault ? nil : try Keychain.keptString(.syncPassword)
+        } catch {
+            reportRestoreFailure(error)
+            return
+        }
+        guard !syncHalted, !busy, !connected else { return }
+        switch Self.restoreBranch(hasStoredPassword: password != nil, hasHostedVault: hasHostedVault) {
         case .hosted:
             guard let setup else { return }
             await connectHosted(notesRoot: notesRoot, setup: setup)
         case .selfHosted:
-            guard let password = Keychain.syncPassword else { return }
-            await connectAndSync(notesRoot: notesRoot, password: password)
+            guard let password else { return }
+            await connectAndSync(
+                notesRoot: notesRoot, password: password, url: savedServerURL())
         case .nothing:
             return
         }
     }
+
 }

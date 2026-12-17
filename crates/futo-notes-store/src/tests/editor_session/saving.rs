@@ -181,6 +181,7 @@ fn a_native_draft_survives_a_vanished_parent_at_a_collision_safe_root_id() {
         assert_eq!(reopened.read(&parked_id).unwrap(), "base before after!");
         assert!(reopened
             .snapshot()
+            .unwrap()
             .notes
             .iter()
             .any(|note| note.id == parked_id));
@@ -447,4 +448,24 @@ fn the_portable_host_saves_through_the_same_schedule() {
     // Closing releases the note.
     host.close().unwrap();
     assert!(store.open_editor("plain").is_ok());
+}
+
+#[test]
+fn a_save_refused_for_a_vanished_folder_is_retried_in_2s_not_at_once() {
+    let parent = TestRoot::new();
+    let root = parent.0.join("Notes");
+    fs::create_dir(&root).unwrap();
+    let store = LocalNoteStore::new(root.clone());
+    store.create("", "plain", "").unwrap();
+    let clock = TestClock::new();
+    let mut editor = store
+        .open_editor_with_clock("plain", clock.clone())
+        .unwrap();
+    editor.replace(Revision(0), range(0, 0), "a").unwrap();
+    clock.advance(500);
+    fs::remove_dir_all(&root).unwrap();
+
+    assert!(editor.save_if_due().is_err());
+    // A host re-arms from this; a zero delay would spin it.
+    assert_eq!(editor.save_delay(), ms(2000));
 }

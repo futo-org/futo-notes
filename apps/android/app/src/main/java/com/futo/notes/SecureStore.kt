@@ -50,11 +50,19 @@ class SecureStore(private val prefs: SharedPreferences) {
         )
     }
 
+    /** Whether a self-hosted password is stored, read off the preference keys:
+     *  no Keystore work, so a transient Keystore failure never reads as none. */
+    fun hasPassword(): Boolean = prefs.contains(Prefs.SYNC_PASSWORD_CT)
+
     fun loadPassword(): String? {
         val plaintext =
             loadSecret("loadPassword", Prefs.SYNC_PASSWORD_IV, Prefs.SYNC_PASSWORD_CT) ?: return null
         return String(plaintext, Charsets.UTF_8)
     }
+
+    internal fun loadPasswordStrictly(): String? =
+        loadSecretStrictly("loadPasswordStrictly", Prefs.SYNC_PASSWORD_IV, Prefs.SYNC_PASSWORD_CT)
+            ?.toString(Charsets.UTF_8)
 
     fun clearPassword() {
         clearSecret(Prefs.SYNC_PASSWORD_IV, Prefs.SYNC_PASSWORD_CT)
@@ -98,6 +106,20 @@ class SecureStore(private val prefs: SharedPreferences) {
 
     fun clearHosted(slot: HostedSecret, server: String, notesRoot: String) {
         clearSecret(hostedKey(slot.ivKey, server, notesRoot), hostedKey(slot.ctKey, server, notesRoot))
+    }
+
+    /**
+     * Forgets every hosted secret kept for [notesRoot] under any server (and the
+     * unscoped keys a dev build kept before secrets were scoped per server), in one
+     * `commit()`, for a folder about to receive a copy of the vault. Other
+     * folders' secrets, and the app-wide password, are untouched.
+     */
+    fun clearAllHostedFor(notesRoot: String) {
+        val edit = prefs.edit()
+        hostedKeysFor(prefs.all.keys, notesRoot).forEach { edit.remove(it) }
+        if (!edit.commit()) {
+            throw SecretWriteException("clearing a folder's secrets: the preferences file was not written")
+        }
     }
 
     /**
@@ -265,6 +287,17 @@ class SecureStore(private val prefs: SharedPreferences) {
          */
         fun hostedKey(base: String, server: String, notesRoot: String): String =
             "$base|$server|$notesRoot"
+
+        /** Which of [allKeys] hold a hosted secret of [notesRoot]: [hostedKey] under any
+         *  server, or [scopedKey]. Parsed, not suffix-matched, so `/a/b` never claims `/x/a/b`. */
+        fun hostedKeysFor(allKeys: Collection<String>, notesRoot: String): List<String> {
+            val bases = HostedSecret.entries.flatMap { listOf(it.ivKey, it.ctKey) }.toSet()
+            return allKeys.filter { key ->
+                val parts = key.split('|', limit = 3)
+                (parts.size == 3 && parts[0] in bases && parts[2] == notesRoot) ||
+                    bases.any { key == scopedKey(it, notesRoot) }
+            }
+        }
 
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "futo.sync"

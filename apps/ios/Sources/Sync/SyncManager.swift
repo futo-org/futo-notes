@@ -9,6 +9,12 @@ final class SyncManager: ObservableObject {
     @Published var serverURL: String =
         UserDefaults.standard.string(forKey: "futo.serverURL") ?? SyncManager.defaultServerURL()
 
+    /// The server the last Connect saved: where a restore reconnects, whatever the Settings
+    /// field holds now. A property so a test can hand over its own.
+    var savedServerURL: () -> String = {
+        UserDefaults.standard.string(forKey: "futo.serverURL") ?? SyncManager.defaultServerURL()
+    }
+
     /// The server URL fallback used only when the user hasn't persisted one.
     /// Debug builds default to the local dev server; release builds start
     /// empty so a shipped app never points at localhost.
@@ -44,7 +50,17 @@ final class SyncManager: ObservableObject {
     @Published private(set) var lastWriteRefusal: WriteRefusal?
 
     var resetting = false
+    var notesFolderMissing = false
+    var restoringSession = false
+    /// Builds the Rust client for a new session. Tests can supply a stand-in.
+    var makeClient: (String, String) -> SyncClient = { root, url in
+        SyncClient(notesRoot: root, serverUrl: url)
+    }
+    var halting: Task<Void, Never>?
     var liveStartsInFlight = 0
+
+    /// Whether a full reset or a vanished notes folder has stopped sync for now.
+    var syncHalted: Bool { resetting || notesFolderMissing }
 
     /// False from `pauseLive` (the app went to the background) until
     /// `resumeLiveAsync`. `startLive` checks it at the last moment, because
@@ -63,15 +79,14 @@ final class SyncManager: ObservableObject {
         signalIdle()
     }
 
-    /// Returns once no cycle is busy and no live start is in flight.
     func waitUntilIdle() async {
-        if busy || liveStartsInFlight > 0 {
+        if busy || restoringSession || liveStartsInFlight > 0 {
             await withCheckedContinuation { idleWaiters.append($0) }
         }
     }
 
     func signalIdle() {
-        guard !busy, liveStartsInFlight == 0 else { return }
+        guard !busy, !restoringSession, liveStartsInFlight == 0 else { return }
         let waiters = idleWaiters
         idleWaiters.removeAll()
         for waiter in waiters { waiter.resume() }
@@ -218,6 +233,7 @@ final class SyncManager: ObservableObject {
             case .Io(let m): return "IO: \(m)"
             case .Auth(let m): return "Auth: \(m)"
             case .CollectionGone(let m): return m
+            case .VaultMissing(let m): return m
             case .NotConnected: return "Not connected"
             case .AccountPendingDeletion, .NoRegion, .ReceiptUsed, .ReceiptInvalid,
                 .SessionRevoked:

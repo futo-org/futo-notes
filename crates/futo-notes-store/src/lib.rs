@@ -11,6 +11,7 @@ mod folders;
 mod guarded;
 mod list_cache;
 mod notes;
+mod owner_guard;
 mod paths;
 mod relink;
 pub mod rename_journal;
@@ -22,6 +23,7 @@ mod vault_migration;
 mod welcome_seed;
 
 use std::collections::HashSet;
+use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -42,6 +44,7 @@ pub use futo_notes_search::{SearchHit, SearchStatus};
 pub use guarded::{
     ConsistentRead, GuardedBatch, GuardedChange, GuardedResult, OnRefusal, RelinkedNote,
 };
+pub use owner_guard::{OwnerGuard, Reach};
 pub use reset::ResetError;
 pub use vault_migration::{
     VaultDestinationInspection, VaultDestinationState, VaultMigrationFinalization,
@@ -227,6 +230,11 @@ pub trait BeforeWrite: Send + Sync {
     fn before_write(&self, changes: &[FileChange]);
 }
 
+/// What a store answers when its folder is gone (or is no longer a folder):
+/// an adopted folder at launch, or any folder after it. The shell shows its
+/// missing-folder screen instead of recreating it.
+pub const VAULT_ROOT_MISSING: &str = "vault root missing";
+
 #[derive(Default)]
 pub struct NoopBeforeWrite;
 
@@ -242,7 +250,11 @@ type InstallWindowHook = Box<dyn Fn(&str) + Send + Sync>;
 /// single-process decision boundary shared by all shells.
 pub struct LocalNoteStore {
     root: PathBuf,
+    /// A folder the user already had, opened in place ([`Self::adopted`]).
+    adopted: bool,
     before_write: Arc<dyn BeforeWrite>,
+    /// See [`OwnerGuard`]; `None` unless the shell installed one.
+    owner_guard: Mutex<Option<Arc<OwnerGuard>>>,
     gate: Mutex<()>,
     sort_order: Mutex<NoteSortOrder>,
     search: StoreSearch,
@@ -273,11 +285,25 @@ impl LocalNoteStore {
         Self::with_before_write(root, Arc::new(NoopBeforeWrite))
     }
 
+    /// A folder the user already had, opened in place (an Android Device
+    /// folder they chose). FUTO Notes did not create it, so it never renames
+    /// the folder's files (the legacy `.txt` import is skipped), never
+    /// recreates it once gone ([`VAULT_ROOT_MISSING`]), and a reset removes
+    /// only what the app owns there.
+    pub fn adopted(root: PathBuf) -> Self {
+        Self {
+            adopted: true,
+            ..Self::new(root)
+        }
+    }
+
     pub fn with_before_write(root: PathBuf, before_write: Arc<dyn BeforeWrite>) -> Self {
         Self {
             search: StoreSearch::new(root.clone()),
             root,
+            adopted: false,
             before_write,
+            owner_guard: Mutex::new(None),
             gate: Mutex::new(()),
             sort_order: Mutex::new(NoteSortOrder::default()),
             list_cache: list_cache::ListCache::new(),
@@ -332,7 +358,7 @@ impl LocalNoteStore {
         order: NoteSortOrder,
         cached: Option<ListingSnapshot>,
     ) -> Result<ListingSnapshot, String> {
-        let _gate = self.lock_gate()?;
+        let _gate = self.lock_gate_any_root()?;
         self.install_sort_order(order);
         Ok(match cached {
             Some(mut listing) => {
@@ -402,19 +428,49 @@ impl LocalNoteStore {
         vault_migration::inspect(&self.root, destination)
     }
 
+    pub fn vault_copy_matches(&self, destination: &Path) -> bool {
+        vault_migration::matches_installed_copy(
+            vault_migration::VaultCopySource {
+                root: &self.root,
+                adopted: self.adopted,
+            },
+            destination,
+        )
+    }
+
     /// Stages a verified whole-vault copy while keeping the source intact.
-    /// Pending crash reports are scrubbed in place first (see
-    /// `scrub_pending_crash_reports`), so the copy carries no old root or title.
     pub fn stage_vault_migration(
         &self,
         destination: &Path,
+        allow_destination_creation: bool,
     ) -> Result<VaultMigrationOutcome, String> {
-        let _gate = self.lock_gate()?;
-        // A pending crash report names this vault's root and notes; the copy
-        // cannot be scrubbed against them once it lives elsewhere.
-        self.scrub_pending_crash_reports()
-            .map_err(|error| format!("{error}; the original notes folder remains unchanged"))?;
-        vault_migration::stage(&self.root, destination)
+        self.stage_vault_copy(destination, allow_destination_creation, false)
+    }
+
+    /// Resumes a copy authorized by the shell's durable migration journal.
+    pub fn resume_vault_migration(
+        &self,
+        destination: &Path,
+    ) -> Result<VaultMigrationOutcome, String> {
+        self.stage_vault_copy(destination, false, true)
+    }
+
+    fn stage_vault_copy(
+        &self,
+        destination: &Path,
+        allow_destination_creation: bool,
+        resume_installed_copy: bool,
+    ) -> Result<VaultMigrationOutcome, String> {
+        let _gate = self.lock_gate_any_root()?;
+        vault_migration::stage(
+            vault_migration::VaultCopySource {
+                root: &self.root,
+                adopted: self.adopted,
+            },
+            destination,
+            allow_destination_creation,
+            resume_installed_copy,
+        )
     }
 
     /// Deletes the source vault only when the shell can exclude external writers.
@@ -422,12 +478,30 @@ impl LocalNoteStore {
         &self,
         destination: &Path,
         allow_source_removal: bool,
+        allow_destination_creation: bool,
     ) -> Result<VaultMigrationFinalization, String> {
-        let _gate = self.lock_gate()?;
-        vault_migration::finalize(&self.root, destination, allow_source_removal)
+        let _gate = self.lock_gate_any_root()?;
+        vault_migration::finalize(
+            vault_migration::VaultCopySource {
+                root: &self.root,
+                adopted: self.adopted,
+            },
+            destination,
+            allow_source_removal,
+            allow_destination_creation,
+        )
     }
 
+    /// Every command but launch, reset and migration finds the root already
+    /// there: a folder deleted or ejected mid-session answers
+    /// [`VAULT_ROOT_MISSING`] rather than being recreated.
     pub(crate) fn lock_gate(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
+        let gate = self.lock_gate_any_root()?;
+        self.require_root()?;
+        Ok(gate)
+    }
+
+    fn lock_gate_any_root(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
         #[cfg(test)]
         if let Some(hook) = self.gate_wait_hook.lock().unwrap().as_ref() {
             hook();
@@ -435,6 +509,22 @@ impl LocalNoteStore {
         self.gate
             .lock()
             .map_err(|_| "vault mutation lock poisoned".to_owned())
+    }
+
+    /// One `stat`: cheap enough for every command (about 2-5 µs on a phone).
+    pub fn require_root(&self) -> Result<(), String> {
+        match fs::metadata(&self.root) {
+            Ok(metadata) if metadata.is_dir() => Ok(()),
+            Ok(_) => Err(VAULT_ROOT_MISSING.to_owned()),
+            // An ancestor replaced by a file (a card re-mounted as one, a
+            // parent folder swapped) answers NotADirectory: gone all the same.
+            Err(error)
+                if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) =>
+            {
+                Err(VAULT_ROOT_MISSING.to_owned())
+            }
+            Err(error) => Err(io_error(error)),
+        }
     }
 
     #[cfg(test)]

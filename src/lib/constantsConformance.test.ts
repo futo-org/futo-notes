@@ -17,6 +17,7 @@ import { MAX_TITLE_LENGTH } from '$lib/rules';
 import { SYNC_WRITE_TTL_MS } from '$lib/platform/writeSuppression';
 import {
   APP_DATA_FOLDER_REFUSED_OPENING,
+  FOLDER_OWNER_REFUSED_OPENING,
   VAULT_UNAVAILABLE_OPENING,
 } from '$lib/platform/tauri/vaultCommands';
 
@@ -43,5 +44,9 @@ describe('cross-language constants conformance', () => {
 
   it('the app-data-folder refusal opening matches the fixture and Rust vault_location', () => {
     expect(APP_DATA_FOLDER_REFUSED_OPENING).toBe(constants.appDataFolderRefusedOpening);
+  });
+
+  it('the folder-owner refusal opening matches the fixture and Rust vault_location', () => {
+    expect(FOLDER_OWNER_REFUSED_OPENING).toBe(constants.folderOwnerRefusedOpening);
   });
 });

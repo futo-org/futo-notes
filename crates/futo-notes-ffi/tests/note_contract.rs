@@ -160,7 +160,7 @@ fn note_store_projects_complete_workflow_results() {
     );
 
     store.reset().unwrap();
-    let after_reset = store.scan();
+    let after_reset = store.scan().unwrap();
     assert!(after_reset.notes.is_empty());
     assert!(after_reset.folders.is_empty());
     assert!(notes_root.is_dir(), "reset must preserve the vault root");
@@ -254,13 +254,28 @@ fn note_store_reads_existing_notes_without_collapsing_empty_and_missing() {
 }
 
 #[test]
+fn a_vanished_notes_folder_reaches_the_shell_as_its_own_error() {
+    let temp = TempTree::new();
+    let notes_root = temp.path("vault");
+    fs::create_dir_all(&notes_root).unwrap();
+    let store = NoteStore::new(path_string(&notes_root));
+    fs::remove_dir_all(&notes_root).unwrap();
+
+    assert!(matches!(store.scan(), Err(NoteError::VaultRootMissing)));
+    assert!(matches!(
+        store.read("Plan".to_owned()),
+        Err(NoteError::VaultRootMissing)
+    ));
+}
+
+#[test]
 fn note_store_projects_reported_external_changes_as_one_mutation() {
     let temp = TempTree::new();
     let notes_root = temp.path("vault");
     fs::create_dir_all(&notes_root).unwrap();
     fs::write(notes_root.join("old.md"), "old body").unwrap();
     let store = NoteStore::new(path_string(&notes_root));
-    let before = store.scan();
+    let before = store.scan().unwrap();
 
     fs::rename(notes_root.join("old.md"), notes_root.join("new.md")).unwrap();
     fs::write(notes_root.join("created.md"), "# Fresh").unwrap();
@@ -301,6 +316,7 @@ fn note_store_projects_reported_external_changes_as_one_mutation() {
         projected,
         store
             .scan()
+            .unwrap()
             .notes
             .into_iter()
             .map(|note| note.id)
@@ -397,7 +413,7 @@ fn the_shell_hands_its_persisted_order_to_bootstrap_and_can_change_it_afterwards
             .collect::<Vec<_>>()
     };
     assert_eq!(titles(&bootstrap.snapshot), ["alpha", "beta"]);
-    assert_eq!(titles(&store.scan()), ["alpha", "beta"]);
+    assert_eq!(titles(&store.scan().unwrap()), ["alpha", "beta"]);
 
     let flipped = store
         .set_sort_order(NoteSortOrder {
@@ -406,7 +422,7 @@ fn the_shell_hands_its_persisted_order_to_bootstrap_and_can_change_it_afterwards
         })
         .unwrap();
     assert_eq!(titles(&flipped), ["beta", "alpha"]);
-    assert_eq!(titles(&store.scan()), ["beta", "alpha"]);
+    assert_eq!(titles(&store.scan().unwrap()), ["beta", "alpha"]);
 }
 
 /// iOS and Android load a note's image through this export alone: it answers the shared
@@ -440,12 +456,18 @@ fn scrub_crash_report_projects_the_store_workflow() {
     .to_string();
 
     assert_eq!(
-        store.scrub_crash_report(report.clone()),
-        futo_notes_store::LocalNoteStore::new(notes_root).scrub_crash_report(&report)
+        store.scrub_crash_report("crash-1.json".into(), report.clone()),
+        futo_notes_store::LocalNoteStore::new(notes_root)
+            .scrub_crash_report("crash-1.json", &report)
     );
     assert_eq!(
-        store.scrub_crash_report(report).as_deref(),
+        store
+            .scrub_crash_report("crash-1.json".into(), report)
+            .as_deref(),
         Some(r#"{"error":"cannot read <vault>/<folder>/<note>.md"}"#)
     );
-    assert_eq!(store.scrub_crash_report("not json".to_owned()), None);
+    assert_eq!(
+        store.scrub_crash_report("crash-1.json".into(), "not json".into()),
+        None
+    );
 }

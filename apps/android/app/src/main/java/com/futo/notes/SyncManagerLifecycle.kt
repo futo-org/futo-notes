@@ -3,6 +3,7 @@ package com.futo.notes
 import com.futo.notes.localization.LocalizedMessage
 import com.futo.notes.SyncManager.Companion.restoreBranch
 import com.futo.notes.SyncManager.RestoreBranch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -16,7 +17,7 @@ import uniffi.futo_notes_ffi.SyncException
  *  Activity wires this to every [NotesStore] mutation via
  *  [NotesStore.onLocalChange]. Mirrors the iOS `SyncManager.noteChanged`. */
 fun SyncManager.noteChanged() {
-    if (!storageMigrationGate.isMigrationStarted) client?.noteChanged()
+    if (!vaultSyncPaused && !storageMigrationGate.isMigrationStarted) client?.noteChanged()
 }
 
 /** Re-open the live stream after returning to the foreground (no-op if not
@@ -25,6 +26,7 @@ fun SyncManager.resumeLiveAsync() {
     inForeground = true
     scope.launch {
         storageMigrationGate.runAccessIfAvailable {
+            if (vaultSyncPaused) return@runAccessIfAvailable
             val c = client ?: return@runAccessIfAvailable
             if (!connected || liveListener != null) return@runAccessIfAvailable
             try {
@@ -43,7 +45,7 @@ fun SyncManager.resumeLiveAsync() {
  *  which Rust cannot know a start queued behind it was meant to stay stopped
  *  for. The next [resumeLiveAsync] starts it instead. → live-sync.md */
 internal suspend fun SyncManager.startLiveInForeground(start: suspend () -> Unit) {
-    if (inForeground) start()
+    if (inForeground && !vaultSyncPaused) start()
 }
 
 /** Starts live sync with a fresh listener, which becomes [SyncManager.liveListener]. */
@@ -88,16 +90,15 @@ fun SyncManager.beginStorageMigration() {
 /** Stop live sync and wait for any connect/manual cycle already in flight. */
 suspend fun SyncManager.quiesceForStorageMigration() {
     storageMigrationGate.runMigration {
-        awaitDrainingStops()
-        client?.stopLiveAndWait()
-        live = false
-        liveListener = null
+        drainStorageSync()
+        if (notesFolderMissing) forgetSession()
     }
 }
 
 /** Re-enable the old session when vault migration or preference commit fails. */
 fun SyncManager.resumeAfterStorageMigrationFailure() {
     storageMigrationGate.resume()
+    if (notesFolderMissing && client != null) stopForMissingNotesFolder()
     if (bindings.started.isNotEmpty()) resumeLiveAsync()
 }
 
@@ -117,25 +118,35 @@ fun SyncManager.resumeAfterStorageMigrationFailure() {
  *  [restoreBranch] owns the choice, including the one device that answers
  *  to both; read its doc before changing the order here. → sync.md */
 fun SyncManager.restoreSession(notesRoot: String) {
-    scope.launch {
-        // Restoration races the store's first core access. Install before either
-        // path calls Rust; a recovered startup panic still needs a report.
-        withContext(Dispatchers.IO) { CrashReporter.installRustPanicHook() }
-        storageMigrationGate.runAccessIfAvailable {
-            if (connected) return@runAccessIfAvailable
-            val password = withContext(Dispatchers.IO) {
-                runCatching { secure?.loadPassword() }.getOrNull()
-            }
-            val setup = makeHostedSetup(notesRoot)
-            val hasHostedVault = setup != null && hasSavedVault(setup)
-            when (restoreBranch(password != null, hasHostedVault)) {
-                RestoreBranch.HOSTED ->
-                    connectHostedLocked(notesRoot, setup ?: return@runAccessIfAvailable)
-                RestoreBranch.SELF_HOSTED ->
-                    connectAndSyncLocked(notesRoot, password ?: return@runAccessIfAvailable)
-                RestoreBranch.NOTHING -> return@runAccessIfAvailable
-            }
-        }
+    scope.launch { restoreSessionNow(notesRoot) }
+}
+
+/** [restoreSession], for a caller that must know when it has finished. */
+internal suspend fun SyncManager.restoreSessionNow(notesRoot: String) {
+    storageMigrationGate.runAccessIfAvailable { restoreSessionLocked(notesRoot) }
+}
+
+private suspend fun SyncManager.restoreSessionLocked(notesRoot: String): Unit {
+    if (vaultSyncPaused || connected) return
+    withContext(Dispatchers.IO) { CrashReporter.installRustPanicHook() }
+    if (vaultSyncPaused) return
+    val setup = makeHostedSetup(notesRoot)
+    val hasHostedVault: Boolean
+    val password: String?
+    try {
+        hasHostedVault = setup?.hasSavedVault() == true
+        password = if (hasHostedVault) null else withContext(Dispatchers.IO) { secure?.loadPasswordStrictly() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        reportRestoreFailure(e)
+        return
+    }
+    if (vaultSyncPaused) return
+    when (restoreBranch(password != null, hasHostedVault)) {
+        RestoreBranch.HOSTED -> connectHostedLocked(notesRoot, checkNotNull(setup))
+        RestoreBranch.SELF_HOSTED -> connectAndSyncLocked(notesRoot, checkNotNull(password), savedServerUrl())
+        RestoreBranch.NOTHING -> Unit
     }
 }
 
@@ -150,11 +161,34 @@ suspend fun SyncManager.disconnectForReset() {
 
 fun SyncManager.finishReset() { storageMigrationGate.resume() }
 
+/** Whether a self-hosted password is saved. It is app-wide, unlike hosted
+ *  sync's secrets, which are kept per notes folder. */
+suspend fun SyncManager.hasSavedPassword(): Boolean =
+    withContext(Dispatchers.IO) { secure?.hasPassword() == true }
+
+internal suspend fun SyncManager.drainForFolderHandoff() {
+    beginStorageMigration()
+    storageMigrationGate.runMigration { drainStorageSync() }
+}
+
+private suspend fun SyncManager.drainStorageSync() {
+    awaitDrainingStops()
+    client?.stopLiveAndWait()
+    live = false
+    liveListener = null
+}
+
+internal suspend fun SyncManager.endForFolderSwitch() {
+    if (sessionMode == SyncManager.SessionMode.SELF_HOSTED) tearDownSession() else forgetSession()
+    retireProcessSyncManager()
+}
+
 suspend fun SyncManager.disconnect() {
     tearDownSession()
     // An explicit disconnect is where the USER wipes the stored password;
-    // the other place it goes is Rust's `connect_sync` when a hosted
-    // session starts (docs/spec/sync.md, "Exactly one sync credential").
+    // the other places it goes are Rust's `connect_sync` when a hosted
+    // session starts (docs/spec/sync.md, "Exactly one sync credential") and
+    // `MainActivity.chooseStorage`, a folder opened with none open.
     withContext(Dispatchers.IO) { runCatching { secure?.clearPassword() } }
 }
 
@@ -189,6 +223,7 @@ internal fun SyncManager.describe(e: Exception): String = when (e) {
     is SyncException.Io -> "IO: ${e.v1}"
     is SyncException.Auth -> "Auth: ${e.v1}"
     is SyncException.CollectionGone -> e.v1
+    is SyncException.VaultMissing -> e.v1
     is SyncException.NotConnected -> "Not connected"
     else -> e.message ?: e.toString()
 }

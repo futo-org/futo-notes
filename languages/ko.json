@@ -100,8 +100,6 @@
       "storage": {
         "notesFolder": "노트 폴더",
         "storageLocation": "저장 위치",
-        "folder": "폴더",
-        "sharedFolderDescription": "공유 폴더 · 파일 앱에서 표시",
         "appFolderDescription": "앱 폴더 · 비공개",
         "legacyInternalDescription": "내부 저장소 · 비공개 (이전 방식)",
         "unreachableCurrentWarning": "이 폴더에 더 이상 접근할 수 없습니다. 다시 선택하거나 기본 위치로 재설정하세요.",
@@ -112,6 +110,7 @@
         "unableToRead": "노트 디렉터리를 읽을 수 없습니다",
         "useFolderFailed": "해당 폴더를 사용할 수 없습니다.",
         "appDataFolderRefused": "이 폴더에는 FUTO 노트 자체의 앱 데이터가 들어 있습니다. 이 폴더 밖의 폴더를 선택하세요.",
+        "folderOwnerRefused": "이 폴더는 다른 빌드의 FUTO 노트에서 사용 중입니다. 프로덕션 빌드와 개발 빌드는 노트를 따로 보관합니다. 다른 폴더를 선택하세요.",
         "changeDirectory": "디렉터리 변경",
         "resetToDefault": "기본값으로 재설정"
       },
@@ -1136,6 +1135,7 @@
         "uncreatableDefault": "{folderPath}에 노트 폴더를 만들 권한이 없습니다.",
         "missingCustom": "{folderPath}에서 노트 폴더를 찾을 수 없습니다.",
         "accessRefused": "{folderPath}의 노트 폴더를 변경할 권한이 없습니다.",
+        "otherBuildFolder": "{folderPath}의 노트 폴더는 다른 빌드의 FUTO 노트에서 사용 중입니다. 프로덕션 빌드와 개발 빌드는 노트를 따로 보관합니다.",
         "chooseFolder": "다른 폴더 선택"
       },
       "onboarding": {
@@ -1147,44 +1147,89 @@
         "appStorage": "앱 저장소",
         "appStoragePrivacy": "노트는 FUTO 노트에서만 접근할 수 있습니다.",
         "appStorageUninstallWarning": "앱을 제거하면 Android가 노트를 삭제합니다.",
-        "recommended": "권장"
+        "recommended": "권장",
+        "current": "현재",
+        "chooseFolder": "노트용 폴더 선택",
+        "changeFolder": "폴더 변경"
+      },
+      "folderPicker": {
+        "title": "폴더 선택",
+        "currentFolder": "현재 폴더",
+        "storageSpaces": "저장소",
+        "folders": "폴더",
+        "noFolders": "여기에는 폴더가 없습니다",
+        "use": "“{folderName}” 사용",
+        "useThisFolder": "이 폴더 사용",
+        "useDefault": "기본 폴더 사용",
+        "openSpaceFirst": "먼저 저장소를 여세요.",
+        "isCurrent": "현재 사용 중인 폴더입니다.",
+        "otherApps": "다른 앱에 속함",
+        "unreadable": "이 폴더를 열 수 없습니다",
+        "refusal": {
+          "volumeRoot": "저장소 전체가 아니라 이 저장소 안의 폴더를 선택하세요.",
+          "androidFolder": "이 폴더는 Android에 속해 있습니다. 다른 폴더를 선택하세요.",
+          "notWritable": "FUTO 노트가 이 폴더에 파일을 저장할 수 없습니다.",
+          "productionNotes": "개발 빌드는 프로덕션 노트 폴더를 사용할 수 없습니다.",
+          "syncedUnmarked": "이 폴더는 이미 노트를 동기화하고 있으며 프로덕션 앱의 폴더일 수 있습니다. 개발 빌드는 이 폴더를 사용할 수 없습니다.",
+          "unverifiable": "이 폴더에 폴더가 너무 많거나 소유자 표시 대신 링크가 있어서, 개발 빌드가 프로덕션 앱의 폴더와 구분할 수 없습니다. 다른 폴더를 선택하세요."
+        }
+      },
+      "missingFolder": {
+        "heading": "노트 폴더를 찾을 수 없습니다",
+        "tryAgain": "다시 시도",
+        "android": {
+          "openFailed": "노트 폴더를 열 수 없습니다",
+          "body": "FUTO 노트가 {folderPath}에서 노트 폴더를 찾을 수 없습니다. SD 카드에 있다면 카드를 다시 끼워 주세요."
+        },
+        "ios": {
+          "body": "FUTO 노트가 파일 앱에서 노트 폴더인 {folderName}을(를) 찾을 수 없습니다. 삭제했다면 “최근 삭제된 항목”에서 복원한 다음 다시 시도하세요.",
+          "startEmpty": "빈 폴더로 시작"
+        }
       },
       "android": {
         "permission": {
           "heading": "파일 접근 허용",
           "explanation": "파일 앱에서 열고 백업하고 다른 앱과 동기화할 수 있는 폴더에 노트를 보관하려면 FUTO 노트에 Android의 “모든 파일에 대한 접근” 권한이 필요합니다.\n\n다음 화면에서 “모든 파일을 관리할 수 있도록 허용”을 켜세요.",
           "privacy": "FUTO 노트는 자체 노트 폴더에만 접근합니다. 동기화를 설정하지 않으면 노트가 기기 밖으로 전송되지 않습니다.",
+          "regrantExplanation": "노트가 {path}에 있지만, 노트를 열려면 FUTO 노트에 Android의 “모든 파일에 대한 접근” 권한이 필요합니다.\n\n다음 화면에서 “모든 파일을 관리할 수 있도록 허용”을 켜세요.",
           "grantAccess": "접근 허용",
           "usePrivateStorage": "대신 비공개 앱 저장소 사용",
           "denied": "공유 폴더를 사용하려면 FUTO 노트에 “모든 파일에 대한 접근” 권한이 필요합니다.",
           "unsupported": "기기 저장소를 사용하려면 Android 11 이상이 필요합니다."
         },
-        "movingNotes": "노트 이동 중…",
-        "openExistingHeading": "기존 노트를 열까요?",
-        "openExistingAction": "해당 폴더 열기",
-        "adoption": {
-          "plural": "destinationNotes",
+        "copyingNotes": "노트를 복사하는 중…",
+        "openingNotes": "노트를 여는 중…",
+        "switchHeading": "“{folderName}”(으)로 전환할까요?",
+        "switchKeepsNotes": "현재 노트는 있던 자리에 그대로 유지됩니다.",
+        "copyKeepsSource": "노트가 앱 저장소로 복사됩니다. “{folderName}”에도 그대로 남습니다.",
+        "copyRemovesSource": "노트가 “{folderName}”(으)로 복사된 후 앱 저장소에서 제거됩니다.",
+        "noteCount": {
+          "plural": "count",
           "variants": {
-            "=0": "이 폴더에는 이미 파일이 있지만 노트는 없습니다.\n\nFUTO 노트가 이 폴더를 엽니다. 현재 폴더에는 노트가 {currentNotes}개 있습니다. 이 노트는 이동하거나 삭제하지 않으며 {currentPath}에 그대로 남습니다.",
-            "other": "이 폴더에는 이미 노트가 {destinationNotes}개 있습니다.\n\nFUTO 노트가 이 폴더를 엽니다. 현재 폴더에는 노트가 {currentNotes}개 있습니다. 이 노트는 이동하거나 삭제하지 않으며 {currentPath}에 그대로 남습니다."
+            "other": "노트 {count}개"
           }
         },
-        "adoptionWithLastChanged": {
-          "plural": "destinationNotes",
+        "folderCount": {
+          "plural": "count",
           "variants": {
-            "other": "이 폴더에는 이미 노트가 {destinationNotes}개 있습니다. 마지막 변경: {lastChanged}.\n\nFUTO 노트가 이 폴더를 엽니다. 현재 폴더에는 노트가 {currentNotes}개 있습니다. 이 노트는 이동하거나 삭제하지 않으며 {currentPath}에 그대로 남습니다."
+            "other": "폴더 {count}개"
           }
         },
-        "saveInProgress": "노트 또는 이미지를 아직 저장 중입니다. 저장소 변경을 다시 시도하세요.",
-        "disconnectSyncFirst": "노트가 이미 있는 폴더로 전환하려면 먼저 동기화를 연결 해제하세요.",
+        "folderContents": "{noteCount} · {folderCount}",
+        "lastChanged": "마지막 수정: {lastChanged}",
+        "syncEnds": "동기화 연결이 해제되고 비밀번호가 삭제됩니다.",
+        "syncEndFailed": "동기화 연결을 해제하지 못해 노트 폴더가 변경되지 않았습니다.",
         "folderUnavailable": "해당 노트 폴더를 사용할 수 없습니다. 다른 항목이 이 경로를 사용 중인지 확인하세요.",
+        "folderNested": "현재 노트 폴더 안에 있거나 현재 노트 폴더를 포함하는 폴더는 사용할 수 없습니다.",
+        "folderOtherBuild": "이 폴더는 다른 빌드의 FUTO 노트에서 사용 중입니다. 프로덕션 빌드와 개발 빌드는 노트를 따로 보관합니다.",
+        "folderOtherBuildSyncOff": "기본 폴더에는 동기화가 꺼져 있어 그 안의 내용은 해당 폴더의 서버로 전송되지 않습니다. 필요하면 설정에서 다시 연결하세요.",
         "migrationFailed": "노트 폴더를 이동하지 못했습니다. 원본 노트는 변경되지 않았습니다.",
         "activationFailed": "저장소 이동을 적용하지 못했습니다. 기존 노트를 계속 사용합니다.",
         "recoveryFailed": "이전 저장소 이동을 복구하지 못했습니다. 두 노트 폴더 모두 보존되었습니다.",
         "recoverySourceUnavailable": "이전 노트 폴더를 확인할 수 없습니다. 저장소를 다시 연결한 후 다시 시작하세요.",
         "recoverySaveFailed": "복구된 노트 폴더를 저장하지 못했습니다. 두 노트 폴더 모두 보존되었습니다.",
         "recoveryRecordFailed": "복구된 저장소 상태를 기록하지 못했습니다. 두 노트 폴더 모두 보존되었습니다.",
-        "adoptionSaveFailed": "노트를 먼저 저장하지 못해 노트 폴더가 변경되지 않았습니다.",
+        "discardUnsavedEdit": "저장하지 않은 이 변경 사항은 사라집니다.",
         "adoptionRecordFailed": "이전 이동을 마무리하지 못해 노트 폴더가 변경되지 않았습니다.",
         "adoptionPreferenceFailed": "해당 폴더를 노트 저장 위치로 저장하지 못해 변경되지 않았습니다."
       }

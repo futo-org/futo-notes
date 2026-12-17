@@ -63,6 +63,7 @@ internal class TextFirstController(
     /** Whether another text field of the note's screen (the title, Find) holds focus: then no press lifts a block. */
     var screenFieldFocused: () -> Boolean = { false }
 
+    var settleTitleForMigration: suspend () -> Boolean = { true }
     var onAttachmentChanged: (String) -> Unit = {}
     var onCheckpointed: (FlushDraftResult, String) -> Unit = { _, _ -> }
     var onFailure: (EditorSessionException) -> Unit = {}
@@ -77,6 +78,7 @@ internal class TextFirstController(
             checkpoint = { checkpointDraft() },
             unsavedNoteId = { if (dirty) attachedNoteId else null },
             checkpointForMigration = { checkpointDraft(forMigration = true) },
+            settleTitleForMigration = { settleTitleForMigration() },
         ))
         view.onTableCell = { start, end, seq -> engine?.selectDisplayRange(start, end, seq) {} }
         view.tableTouch.hooks.missing = { rowStart, column, seq -> engine?.openMissingCell(rowStart, column, seq) {} }

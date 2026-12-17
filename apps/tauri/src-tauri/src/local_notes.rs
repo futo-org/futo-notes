@@ -14,21 +14,8 @@ use crate::application_state::AppState;
 use crate::background_tasks::blocking;
 use crate::filesystem_watcher::WatcherSuppression;
 
-struct DesktopBeforeWrite(WatcherSuppression);
-
-impl BeforeWrite for DesktopBeforeWrite {
-    fn before_write(&self, changes: &[FileChange]) {
-        for change in changes {
-            match change {
-                FileChange::Changed(path) | FileChange::Removed(path) => self.0.register(path),
-                FileChange::Renamed { from, to } => {
-                    self.0.register(from);
-                    self.0.register(to);
-                }
-            }
-        }
-    }
-}
+mod before_write;
+use before_write::DesktopBeforeWrite;
 
 struct ActiveStore {
     root: PathBuf,
@@ -61,6 +48,7 @@ impl NoteStoreState {
             root.clone(),
             Arc::new(DesktopBeforeWrite(suppression)),
         ));
+        store.set_owner_guard(crate::vault_location::folder_owner::store_owner_guard(app));
         *active = Some(ActiveStore {
             root,
             store: store.clone(),
@@ -231,7 +219,7 @@ pub async fn local_notes_snapshot(
     state: State<'_, AppState>,
 ) -> Result<Snapshot, String> {
     let store = store(&app, &state)?;
-    blocking(move || Ok(store.snapshot())).await
+    blocking(move || store.snapshot()).await
 }
 
 #[tauri::command]
@@ -244,15 +232,16 @@ pub async fn local_notes_inventory(
 }
 
 /// A pending crash report with user data replaced by placeholders; `None`
-/// when it is not a JSON object, so the caller skips it instead of sending it.
+/// for an unrecognized filename or a report that is not a JSON object.
 #[tauri::command]
 pub async fn local_notes_scrub_crash_report(
     app: AppHandle,
     state: State<'_, AppState>,
+    filename: String,
     report_json: String,
 ) -> Result<Option<String>, String> {
     let store = store(&app, &state)?;
-    blocking(move || Ok(store.scrub_crash_report(&report_json))).await
+    blocking(move || Ok(store.scrub_crash_report(&filename, &report_json))).await
 }
 
 #[tauri::command]

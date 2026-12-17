@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.futo.notes.CrashReportQueue
 import com.futo.notes.NotesStore
 import com.futo.notes.SyncManager
 import com.futo.notes.license.LicenseModel
@@ -28,6 +29,8 @@ import com.futo.notes.localization.LocalLocalization
 import com.futo.notes.ui.theme.FutoRadius
 import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import com.futo.notes.disconnectForReset
@@ -40,6 +43,7 @@ import com.futo.notes.finishReset
  * what its dialog tells.
  */
 internal suspend fun fullReset(
+    noBackupFilesDir: File,
     store: NotesStore,
     sync: SyncManager,
     license: LicenseModel,
@@ -50,6 +54,7 @@ internal suspend fun fullReset(
     return try {
         withContext(NonCancellable) {
             store.deleteAll { sync.disconnectForReset() }
+            withContext(Dispatchers.IO) { CrashReportQueue.clearPrivateReports(noBackupFilesDir) }
             // The license is a preference, and Full reset wipes preferences
             // (docs/spec/license.md § Storage). Last, because it touches nothing
             // the step above needs — and silently, since the user is already

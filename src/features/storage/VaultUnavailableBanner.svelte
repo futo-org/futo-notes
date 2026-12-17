@@ -32,6 +32,7 @@
 
   function reasonPath(unusable: VaultStatus): string {
     if (unusable.accessRefused) return 'storage.unavailableBanner.accessRefused';
+    if (unusable.folderRefused) return 'storage.unavailableBanner.otherBuildFolder';
     return unusable.isCustom
       ? 'storage.unavailableBanner.missingCustom'
       : 'storage.unavailableBanner.uncreatableDefault';

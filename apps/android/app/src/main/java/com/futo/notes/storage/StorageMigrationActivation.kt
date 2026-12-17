@@ -44,17 +44,18 @@ internal suspend fun activateStagedStorageMigration(
                 StorageActivationFailure.FINALIZATION_RECORD_FAILED,
             )
         }
-        when (finalizeSource()) {
+        when (val finalization = finalizeSource()) {
             VaultMigrationFinalization.FINALIZED -> false
             VaultMigrationFinalization.SOURCE_RETAINED -> true
-            VaultMigrationFinalization.DESTINATION_CHANGED ->
-                return StorageActivationOutcome.KeepSource(
-                    StorageActivationFailure.DESTINATION_CHANGED,
-                )
-            null ->
-                return StorageActivationOutcome.KeepSource(
-                    StorageActivationFailure.SOURCE_FINALIZATION_FAILED,
-                )
+            VaultMigrationFinalization.DESTINATION_CHANGED, null -> {
+                val failure = if (finalization == VaultMigrationFinalization.DESTINATION_CHANGED) {
+                    StorageActivationFailure.DESTINATION_CHANGED
+                } else {
+                    StorageActivationFailure.SOURCE_FINALIZATION_FAILED
+                }
+                if (!writeJournal(prepared)) clearJournal()
+                return StorageActivationOutcome.KeepSource(failure)
+            }
         }
     } else {
         false

@@ -50,6 +50,7 @@ fn undo(host: &mut StoreEditorHost<'_>, page: &mut PortableSession, at: u64) {
 fn note_sources(store: &LocalNoteStore) -> Vec<String> {
     let mut sources: Vec<String> = store
         .snapshot()
+        .unwrap()
         .notes
         .iter()
         .map(|note| store.read(&note.id).unwrap())
@@ -82,7 +83,7 @@ fn portable_typing_past_an_undelivered_merge_merges_again_without_a_copy() {
     assert_eq!(second.flush.disposition, FlushDisposition::Wrote);
     assert_eq!(store.read("plain").unwrap(), "REMOTE middle LOCAL!\n");
     assert_eq!(second.offered.as_deref(), Some("REMOTE middle LOCAL!\n"));
-    assert_eq!(store.snapshot().notes.len(), 1);
+    assert_eq!(store.snapshot().unwrap().notes.len(), 1);
 }
 
 #[test]
@@ -209,7 +210,7 @@ fn portable_clean_attachment_never_recreates_a_note_deleted_outside() {
             host.close().unwrap().disposition,
             FlushDisposition::Converged
         );
-        assert!(store.snapshot().notes.is_empty());
+        assert!(store.snapshot().unwrap().notes.is_empty());
     }
 }
 
@@ -292,7 +293,7 @@ fn portable_merge_stays_on_disk_when_the_host_stops_before_adoption() {
     drop(host);
     let reopened = store.open_editor("plain").unwrap();
     assert_eq!(reopened.source_text(), "REMOTE\n\nLOCAL\n");
-    assert_eq!(store.snapshot().notes.len(), 1);
+    assert_eq!(store.snapshot().unwrap().notes.len(), 1);
 }
 
 #[test]

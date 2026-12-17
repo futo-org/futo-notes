@@ -39,6 +39,30 @@ class StorageMigrationJournalTest {
     }
 
     @Test
+    fun `only a prepared record for the same direction authorizes resuming a copy`() {
+        val file = File(tmp.root, "migration")
+        val notes = StorageDestination.Occupied(notes = 2, folders = 0, lastModifiedMs = 0)
+        fun returnToDevice(): StorageSwitchPlan {
+            val canResume = journal(file).hasPreparedCopy(StorageMode.APP, StorageMode.DEVICE)
+            return storageSwitchPlan(notes.copy(resumableCopy = canResume))
+        }
+        val outwardCopy = PendingStorageMigration(
+            from = StorageMode.DEVICE,
+            to = StorageMode.APP,
+            phase = StorageMigrationPhase.PREPARED,
+            cleanupRequired = false,
+        )
+
+        assertTrue(returnToDevice() is StorageSwitchPlan.OpenExisting)
+        journal(file).write(outwardCopy.copy(phase = StorageMigrationPhase.ACTIVATED)).getOrThrow()
+        assertTrue(returnToDevice() is StorageSwitchPlan.OpenExisting)
+        journal(file).write(outwardCopy).getOrThrow()
+        assertTrue(returnToDevice() is StorageSwitchPlan.OpenExisting)
+        journal(file).write(outwardCopy.copy(from = StorageMode.APP, to = StorageMode.DEVICE)).getOrThrow()
+        assertTrue(returnToDevice() is StorageSwitchPlan.Migrate)
+    }
+
+    @Test
     fun `version one journal decodes without a source-removal restriction`() {
         val record = decodeStorageMigrationJournal(
             """

@@ -123,7 +123,7 @@ fn a_backslash_folder_name_is_not_listed_or_split() {
     for folder in ["x\\y", "Misc.", "Aux"] {
         fs::create_dir_all(root.0.join(folder)).unwrap();
     }
-    assert_eq!(store(&root).snapshot().folders, ["Aux", "Misc."]);
+    assert_eq!(store(&root).snapshot().unwrap().folders, ["Aux", "Misc."]);
 }
 
 // The parallel walk behind every open (cached or not) and every stat-only

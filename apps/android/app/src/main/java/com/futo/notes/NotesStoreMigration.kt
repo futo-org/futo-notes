@@ -9,14 +9,14 @@ import uniffi.futo_notes_ffi.VaultMigrationStatus
 import uniffi.futo_notes_ffi.VaultMigrationFinalization
 import java.io.File
 
-/** Claim exclusive vault access for migration. Refuse while a write is
- * active because image saves include their later native document insertion. */
-fun NotesStore.tryBeginStorageMigration(): Boolean =
-    storageMigrationGate.tryBeginMigrationWhenIdle()
+/** Claim exclusive vault access for migration, after any write in progress
+ * finishes: an image save includes its later native document insertion. */
+suspend fun NotesStore.beginStorageMigrationWhenIdle() =
+    storageMigrationGate.beginMigrationWhenIdle()
 
 /** What [to] already holds, so the caller can choose between copying the vault
  *  into it and opening it. Read-only on both folders. */
-suspend fun NotesStore.inspectVaultDestination(to: File): StorageDestination =
+internal suspend fun NotesStore.inspectVaultDestination(to: File, canResumeCopy: Boolean): StorageDestination =
     withCore {
         val inspection = core.inspectVaultDestination(to.absolutePath)
         when (inspection.state) {
@@ -24,9 +24,12 @@ suspend fun NotesStore.inspectVaultDestination(to: File): StorageDestination =
             VaultDestinationState.OCCUPIED ->
                 StorageDestination.Occupied(
                     notes = inspection.notes.toInt(),
+                    folders = inspection.folders.toInt(),
                     lastModifiedMs = inspection.lastModifiedMs.toLong(),
+                    resumableCopy = canResumeCopy && core.vaultCopyMatches(to.absolutePath),
                 )
             VaultDestinationState.UNUSABLE -> StorageDestination.Unusable
+            VaultDestinationState.NESTED -> StorageDestination.Nested
         }
     }
 
@@ -35,8 +38,17 @@ suspend fun NotesStore.inspectVaultDestination(to: File): StorageDestination =
  * Existing store operations finish before the copy starts; the Activity
  * blocks new UI input and pauses sync before calling this method.
  */
-suspend fun NotesStore.migrateVault(to: File): NotesStorage.MigrationOutcome {
+internal suspend fun NotesStore.migrateVault(
+    destination: StorageFolderChoice,
+    resumeInstalledCopy: Boolean,
+    noBackupFilesDir: File,
+): NotesStorage.MigrationOutcome {
     val nativeDrafts = nativeEditorDrafts.values.toList()
+    if (!settleNativeTitlesForVaultHandoff(nativeDrafts)) {
+        return NotesStorage.MigrationOutcome.Failed(
+            "An open editor title could not be saved. The storage mode was not changed.",
+        )
+    }
     val outcome = withContext(Dispatchers.IO) {
         storageMigrationGate.runMigration {
             if (!checkpointNativeDrafts(nativeDrafts, forMigration = true)) {
@@ -44,7 +56,14 @@ suspend fun NotesStore.migrateVault(to: File): NotesStorage.MigrationOutcome {
                     "An open editor change could not be saved. The storage mode was not changed.",
                 )
             } else {
-                val staged = core.stageVaultMigration(to.absolutePath)
+                val source = File(rootPath)
+                CrashReportQueue.settleVaultReports(noBackupFilesDir, source) {
+                    CrashReportQueue.promoteVaultReports(noBackupFilesDir, source, core)
+                }
+                CrashReportQueue.settleVaultReports(noBackupFilesDir, destination.root)
+                val staged = core.stageVaultMigration(
+                    destination.root.absolutePath, destination.mayCreate, resumeInstalledCopy,
+                )
                 when (staged.status) {
                     VaultMigrationStatus.MIGRATED ->
                         NotesStorage.MigrationOutcome.Migrated(staged.files.toInt())
@@ -59,20 +78,21 @@ suspend fun NotesStore.migrateVault(to: File): NotesStorage.MigrationOutcome {
     return outcome
 }
 
-/**
- * Persist every unsaved draft before the process is relaunched onto a
- * different notes folder. Opening an existing folder copies nothing, so this
- * is the only thing standing between a retained draft and a `exit(0)` that
- * would drop it. Holds the same gate as [migrateVault].
- */
-suspend fun NotesStore.flushDraftsForVaultHandoff(): Boolean {
-    val nativeDrafts = nativeEditorDrafts.values.toList()
-    val flushed = withContext(Dispatchers.IO) {
-        storageMigrationGate.runMigration {
-            checkpointNativeDrafts(nativeDrafts, forMigration = true)
+internal suspend fun NotesStore.flushDraftsForVaultHandoff(
+    allowMissingFolderDrafts: Boolean = false,
+): Boolean {
+    savingReturnedFolderDrafts = allowMissingFolderDrafts
+    try {
+        val nativeDrafts = nativeEditorDrafts.values.toList()
+        if (!settleNativeTitlesForVaultHandoff(nativeDrafts)) return false
+        return withContext(Dispatchers.IO) {
+            storageMigrationGate.runMigration {
+                checkpointNativeDrafts(nativeDrafts, forMigration = true)
+            }
         }
+    } finally {
+        savingReturnedFolderDrafts = false
     }
-    return flushed
 }
 
 /** Re-open the old root after a migration or preference-commit failure. */
@@ -83,9 +103,10 @@ fun NotesStore.resumeAfterStorageMigrationFailure() {
 suspend fun NotesStore.finalizeVaultMigration(
     to: File,
     allowSourceRemoval: Boolean,
+    mayCreate: Boolean,
 ): VaultMigrationFinalization =
     withContext(Dispatchers.IO) {
         storageMigrationGate.runMigration {
-            core.finalizeVaultMigration(to.absolutePath, allowSourceRemoval)
+            core.finalizeVaultMigration(to.absolutePath, allowSourceRemoval, mayCreate)
         }
     }

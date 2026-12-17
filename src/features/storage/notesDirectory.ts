@@ -3,6 +3,7 @@ import { puppetRefusal, type Args, type PuppetOutcome } from '$app/puppet/puppet
 import { isTauri } from '$lib/platform';
 import {
   isAppDataFolderRefusal,
+  isFolderOwnerRefusal,
   puppetNotesDirRefusal,
   setNotesDir,
   vaultDisplayPath,
@@ -50,7 +51,9 @@ export async function chooseNotesDirectory(chosen?: string): Promise<void> {
     showGlobalToast({
       path: isAppDataFolderRefusal(cause)
         ? 'settings.storage.appDataFolderRefused'
-        : 'settings.storage.useFolderFailed',
+        : isFolderOwnerRefusal(cause)
+          ? 'settings.storage.folderOwnerRefused'
+          : 'settings.storage.useFolderFailed',
     });
   }
 }

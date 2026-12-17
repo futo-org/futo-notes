@@ -76,13 +76,18 @@ internal fun recoverStorageStartup(
         }
 
         val journalUpdated = when (migration.phase) {
-            StorageMigrationPhase.PREPARED -> journal.clear()
+            StorageMigrationPhase.PREPARED -> Result.success(Unit)
             StorageMigrationPhase.FINALIZING -> {
                 if (
                     migration.isSourceRemovalForbidden &&
                     sourceState == StorageRootState.PRESENT
                 ) {
-                    journal.clear()
+                    journal.write(
+                        migration.copy(
+                            phase = StorageMigrationPhase.PREPARED,
+                            isSourceRemovalForbidden = false,
+                        )
+                    )
                 } else {
                     journal.write(
                         migration.copy(

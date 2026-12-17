@@ -16,7 +16,7 @@ class StorageMigrationActivationTest {
     )
 
     @Test
-    fun `changed destination never reaches activated journal`() = runBlocking {
+    fun `changed destination restores the prepared copy record`() = runBlocking {
         val records = mutableListOf<PendingStorageMigration>()
 
         val outcome = activateStagedStorageMigration(
@@ -31,7 +31,10 @@ class StorageMigrationActivationTest {
         )
 
         assertTrue(outcome is StorageActivationOutcome.KeepSource)
-        assertEquals(listOf(StorageMigrationPhase.FINALIZING), records.map { it.phase })
+        assertEquals(
+            listOf(StorageMigrationPhase.FINALIZING, StorageMigrationPhase.PREPARED),
+            records.map { it.phase },
+        )
     }
 
     @Test

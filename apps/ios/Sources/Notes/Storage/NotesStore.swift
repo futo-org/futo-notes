@@ -12,6 +12,18 @@ final class NotesStore: ObservableObject {
     @Published private(set) var hasBootstrapped = false
     @Published private(set) var sortOrder = NoteSortPreference.stored()
     @Published private(set) var localTreeChange: SyncSummary?
+    /// An engine call found the notes folder gone (deleted in the Files app)
+    /// after launch. The shell covers itself with the missing-folder screen,
+    /// keeping the open editor and its unsaved edit.
+    @Published private(set) var rootMissing = false {
+        didSet { if rootMissing != oldValue { onRootMissingChanged?(rootMissing) } }
+    }
+    /// Told at once when `rootMissing` flips, so live sync stops with the folder and starts
+    /// again once it is back (the app wires the sync manager here).
+    var onRootMissingChanged: ((Bool) -> Void)?
+    /// Awaited before the folder is made again: live sync has to be gone first, or its
+    /// session would read the new empty folder as the user deleting every note.
+    var beforeReopeningNotesFolder: (() async -> Void)?
 
     /// A short-lived status message shown as a bottom banner over the whole
     /// NavigationStack (list + any pushed editor). Used for sync-side events the
@@ -76,6 +88,9 @@ final class NotesStore: ObservableObject {
         self.notesRoot = root
         self.searchIndex = searchIndex ?? Self.resolveSearchIndex()
         vault = NoteVault(notesRoot: root.path)
+        vault.onRootMissing = { [weak self] in
+            Task { @MainActor in self?.rootMissing = true }
+        }
         Task { await bootstrap() }
     }
 
@@ -129,14 +144,36 @@ final class NotesStore: ObservableObject {
                 order: sortOrder
             )
             applySnapshot(result.snapshot, expectedEpoch: epoch)
+            if !resetting, epoch == resetEpoch { rootMissing = false }
             for warning in result.warnings {
                 print("local-note bootstrap: \(warning)")
             }
         } catch {
             print("local-note bootstrap failed: \(error)")
-            applySnapshot(await vault.scan(), expectedEpoch: epoch)
+            if let snapshot = try? await vault.scan() {
+                applySnapshot(snapshot, expectedEpoch: epoch)
+            }
         }
         hasBootstrapped = true
+    }
+
+    /// The app's own folder, made again empty by the launch that creates it. The open
+    /// editor's unsaved edit saves into it once `rootMissing` clears.
+    func startWithEmptyNotesFolder() async {
+        await beforeReopeningNotesFolder?()
+        guard rootMissing, !resetting else { return }
+        await bootstrap()
+    }
+
+    /// A save that failed: a gone notes folder raises the missing-folder screen, which says
+    /// why; any other failure gets the banner.
+    func reportSaveFailure(_ error: Error) {
+        switch error {
+        case NoteError.VaultRootMissing, EditorSessionError.VaultRootMissing:
+            rootMissing = true
+        default:
+            showTransient(LocalizedMessage("notes.save.failedPending"))
+        }
     }
 
     private static func item(from metadata: NoteMetadata) -> NoteItem {
@@ -198,7 +235,9 @@ final class NotesStore: ObservableObject {
                 // error. Keep the shell usable with a recovery scan; normal
                 // sync cycles never pay for a whole-vault refresh.
                 print("external-change projection failed: \(error)")
-                applySnapshot(await vault.refreshSnapshot(), expectedEpoch: epoch)
+                if let snapshot = try? await vault.refreshSnapshot() {
+                    applySnapshot(snapshot, expectedEpoch: epoch)
+                }
             }
             guard epoch == resetEpoch, !resetting else { return }
             localTreeChange = summary
@@ -206,7 +245,8 @@ final class NotesStore: ObservableObject {
     }
 
     /// Files can change in Files while this app is suspended. Re-read on the vault actor,
-    /// serialized with sync projection, without delaying the foreground shell.
+    /// serialized with sync projection, without delaying the foreground shell. Also the
+    /// missing-folder screen's Try again.
     func refreshAfterForeground() async {
         let epoch = resetEpoch
         guard hasBootstrapped, !resetting else { return }
@@ -214,7 +254,13 @@ final class NotesStore: ObservableObject {
         let refresh = Task { @MainActor in
             await previous?.value
             guard epoch == resetEpoch, !resetting else { return }
-            applySnapshot(await vault.refreshSnapshot(), expectedEpoch: epoch)
+            if rootMissing { await beforeReopeningNotesFolder?() }
+            guard epoch == resetEpoch, !resetting,
+                let snapshot = try? await vault.refreshSnapshot(),
+                epoch == resetEpoch, !resetting
+            else { return }
+            applySnapshot(snapshot, expectedEpoch: epoch)
+            rootMissing = false
         }
         localTreeChangeTail = refresh
         await refresh.value
@@ -241,8 +287,10 @@ final class NotesStore: ObservableObject {
             try await vault.reset(epoch: epoch)
         } catch {
             // An incomplete reset removed what it could: list what survived.
-            // Not `applySnapshot`, which ignores a projection while resetting.
-            showSnapshot(await vault.scan())
+            // Not `applySnapshot`, which ignores a projection while resetting. A scan that
+            // finds the folder gone has already raised the missing-folder screen, and the
+            // reset's own error still propagates.
+            if let snapshot = try? await vault.scan() { showSnapshot(snapshot) }
             throw error
         }
         notes = []

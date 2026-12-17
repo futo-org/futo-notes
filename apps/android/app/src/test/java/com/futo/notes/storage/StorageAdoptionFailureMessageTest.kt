@@ -7,12 +7,8 @@ class StorageAdoptionFailureMessageTest {
     @Test
     fun `every adoption failure keeps a distinct semantic message`() {
         assertEquals(
-            "storage.android.disconnectSyncFirst",
-            storageAdoptionFailureMessage(StorageAdoptionFailure.SYNC_CONNECTED).path,
-        )
-        assertEquals(
-            "storage.android.adoptionSaveFailed",
-            storageAdoptionFailureMessage(StorageAdoptionFailure.DRAFT_FLUSH_FAILED).path,
+            "storage.android.syncEndFailed",
+            storageAdoptionFailureMessage(StorageAdoptionFailure.SYNC_END_FAILED).path,
         )
         assertEquals(
             "storage.android.adoptionRecordFailed",
@@ -25,18 +21,6 @@ class StorageAdoptionFailureMessageTest {
         assertEquals(
             StorageAdoptionFailure.entries.size,
             StorageAdoptionFailure.entries.map { storageAdoptionFailureMessage(it).path }.toSet().size,
-        )
-    }
-
-    @Test
-    fun `every refusal reason keeps a distinct semantic message`() {
-        assertEquals(
-            "storage.android.folderUnavailable",
-            storageRefusalMessage(StorageRefusalReason.DESTINATION_UNUSABLE).path,
-        )
-        assertEquals(
-            "storage.android.disconnectSyncFirst",
-            storageRefusalMessage(StorageRefusalReason.SYNC_CONNECTED).path,
         )
     }
 }
