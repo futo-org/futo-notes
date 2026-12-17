@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   applyLocalMutation: vi.fn(),
   createFolder: vi.fn(),
+  deleteFolder: vi.fn(),
+  notifySaved: vi.fn(),
   moveFolder: vi.fn(),
   rebaseOpenFolders: vi.fn(),
   renameFolder: vi.fn(),
@@ -11,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('$lib/localNoteStore', () => ({
   getLocalNoteStoreSync: vi.fn(() => ({
     createFolder: mocks.createFolder,
+    deleteFolder: mocks.deleteFolder,
     moveFolder: mocks.moveFolder,
     renameFolder: mocks.renameFolder,
   })),
@@ -18,6 +21,7 @@ vi.mock('$lib/localNoteStore', () => ({
 vi.mock('$features/notes/notes.svelte', () => ({
   _applyLocalMutation: mocks.applyLocalMutation,
 }));
+vi.mock('$features/sync/autoSync', () => ({ notifySaved: mocks.notifySaved }));
 vi.mock('./folderExpansion.svelte', () => ({
   openFolderAndAncestors: vi.fn(),
   rebaseOpenFolders: mocks.rebaseOpenFolders,
@@ -26,6 +30,7 @@ vi.mock('./folderExpansion.svelte', () => ({
 
 import {
   createFolder,
+  deleteFolder,
   moveFolder,
   renameFolderInPlace,
   renameOrMoveFolder,
@@ -160,5 +165,67 @@ describe('createFolder', () => {
       path: 'Projects',
     });
     expect(mocks.applyLocalMutation).toHaveBeenCalledWith(mutation);
+  });
+});
+
+// Folders are synced records, so a folder-only change has to ask for the same
+// push a note save does; otherwise it waits for the next poll (up to ~2 min).
+describe('folder operations request a sync push', () => {
+  const mutation = {
+    removed: [],
+    upserted: [],
+    renamed: [],
+    folders: [],
+    finalId: null,
+    finalFolder: null,
+    relinked: [],
+    warnings: [],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('after a successful create', async () => {
+    mocks.createFolder.mockResolvedValue(mutation);
+    await createFolder('', 'Projects', []);
+    expect(mocks.notifySaved).toHaveBeenCalledOnce();
+  });
+
+  it('after a successful rename', async () => {
+    mocks.renameFolder.mockResolvedValue(mutation);
+    await renameFolderInPlace('Work', 'Archive', []);
+    expect(mocks.notifySaved).toHaveBeenCalledOnce();
+  });
+
+  it('after a successful move', async () => {
+    mocks.moveFolder.mockResolvedValue(mutation);
+    await moveFolder('Work', 'Archive');
+    expect(mocks.notifySaved).toHaveBeenCalledOnce();
+  });
+
+  it('after a successful delete', async () => {
+    mocks.deleteFolder.mockResolvedValue(mutation);
+    await deleteFolder('Work');
+    expect(mocks.notifySaved).toHaveBeenCalledOnce();
+  });
+
+  it('not when the store call fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.createFolder.mockRejectedValue(new Error('disk full'));
+    mocks.renameFolder.mockRejectedValue(new Error('disk full'));
+    mocks.moveFolder.mockRejectedValue(new Error('disk full'));
+    mocks.deleteFolder.mockRejectedValue(new Error('disk full'));
+    await createFolder('', 'Projects', []);
+    await renameFolderInPlace('Work', 'Archive', []);
+    await moveFolder('Work', 'Archive');
+    await deleteFolder('Work');
+    expect(mocks.notifySaved).not.toHaveBeenCalled();
+  });
+
+  it('not when validation rejects the request', async () => {
+    await createFolder('', '   ', []);
+    await renameFolderInPlace('Work', '   ', []);
+    expect(mocks.notifySaved).not.toHaveBeenCalled();
   });
 });

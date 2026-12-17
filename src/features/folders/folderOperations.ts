@@ -1,5 +1,6 @@
 import { getLocalNoteStoreSync, type LocalNoteRename } from '$lib/localNoteStore';
 import { _applyLocalMutation } from '$features/notes/notes.svelte';
+import { notifySaved } from '$features/sync/autoSync';
 import { idLeaf, idParent } from '$lib/platform/pathSafety';
 import {
   hasCaseInsensitiveSiblingCollision,
@@ -96,6 +97,7 @@ export async function createFolder(
     const mutation = await getLocalNoteStoreSync().createFolder(path);
     _applyLocalMutation(mutation);
     openFolderAndAncestors(path);
+    notifySaved();
     return { ok: true, path };
   } catch (cause) {
     return {
@@ -148,6 +150,7 @@ export async function renameOrMoveFolder(
     _applyLocalMutation(mutation);
     const finalFolder = mutation.finalFolder ?? toPath;
     rebaseOpenFolders(fromPath, finalFolder);
+    notifySaved();
     return { ok: true, renames: mutation.renamed, finalFolder };
   } catch (cause) {
     return {
@@ -205,6 +208,7 @@ export async function moveFolder(
     _applyLocalMutation(mutation);
     const finalFolder = mutation.finalFolder ?? fromPath;
     rebaseOpenFolders(fromPath, finalFolder);
+    notifySaved();
     return { ok: true, renames: mutation.renamed, finalFolder };
   } catch (cause) {
     return {
@@ -225,6 +229,7 @@ export async function deleteFolder(
     const mutation = await getLocalNoteStoreSync().deleteFolder(path);
     _applyLocalMutation(mutation);
     removeOpenFolderTree(path);
+    notifySaved();
     return { ok: true, renames: mutation.renamed };
   } catch (cause) {
     return {

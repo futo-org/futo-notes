@@ -36,7 +36,9 @@
     (iOS/Android), guarded by `SyncManagerLocalTreeChangeGateTest` (Android) +
     `combine_summaries_carries_local_writes_applied` (core).
 - **Local edits auto-push on Tauri desktop AND the native shells.**
-  - Desktop: a local save triggers a debounced push (`notifySaved` → `run_sync`),
+  - Desktop: a local save, a note create/move/delete (`notes.svelte.ts`), or a folder
+    create/rename/move/delete (`folderOperations.ts`),
+    triggers a debounced push (`notifySaved` → `run_sync`),
     and the desktop live loop runs a full `run_sync` (push + pull) on each event,
     so a desktop edit propagates to peers automatically (debounce + SSE pull on the
     peer, well under a couple seconds). → autoSync.ts,

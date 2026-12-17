@@ -10,7 +10,7 @@ import {
 } from '$lib/localNoteStore';
 import { clearLicense } from '$lib/platform/license';
 import { persistNoteSortOrder, readPersistedNoteSortOrder } from './noteSortOrder';
-import { pauseSync, resumeSync, waitForSyncIdle } from '$features/sync/autoSync';
+import { notifySaved, pauseSync, resumeSync, waitForSyncIdle } from '$features/sync/autoSync';
 import { disconnectE2ee, stopLiveSync } from '$features/sync/syncServiceE2ee';
 import { setFolderSnapshot } from '$features/folders/emptyFolders.svelte';
 
@@ -240,6 +240,7 @@ export async function createNote(
   const store = getLocalNoteStoreSync();
   const mutation = await store.save(null, id, content);
   _applyLocalMutation(mutation);
+  notifySaved();
   const createdId = mutation.finalId ?? id;
   return { id: createdId, mtime: mtimeFor(mutation, createdId) };
 }
@@ -256,6 +257,7 @@ export async function moveNote(
   }
   const mutation = await getLocalNoteStoreSync().move(fromId, toId);
   _applyLocalMutation(mutation);
+  notifySaved();
   const id = mutation.finalId ?? toId;
   return { id, mtime: mtimeFor(mutation, id) };
 }
@@ -263,6 +265,7 @@ export async function moveNote(
 export async function deleteNote(id: string): Promise<void> {
   const mutation = await getLocalNoteStoreSync().delete(id);
   _applyLocalMutation(mutation);
+  notifySaved();
 }
 
 export async function refreshNotesFromStorage(): Promise<void> {
