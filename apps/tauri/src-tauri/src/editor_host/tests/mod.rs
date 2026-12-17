@@ -84,6 +84,14 @@ fn read(store: &LocalNoteStore, id: &str) -> Option<String> {
     store.read_existing(id).unwrap()
 }
 
+/// Holds the 500 ms autosave (the page's `holdSaves` hook) so a test can assert
+/// what is on disk before a save without racing the timer on a loaded runner.
+/// While held the worker arms no timer, and releasing does not re-arm it until
+/// the next job, so the job the test sends next is what saves.
+fn hold_saves(hosts: &EditorHostState, held: bool) {
+    hosts.hold_saves(held).unwrap();
+}
+
 #[test]
 fn close_saves_accepted_edits_and_reopening_reads_them() {
     let (root, store) = vault("ab");
@@ -93,9 +101,11 @@ fn close_saves_accepted_edits_and_reopening_reads_them() {
         (opened.note_id.as_str(), opened.snapshot.source.as_str()),
         ("plain", "ab")
     );
+    hold_saves(&hosts, true);
     type_at_end(&hosts, opened.token, &mut page, "c");
     // Accepting an edit writes nothing; the save timer or close does.
     assert_eq!(read(&store, "plain").as_deref(), Some("ab"));
+    hold_saves(&hosts, false);
 
     let closed = hosts.close(opened.token, false).unwrap();
     assert!(closed.saved && !closed.parked);
@@ -112,6 +122,7 @@ fn a_switch_opens_the_next_note_before_it_releases_the_previous() {
     let (root, store) = vault("ab");
     let hosts = EditorHostState::default();
     let (opened, mut page) = open(&hosts, &store, "plain");
+    hold_saves(&hosts, true);
     type_at_end(&hosts, opened.token, &mut page, "c");
 
     // The next note cannot open: nothing changes, the previous one stays attached.
@@ -120,6 +131,7 @@ fn a_switch_opens_the_next_note_before_it_releases_the_previous() {
         .is_err());
     type_at_end(&hosts, opened.token, &mut page, "d");
     assert_eq!(read(&store, "plain").as_deref(), Some("ab"));
+    hold_saves(&hosts, false);
 
     let switched = hosts
         .switch(store.clone(), "other".into(), false, no_events())
@@ -172,6 +184,8 @@ fn a_rename_the_watcher_saw_is_reported_and_the_next_save_writes_there() {
         .unwrap()
         .opened;
     let mut page = PortableSession::from_snapshot(opened.snapshot.clone()).unwrap();
+    // Held: a timer save landing before the move would be the first event.
+    hold_saves(&hosts, true);
     type_at_end(&hosts, opened.token, &mut page, "c");
     std::fs::rename(root.join("plain.md"), root.join("finder.md")).unwrap();
 
@@ -182,6 +196,7 @@ fn a_rename_the_watcher_saw_is_reported_and_the_next_save_writes_there() {
     });
     let moved = events.recv_timeout(Duration::from_secs(5)).unwrap().outcome;
     assert_eq!((moved.note_id.as_str(), moved.saved), ("finder", false));
+    hold_saves(&hosts, false);
 
     assert!(hosts.checkpoint(opened.token).unwrap().saved);
     assert_eq!(read(&store, "finder").as_deref(), Some("abc"));

@@ -41,8 +41,10 @@ fn an_adopted_offer_is_saved_without_a_write() {
     let (root, store) = vault("first\n\nsecond\n");
     let hosts = EditorHostState::default();
     let (opened, mut page) = open(&hosts, &store, "plain");
+    hold_saves(&hosts, true);
     type_at_end(&hosts, opened.token, &mut page, "end");
     std::fs::write(root.join("plain.md"), "outside\n\nsecond\n").unwrap();
+    hold_saves(&hosts, false);
     let offer = hosts.checkpoint(opened.token).unwrap();
     let adoption = page
         .adopt_merged_source(offer.revision, offer.offered.as_deref().unwrap())
@@ -60,8 +62,10 @@ fn a_same_line_outside_edit_parks_and_offers_nothing() {
     let (root, store) = vault("the cat");
     let hosts = EditorHostState::default();
     let (opened, mut page) = open(&hosts, &store, "plain");
+    hold_saves(&hosts, true);
     type_at_end(&hosts, opened.token, &mut page, "s");
     std::fs::write(root.join("plain.md"), "the cow").unwrap();
+    hold_saves(&hosts, false);
     let outcome = hosts.checkpoint(opened.token).unwrap();
     assert!(outcome.saved && outcome.parked);
     assert_eq!(outcome.offered, None);
@@ -77,8 +81,10 @@ fn a_save_after_an_outside_delete_reports_the_recreation() {
     let (root, store) = vault("ab");
     let hosts = EditorHostState::default();
     let (opened, mut page) = open(&hosts, &store, "plain");
+    hold_saves(&hosts, true);
     type_at_end(&hosts, opened.token, &mut page, "c");
     std::fs::remove_file(root.join("plain.md")).unwrap();
+    hold_saves(&hosts, false);
     let outcome = hosts.checkpoint(opened.token).unwrap();
     assert!(outcome.saved && outcome.recreated);
     assert_eq!(read(&store, "plain").as_deref(), Some("abc"));
@@ -91,6 +97,7 @@ fn reload_after_a_refused_offer_reads_the_merge() {
     let (root, store) = vault("---\ntitle: a\n---\nbody\n");
     let hosts = EditorHostState::default();
     let (opened, mut page) = open(&hosts, &store, "plain");
+    hold_saves(&hosts, true);
     let body_end = page.display_len() - 1;
     let edit = page
         .replace(
@@ -105,6 +112,7 @@ fn reload_after_a_refused_offer_reads_the_merge() {
         .unwrap();
     exchange(&hosts, opened.token, &mut page, edit.request);
     std::fs::write(root.join("plain.md"), "---\ntitle: b\n---\nbody\n").unwrap();
+    hold_saves(&hosts, false);
     let merged = "---\ntitle: b\n---\nBODY\n";
     let offer = hosts.checkpoint(opened.token).unwrap();
     assert_eq!(offer.offered.as_deref(), Some(merged));
