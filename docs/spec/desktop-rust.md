@@ -112,7 +112,9 @@ compatibility requirements and must not be reintroduced.
   owner rule refuses this build the folder (nothing removed), otherwise
   `{ kind: "failed" }`; each carries a `reason` for the log only. The frontend
   asks `local_notes_reset_check` (the same owner check, writing nothing) before
-  it pauses or disconnects sync, so a refused reset changes nothing. →
+  it pauses or disconnects sync, so a refused reset changes nothing; a refusal
+  from `local_notes_reset` itself comes after sync was stopped, and the frontend
+  reports it as `failed`. →
   `ResetFailure`
 - External changes are projected back into the store and trigger one index
   reconcile plus one frontend snapshot refresh.

@@ -303,6 +303,20 @@ export async function handleExternalFileChange(filename: string): Promise<NotePr
   return getNoteById(id) ?? null;
 }
 
+/** The wipe's own owner refusal (the folder changed hands after the check) comes
+ *  after sync was stopped and its password dropped: a failure, not the
+ *  "nothing was removed" refusal the check gives. */
+function asWipeFailure(cause: unknown): never {
+  if (
+    typeof cause === 'object' &&
+    cause !== null &&
+    (cause as { kind?: unknown }).kind === 'refused'
+  ) {
+    throw { kind: 'failed', reason: (cause as { reason?: unknown }).reason };
+  }
+  throw cause;
+}
+
 export async function deleteAllNotes(): Promise<void> {
   // Before any step that changes state: a dev build refused a production
   // install's folder must leave sync connected, its password saved and every
@@ -317,7 +331,11 @@ export async function deleteAllNotes(): Promise<void> {
     // like every other one (M4, settings.md § Danger zone). It is recoverable:
     // the same key can simply be entered again.
     await clearLicense();
-    await getLocalNoteStoreSync().reset();
+    try {
+      await getLocalNoteStoreSync().reset();
+    } catch (cause) {
+      asWipeFailure(cause);
+    }
     notesCache = [];
     setFolderSnapshot([], []);
     searchReady = Promise.resolve();

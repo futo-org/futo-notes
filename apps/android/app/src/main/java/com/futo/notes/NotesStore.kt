@@ -245,14 +245,21 @@ class NotesStore(
     /** Native mutation tokens are retired together before a full reset. */
     internal val editorDraftOwnership = EditorDraftOwnership()
 
+    /** Full reset's owner check, asked before any reset step that changes state: a dev
+     *  build refused a production install's folder throws [FullResetRefused], with sync,
+     *  its password and every file as they were. */
+    suspend fun checkReset() = withContext(Dispatchers.IO) {
+        try {
+            core.checkReset()
+        } catch (e: NoteException.ResetRefused) {
+            throw FullResetRefused(e.reason)
+        }
+    }
+
     /** Full reset [settings.md:43]: clear the vault's FUTO-owned data. Parity model: desktop `resetAllNotes`
-     *  (src/app/resetAllNotes.ts). Callers pause sync + set [suppressAutoPush]
-     *  for the duration and disconnect sync afterwards. The owner rule is asked
-     *  first ([NoteStore.checkReset]): a dev build refused a production install's
-     *  folder throws `NoteException.ResetRefused` with sync, its password and
-     *  every file as they were. */
+     *  (src/app/resetAllNotes.ts). Callers ask [checkReset] first, pause sync + set
+     *  [suppressAutoPush] for the duration and disconnect sync afterwards. */
     suspend fun deleteAll(disconnectSync: suspend () -> Unit) {
-        withContext(Dispatchers.IO) { core.checkReset() }
         storageMigrationGate.beginMigration()
         editorDraftOwnership.reset()
         resetting = true
@@ -425,3 +432,7 @@ class NotesStore(
     private fun NoteMetadata.toItem() =
         NoteItem(id, title, folder, modifiedMs, preview, richPreview, tags)
 }
+
+/** [NotesStore.checkReset]'s refusal: nothing was removed or disconnected. The wipe's own
+ *  refusal, after sync was stopped, stays a `NoteException.ResetRefused`: a plain failure. */
+class FullResetRefused(reason: String) : Exception(reason)

@@ -9,6 +9,7 @@ import com.futo.notes.puppet.PuppetVerb
 import com.futo.notes.puppet.PuppetVerbScope
 import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
+import com.futo.notes.FullResetRefused
 import uniffi.futo_notes_ffi.NoteException
 
 /**
@@ -19,13 +20,15 @@ import uniffi.futo_notes_ffi.NoteException
 sealed interface FullResetFailure {
     data object Failed : FullResetFailure
     data class Incomplete(val notesLeft: Long?) : FullResetFailure
-    /** A dev build may not reset a production install's folder: nothing was removed or disconnected. */
+    /** The check before a reset refused the folder: nothing was removed or disconnected. */
     data object Refused : FullResetFailure
 
     companion object {
+        /** A wipe that refused the folder ([NoteException.ResetRefused]) is [Failed]:
+         *  sync was already disconnected by then. */
         fun from(error: Exception): FullResetFailure = when (error) {
             is NoteException.ResetIncomplete -> Incomplete(error.notesLeft?.toLong())
-            is NoteException.ResetRefused -> Refused
+            is FullResetRefused -> Refused
             else -> Failed
         }
     }

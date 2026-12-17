@@ -53,7 +53,12 @@
   `FullResetFailureDialog`
 - A Full reset that fails before removing anything shows the generic message
   ("Full reset failed. Your notes and settings may not have been fully
-  removed.").
+  removed."). The exception is a dev build's reset refused by the folder owner
+  check asked before anything changes (desktop and Android): it shows "Full
+  reset didn't run. Nothing was removed." and why. A refusal at the wipe itself
+  (the folder changed hands after the check) comes after sync was stopped and
+  shows the generic message. → fullResetFailureMessage.ts, Android
+  `FullResetFailureDialog`
 - The message is a dialog with a Close button that stays up until closed:
   _(native shells)_ an alert; _(desktop)_ the app's standard dialog over
   Settings. → SettingsFailureDialog.svelte

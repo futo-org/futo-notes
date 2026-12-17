@@ -30,6 +30,7 @@ import com.futo.notes.ui.theme.FutoRadius
 import com.futo.notes.ui.theme.FutoTheme
 import com.futo.notes.ui.theme.FutoType
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -50,6 +51,14 @@ internal suspend fun fullReset(
     appIcons: AppIconController,
     toast: (String) -> Unit,
 ): FullResetFailure? {
+    // Before anything changes: a refused reset leaves auto-push and the sync gate alone.
+    try {
+        store.checkReset()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        return FullResetFailure.from(e)
+    }
     store.suppressAutoPush = true
     return try {
         withContext(NonCancellable) {

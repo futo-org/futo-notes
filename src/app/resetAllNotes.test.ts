@@ -119,6 +119,21 @@ describe('a Full reset this build may not run', () => {
   });
 });
 
+// A folder can become a production install's after the check passed: the wipe
+// still refuses it, but sync was already stopped and its password dropped, so
+// the "nothing was removed" refusal message would be false. It is a failure.
+describe('a refusal at the wipe, after the check passed', () => {
+  it('rejects as a plain failure, not a refusal', async () => {
+    resetVault.mockRejectedValueOnce({ kind: 'refused', reason: 'production install' });
+
+    await expect(deleteAllNotes()).rejects.toEqual({
+      kind: 'failed',
+      reason: 'production install',
+    });
+    expect(disconnectE2ee).toHaveBeenCalledTimes(1);
+  });
+});
+
 // A reset reloaded with the open note still in the URL (`#/note/<id>`), and the
 // reloaded shell opened that id and wrote it back as an empty note: after a
 // finished reset beside the reseeded Welcome, after a failed one in place of
