@@ -12,25 +12,44 @@ use super::{
 fn no_progress(_progress: SyncProgress) {}
 fn no_pre_write(_filename: &str) {}
 
+/// The owner rule on a folder, read as far as `reach` says: the one answer
+/// behind the sync client's guard and the note store's (`NoteStore::
+/// set_folder_owner`).
+pub(crate) fn folder_owner_check(
+    identifier: &str,
+    own_default_folder: Option<&std::path::Path>,
+    root: &std::path::Path,
+    reach: futo_notes_core::files::folder_owner::Reach,
+) -> Result<(), String> {
+    let resolve = |path: &std::path::Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let folder = resolve(root);
+    let is_own_default = own_default_folder.is_some_and(|default| resolve(default) == folder);
+    futo_notes_core::files::folder_owner::check_folder_reaching(
+        identifier,
+        &folder,
+        is_own_default,
+        reach,
+    )
+    .map_err(|refusal| {
+        format!(
+            "FUTO Notes won't open the folder {}: {}.",
+            root.display(),
+            refusal.reason()
+        )
+    })
+}
+
 fn folder_owner_guard(
     identifier: String,
     own_default_folder: Option<PathBuf>,
 ) -> Arc<futo_notes_sync::RootGuard> {
     Arc::new(move |root: &std::path::Path| {
-        let resolve =
-            |path: &std::path::Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-        let folder = resolve(root);
-        let is_own_default = own_default_folder
-            .as_deref()
-            .is_some_and(|default| resolve(default) == folder);
-        futo_notes_core::files::folder_owner::check_folder(&identifier, &folder, is_own_default)
-            .map_err(|refusal| {
-                format!(
-                    "FUTO Notes won't open the folder {}: {}.",
-                    root.display(),
-                    refusal.reason()
-                )
-            })
+        folder_owner_check(
+            &identifier,
+            own_default_folder.as_deref(),
+            root,
+            futo_notes_core::files::folder_owner::Reach::Visible,
+        )
     })
 }
 

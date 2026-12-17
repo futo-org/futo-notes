@@ -14,21 +14,8 @@ use crate::application_state::AppState;
 use crate::background_tasks::blocking;
 use crate::filesystem_watcher::WatcherSuppression;
 
-struct DesktopBeforeWrite(WatcherSuppression);
-
-impl BeforeWrite for DesktopBeforeWrite {
-    fn before_write(&self, changes: &[FileChange]) {
-        for change in changes {
-            match change {
-                FileChange::Changed(path) | FileChange::Removed(path) => self.0.register(path),
-                FileChange::Renamed { from, to } => {
-                    self.0.register(from);
-                    self.0.register(to);
-                }
-            }
-        }
-    }
-}
+mod before_write;
+use before_write::DesktopBeforeWrite;
 
 struct ActiveStore {
     root: PathBuf,
@@ -61,6 +48,7 @@ impl NoteStoreState {
             root.clone(),
             Arc::new(DesktopBeforeWrite(suppression)),
         ));
+        store.set_owner_guard(crate::vault_location::folder_owner::store_owner_guard(app));
         *active = Some(ActiveStore {
             root,
             store: store.clone(),

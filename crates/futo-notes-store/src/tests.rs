@@ -91,6 +91,7 @@ mod flush_draft_parking;
 mod folder_aliases;
 mod guarded;
 mod modified_times;
+mod owner_guard;
 mod rename_and_folders;
 mod rename_journal;
 mod reset_and_migration;

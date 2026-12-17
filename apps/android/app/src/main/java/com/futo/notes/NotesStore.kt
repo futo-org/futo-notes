@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.StorageMigrationGate
 import uniffi.futo_notes_ffi.FlushDisposition
 import uniffi.futo_notes_ffi.NoteException
@@ -45,6 +46,9 @@ class NotesStore(
     initialSortOrder: NoteSortOrder = NoteSortPreference.DEFAULT,
     /** A folder the user chose, opened in place (`NoteStore.adopted`). */
     private val adopted: Boolean = false,
+    /** A Device folder: the one place another app can swap a production install's folder in,
+     *  so a dev build's reset and editor saves ask the owner rule first (`NoteStore.setFolderOwner`). */
+    private val guardsFolderOwner: Boolean = false,
 ) {
     var notes by mutableStateOf<List<NoteItem>>(emptyList())
         private set
@@ -115,7 +119,15 @@ class NotesStore(
      *  Rust panic hook goes in first, on the same off-main touch. */
     internal val core: NoteStore by lazy {
         CrashReporter.installRustPanicHook()
-        if (adopted) NoteStore.adopted(rootPath) else NoteStore(rootPath)
+        (if (adopted) NoteStore.adopted(rootPath) else NoteStore(rootPath)).also { store ->
+            // A production build is never refused, so it installs none (like the sync client's guard).
+            if (guardsFolderOwner && NotesStorage.isDevBuild) {
+                store.setFolderOwner(
+                    BuildConfig.APPLICATION_ID,
+                    NotesStorage.defaultDeviceRoot(NotesStorage.isDevBuild).absolutePath,
+                )
+            }
+        }
     }
 
     /** Serializes every vault-root access, including image writes, with migration. */

@@ -57,6 +57,21 @@ impl NoteStore {
         })
     }
 
+    /// Has this store refuse a Full reset and every editor save while its folder
+    /// belongs to the other kind of build (`futo_notes_core::files::folder_owner`):
+    /// the shell checked at open, but a folder at this path can be swapped for a
+    /// production install's since. A refused save fails as a failed save (the
+    /// draft stays in memory), a refused reset removes nothing. Call it for Device
+    /// storage only (the shell marks no other folder), with the build's
+    /// applicationId and its own default device folder; a production applicationId
+    /// is never refused.
+    pub fn set_folder_owner(&self, identifier: String, own_default_folder: Option<String>) {
+        let own_default_folder = own_default_folder.map(PathBuf::from);
+        self.inner.set_owner_guard(Arc::new(move |root, reach| {
+            crate::sync::folder_owner_check(&identifier, own_default_folder.as_deref(), root, reach)
+        }));
+    }
+
     pub fn open_editor(
         &self,
         id: String,

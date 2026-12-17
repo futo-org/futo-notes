@@ -11,6 +11,7 @@ mod folders;
 mod guarded;
 mod list_cache;
 mod notes;
+mod owner_guard;
 mod paths;
 mod relink;
 pub mod rename_journal;
@@ -43,6 +44,7 @@ pub use futo_notes_search::{SearchHit, SearchStatus};
 pub use guarded::{
     ConsistentRead, GuardedBatch, GuardedChange, GuardedResult, OnRefusal, RelinkedNote,
 };
+pub use owner_guard::{OwnerGuard, Reach};
 pub use reset::ResetError;
 pub use vault_migration::{
     VaultDestinationInspection, VaultDestinationState, VaultMigrationFinalization,
@@ -251,6 +253,8 @@ pub struct LocalNoteStore {
     /// A folder the user already had, opened in place ([`Self::adopted`]).
     adopted: bool,
     before_write: Arc<dyn BeforeWrite>,
+    /// See [`OwnerGuard`]; `None` unless the shell installed one.
+    owner_guard: Mutex<Option<Arc<OwnerGuard>>>,
     gate: Mutex<()>,
     sort_order: Mutex<NoteSortOrder>,
     search: StoreSearch,
@@ -299,6 +303,7 @@ impl LocalNoteStore {
             root,
             adopted: false,
             before_write,
+            owner_guard: Mutex::new(None),
             gate: Mutex::new(()),
             sort_order: Mutex::new(NoteSortOrder::default()),
             list_cache: list_cache::ListCache::new(),

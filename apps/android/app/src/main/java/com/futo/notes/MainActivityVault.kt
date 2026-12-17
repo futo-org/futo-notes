@@ -145,6 +145,7 @@ internal fun MainActivity.initVault(choice: StorageFolderChoice, manager: SyncMa
         File(filesDir, "search"),
         NoteSortPreference.read(prefs),
         adopted = adopted,
+        guardsFolderOwner = choice.mode == StorageMode.DEVICE,
     )
     if (isSyncInitialized() && sync !== manager) sync.detachActivity(this)
     sync = manager

@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use futo_notes_core::files::folder_owner::ClaimError;
+use futo_notes_core::files::folder_owner::{ClaimError, Reach};
 use tauri::AppHandle;
 
 /// The opening of the error a folder another kind of build owns gets, at pick
@@ -48,6 +48,14 @@ fn refusal_for(
     build: &Build,
     folder: &Path,
 ) -> Option<futo_notes_core::files::folder_owner::OwnerRefusal> {
+    refusal_reaching(build, folder, Reach::Visible)
+}
+
+fn refusal_reaching(
+    build: &Build,
+    folder: &Path,
+    reach: Reach,
+) -> Option<futo_notes_core::files::folder_owner::OwnerRefusal> {
     let resolve = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let folder_now = resolve(folder);
     let is_own_default = build
@@ -58,10 +66,11 @@ fn refusal_for(
             .data_dir
             .as_deref()
             .is_some_and(|data_dir| folder_now.starts_with(resolve(data_dir)));
-    futo_notes_core::files::folder_owner::check_folder(
+    futo_notes_core::files::folder_owner::check_folder_reaching(
         &build.identifier,
         &folder_now,
         is_own_default,
+        reach,
     )
     .err()
 }
@@ -128,6 +137,27 @@ fn guard_with(
         Some(refusal) => Err(owner_refusal_message(refusal, root)),
         None => Ok(()),
     })
+}
+
+/// The note store's veto over its root (`LocalNoteStore::set_owner_guard`): the
+/// same rule, asked before a Full reset (which clears dot-folders too, so it
+/// reads them) and before every editor save (which reads the root and its
+/// ancestors only). Installed on every store this app builds: a production build
+/// is never refused, so for it the guard always answers yes.
+pub(crate) fn store_owner_guard(app: &AppHandle) -> Arc<futo_notes_store::OwnerGuard> {
+    let app = app.clone();
+    store_guard_with(move || Build::of(&app))
+}
+
+fn store_guard_with(
+    build: impl Fn() -> Build + Send + Sync + 'static,
+) -> Arc<futo_notes_store::OwnerGuard> {
+    Arc::new(
+        move |root: &Path, reach: Reach| match refusal_reaching(&build(), root, reach) {
+            Some(refusal) => Err(owner_refusal_message(refusal, root)),
+            None => Ok(()),
+        },
+    )
 }
 
 pub(super) fn ensure_folder_is_ours(app: &AppHandle, folder: &Path) -> Result<(), String> {
@@ -277,6 +307,37 @@ mod tests {
         let refused = dev(&path).unwrap_err();
         assert!(refused.starts_with(FOLDER_OWNER_REFUSED), "{refused}");
         assert_eq!(prod(&path), Ok(()));
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    /// The store's guard reads as far as it is asked: a production vault under a
+    /// dot-folder is only in the way of a reset that clears dot-folders.
+    #[test]
+    fn the_store_guard_reads_dot_folders_only_when_asked_to() {
+        let path = scratch("store-guard");
+        let hidden = path.join(".private").join("Notes");
+        std::fs::create_dir_all(&hidden).unwrap();
+        futo_notes_core::files::folder_owner::claim_folder(PROD, &hidden).unwrap();
+        let dev = store_guard_with(|| build(DEV));
+        assert_eq!(dev(&path, Reach::Spine), Ok(()));
+        assert_eq!(dev(&path, Reach::Visible), Ok(()));
+        let refused = dev(&path, Reach::Everything).unwrap_err();
+        assert!(refused.starts_with(FOLDER_OWNER_REFUSED), "{refused}");
+        let prod = store_guard_with(|| build(PROD));
+        assert_eq!(prod(&path, Reach::Everything), Ok(()));
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    /// A production build opens a dev-marked folder and takes its mark over, so
+    /// the dev build that marked it first now refuses it.
+    #[test]
+    fn a_production_open_of_a_dev_marked_folder_makes_it_production_owned() {
+        let path = scratch("takeover");
+        std::fs::create_dir_all(&path).unwrap();
+        assert_eq!(open_as(&build(DEV), path.clone()), Ok(path.clone()));
+        assert_eq!(open_as(&build(PROD), path.clone()), Ok(path.clone()));
+        let error = open_as(&build(DEV), path.clone()).unwrap_err();
+        assert!(error.starts_with(FOLDER_OWNER_REFUSED), "{error}");
         std::fs::remove_dir_all(path).unwrap();
     }
 

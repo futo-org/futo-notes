@@ -12,7 +12,9 @@ use futo_notes_core::files::app_files::{
 use futo_notes_core::files::rename_journal::set_rename_scope_locked;
 use futo_notes_core::files::{vault_fs, vault_mutation_guard};
 
-use crate::{editor_session, note_filename, vault, welcome_seed, FileChange, LocalNoteStore};
+use crate::{
+    editor_session, note_filename, vault, welcome_seed, FileChange, LocalNoteStore, Reach,
+};
 
 /// Why a full reset failed. `Incomplete` is the one a person can act on: the
 /// reset removed what it could and `notes_left` notes are still in the vault,
@@ -51,6 +53,17 @@ impl LocalNoteStore {
     pub fn reset(&self) -> Result<(), ResetError> {
         let _gate = self.lock_gate_any_root().map_err(ResetError::Failed)?;
         let _vault_mutation = vault_mutation_guard().map_err(ResetError::Failed)?;
+        // Before anything is touched, ask whether this build may still wipe
+        // what is at the root: the shell's last check was at open, and a folder
+        // at this path can have been swapped since. An adopted reset removes
+        // only what the note walk reaches; the full-vault one clears every
+        // entry, dot-folders included, so its check reads them too.
+        self.require_owner(if self.adopted {
+            Reach::Visible
+        } else {
+            Reach::Everything
+        })
+        .map_err(ResetError::Failed)?;
         self.ensure_root().map_err(ResetError::Failed)?;
         // A folder rename cut short parks the user's whole folder under
         // `.local-renames`. Finish or undo it first, so what is in it is back
