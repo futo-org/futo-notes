@@ -112,6 +112,10 @@ export interface LocalNoteStore {
   moveFolder(from: string, destinationParent: string): Promise<LocalNoteMutation>;
   deleteFolder(path: string): Promise<LocalNoteMutation>;
   reset(): Promise<void>;
+  /** Rejects as `reset` would for a folder this build must not wipe (a dev
+   *  build and a production install's folder), writing nothing. Asked before
+   *  any reset step that changes state. */
+  checkReset(): Promise<void>;
   search(query: string, limit?: number): Promise<LocalSearchHit[]>;
   /** Bounded, engine-owned keyword readiness wait; shells do not poll. */
   waitUntilSearchReady(timeoutMs: number): Promise<boolean>;

@@ -304,6 +304,10 @@ export async function handleExternalFileChange(filename: string): Promise<NotePr
 }
 
 export async function deleteAllNotes(): Promise<void> {
+  // Before any step that changes state: a dev build refused a production
+  // install's folder must leave sync connected, its password saved and every
+  // file in the folder as it was (vault-location.md, the dev/prod guard).
+  await getLocalNoteStoreSync().checkReset();
   pauseSync();
   try {
     await stopLiveSync();

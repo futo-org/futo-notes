@@ -247,8 +247,12 @@ class NotesStore(
 
     /** Full reset [settings.md:43]: clear the vault's FUTO-owned data. Parity model: desktop `resetAllNotes`
      *  (src/app/resetAllNotes.ts). Callers pause sync + set [suppressAutoPush]
-     *  for the duration and disconnect sync afterwards. */
+     *  for the duration and disconnect sync afterwards. The owner rule is asked
+     *  first ([NoteStore.checkReset]): a dev build refused a production install's
+     *  folder throws `NoteException.ResetRefused` with sync, its password and
+     *  every file as they were. */
     suspend fun deleteAll(disconnectSync: suspend () -> Unit) {
+        withContext(Dispatchers.IO) { core.checkReset() }
         storageMigrationGate.beginMigration()
         editorDraftOwnership.reset()
         resetting = true

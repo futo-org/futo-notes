@@ -55,6 +55,7 @@ export function fakeStore(overrides: Partial<LocalNoteStore> = {}): LocalNoteSto
     renameFolder: vi.fn(),
     deleteFolder: vi.fn(),
     reset: vi.fn(),
+    checkReset: vi.fn(async () => {}),
     search: vi.fn(async () => []),
     waitUntilSearchReady: vi.fn(async () => true),
     refreshExternalChanges: vi.fn(async () => mutation()),

@@ -19,10 +19,15 @@ import uniffi.futo_notes_ffi.NoteException
 sealed interface FullResetFailure {
     data object Failed : FullResetFailure
     data class Incomplete(val notesLeft: Long?) : FullResetFailure
+    /** A dev build may not reset a production install's folder: nothing was removed or disconnected. */
+    data object Refused : FullResetFailure
 
     companion object {
-        fun from(error: Exception): FullResetFailure =
-            if (error is NoteException.ResetIncomplete) Incomplete(error.notesLeft?.toLong()) else Failed
+        fun from(error: Exception): FullResetFailure = when (error) {
+            is NoteException.ResetIncomplete -> Incomplete(error.notesLeft?.toLong())
+            is NoteException.ResetRefused -> Refused
+            else -> Failed
+        }
     }
 }
 
@@ -38,6 +43,7 @@ internal fun FullResetFailureDialog(failure: FullResetFailure, onDismiss: () -> 
     val title = when (failure) {
         FullResetFailure.Failed -> localization.localizedText("settings.danger.failed")
         is FullResetFailure.Incomplete -> localization.localizedText("settings.danger.incomplete.title")
+        FullResetFailure.Refused -> localization.localizedText("settings.danger.refused.title")
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -55,6 +61,14 @@ internal fun FullResetFailureDialog(failure: FullResetFailure, onDismiss: () -> 
                         localization.localizedText("settings.danger.incomplete.android.cause"),
                         localization.localizedText("settings.danger.incomplete.android.steps"),
                     ).joinToString("\n\n"),
+                    style = FutoType.body,
+                    color = c.textSecondary,
+                )
+            }
+        } else if (failure == FullResetFailure.Refused) {
+            {
+                Text(
+                    localization.localizedText("settings.danger.refused.cause"),
                     style = FutoType.body,
                     color = c.textSecondary,
                 )

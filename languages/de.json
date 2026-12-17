@@ -127,6 +127,10 @@
         "deleteEverything": "Alles löschen",
         "deleting": "Alle Notizen werden gelöscht…",
         "failed": "Zurücksetzen fehlgeschlagen. Deine Notizen und Einstellungen wurden möglicherweise nicht vollständig entfernt.",
+        "refused": {
+          "title": "Vollständiges Zurücksetzen nicht ausgeführt. Es wurde nichts entfernt.",
+          "cause": "Dein Notizordner oder ein Ordner darüber oder darin wird möglicherweise von einem anderen Build von FUTO Notes verwendet: Produktions- und Entwicklungs-Builds halten ihre Notizen getrennt."
+        },
         "incomplete": {
           "title": "Vollständiges Zurücksetzen nicht abgeschlossen",
           "notesLeft": {

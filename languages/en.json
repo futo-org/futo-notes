@@ -127,6 +127,10 @@
         "deleteEverything": "Delete everything",
         "deleting": "Deleting all notes…",
         "failed": "Full reset failed. Your notes and settings may not have been fully removed.",
+        "refused": {
+          "title": "Full reset didn't run. Nothing was removed.",
+          "cause": "Your notes folder, or a folder around or inside it, may belong to another build of FUTO Notes: production and development builds keep their notes apart."
+        },
         "incomplete": {
           "title": "Full reset didn't finish",
           "notesLeft": {

@@ -23,6 +23,9 @@ use crate::{
 pub enum ResetError {
     /// The reset could not begin, so nothing was removed.
     Failed(String),
+    /// The shell's owner guard refused the folder ([`crate::OwnerGuard`]): this
+    /// build must not wipe it. Nothing was removed; the sentence says why.
+    Refused(String),
     Incomplete {
         notes_left: Option<usize>,
         reason: String,
@@ -33,12 +36,28 @@ impl fmt::Display for ResetError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Failed(reason) => write!(formatter, "full reset failed: {reason}"),
+            Self::Refused(reason) => write!(formatter, "full reset refused: {reason}"),
             Self::Incomplete { reason, .. } => write!(formatter, "full reset incomplete: {reason}"),
         }
     }
 }
 
 impl LocalNoteStore {
+    /// Whether this build may reset the folder at the root, asked the way
+    /// [`Self::reset`] asks it, writing nothing. The shell asks it before any
+    /// reset step that changes state (pausing and disconnecting sync, dropping
+    /// its password): a refused reset must leave all of that as it was. An
+    /// adopted reset removes only what the note walk reaches; the full-vault one
+    /// clears every entry, dot-folders included, so its check reads them too.
+    pub fn check_reset(&self) -> Result<(), ResetError> {
+        self.require_owner(if self.adopted {
+            Reach::Visible
+        } else {
+            Reach::Everything
+        })
+        .map_err(ResetError::Refused)
+    }
+
     /// Destructive local reset. Session/sync shutdown ordering remains a shell
     /// responsibility; once called, this removes every vault entry, including
     /// images and hidden app-data, and reconciles search from the empty tree.
@@ -54,16 +73,9 @@ impl LocalNoteStore {
         let _gate = self.lock_gate_any_root().map_err(ResetError::Failed)?;
         let _vault_mutation = vault_mutation_guard().map_err(ResetError::Failed)?;
         // Before anything is touched, ask whether this build may still wipe
-        // what is at the root: the shell's last check was at open, and a folder
-        // at this path can have been swapped since. An adopted reset removes
-        // only what the note walk reaches; the full-vault one clears every
-        // entry, dot-folders included, so its check reads them too.
-        self.require_owner(if self.adopted {
-            Reach::Visible
-        } else {
-            Reach::Everything
-        })
-        .map_err(ResetError::Failed)?;
+        // what is at the root: the shell asked `check_reset` before it stopped
+        // sync, and a folder at this path can have been swapped since.
+        self.check_reset()?;
         self.ensure_root().map_err(ResetError::Failed)?;
         // A folder rename cut short parks the user's whole folder under
         // `.local-renames`. Finish or undo it first, so what is in it is back

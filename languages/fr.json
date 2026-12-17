@@ -127,6 +127,10 @@
         "deleteEverything": "Tout supprimer",
         "deleting": "Suppression de toutes les notes…",
         "failed": "La réinitialisation complète a échoué. Vos notes et paramètres n’ont peut-être pas été entièrement supprimés.",
+        "refused": {
+          "title": "La réinitialisation complète n’a pas été exécutée. Rien n’a été supprimé.",
+          "cause": "Votre dossier de notes, ou un dossier qui le contient ou qui s’y trouve, est peut-être utilisé par une autre version de FUTO Notes : les versions de production et de développement gardent leurs notes séparées."
+        },
         "incomplete": {
           "title": "La réinitialisation complète n’est pas terminée",
           "notesLeft": {

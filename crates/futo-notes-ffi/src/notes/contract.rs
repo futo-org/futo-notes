@@ -166,6 +166,11 @@ pub enum NoteError {
         notes_left: Option<u32>,
         reason: String,
     },
+    /// A dev build may not reset this folder: a production install owns it, or
+    /// one around or inside it (`futo_notes_core::files::folder_owner`).
+    /// Nothing was removed; `reason` says why, for the log.
+    #[error("full reset refused: {reason}")]
+    ResetRefused { reason: String },
     /// The notes folder is gone (deleted, its SD card out): the shell shows
     /// its missing-folder screen.
     #[error("{}", store::VAULT_ROOT_MISSING)]
@@ -186,6 +191,7 @@ impl From<store::ResetError> for NoteError {
     fn from(error: store::ResetError) -> Self {
         match error {
             store::ResetError::Failed(reason) => Self::from(reason),
+            store::ResetError::Refused(reason) => Self::ResetRefused { reason },
             store::ResetError::Incomplete { notes_left, reason } => Self::ResetIncomplete {
                 notes_left: notes_left.map(|count| u32::try_from(count).unwrap_or(u32::MAX)),
                 reason,

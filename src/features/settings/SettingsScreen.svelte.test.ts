@@ -173,6 +173,25 @@ describe('SettingsScreen after a full reset failed', () => {
     );
   });
 
+  // 2.0.8 QA (ledger D7): a dev build refused a production install's folder
+  // said only that the reset failed and settings "may not have been fully
+  // removed", though the refusal removes nothing.
+  it('says a refused reset removed nothing, and why', async () => {
+    await failFullReset({
+      onreset: vi.fn().mockRejectedValue({ kind: 'refused', reason: 'production install' }),
+    });
+
+    expect(failureDialog()!.querySelector('.modal-title')!.textContent).toBe(
+      "Full reset didn't run. Nothing was removed.",
+    );
+    const details = [...failureDialog()!.querySelectorAll('.settings-failure-detail')].map(
+      (paragraph) => paragraph.textContent,
+    );
+    expect(details).toEqual([
+      'Your notes folder, or a folder around or inside it, may belong to another build of FUTO Notes: production and development builds keep their notes apart.',
+    ]);
+  });
+
   it('reloads instead of closing, whichever way the user leaves', async () => {
     const onclose = vi.fn();
     const onfailedresetdismiss = vi.fn();

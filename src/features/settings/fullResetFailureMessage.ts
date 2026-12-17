@@ -20,8 +20,22 @@ function isIncompleteResetFailure(cause: unknown): cause is IncompleteResetFailu
   return kind === 'incomplete' && (notesLeft === null || typeof notesLeft === 'number');
 }
 
+/** A dev build's reset of a folder a production install owns: it removed nothing.
+ *  Asked before sync was touched, so sync and its password are as they were too. */
+function isRefusedResetFailure(cause: unknown): boolean {
+  return (
+    typeof cause === 'object' && cause !== null && (cause as { kind?: unknown }).kind === 'refused'
+  );
+}
+
 /** What a failed Full reset tells the person: how many notes are left, and what to do. */
 export function fullResetFailureMessage(cause: unknown): FullResetFailureMessage {
+  if (isRefusedResetFailure(cause)) {
+    return {
+      title: localizedText('settings.danger.refused.title'),
+      details: [localizedText('settings.danger.refused.cause')],
+    };
+  }
   if (!isIncompleteResetFailure(cause)) {
     return { title: localizedText('settings.danger.failed'), details: [] };
   }

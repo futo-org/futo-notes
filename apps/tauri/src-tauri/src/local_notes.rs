@@ -15,6 +15,7 @@ use crate::background_tasks::blocking;
 use crate::filesystem_watcher::WatcherSuppression;
 
 mod before_write;
+pub(crate) mod reset_check;
 use before_write::DesktopBeforeWrite;
 
 struct ActiveStore {
@@ -369,6 +370,10 @@ pub enum ResetFailure {
     Failed {
         reason: String,
     },
+    /// A dev build and a production install's folder: nothing was removed.
+    Refused {
+        reason: String,
+    },
     #[serde(rename_all = "camelCase")]
     Incomplete {
         notes_left: Option<usize>,
@@ -407,6 +412,7 @@ pub async fn local_notes_reset(
             ResetFailure::Incomplete { notes_left, reason }
         }
         ResetError::Failed(reason) => ResetFailure::Failed { reason },
+        ResetError::Refused(reason) => ResetFailure::Refused { reason },
     })
 }
 

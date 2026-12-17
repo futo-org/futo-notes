@@ -127,6 +127,10 @@
         "deleteEverything": "Eliminar todo",
         "deleting": "Eliminando todas las notas…",
         "failed": "El restablecimiento completo falló. Es posible que tus notas y tu configuración no se hayan eliminado por completo.",
+        "refused": {
+          "title": "El restablecimiento completo no se ejecutó. No se eliminó nada.",
+          "cause": "Tu carpeta de notas, o una carpeta que la contiene o que está dentro de ella, puede que la use otra versión de FUTO Notas: las versiones de producción y de desarrollo guardan sus notas por separado."
+        },
         "incomplete": {
           "title": "El restablecimiento completo no terminó",
           "notesLeft": {

@@ -92,6 +92,10 @@ class TauriLocalNoteStore implements LocalNoteStore {
     return invoke<void>('local_notes_reset');
   }
 
+  checkReset() {
+    return invoke<void>('local_notes_reset_check');
+  }
+
   search(query: string, limit?: number) {
     return invoke<LocalSearchHit[]>('local_notes_search', { query, limit });
   }

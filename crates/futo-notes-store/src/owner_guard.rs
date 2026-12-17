@@ -28,7 +28,8 @@ impl LocalNoteStore {
     }
 
     /// The installed guard's answer for the root, read as far as `reach`;
-    /// `Ok` when there is none. Asked with the gate held, before a destructive write.
+    /// `Ok` when there is none. Asked with the gate held before a destructive
+    /// write, and by `check_reset` before the shell starts a reset.
     pub(crate) fn require_owner(&self, reach: Reach) -> Result<(), String> {
         let guard = self
             .owner_guard

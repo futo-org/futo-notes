@@ -51,7 +51,7 @@ The current frontend contract is:
 - `local_notes_delete`, `local_notes_move`
 - `local_notes_create_folder`, `local_notes_rename_folder`,
   `local_notes_move_folder`, `local_notes_delete_folder`
-- `local_notes_reset`
+- `local_notes_reset`, `local_notes_reset_check`
 - `local_notes_scrub_crash_report`
 - `local_notes_search`, `local_notes_wait_until_search_ready`,
   `local_notes_rescan`, `local_notes_refresh_external_changes`
@@ -108,8 +108,11 @@ compatibility requirements and must not be reintroduced.
   remove. → `local_notes_reset`, `WatcherSuppression::forget_paths_still_on_disk`
 - A failed `local_notes_reset` rejects with a variant, not a sentence:
   `{ kind: "incomplete", notesLeft }` when it removed what it could (`notesLeft`
-  null when a folder left cannot be read), otherwise
-  `{ kind: "failed" }`; each carries a `reason` for the log only. →
+  null when a folder left cannot be read), `{ kind: "refused" }` when the folder
+  owner rule refuses this build the folder (nothing removed), otherwise
+  `{ kind: "failed" }`; each carries a `reason` for the log only. The frontend
+  asks `local_notes_reset_check` (the same owner check, writing nothing) before
+  it pauses or disconnects sync, so a refused reset changes nothing. →
   `ResetFailure`
 - External changes are projected back into the store and trigger one index
   reconcile plus one frontend snapshot refresh.

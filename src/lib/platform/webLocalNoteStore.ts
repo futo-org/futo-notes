@@ -210,6 +210,9 @@ class WebLocalNoteStore implements LocalNoteStore {
     this.folders.clear();
   }
 
+  // The browser harness has no folder another build can own.
+  async checkReset(): Promise<void> {}
+
   async search(query: string, limit = 50): Promise<LocalSearchHit[]> {
     const needle = query.trim().toLocaleLowerCase();
     if (!needle) return [];

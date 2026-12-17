@@ -355,6 +355,14 @@ impl NoteStore {
         self.inner.reset().map_err(NoteError::from)
     }
 
+    /// Whether `reset` would be refused by the folder owner rule
+    /// (`set_folder_owner`), writing nothing. Ask it before any reset step that
+    /// changes state (stopping sync, dropping its password): a refused reset
+    /// must leave those as they were. Blocking file I/O.
+    pub fn check_reset(&self) -> Result<(), NoteError> {
+        self.inner.check_reset().map_err(NoteError::from)
+    }
+
     pub fn inspect_vault_destination(&self, destination: String) -> VaultDestinationInspection {
         self.inner
             .inspect_vault_destination(&PathBuf::from(destination))

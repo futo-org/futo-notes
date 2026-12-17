@@ -14,8 +14,9 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 
 vi.mock('$lib/platform');
 const resetVault = vi.hoisted(() => vi.fn());
+const checkReset = vi.hoisted(() => vi.fn());
 vi.mock('$lib/localNoteStore', () => ({
-  getLocalNoteStoreSync: vi.fn(() => ({ reset: resetVault })),
+  getLocalNoteStoreSync: vi.fn(() => ({ reset: resetVault, checkReset })),
   DEFAULT_NOTE_SORT_ORDER: { key: 'lastModified', direction: 'descending' },
 }));
 vi.mock('$features/sync/autoSync', () => ({
@@ -27,11 +28,13 @@ vi.mock('$features/sync/syncServiceE2ee', () => ({
   stopLiveSync: vi.fn(),
   disconnectE2ee: vi.fn(),
 }));
+vi.mock('$lib/platform/license', () => ({ clearLicense: vi.fn() }));
 
 import { deleteAllNotes } from '$features/notes/notes.svelte';
 import { resetAllNotes } from './resetAllNotes';
 import { pauseSync, resumeSync, waitForSyncIdle } from '$features/sync/autoSync';
-import { disconnectE2ee } from '$features/sync/syncServiceE2ee';
+import { disconnectE2ee, stopLiveSync } from '$features/sync/syncServiceE2ee';
+import { clearLicense } from '$lib/platform/license';
 
 /** First invocation order of a mock, for cross-mock sequencing assertions. */
 function callOrder(fn: unknown): number {
@@ -86,6 +89,33 @@ describe('deleteAllNotes (Full reset) durably kills the sync session', () => {
     // still-connected session keeps working normally.
     expect(resetVault).not.toHaveBeenCalled();
     expect(resumeSync).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A dev build's reset of a folder a production install owns was refused only
+// inside the wipe, last: sync had already been paused, disconnected and its
+// password dropped, and the disconnect had deleted sync state from the refused
+// folder (2.0.8 QA, ledger D7). The owner rule is asked before any of that.
+describe('a Full reset this build may not run', () => {
+  const refusal = { kind: 'refused', reason: "FUTO Notes won't open that folder" };
+
+  it('asks the owner rule before it pauses sync', async () => {
+    await deleteAllNotes();
+
+    expect(callOrder(checkReset)).toBeLessThan(callOrder(pauseSync));
+  });
+
+  it('changes nothing when refused: sync stays connected, credentials and license stay', async () => {
+    checkReset.mockRejectedValueOnce(refusal);
+
+    await expect(deleteAllNotes()).rejects.toBe(refusal);
+    expect(pauseSync).not.toHaveBeenCalled();
+    expect(stopLiveSync).not.toHaveBeenCalled();
+    expect(waitForSyncIdle).not.toHaveBeenCalled();
+    expect(disconnectE2ee).not.toHaveBeenCalled();
+    expect(clearLicense).not.toHaveBeenCalled();
+    expect(resetVault).not.toHaveBeenCalled();
+    expect(resumeSync).not.toHaveBeenCalled();
   });
 });
 
