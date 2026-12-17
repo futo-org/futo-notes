@@ -379,6 +379,20 @@ mod tests {
         std::fs::remove_dir_all(clean).unwrap();
     }
 
+    /// The reset check is the whole desktop preflight, so it must write nothing:
+    /// no mark in an unmarked folder, no folder made where there is none.
+    #[test]
+    fn a_reset_check_writes_nothing() {
+        let unmarked = scratch("reset-check-unmarked");
+        std::fs::create_dir_all(&unmarked).unwrap();
+        assert_eq!(reset_refusal_as(&build(DEV), &unmarked), None);
+        assert_eq!(std::fs::read_dir(&unmarked).unwrap().count(), 0);
+        let absent = scratch("reset-check-absent");
+        assert_eq!(reset_refusal_as(&build(DEV), &absent), None);
+        assert!(!absent.exists());
+        std::fs::remove_dir_all(unmarked).unwrap();
+    }
+
     /// A production build opens a dev-marked folder and takes its mark over, so
     /// the dev build that marked it first now refuses it.
     #[test]

@@ -63,8 +63,9 @@
   _(native shells)_ an alert; _(desktop)_ the app's standard dialog over
   Settings. → SettingsFailureDialog.svelte
 - _(native shells)_ Before that message, the note list and folders show the
-  notes that survived. → iOS `NotesStore.fullReset`, Android
-  `NotesStore.deleteAll`
+  notes that survived, except after a wipe refused by the folder owner rule:
+  that folder is another build's, so it is not scanned or rescanned. → iOS
+  `NotesStore.fullReset`, Android `NotesStore.deleteAll`
 - _(desktop)_ Leaving that message, whichever way (its Close,
   Escape or the backdrop), reloads the app, as a finished reset does, so tabs,
   the open editor and the note list restart on what survived. →

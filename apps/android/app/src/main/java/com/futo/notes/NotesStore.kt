@@ -265,6 +265,7 @@ class NotesStore(
         resetting = true
         vaultEpoch++
         var completed = false
+        var refused = false
         try {
             disconnectSync()
             localTreeChangeTail?.join()
@@ -273,6 +274,7 @@ class NotesStore(
                     withContext(Dispatchers.IO) { storageMigrationGate.runMigration { core.reset() } }
                 } catch (e: NoteException.ResetRefused) {
                     // The folder is another build's now: read nothing of it into this list.
+                    refused = true
                     throw e
                 } catch (e: Exception) {
                     // An incomplete reset removed what it could: list what survived.
@@ -290,7 +292,7 @@ class NotesStore(
         } finally {
             resetting = false
             storageMigrationGate.resume()
-            if (!completed) rescanForeground()
+            if (!completed && !refused) rescanForeground()
         }
     }
 
