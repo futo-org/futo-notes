@@ -271,6 +271,9 @@ class NotesStore(
             mutationGate.withLock {
                 try {
                     withContext(Dispatchers.IO) { storageMigrationGate.runMigration { core.reset() } }
+                } catch (e: NoteException.ResetRefused) {
+                    // The folder is another build's now: read nothing of it into this list.
+                    throw e
                 } catch (e: Exception) {
                     // An incomplete reset removed what it could: list what survived.
                     // Not applySnapshot, which ignores a projection while resetting.
