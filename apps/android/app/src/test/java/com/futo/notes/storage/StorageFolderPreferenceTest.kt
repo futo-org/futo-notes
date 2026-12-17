@@ -82,4 +82,95 @@ class StorageFolderPreferenceTest {
         assertEquals(file.original, file.writes.last())
         assertEquals(file.original, file.cached)
     }
+
+    // The saved Device folder a launch falls back from: the fallback is permanent, so neither
+    // old credentials reconnect on the default folder nor new ones attach to the old folder.
+
+    @Test
+    fun aMarkerRefusedSavedFolderIsForgottenWithThePassword() {
+        val file = PreferenceFile(writeSucceeds = true)
+        var forgotten = 0
+
+        val launch = NotesStorage.resolveSavedDeviceFolder(
+            file.prefs,
+            forgetPassword = { forgotten++ },
+            savedFolder = { File("/old") },
+            refusalOf = { FolderOwnerRefusal.PRODUCTION_FOLDER },
+        )
+
+        assertTrue(launch.fellBack)
+        assertEquals(null, launch.chosen)
+        assertEquals(1, forgotten)
+        assertFalse(file.cached.containsKey(Prefs.DEVICE_FOLDER))
+    }
+
+    @Test
+    fun aSavedFolderTheStorageRulesRejectIsForgottenToo() {
+        // chosenDeviceFolder turns the production default (or a path around it) into null before any
+        // marker is read; the saved path must still go, and the password with it.
+        val file = PreferenceFile(writeSucceeds = true)
+        var forgotten = 0
+
+        val launch = NotesStorage.resolveSavedDeviceFolder(
+            file.prefs,
+            forgetPassword = { forgotten++ },
+            savedFolder = { null },
+            refusalOf = { error("never asked: there is no folder to read") },
+        )
+
+        assertTrue(launch.fellBack)
+        assertEquals(1, forgotten)
+        assertFalse(file.cached.containsKey(Prefs.DEVICE_FOLDER))
+        assertEquals("DEVICE", file.cached[Prefs.STORAGE_MODE])
+    }
+
+    @Test
+    fun anAcceptedSavedFolderIsOpenedAndKeepsItsPassword() {
+        val file = PreferenceFile(writeSucceeds = true)
+        var forgotten = 0
+
+        val launch = NotesStorage.resolveSavedDeviceFolder(
+            file.prefs,
+            forgetPassword = { forgotten++ },
+            savedFolder = { File("/old") },
+            refusalOf = { null },
+        )
+
+        assertFalse(launch.fellBack)
+        assertEquals(File("/old"), launch.chosen)
+        assertEquals(0, forgotten)
+        assertEquals("/old", file.cached[Prefs.DEVICE_FOLDER])
+    }
+
+    @Test
+    fun noSavedFolderMeansNothingToFallBackFrom() {
+        val file = PreferenceFile(writeSucceeds = true)
+        file.cached.remove(Prefs.DEVICE_FOLDER)
+        var forgotten = 0
+
+        val launch = NotesStorage.resolveSavedDeviceFolder(
+            file.prefs,
+            forgetPassword = { forgotten++ },
+            savedFolder = { null },
+            refusalOf = { FolderOwnerRefusal.PRODUCTION_FOLDER },
+        )
+
+        assertFalse(launch.fellBack)
+        assertEquals(0, forgotten)
+    }
+
+    @Test
+    fun aPasswordThatCannotBeClearedDoesNotStopTheFallback() {
+        val file = PreferenceFile(writeSucceeds = true)
+
+        val launch = NotesStorage.resolveSavedDeviceFolder(
+            file.prefs,
+            forgetPassword = { error("keystore unavailable") },
+            savedFolder = { File("/old") },
+            refusalOf = { FolderOwnerRefusal.UNMARKED_SYNCED_FOLDER },
+        )
+
+        assertTrue(launch.fellBack)
+        assertFalse(file.cached.containsKey(Prefs.DEVICE_FOLDER))
+    }
 }

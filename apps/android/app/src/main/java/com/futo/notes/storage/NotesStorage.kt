@@ -161,6 +161,51 @@ object NotesStorage {
      */
     fun claimFolder(folder: File): FolderOwnerRefusal? = FolderOwner.claim(BuildConfig.APPLICATION_ID, folder)
 
+    /**
+     * For a Device folder a copy just filled, before the source is removed: claims its mark
+     * (a failed write fails it) and runs the exact ownership check every launch runs on the
+     * populated folder. Null when this build can reopen it. Disk reads and writes: never on
+     * the main thread.
+     */
+    fun claimAndVerifyMigratedFolder(folder: File): FolderOwner.Unverified? =
+        FolderOwner.claimAndVerify(
+            BuildConfig.APPLICATION_ID,
+            folder,
+            isOwnDefault = canonicalSpelling(folder) == canonicalSpelling(defaultDeviceRoot(isDevBuild)),
+        )
+
+    /** What a launch does about the Device folder saved in preferences. */
+    data class SavedDeviceFolder(
+        /** The folder to open, null for the default. */
+        val chosen: File?,
+        /** A saved folder was not opened: the launch fell back to the default. */
+        val fellBack: Boolean,
+    )
+
+    /**
+     * The saved Device folder a launch may open. A saved folder this build must not open
+     * (a production or unverifiable mark, or [chosenDeviceFolder] rejecting it: the production
+     * default, or a path around or inside it) is not opened: the launch falls back to the
+     * default folder, and the fallback is made permanent here. The app-wide self-hosted
+     * password belongs to the refused folder's server, so [forgetPassword] runs (the default
+     * folder must not reconnect old credentials), and the saved folder is cleared from
+     * preferences (new credentials entered for the default folder must not attach to the old
+     * folder if it becomes acceptable again). Disk reads: never on the main thread.
+     */
+    fun resolveSavedDeviceFolder(
+        prefs: SharedPreferences,
+        forgetPassword: () -> Unit,
+        savedFolder: (SharedPreferences) -> File? = ::chosenDeviceFolder,
+        refusalOf: (File) -> FolderOwnerRefusal? = ::folderOwnerRefusal,
+    ): SavedDeviceFolder {
+        if (prefs.getString(Prefs.DEVICE_FOLDER, null) == null) return SavedDeviceFolder(null, false)
+        val chosen = savedFolder(prefs)
+        if (chosen != null && refusalOf(chosen) == null) return SavedDeviceFolder(chosen, false)
+        runCatching { forgetPassword() }
+        prefs.edit().remove(Prefs.DEVICE_FOLDER).commit()
+        return SavedDeviceFolder(null, true)
+    }
+
     /** Device storage's folder: the chosen one, else the default. */
     fun deviceRoot(prefs: SharedPreferences, isDevBuild: Boolean): File =
         chosenDeviceFolder(prefs) ?: defaultDeviceRoot(isDevBuild)

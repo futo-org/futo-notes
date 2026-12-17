@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.lifecycle.lifecycleScope
 import com.futo.notes.storage.activateStagedStorageMigration
 import com.futo.notes.storage.copyKeepsSource
+import com.futo.notes.storage.FolderOwner
 import com.futo.notes.storage.NotesStorage
 import com.futo.notes.storage.PendingStorageMigration
 import com.futo.notes.storage.RunningStorageSwitch
@@ -19,6 +20,7 @@ import com.futo.notes.storage.StorageMode
 import com.futo.notes.storage.StorageStartupRecovery
 import com.futo.notes.storage.storageSwitchFailureMessage
 import com.futo.notes.storage.storageSwitchFailureStage
+import com.futo.notes.storage.unverifiedDestinationReason
 import com.futo.notes.storage.storageSwitchPlan
 import com.futo.notes.storage.StorageSwitchPlan
 import com.futo.notes.ui.showToast
@@ -62,16 +64,19 @@ internal fun MainActivity.openVault() {
             var refusedRoot = false
             val choice = withContext(Dispatchers.IO) {
                 val mode = currentMode()
-                var chosen = if (mode == StorageMode.DEVICE) NotesStorage.chosenDeviceFolder(prefs) else null
                 // A saved folder a dev build must not open (a production mark since it was
-                // chosen, or chosen before marks) is not opened: this launch uses the default
-                // folder. The app-wide self-hosted sync password belongs to the refused
-                // folder's server, so it is forgotten: the default folder must not upload
-                // there; reconnecting is the user's call (M3).
-                if (chosen != null && NotesStorage.folderOwnerRefusal(chosen) != null) {
-                    refusedSavedFolder = true
-                    chosen = null
-                    runCatching { secure.clearPassword() }
+                // chosen, or chosen before marks, or the production default or a folder around
+                // it) is not opened: this launch uses the default folder. The app-wide
+                // self-hosted sync password belongs to the refused folder's server, so it is
+                // forgotten, and the saved folder is cleared: the default folder must not
+                // upload there, and later credentials must not attach to that folder;
+                // reconnecting is the user's call (M3).
+                val chosen = if (mode == StorageMode.DEVICE) {
+                    NotesStorage.resolveSavedDeviceFolder(prefs, forgetPassword = { secure.clearPassword() })
+                        .also { refusedSavedFolder = it.fellBack }
+                        .chosen
+                } else {
+                    null
                 }
                 storageFolderChoice(mode, chosen).also { picked ->
                     // Every open is checked, the default folder too: a production mark at the
@@ -298,6 +303,7 @@ private fun MainActivity.performSwitch(choice: StorageFolderChoice, resumeInstal
             phase = StorageMigrationPhase.PREPARED,
             cleanupRequired = false,
         )
+        var destinationUnverified: FolderOwner.Unverified? = null
         val outcome = runCatching {
             manager.quiesceForStorageMigration()
             withContext(Dispatchers.IO) {
@@ -317,13 +323,19 @@ private fun MainActivity.performSwitch(choice: StorageFolderChoice, resumeInstal
             }
             val migrated = current.migrateVault(choice, resumeInstalledCopy, app.noBackupFilesDir)
             // The verified copy carries this build's mark before the source can go (finalize
-            // below), so a restart does not refuse the only copy as an unmarked synced folder.
-            // Never over another kind's mark (M3).
-            if (newMode == StorageMode.DEVICE && migrated !is NotesStorage.MigrationOutcome.Failed &&
-                withContext(Dispatchers.IO) { NotesStorage.claimFolder(to) } != null
-            ) {
+            // below), and must pass the exact check every launch runs on it (its folder cap
+            // included): a destination this build would refuse at the next start is not
+            // switched to, or the source removed with it. A mark that cannot be written fails
+            // the move too (M3).
+            val unverified = if (newMode == StorageMode.DEVICE && migrated !is NotesStorage.MigrationOutcome.Failed) {
+                withContext(Dispatchers.IO) { NotesStorage.claimAndVerifyMigratedFolder(to) }
+            } else {
+                null
+            }
+            if (unverified != null) {
+                destinationUnverified = unverified
                 NotesStorage.MigrationOutcome.Failed(
-                    "The notes folder could not be moved. The original notes are unchanged.",
+                    "The copy could not be verified as openable. The original notes are unchanged.",
                 )
             } else {
                 migrated
@@ -379,7 +391,7 @@ private fun MainActivity.performSwitch(choice: StorageFolderChoice, resumeInstal
             app,
             storageSwitchFailureMessage(failureStage).let {
                 strings.localizedText(it.path, it.arguments)
-            },
+            } + (destinationUnverified?.let { "\n" + strings.localizedText(unverifiedDestinationReason(it)) } ?: ""),
             long = true,
         )
         if (activation is StorageActivationOutcome.KeepSource) {
