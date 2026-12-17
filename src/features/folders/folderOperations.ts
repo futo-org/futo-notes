@@ -150,7 +150,8 @@ export async function renameOrMoveFolder(
     _applyLocalMutation(mutation);
     const finalFolder = mutation.finalFolder ?? toPath;
     rebaseOpenFolders(fromPath, finalFolder);
-    notifySaved();
+    // A no-op (the store reports the folder unchanged) has nothing to push.
+    if (finalFolder !== fromPath) notifySaved();
     return { ok: true, renames: mutation.renamed, finalFolder };
   } catch (cause) {
     return {
@@ -208,7 +209,8 @@ export async function moveFolder(
     _applyLocalMutation(mutation);
     const finalFolder = mutation.finalFolder ?? fromPath;
     rebaseOpenFolders(fromPath, finalFolder);
-    notifySaved();
+    // A no-op (the store reports the folder unchanged) has nothing to push.
+    if (finalFolder !== fromPath) notifySaved();
     return { ok: true, renames: mutation.renamed, finalFolder };
   } catch (cause) {
     return {

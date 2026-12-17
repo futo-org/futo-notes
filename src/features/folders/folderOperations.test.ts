@@ -192,16 +192,28 @@ describe('folder operations request a sync push', () => {
     expect(mocks.notifySaved).toHaveBeenCalledOnce();
   });
 
-  it('after a successful rename', async () => {
-    mocks.renameFolder.mockResolvedValue(mutation);
+  it('after a rename that changed the folder path', async () => {
+    mocks.renameFolder.mockResolvedValue({ ...mutation, finalFolder: 'Archive' });
     await renameFolderInPlace('Work', 'Archive', []);
     expect(mocks.notifySaved).toHaveBeenCalledOnce();
   });
 
-  it('after a successful move', async () => {
-    mocks.moveFolder.mockResolvedValue(mutation);
+  it('not after a rename the store reports left the folder where it was', async () => {
+    mocks.renameFolder.mockResolvedValue({ ...mutation, finalFolder: 'Work' });
+    await renameFolderInPlace('Work', 'Archive', []);
+    expect(mocks.notifySaved).not.toHaveBeenCalled();
+  });
+
+  it('after a move that changed the folder path', async () => {
+    mocks.moveFolder.mockResolvedValue({ ...mutation, finalFolder: 'Archive/Work' });
     await moveFolder('Work', 'Archive');
     expect(mocks.notifySaved).toHaveBeenCalledOnce();
+  });
+
+  it('not after a no-op move (the folder is already in that parent)', async () => {
+    mocks.moveFolder.mockResolvedValue({ ...mutation, finalFolder: 'Projects/Work' });
+    await moveFolder('Projects/Work', 'Projects');
+    expect(mocks.notifySaved).not.toHaveBeenCalled();
   });
 
   it('after a successful delete', async () => {
