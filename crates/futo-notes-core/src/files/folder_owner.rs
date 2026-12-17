@@ -204,6 +204,11 @@ pub enum Reach {
 /// ancestor is judged where it really is; the walk never follows a symlinked
 /// subfolder and skips dot-folders, which no walk of notes enters. A production
 /// build is never refused, so none of this runs for it.
+///
+/// When the walk meets several refusals the answer is the most specific, and
+/// independent of directory order: a production folder wins over any other
+/// refusal, which wins over the folder cap; among the rest the first in name
+/// order.
 pub fn check_folder(
     own_identifier: &str,
     folder: &Path,
@@ -234,26 +239,40 @@ pub fn check_folder_reaching(
     }
     let mut pending = vec![folder];
     let mut visited = 0_usize;
+    // The first refusal in walk order, unless a production folder turns up:
+    // that is the most specific answer, so the result never depends on which
+    // of several refused subfolders a directory lists first.
+    let mut refused = None;
     while let Some(directory) = pending.pop() {
         let Ok(entries) = fs::read_dir(&directory) else {
             continue;
         };
-        for entry in entries.flatten() {
-            if !entry.file_type().is_ok_and(|kind| kind.is_dir())
-                || (reach == Reach::Visible && entry.file_name().to_string_lossy().starts_with('.'))
-            {
-                continue;
-            }
+        let mut children: Vec<_> = entries
+            .flatten()
+            .filter(|entry| {
+                entry.file_type().is_ok_and(|kind| kind.is_dir())
+                    && !(reach == Reach::Visible
+                        && entry.file_name().to_string_lossy().starts_with('.'))
+            })
+            .map(|entry| (entry.file_name(), entry.path()))
+            .collect();
+        children.sort();
+        for (_, path) in children {
             visited += 1;
             if visited > MAX_DESCENDANT_FOLDERS {
-                return Err(OwnerRefusal::TreeTooLarge);
+                return Err(refused.unwrap_or(OwnerRefusal::TreeTooLarge));
             }
-            let path = entry.path();
-            decide_folder(own_identifier, &path, false)?;
+            match decide_folder(own_identifier, &path, false) {
+                Err(OwnerRefusal::ProductionFolder) => return Err(OwnerRefusal::ProductionFolder),
+                Err(other) => {
+                    refused.get_or_insert(other);
+                }
+                Ok(()) => {}
+            }
             pending.push(path);
         }
     }
-    Ok(())
+    refused.map_or(Ok(()), Err)
 }
 
 /// Marks `folder` as this build's once it is open. Never creates the folder:

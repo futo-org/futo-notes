@@ -136,8 +136,10 @@ object FolderOwner {
      * the note walk, sync and a Full reset can reach from it: its ancestors and ALL
      * its subfolders. [folder] is resolved first (a path through a symlinked
      * ancestor is judged where it really is); the walk never follows a symlinked
-     * subfolder and skips dot-folders. A production build is never refused. Disk
-     * reads: never on the main thread.
+     * subfolder and skips dot-folders. A production build is never refused. When the walk
+     * meets several refusals the answer is the most specific and independent of directory
+     * order: a production folder wins over any other refusal, which wins over the folder
+     * cap; among the rest the first in name order. Disk reads: never on the main thread.
      */
     fun refusal(ownIdentifier: String, folder: File, isOwnDefault: Boolean): FolderOwnerRefusal? {
         if (!isDevIdentifier(ownIdentifier)) return null
@@ -152,18 +154,24 @@ object FolderOwner {
             ?.let { return it }
         val pending = ArrayDeque(listOf(resolved))
         var visited = 0
+        // The first refusal in walk order, unless a production folder turns up: that is the
+        // most specific answer, so the result never depends on which of several refused
+        // subfolders a directory lists first.
+        var refused: FolderOwnerRefusal? = null
         while (pending.isNotEmpty()) {
             val directory = pending.removeLast()
-            val children = directory.listFiles() ?: continue
+            val children = directory.listFiles()?.sortedBy(File::getName) ?: continue
             for (child in children) {
                 if (child.name.startsWith(".") || !isRealDirectory(child)) continue
                 visited += 1
-                if (visited > MAX_DESCENDANT_FOLDERS) return FolderOwnerRefusal.TREE_TOO_LARGE
-                decideFolder(ownIdentifier, child, isOwnDefault = false)?.let { return it }
+                if (visited > MAX_DESCENDANT_FOLDERS) return refused ?: FolderOwnerRefusal.TREE_TOO_LARGE
+                val found = decideFolder(ownIdentifier, child, isOwnDefault = false)
+                if (found == FolderOwnerRefusal.PRODUCTION_FOLDER) return found
+                if (refused == null) refused = found
                 pending.addLast(child)
             }
         }
-        return null
+        return refused
     }
 
     /** How [claimResult] left a folder's mark. */

@@ -234,6 +234,32 @@ fn reach_decides_how_far_the_check_reads() {
 }
 
 #[test]
+fn a_production_folder_wins_over_an_unmarked_synced_one_in_either_order() {
+    // Directory order differs by filesystem; names fix the walk order, so
+    // put the production folder both before and after the synced one.
+    for (prod_name, synced_name) in [("a-prod", "z-synced"), ("z-prod", "a-synced")] {
+        let folder = scratch(&format!("both-{prod_name}"));
+        let synced = folder.join(synced_name);
+        fs::create_dir(&synced).unwrap();
+        fs::write(synced.join(SYNC_STATE_FILE), "{}").unwrap();
+        let prod = folder.join(prod_name);
+        fs::create_dir(&prod).unwrap();
+        claim_folder(PROD, &prod).unwrap();
+        assert_eq!(
+            check_folder(DEV, &folder, false),
+            Err(OwnerRefusal::ProductionFolder),
+            "{prod_name} before/after {synced_name}"
+        );
+        fs::remove_dir_all(&prod).unwrap();
+        assert_eq!(
+            check_folder(DEV, &folder, false),
+            Err(OwnerRefusal::UnmarkedSyncedFolder)
+        );
+        fs::remove_dir_all(folder).unwrap();
+    }
+}
+
+#[test]
 fn a_dev_build_never_overwrites_a_production_mark_when_claiming() {
     let folder = scratch("claim-over-prod");
     claim_folder(PROD, &folder).unwrap();

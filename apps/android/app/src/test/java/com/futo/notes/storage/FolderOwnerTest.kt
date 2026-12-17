@@ -230,6 +230,19 @@ class FolderOwnerTest {
     }
 
     @Test
+    fun `a production folder wins over an unmarked synced one whichever sorts first`() {
+        for ((prodName, syncedName) in listOf("a-prod" to "z-synced", "z-prod" to "a-synced")) {
+            val outer = folder("both-$prodName")
+            File(File(outer, syncedName).apply { mkdirs() }, ".e2ee-state.json").writeText("{}")
+            val prodFolder = File(outer, prodName).apply { mkdirs() }
+            FolderOwner.claim(prod, prodFolder)
+            assertEquals(FolderOwnerRefusal.PRODUCTION_FOLDER, FolderOwner.refusal(dev, outer, isOwnDefault = false))
+            prodFolder.deleteRecursively()
+            assertEquals(FolderOwnerRefusal.UNMARKED_SYNCED_FOLDER, FolderOwner.refusal(dev, outer, isOwnDefault = false))
+        }
+    }
+
+    @Test
     fun `a walk past the folder cap refuses a dev build with a reason`() {
         val wide = folder("wide")
         repeat(FolderOwner.MAX_DESCENDANT_FOLDERS + 1) { File(wide, "f$it").mkdirs() }

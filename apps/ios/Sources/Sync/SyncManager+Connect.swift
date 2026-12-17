@@ -235,7 +235,9 @@ extension SyncManager {
             return
         }
         guard !syncHalted, !busy, !connected else { return }
-        switch Self.restoreBranch(hasStoredPassword: password != nil, hasHostedVault: hasHostedVault) {
+        switch Self.restoreBranch(
+            hasStoredPassword: password != nil, hasHostedVault: hasHostedVault
+        ) {
         case .hosted:
             guard let setup else { return }
             await connectHosted(notesRoot: notesRoot, setup: setup)
