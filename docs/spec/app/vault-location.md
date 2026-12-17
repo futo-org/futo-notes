@@ -138,18 +138,24 @@
 - **Dev/prod guard for a chosen folder:** a folder can be chosen on desktop and
   Android, and no app can read another's preferences, so the folder carries the mark:
   a hidden `.futo-notes-owner` in its root holds the identifier (applicationId, Tauri
-  identifier) of the build that first opened it, written whenever a folder is opened.
+  identifier) of the build that opened it, written whenever a folder is opened.
   Only a dev build (identifier ending `.dev`) is ever refused: it refuses a folder
   whose mark names a production install, or that has a production mark on any folder
   above it or at any depth below it (a bounded walk over real subfolders, dot-folders
   and symlinks skipped; hitting the cap, 1000 folders, refuses with its own reason),
   at pick, at launch and on every later open (Try again, a return to the app, each
   desktop command, each sync cycle, connect and disconnect). A production build is never refused by a mark, so a stray dev mark
-  cannot lock a user out of their own notes, and it still writes its own. No build
-  overwrites a mark naming the other kind, and none writes through a mark that is a
+  cannot lock a user out of their own notes, and it writes its own: **production's
+  claim wins over a dev mark** (a production build that opens a folder a dev build
+  marked first re-marks it as production, and from then on every dev build refuses it,
+  even with production sync state in it), never the reverse. A dev build never
+  overwrites a production mark, and no build writes through a mark that is a
   symlink or not a regular file (a dev build refuses that folder; a production build
   leaves the mark as it found it); the first mark is created exclusively, so two builds
-  opening an unmarked folder at once cannot both write. The checked path is the
+  opening an unmarked folder at once cannot both write, and a re-mark is written
+  atomically. A mark that is empty (a crash between creating it and writing it) or
+  holds no identifier counts as **no mark**, in every adapter: beside sync state it is
+  the unmarked-synced refusal. The checked path is the
   resolved one, so a symlinked ancestor does not hide a mark. An unmarked folder is the
   user's, except that a dev build refuses one that already holds sync state, on the
   folder, above it or below it (it may be a production folder from before marks), other
@@ -158,10 +164,19 @@
   `com.futo.notes.dev`), never the production `futo-notes`. A saved folder refused at
   launch is not opened: Android falls back to its default folder, forgets the self-hosted
   sync password (the default folder must not sync to the refused folder's server; the
-  user reconnects) and says why; desktop shows the unavailable-folder banner and its
-  JS filesystem adapter is never handed the refused folder. A dev App-to-Device
-  migration marks the verified copy before the source is removed. iOS has no folder
-  choice. The rule is Rust `futo_notes_core::files::folder_owner`, mirrored by Android
+  user reconnects), clears the saved folder preference (credentials entered later cannot
+  attach to the refused folder) and says why, for a marker refusal and for a saved path
+  the storage rules reject (the production default, or a path around it) alike; desktop
+  shows the unavailable-folder banner and its JS filesystem adapter is never handed the
+  refused folder. The check also runs where a dev build destroys or overwrites: a Full
+  reset (desktop and Android) asks it first, and the desktop's recursive clear reads
+  dot-folders too, so a production vault anywhere beneath the folder, hidden or not, stops
+  it; an open editor's save asks it before every write and, refused, keeps the draft in
+  memory as a failed save. A production build installs none of this. An App-to-Device
+  migration marks the verified copy (a mark that cannot be written fails the move) and
+  runs the same launch check on the populated copy, its folder cap included, before the
+  source is removed; a copy the next launch would refuse is not switched to and the source
+  stays, with the reason shown. iOS has no folder choice. The rule is Rust `futo_notes_core::files::folder_owner`, mirrored by Android
   `FolderOwner`, pinned by `tests/conformance/folder-owner.json`.
 
 > **Gap:** Android pre-11 (API < 30) devices can't use Device storage (All-files

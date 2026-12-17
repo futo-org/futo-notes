@@ -54,6 +54,37 @@ fn the_rule_matches_the_cross_platform_cases() {
     }
 }
 
+/// The claim cases, shared with the Kotlin test.
+#[test]
+fn the_claim_rule_matches_the_cross_platform_cases() {
+    #[derive(serde::Deserialize)]
+    struct ClaimCase {
+        name: String,
+        #[serde(rename = "ownIdentifier")]
+        own: String,
+        marker: Option<String>,
+        expected: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Fixture {
+        #[serde(rename = "claimCases")]
+        claim_cases: Vec<ClaimCase>,
+    }
+    let fixture: Fixture = serde_json::from_str(include_str!(
+        "../../../../../tests/conformance/folder-owner.json"
+    ))
+    .unwrap();
+    assert!(!fixture.claim_cases.is_empty());
+    for case in fixture.claim_cases {
+        let got = match claim_action(&case.own, case.marker.as_deref()) {
+            ClaimAction::Leave => "leave",
+            ClaimAction::Write => "write",
+            ClaimAction::Refuse => "refuse",
+        };
+        assert_eq!(got, case.expected, "{}", case.name);
+    }
+}
+
 #[test]
 fn claiming_writes_the_identifier_and_the_own_mark_is_accepted() {
     let folder = scratch("own");
@@ -83,16 +114,33 @@ fn a_dev_build_refuses_a_folder_a_production_install_marked() {
 }
 
 #[test]
-fn a_production_build_is_never_refused_and_never_overwrites_a_dev_mark() {
+fn a_production_build_is_never_refused_and_takes_over_a_dev_mark() {
     let folder = scratch("dev-marked");
     claim_folder(DEV, &folder).unwrap();
     assert_eq!(check_folder(PROD, &folder, false), Ok(()));
-    // It opens the folder and leaves the dev build's mark exactly as it was.
+    // Dev first, production second: its claim wins, so the dev build that
+    // marked the folder first now refuses it, even with production sync state.
     claim_folder(PROD, &folder).unwrap();
     assert_eq!(
         fs::read_to_string(folder.join(OWNER_MARKER_FILE)).unwrap(),
-        format!("{DEV}\n")
+        format!("{PROD}\n")
     );
+    fs::write(folder.join(SYNC_STATE_FILE), "{}").unwrap();
+    assert_eq!(
+        check_folder(DEV, &folder, false),
+        Err(OwnerRefusal::ProductionFolder)
+    );
+    assert!(matches!(
+        claim_folder(DEV, &folder),
+        Err(ClaimError::Refused(OwnerRefusal::ProductionFolder))
+    ));
+    // The re-mark leaves no temp file behind.
+    let leftovers = fs::read_dir(&folder)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().contains("tmp"))
+        .count();
+    assert_eq!(leftovers, 0);
     // An unmarked folder gets the production mark.
     let unmarked = scratch("prod-unmarked");
     claim_folder(PROD, &unmarked).unwrap();
@@ -102,6 +150,87 @@ fn a_production_build_is_never_refused_and_never_overwrites_a_dev_mark() {
     );
     fs::remove_dir_all(folder).unwrap();
     fs::remove_dir_all(unmarked).unwrap();
+}
+
+/// A crash between creating the mark and writing it leaves it zero-length. The
+/// adapters read that as no mark, as the shared fixture does: with sync state
+/// beside it the folder is refused, and without any it is the user's.
+#[test]
+fn an_empty_or_blank_mark_beside_sync_state_counts_as_no_mark() {
+    for (label, blank) in [("empty", ""), ("blank", "  \n\n")] {
+        let folder = scratch(&format!("blank-{label}"));
+        fs::write(folder.join(OWNER_MARKER_FILE), blank).unwrap();
+        fs::write(folder.join(SYNC_STATE_FILE), "{}").unwrap();
+        assert_eq!(
+            check_folder(DEV, &folder, false),
+            Err(OwnerRefusal::UnmarkedSyncedFolder),
+            "{label}"
+        );
+        // The same in a subfolder and an ancestor.
+        let sub = folder.join("Sub");
+        fs::create_dir(&sub).unwrap();
+        assert_eq!(
+            check_folder(DEV, &sub, false),
+            Err(OwnerRefusal::UnmarkedSyncedFolder),
+            "{label} ancestor"
+        );
+        // Its own default folder is exempt, exactly as with no mark at all.
+        assert_eq!(check_folder(DEV, &folder, true), Ok(()));
+        assert_eq!(check_folder(PROD, &folder, false), Ok(()));
+        fs::remove_file(folder.join(SYNC_STATE_FILE)).unwrap();
+        assert_eq!(check_folder(DEV, &folder, false), Ok(()));
+        fs::remove_dir_all(folder).unwrap();
+    }
+}
+
+#[test]
+fn a_blank_mark_is_written_over_when_claiming() {
+    let folder = scratch("blank-claim");
+    fs::write(folder.join(OWNER_MARKER_FILE), "").unwrap();
+    claim_folder(DEV, &folder).unwrap();
+    assert_eq!(
+        fs::read_to_string(folder.join(OWNER_MARKER_FILE)).unwrap(),
+        format!("{DEV}\n")
+    );
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn reach_decides_how_far_the_check_reads() {
+    let folder = scratch("reach");
+    let hidden = folder.join(".private").join("Notes");
+    fs::create_dir_all(&hidden).unwrap();
+    claim_folder(PROD, &hidden).unwrap();
+    let synced = folder.join(".archive").join("old");
+    fs::create_dir_all(&synced).unwrap();
+    fs::write(synced.join(SYNC_STATE_FILE), "{}").unwrap();
+    let check = |reach| check_folder_reaching(DEV, &folder, false, reach);
+    assert_eq!(check(Reach::Spine), Ok(()));
+    assert_eq!(check(Reach::Visible), Ok(()));
+    assert_eq!(
+        check(Reach::Everything),
+        Err(OwnerRefusal::ProductionFolder)
+    );
+    fs::remove_dir_all(&hidden).unwrap();
+    assert_eq!(
+        check(Reach::Everything),
+        Err(OwnerRefusal::UnmarkedSyncedFolder)
+    );
+    // The spine reads the folder and its ancestors, not what is below.
+    let below = scratch("reach-below");
+    let inner = below.join("Notes");
+    fs::create_dir_all(&inner).unwrap();
+    claim_folder(PROD, &inner).unwrap();
+    assert_eq!(
+        check_folder_reaching(DEV, &below, false, Reach::Spine),
+        Ok(())
+    );
+    assert_eq!(
+        check_folder_reaching(DEV, &inner, false, Reach::Spine),
+        Err(OwnerRefusal::ProductionFolder)
+    );
+    fs::remove_dir_all(folder).unwrap();
+    fs::remove_dir_all(below).unwrap();
 }
 
 #[test]
@@ -297,7 +426,7 @@ fn a_mark_that_is_a_directory_is_unsafe() {
 }
 
 #[test]
-fn concurrent_first_opens_leave_one_mark_and_the_dev_build_refused() {
+fn concurrent_first_opens_end_with_the_folder_production_owned() {
     let folder = scratch("race");
     let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
     let spawn = |identifier: &'static str| {
@@ -311,14 +440,21 @@ fn concurrent_first_opens_leave_one_mark_and_the_dev_build_refused() {
     let (prod, dev) = (spawn(PROD), spawn(DEV));
     let (prod, dev) = (prod.join().unwrap(), dev.join().unwrap());
     assert!(prod.is_ok());
-    let mark = fs::read_to_string(folder.join(OWNER_MARKER_FILE)).unwrap();
-    match mark.trim() {
-        // Production won: the dev build was told no and wrote nothing.
-        PROD => assert!(matches!(dev, Err(ClaimError::Refused(_)))),
-        // The dev build won: production left its mark alone.
-        DEV => assert!(dev.is_ok()),
-        other => panic!("unexpected mark {other:?}"),
-    }
+    // Production's claim wins whichever got there first: either the dev build
+    // was told no and wrote nothing, or it marked the folder and production
+    // then took the mark over. Either way the folder ends up production's and
+    // every later dev check refuses it.
+    assert_eq!(
+        fs::read_to_string(folder.join(OWNER_MARKER_FILE))
+            .unwrap()
+            .trim(),
+        PROD
+    );
+    assert_eq!(
+        check_folder(DEV, &folder, false),
+        Err(OwnerRefusal::ProductionFolder)
+    );
+    let _ = dev;
     fs::remove_dir_all(folder).unwrap();
 }
 

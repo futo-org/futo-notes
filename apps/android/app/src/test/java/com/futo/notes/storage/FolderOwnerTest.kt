@@ -48,6 +48,26 @@ class FolderOwnerTest {
     }
 
     @Test
+    fun `the claim rule answers the shared cross-platform cases`() {
+        val cases = JSONObject(File("../../../tests/conformance/folder-owner.json").readText()).getJSONArray("claimCases")
+        assertTrue("shared fixture has claim cases", cases.length() >= 8)
+        for (index in 0 until cases.length()) {
+            val case = cases.getJSONObject(index)
+            val got = when (
+                FolderOwner.claimAction(
+                    ownIdentifier = case.getString("ownIdentifier"),
+                    marker = if (case.isNull("marker")) null else case.getString("marker"),
+                )
+            ) {
+                FolderOwner.ClaimAction.LEAVE -> "leave"
+                FolderOwner.ClaimAction.WRITE -> "write"
+                FolderOwner.ClaimAction.REFUSE -> "refuse"
+            }
+            assertEquals(case.getString("name"), case.getString("expected"), got)
+        }
+    }
+
+    @Test
     fun `claiming writes the identifier and the own mark is accepted`() {
         val notes = folder()
         assertNull(FolderOwner.claim(dev, notes))
@@ -64,15 +84,99 @@ class FolderOwnerTest {
     }
 
     @Test
-    fun `a production build is never refused and never overwrites a dev mark`() {
+    fun `a production build is never refused and takes over a dev mark`() {
         val notes = folder()
         FolderOwner.claim(dev, notes)
         assertNull(FolderOwner.refusal(prod, notes, isOwnDefault = false))
+        // Dev first, production second: its claim wins, so the dev build that marked the
+        // folder first now refuses it, even with production sync state in it.
         assertNull(FolderOwner.claim(prod, notes))
-        assertEquals("$dev\n", File(notes, FolderOwner.OWNER_MARKER_FILE).readText())
+        assertEquals("$prod\n", File(notes, FolderOwner.OWNER_MARKER_FILE).readText())
+        File(notes, ".e2ee-state.json").writeText("{}")
+        assertEquals(FolderOwnerRefusal.PRODUCTION_FOLDER, FolderOwner.refusal(dev, notes, isOwnDefault = false))
+        assertEquals(FolderOwnerRefusal.PRODUCTION_FOLDER, FolderOwner.claim(dev, notes))
+        assertEquals("the re-mark leaves no temp file", listOf(".e2ee-state.json", FolderOwner.OWNER_MARKER_FILE), notes.list()!!.sorted())
         val unmarked = folder("unmarked")
         assertNull(FolderOwner.claim(prod, unmarked))
         assertEquals("$prod\n", File(unmarked, FolderOwner.OWNER_MARKER_FILE).readText())
+    }
+
+    /** A crash between creating the mark and writing it leaves it zero-length: no mark, as the shared fixture says. */
+    @Test
+    fun `an empty or blank mark beside sync state counts as no mark`() {
+        for ((label, blank) in listOf("empty" to "", "blank" to "  \n\n")) {
+            val notes = folder("blank-$label")
+            File(notes, FolderOwner.OWNER_MARKER_FILE).writeText(blank)
+            File(notes, ".e2ee-state.json").writeText("{}")
+            assertEquals(label, FolderOwnerRefusal.UNMARKED_SYNCED_FOLDER, FolderOwner.refusal(dev, notes, isOwnDefault = false))
+            val sub = File(notes, "Sub").apply { mkdirs() }
+            assertEquals("$label ancestor", FolderOwnerRefusal.UNMARKED_SYNCED_FOLDER, FolderOwner.refusal(dev, sub, isOwnDefault = false))
+            assertEquals("$label subfolder", FolderOwnerRefusal.UNMARKED_SYNCED_FOLDER, FolderOwner.refusal(dev, notes.parentFile!!, isOwnDefault = false))
+            assertNull("its own default is exempt", FolderOwner.refusal(dev, notes, isOwnDefault = true))
+            assertNull(FolderOwner.refusal(prod, notes, isOwnDefault = false))
+            File(notes, ".e2ee-state.json").delete()
+            assertNull(FolderOwner.refusal(dev, notes, isOwnDefault = false))
+            File(notes, FolderOwner.OWNER_MARKER_FILE).delete()
+        }
+    }
+
+    @Test
+    fun `a blank mark is written over when claiming`() {
+        val notes = folder()
+        File(notes, FolderOwner.OWNER_MARKER_FILE).writeText("")
+        assertNull(FolderOwner.claim(dev, notes))
+        assertEquals("$dev\n", File(notes, FolderOwner.OWNER_MARKER_FILE).readText())
+    }
+
+    @Test
+    fun `claiming strictly reports a mark it could not write`() {
+        val notes = folder()
+        assertEquals(FolderOwner.ClaimResult.Claimed, FolderOwner.claimResult(dev, notes))
+        assertEquals(FolderOwner.ClaimResult.Vanished, FolderOwner.claimResult(dev, File(tmp.root, "gone")))
+        // A folder that takes no new file: the first mark cannot be created.
+        val locked = folder("locked")
+        assertTrue(locked.setWritable(false))
+        try {
+            // Root in some CI sandboxes ignores the mode; the failure is only asserted where it applies.
+            val enforced = runCatching { File(locked, "probe").createNewFile() }.isFailure
+            if (enforced) {
+                assertTrue(FolderOwner.claimResult(dev, locked) is FolderOwner.ClaimResult.WriteFailed)
+                assertEquals(
+                    FolderOwner.Unverified.MarkNotWritten,
+                    FolderOwner.claimAndVerify(dev, locked, isOwnDefault = false),
+                )
+                // The best-effort form still lets the build go on.
+                assertNull(FolderOwner.claim(dev, locked))
+            }
+        } finally {
+            locked.setWritable(true)
+        }
+    }
+
+    /** What a migration asks of its copy before the source can go. */
+    @Test
+    fun `a migrated copy is claimed and must pass the launch check`() {
+        val copy = folder("copy")
+        File(copy, "note.md").writeText("hello")
+        File(copy, ".e2ee-state.json").writeText("{}")
+        assertNull(FolderOwner.claimAndVerify(dev, copy, isOwnDefault = false))
+        assertEquals("$dev\n", File(copy, FolderOwner.OWNER_MARKER_FILE).readText())
+        // A production-owned destination is refused, never overwritten.
+        val owned = folder("owned")
+        FolderOwner.claim(prod, owned)
+        assertEquals(
+            FolderOwner.Unverified.Refused(FolderOwnerRefusal.PRODUCTION_FOLDER),
+            FolderOwner.claimAndVerify(dev, owned, isOwnDefault = false),
+        )
+        // A copy past the walk cap is what a launch refuses, so the move is not made.
+        val wide = folder("wide-copy")
+        repeat(FolderOwner.MAX_DESCENDANT_FOLDERS + 1) { File(wide, "f$it").mkdirs() }
+        assertEquals(
+            FolderOwner.Unverified.Refused(FolderOwnerRefusal.TREE_TOO_LARGE),
+            FolderOwner.claimAndVerify(dev, wide, isOwnDefault = false),
+        )
+        // A production build is never refused by the walk.
+        assertNull(FolderOwner.claimAndVerify(prod, wide, isOwnDefault = false))
     }
 
     @Test

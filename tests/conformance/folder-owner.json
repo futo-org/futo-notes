@@ -1,5 +1,5 @@
 {
-  "_comment": "Which builds may open a notes folder, by the owner mark (.futo-notes-owner) it holds. Only a dev build (identifier ends in .dev) is ever refused; a production build accepts every folder. Consumers: crates/futo-notes-core/src/files/folder_owner.rs (decide) and apps/android/.../storage/FolderOwner.kt (decide), tested in FolderOwnerTest.kt. `marker` is the file's text, null when absent.",
+  "_comment": "Which builds may open a notes folder, by the owner mark (.futo-notes-owner) it holds. Only a dev build (identifier ends in .dev) is ever refused; a production build accepts every folder. Consumers: crates/futo-notes-core/src/files/folder_owner.rs (decide) and apps/android/.../storage/FolderOwner.kt (decide), tested in FolderOwnerTest.kt. `marker` is the file's text, null when absent. `cases` is the check rule (decide); `claimCases` is the claim rule (claim_action / claimAction): what opening a folder does to its mark. `leave` keeps it, `write` replaces it with the opening build's identifier (a production build takes over a dev mark; an absent or blank mark is written), `refuse` is a dev build meeting a production mark.",
   "cases": [
     { "name": "dev build opens a folder it marked", "ownIdentifier": "com.futo.notes.dev", "marker": "com.futo.notes.dev\n", "hasSyncState": true, "isOwnDefault": false, "expected": "accept" },
     { "name": "dev build opens a folder the perf dev build marked", "ownIdentifier": "com.futo.notes.dev", "marker": "com.futo.notes.perf.dev\n", "hasSyncState": false, "isOwnDefault": false, "expected": "accept" },
@@ -14,5 +14,17 @@
     { "name": "production build opens an unmarked folder with sync state", "ownIdentifier": "com.futo.notes", "marker": null, "hasSyncState": true, "isOwnDefault": false, "expected": "accept" },
     { "name": "production build opens a folder a dev build marked", "ownIdentifier": "com.futo.notes", "marker": "com.futo.notes.dev\n", "hasSyncState": false, "isOwnDefault": false, "expected": "accept" },
     { "name": "production build opens a folder the perf dev build marked", "ownIdentifier": "com.futo.notes", "marker": "com.futo.notes.perf.dev\n", "hasSyncState": true, "isOwnDefault": false, "expected": "accept" }
+  ],
+  "claimCases": [
+    { "name": "dev build leaves a dev mark", "ownIdentifier": "com.futo.notes.dev", "marker": "com.futo.notes.dev\n", "expected": "leave" },
+    { "name": "dev build leaves the perf dev mark", "ownIdentifier": "com.futo.notes.dev", "marker": "com.futo.notes.perf.dev\n", "expected": "leave" },
+    { "name": "dev build refuses a production mark", "ownIdentifier": "com.futo.notes.dev", "marker": "com.futo.notes\n", "expected": "refuse" },
+    { "name": "dev build writes where there is no mark", "ownIdentifier": "com.futo.notes.dev", "marker": null, "expected": "write" },
+    { "name": "dev build writes over a blank mark", "ownIdentifier": "com.futo.notes.dev", "marker": "  \n", "expected": "write" },
+    { "name": "production build leaves a production mark", "ownIdentifier": "com.futo.notes", "marker": "com.futo.notes\n", "expected": "leave" },
+    { "name": "production build takes over a dev mark", "ownIdentifier": "com.futo.notes", "marker": "com.futo.notes.dev\n", "expected": "write" },
+    { "name": "production build takes over the perf dev mark", "ownIdentifier": "com.futo.notes", "marker": "com.futo.notes.perf.dev\n", "expected": "write" },
+    { "name": "production build writes where there is no mark", "ownIdentifier": "com.futo.notes", "marker": null, "expected": "write" },
+    { "name": "production build writes over a blank mark", "ownIdentifier": "com.futo.notes", "marker": "\n\n", "expected": "write" }
   ]
 }

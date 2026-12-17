@@ -5,6 +5,7 @@ import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 
 /** Why a dev build must not open a notes folder. Mirrors Rust `OwnerRefusal`. */
@@ -29,7 +30,11 @@ enum class FolderOwnerRefusal {
  *
  * Separate apps cannot read each other's preferences, so the folder carries the
  * mark: a hidden file, [OWNER_MARKER_FILE], holding the applicationId of the
- * build that first opened it. Note scan, note list and sync all skip dotfiles,
+ * build that opened it. A production build that opens a dev-marked folder
+ * re-marks it as production ([claimAction]), so a dev build refuses it from then
+ * on: a production claim wins over a dev mark, never the reverse. A mark that is
+ * empty (a crash between creating it and writing it) or names no identifier
+ * counts as no mark. Note scan, note list and sync all skip dotfiles,
  * so it is never a note and never uploaded. Only a dev build is ever refused: a
  * production install locked out of its own user's folder protects nothing, so it
  * opens every folder (and leaves another kind's mark as it found it). A folder
@@ -90,12 +95,36 @@ object FolderOwner {
         }
     }
 
+    /** What opening a folder does to its mark. Mirrors Rust `ClaimAction`. */
+    enum class ClaimAction { LEAVE, WRITE, REFUSE }
+
+    /**
+     * THE claim rule, pinned by `claimCases` in `tests/conformance/folder-owner.json`:
+     * [marker] is the mark's text, null when absent. A production claim wins over a
+     * dev mark; a dev build never overwrites a production mark.
+     */
+    fun claimAction(ownIdentifier: String, marker: String?): ClaimAction {
+        val owner = marker?.let(::parseMarker)
+        return when {
+            owner == null -> ClaimAction.WRITE
+            isDevIdentifier(owner) == isDevIdentifier(ownIdentifier) -> ClaimAction.LEAVE
+            isDevIdentifier(ownIdentifier) -> ClaimAction.REFUSE
+            else -> ClaimAction.WRITE
+        }
+    }
+
     private fun hasSyncState(folder: File): Boolean = SYNC_STATE_FILES.any { File(folder, it).isFile }
 
     private fun decideFolder(ownIdentifier: String, folder: File, isOwnDefault: Boolean): FolderOwnerRefusal? =
         when (val marker = readMarker(folder)) {
             Marker.Unsafe -> FolderOwnerRefusal.UNSAFE_MARKER
-            is Marker.Text -> decide(ownIdentifier, marker.text, hasSyncState = false, isOwnDefault = isOwnDefault)
+            // A blank or unparsable mark is no mark: the unmarked-with-sync-state refusal applies.
+            is Marker.Text -> decide(
+                ownIdentifier,
+                marker.text,
+                hasSyncState = parseMarker(marker.text) == null && hasSyncState(folder),
+                isOwnDefault = isOwnDefault,
+            )
             Marker.Absent -> decide(ownIdentifier, null, hasSyncState(folder), isOwnDefault)
         }
 
@@ -137,64 +166,121 @@ object FolderOwner {
         return null
     }
 
+    /** How [claimResult] left a folder's mark. */
+    sealed interface ClaimResult {
+        /** The mark names this build's kind, as it already did or as written now. */
+        data object Claimed : ClaimResult
+
+        /** The folder is not (or no longer) a directory: nothing was written, and nothing was created. */
+        data object Vanished : ClaimResult
+
+        /** A dev build found a production mark or an unsafe one: open nothing, write nothing. */
+        data class Refused(val refusal: FolderOwnerRefusal) : ClaimResult
+
+        /** The mark could not be written. */
+        data class WriteFailed(val cause: Exception) : ClaimResult
+    }
+
     /**
      * Marks [folder] as this build's once it is open; null when the build may go
-     * on. Never creates the folder: a chosen folder that vanished stays vanished.
-     *
-     * A mark naming the other kind of build is never overwritten, and a mark that
-     * is a link or not a regular file is never written through: a dev build gets
-     * those back as the refusal (open nothing), a production build, which is never
-     * refused, leaves the mark as it found it. The first mark is created
-     * exclusively (`CREATE_NEW`, which does not follow a link), so two builds
-     * opening an unmarked folder at once cannot both write. A mark of this kind is
-     * left alone whatever its exact text. A mark that cannot be written is best
-     * effort: the folder is still the user's.
+     * on, else why not (a dev build only). Best effort: a mark that cannot be
+     * written leaves the folder the user's (see [claimResult] for the strict form).
      */
-    fun claim(ownIdentifier: String, folder: File): FolderOwnerRefusal? {
-        if (!folder.isDirectory) return null
+    fun claim(ownIdentifier: String, folder: File): FolderOwnerRefusal? =
+        (claimResult(ownIdentifier, folder) as? ClaimResult.Refused)?.refusal
+
+    /**
+     * Marks [folder] as this build's, saying how it went. Never creates the folder:
+     * a chosen folder that vanished stays vanished.
+     *
+     * [claimAction] decides: a dev build never overwrites a production mark, a
+     * production build re-marks a folder a dev build marked (its claim wins), a mark
+     * of this kind is left alone whatever its exact text, and an absent or blank mark
+     * is written. A mark that is a link or not a regular file is never written
+     * through: a dev build gets that back as the refusal, a production build, which
+     * is never refused, leaves the mark as it found it. The first mark is created
+     * exclusively (`CREATE_NEW`, which does not follow a link), so two builds
+     * opening an unmarked folder at once cannot both write; a re-mark is written
+     * atomically (never a zero-length mark between the old and the new one).
+     */
+    fun claimResult(ownIdentifier: String, folder: File): ClaimResult {
+        if (!folder.isDirectory) return ClaimResult.Vanished
         val ownIsDev = isDevIdentifier(ownIdentifier)
-        fun declined(refusal: FolderOwnerRefusal) = if (ownIsDev) refusal else null
+        fun declined(refusal: FolderOwnerRefusal): ClaimResult =
+            if (ownIsDev) ClaimResult.Refused(refusal) else ClaimResult.Claimed
         val path = File(folder, OWNER_MARKER_FILE).toPath()
         val text = "$ownIdentifier\n"
+        fun rewrite(): ClaimResult = try {
+            // The app's own temp-file name (a reset sweeps it), never a note.
+            val staged = File(folder, ".sf-wtmp-${System.nanoTime()}-${java.util.concurrent.ThreadLocalRandom.current().nextLong(Long.MAX_VALUE)}").toPath()
+            try {
+                Files.newOutputStream(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+                    .use { it.write(text.toByteArray()) }
+                Files.move(staged, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } finally {
+                Files.deleteIfExists(staged)
+            }
+            ClaimResult.Claimed
+        } catch (failure: IOException) {
+            ClaimResult.WriteFailed(failure)
+        } catch (failure: SecurityException) {
+            ClaimResult.WriteFailed(failure)
+        }
         repeat(CLAIM_ATTEMPTS) { attempt ->
             when (val marker = readMarker(folder)) {
                 Marker.Unsafe -> return declined(FolderOwnerRefusal.UNSAFE_MARKER)
-                is Marker.Text -> {
-                    val owner = parseMarker(marker.text)
-                    when {
-                        owner != null && isDevIdentifier(owner) == ownIsDev -> return null
-                        owner != null -> return declined(FolderOwnerRefusal.PRODUCTION_FOLDER)
-                        // Blank: another build between creating the mark and writing it.
+                is Marker.Text -> when (claimAction(ownIdentifier, marker.text)) {
+                    ClaimAction.LEAVE -> return ClaimResult.Claimed
+                    ClaimAction.REFUSE -> return declined(FolderOwnerRefusal.PRODUCTION_FOLDER)
+                    // Production taking over a dev mark.
+                    ClaimAction.WRITE -> when {
+                        parseMarker(marker.text) != null -> return rewrite()
+                        // Blank: another build between creating the mark and writing it,
+                        // so look again before it is taken for nothing.
                         attempt + 1 < CLAIM_ATTEMPTS -> Thread.sleep(10)
-                        else -> return writeBestEffort { path.toFile().writeText(text) }
+                        else -> return rewrite()
                     }
                 }
                 Marker.Absent -> try {
-                    return writeBestEffort {
-                        Files.newOutputStream(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
-                            .use { it.write(text.toByteArray()) }
-                    }
+                    Files.newOutputStream(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+                        .use { it.write(text.toByteArray()) }
+                    return ClaimResult.Claimed
                 } catch (_: FileAlreadyExistsException) {
                     // Lost the race: read what the winner wrote.
+                } catch (failure: IOException) {
+                    return ClaimResult.WriteFailed(failure)
+                } catch (failure: SecurityException) {
+                    return ClaimResult.WriteFailed(failure)
                 }
             }
         }
-        return null
+        return ClaimResult.Claimed
+    }
+
+    /** Why [claimAndVerify] did not clear a folder. */
+    sealed interface Unverified {
+        /** The mark could not be written. */
+        data object MarkNotWritten : Unverified
+
+        /** The folder, once marked, is one this build's launch check refuses. */
+        data class Refused(val refusal: FolderOwnerRefusal) : Unverified
+    }
+
+    /**
+     * For a folder just filled by a copy, before the source may go: claims its mark
+     * (a failed write fails it) and then asks the exact question every launch and
+     * every later open asks, on the populated folder: [refusal], its folder cap
+     * included. Null when this build can reopen it. Disk reads and writes: never on
+     * the main thread.
+     */
+    fun claimAndVerify(ownIdentifier: String, folder: File, isOwnDefault: Boolean): Unverified? {
+        when (val claimed = claimResult(ownIdentifier, folder)) {
+            ClaimResult.Claimed -> Unit
+            is ClaimResult.Refused -> return Unverified.Refused(claimed.refusal)
+            ClaimResult.Vanished, is ClaimResult.WriteFailed -> return Unverified.MarkNotWritten
+        }
+        return refusal(ownIdentifier, folder, isOwnDefault)?.let(Unverified::Refused)
     }
 
     private const val CLAIM_ATTEMPTS = 4
-
-    /** Runs [write]; a failure to write is best effort (null), but losing a create race propagates. */
-    private inline fun writeBestEffort(write: () -> Unit): FolderOwnerRefusal? {
-        try {
-            write()
-        } catch (lost: FileAlreadyExistsException) {
-            throw lost
-        } catch (_: IOException) {
-            // Best effort.
-        } catch (_: SecurityException) {
-            // Best effort.
-        }
-        return null
-    }
 }
