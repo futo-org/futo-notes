@@ -12,8 +12,21 @@ export const PACKAGE = 'com.futo.notes.dev';
 // The debug build's dev/prod split (docs/rules.md M3): "FUTO Notes Dev", not "FUTO Notes".
 export const DEVICE_VAULT = '/sdcard/Documents/FUTO Notes Dev';
 export const APP_VAULT = `/sdcard/Android/data/${PACKAGE}/files/futo-notes`;
-/** A Device folder the user chose. Inside nothing of production's (M3). */
-export const CHOSEN_VAULT = '/sdcard/Documents/FUTO Notes Dev Chosen';
+/**
+ * A Device folder the user chose, made by THIS run under a name no other run or user
+ * folder has, and the only folder besides the dev default this suite ever deletes.
+ * Inside nothing of production's (M3). A fixed public name would be a real folder
+ * someone could have chosen for their notes.
+ */
+const RUN_ID = `${Date.now().toString(36)}-${process.pid}`;
+export const CHOSEN_NAME = `FUTO Notes Dev Chosen ${RUN_ID}`;
+export const CHOSEN_VAULT = `/sdcard/Documents/${CHOSEN_NAME}`;
+/** The folder a story moves the chosen one to while the app runs: this run's, too. */
+export const CHOSEN_AWAY_VAULT = `${CHOSEN_VAULT} away`;
+/** An empty folder this run makes to switch to with a copy too big for the launch check to open. */
+export const CHOSEN_VAULT_TOO_WIDE = `${CHOSEN_VAULT} too wide`;
+/** The mark a build writes in every Device folder it opens (docs/spec/app/vault-location.md). */
+export const OWNER_MARKER = '.futo-notes-owner';
 export const SEEDED_NOTE = 'Groceries.md';
 export const SEEDED_BODY = '# Groceries\n- milk\n- eggs\n';
 /** Diverges the two folders so the destination can't be adopted as a match. */
@@ -85,8 +98,40 @@ export async function waitForNoteListOn(mode) {
 export function resetInstall() {
   adb.clearData();
   adb.shell(`appops set --uid ${PACKAGE} MANAGE_EXTERNAL_STORAGE allow`);
+  clearDevDefaultVault();
+  // This run's own folder: nothing else carries its name, so nothing else is removed.
+  removeRunFolders();
+}
+
+/**
+ * The dev build's own default folder, which the stories start from empty. It carries the
+ * dev identifier's mark or none; a production mark means it is not ours to clear.
+ */
+function clearDevDefaultVault() {
+  const mark = adb.shell(adb.readFileCommand(`${DEVICE_VAULT}/${OWNER_MARKER}`), {
+    allowFailure: true,
+  });
+  const owner = mark
+    .split('\n')
+    .map((line) => line.trim())
+    .find(Boolean);
+  if (owner && !owner.endsWith('.dev')) {
+    throw new Error(`${DEVICE_VAULT} is marked for ${owner}: not a dev folder, not clearing it`);
+  }
   adb.removeDir(DEVICE_VAULT);
-  adb.removeDir(CHOSEN_VAULT);
+}
+
+/** Delete only the folders this run created (their names carry [RUN_ID]). */
+function removeRunFolders() {
+  for (const folder of [CHOSEN_VAULT, CHOSEN_AWAY_VAULT, CHOSEN_VAULT_TOO_WIDE]) {
+    if (!folder.includes(RUN_ID)) throw new Error(`refusing to delete ${folder}: not this run's`);
+    adb.removeDir(folder);
+  }
+}
+
+/** End of the run: take this run's own folders off the device. */
+export function cleanupRun() {
+  removeRunFolders();
 }
 
 /** The first-run picker itself is under test here, so this taps through it. */

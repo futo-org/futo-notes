@@ -50,7 +50,10 @@ import {
   PACKAGE,
   DEVICE_VAULT,
   APP_VAULT,
+  CHOSEN_NAME,
   CHOSEN_VAULT,
+  CHOSEN_AWAY_VAULT,
+  OWNER_MARKER,
   SEEDED_NOTE,
   SEEDED_BODY,
   EDITED_BODY,
@@ -69,7 +72,12 @@ import {
   tapThroughStoragePicker,
   results,
   check,
+  cleanupRun,
 } from './android-storage-migration/harness.mjs';
+import {
+  refusedCopyKeepsSource,
+  REFUSED_COPY_CREATIONS,
+} from './android-storage-migration/refused-copy.mjs';
 
 async function main() {
   device.requireReady();
@@ -103,7 +111,12 @@ async function main() {
       }
     },
     {
-      expectedCreations: ['device/.txt-migration-done', 'device/Groceries.md', 'device/Welcome.md'],
+      expectedCreations: [
+        'device/.txt-migration-done',
+        `device/${OWNER_MARKER}`,
+        'device/Groceries.md',
+        'device/Welcome.md',
+      ],
     },
   );
 
@@ -152,7 +165,14 @@ async function main() {
       }
     },
     {
-      expectedCreations: ['app/.txt-migration-done', 'app/Groceries.md', 'app/Welcome.md'],
+      // The copy carries the Device source's owner mark into App storage with the rest of the
+      // folder (App storage is never checked against it).
+      expectedCreations: [
+        'app/.txt-migration-done',
+        `app/${OWNER_MARKER}`,
+        'app/Groceries.md',
+        'app/Welcome.md',
+      ],
     },
   );
 
@@ -254,7 +274,12 @@ async function main() {
       }
     },
     {
-      expectedCreations: ['chosen/.txt-migration-done', 'chosen/Groceries.md', 'chosen/Welcome.md'],
+      expectedCreations: [
+        'chosen/.txt-migration-done',
+        `chosen/${OWNER_MARKER}`,
+        'chosen/Groceries.md',
+        'chosen/Welcome.md',
+      ],
     },
   );
 
@@ -300,7 +325,7 @@ async function main() {
   // The picker only picks: nothing switches until the storage screen's Use, and
   // the confirmation comes after that press.
   await check('a folder picked in Settings is switched to only by Use', async () => {
-    const chosenName = CHOSEN_VAULT.split('/').pop();
+    const chosenName = CHOSEN_NAME;
     const useChosen = `Use “${chosenName}”`;
     const before = await device.waitUntilReady();
     await device.tap('Settings', { scroll: false });
@@ -333,7 +358,7 @@ async function main() {
 
   // Starts where the story above left the app: on the chosen folder.
   await check('a chosen folder that vanishes while the app runs is named over it', async () => {
-    const away = `${CHOSEN_VAULT} away`;
+    const away = CHOSEN_AWAY_VAULT;
     await device.waitUntilReady();
     adb.shell(`mv ${quote(CHOSEN_VAULT)} ${quote(away)}`);
     // The return to the app rescans, and the store answers that the folder is gone.
@@ -341,8 +366,7 @@ async function main() {
     device.launch();
     await device.waitForState(
       'the missing-folder screen over the open app',
-      (snapshot) =>
-        snapshot.missingFolder?.endsWith('/FUTO Notes Dev Chosen') && snapshot.shellVisible,
+      (snapshot) => snapshot.missingFolder?.endsWith(`/${CHOSEN_NAME}`) && snapshot.shellVisible,
     );
     if (adb.exists(CHOSEN_VAULT)) throw new Error('the vanished folder was recreated');
     adb.shell(`mv ${quote(away)} ${quote(CHOSEN_VAULT)}`);
@@ -363,7 +387,7 @@ async function main() {
       adb.removeDir(CHOSEN_VAULT);
       device.launch();
       await device.waitForState('the missing-folder screen', (snapshot) =>
-        snapshot.missingFolder?.endsWith('/FUTO Notes Dev Chosen'),
+        snapshot.missingFolder?.endsWith(`/${CHOSEN_NAME}`),
       );
       if (adb.exists(CHOSEN_VAULT)) throw new Error('the missing folder was recreated');
       if (!(await device.waitUntilReady()).syncPasswordSaved) {
@@ -379,16 +403,31 @@ async function main() {
     },
   );
 
+  await check(
+    'a copy the next launch would refuse keeps the source and says so',
+    refusedCopyKeepsSource,
+    { expectedCreations: REFUSED_COPY_CREATIONS },
+  );
+
   const failed = results.filter((result) => !result.pass);
   console.log(`\n${results.length - failed.length}/${results.length} passed`);
   if (failed.length > 0) {
     console.log('\nFailures:');
     for (const result of failed) console.log(`  ${result.name}: ${result.error}`);
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    // This run's own folders only (harness.mjs: their names carry the run id).
+    try {
+      cleanupRun();
+    } catch (error) {
+      console.error(`cleanup: ${error.message}`);
+    }
+  });
