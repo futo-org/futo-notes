@@ -114,6 +114,8 @@ internal fun EditorEngine.postAppend(edits: List<TextEdit>, windows: List<StyleW
 
 /** FIFO applies remain valid. Only an obsolete acknowledgement after a self-contained reset is ignored. */
 internal fun EditorEngine.postRenderUpdate(update: UiUpdate) {
+    verifyEngineSelection()
+    verify()
     val generation = renderWork.generation
     renderWork.awaitingUi = true
     ui.post {

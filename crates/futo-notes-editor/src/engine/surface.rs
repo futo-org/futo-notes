@@ -330,7 +330,10 @@ impl Engine {
                 super::utf16::utf16_to_byte(&marked.text, at - start16)
                     .map(|local| marked.range.start.0 + local)
             } else {
-                let real = self.display_from16(at - start16 - text16 + end16)?;
+                let original = end16
+                    .checked_add(at - start16 - text16)
+                    .ok_or(EditorError::InvalidRange)?;
+                let real = self.display_from16(original)?;
                 Ok(real - marked.range.end.0 + marked.range.start.0 + marked.text.len())
             }
         };

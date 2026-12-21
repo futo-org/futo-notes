@@ -303,9 +303,7 @@ extension TextFirstEditorController: UIGestureRecognizerDelegate {
             let target = linkTarget(at: g.location(in: textView))
         {
             suppressFocus = false
-            applying += 1
-            textView.selectedRange = selectionBeforeTouch
-            applying -= 1
+            restoreTouchSelection(selectionBeforeTouch)
             open(target)
             return
         }
@@ -326,10 +324,24 @@ extension TextFirstEditorController: UIGestureRecognizerDelegate {
     /// moved the caret to the tap and reported it, so the engine is told the kept one too.
     func toggleTask(atLineOffset offset: Int, keeping kept: NSRange) {
         toggleTask(atLineOffset: offset)
-        applying += 1
-        textView.selectedRange = kept
-        applying -= 1
-        if !closed, !engineBusy, kept != engineSelection { reportSelection(kept) }
+        restoreTouchSelection(kept)
+    }
+
+    private func restoreTouchSelection(_ selected: NSRange) {
+        guard !closed else { return }
+        guard !engineBusy, !engineComposing, textView.markedTextRange == nil else {
+            applying += 1
+            textView.selectedRange = selected
+            applying -= 1
+            return
+        }
+        guard selected != engineSelection else {
+            do { try adoptEngineSelection(operation: "touch selection") } catch {
+                recover(error, context: "touch selection")
+            }
+            return
+        }
+        reportSelection(selected)
     }
 
     func toggleTask(atLineOffset offset: Int) {
@@ -337,11 +349,9 @@ extension TextFirstEditorController: UIGestureRecognizerDelegate {
         finishComposition()
         do {
             let at = EditorUtf16Range(start: UInt64(offset), end: UInt64(offset))
-            if let change = try session.blockCommandUtf16(
-                expected: rev, range: at, command: .toggleTask)
-            {
-                try accept(change)
-            }
+            try acceptEngineResult(
+                session.blockCommandUtf16(expected: rev, range: at, command: .toggleTask),
+                operation: "toggle task")
         } catch { recover(error, context: "toggle task") }
     }
 }
@@ -353,9 +363,7 @@ extension TextFirstEditorController {
     /// on a link in the cell that is already open is the field's (`TextFirstCellLinkTap`).
     func handleCellTap(_ hit: TableCellHit, at p: CGPoint) {
         if !tableIsOpen(hit.span.tableID), let (_, target) = tableLinkHit(at: p) {
-            applying += 1
-            textView.selectedRange = selectionBeforeTouch
-            applying -= 1
+            restoreTouchSelection(selectionBeforeTouch)
             open(target)
             return
         }

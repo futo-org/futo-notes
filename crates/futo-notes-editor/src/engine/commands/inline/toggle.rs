@@ -3,7 +3,7 @@
 use super::super::super::Engine;
 use super::draft::formats_of;
 use super::{bit, selected_style, Accept, Body, FormatTurn, CODE_TAKES_NONE};
-use crate::{EditorError, InlineFormat, Revision, ToolbarCommand, ViewChange};
+use crate::{DisplayRange, EditorError, InlineFormat, Revision, ToolbarCommand, ViewChange};
 
 impl Engine {
     /// Whether inline commands apply: some line the selection or caret is
@@ -22,28 +22,34 @@ impl Engine {
         format: InlineFormat,
         accept: Accept,
     ) -> Result<Option<ViewChange>, EditorError> {
-        self.check_revision(expected)?;
+        self.toggle_inline_format(expected, format, |_| None, accept)
+    }
+
+    pub(super) fn toggle_inline_format(
+        &mut self,
+        expected: Revision,
+        format: InlineFormat,
+        word_at_caret: fn(&Self) -> Option<DisplayRange>,
+        accept: Accept,
+    ) -> Result<Option<ViewChange>, EditorError> {
         let mut work = 0;
-        // Marked text commits first; the caret then ends after it.
-        let committed = if self.composition.is_some() {
-            self.run(expected, |_| Ok(None), accept)?
-        } else {
-            None
-        };
-        let collapsed = self.selection.start == self.selection.end;
-        let change = if collapsed {
-            committed
-        } else {
-            self.run(
-                self.revision,
-                |engine| {
-                    let selection = engine.selection;
-                    engine.format_command(selection, selection, None, format, &mut work)
-                },
-                accept,
-            )?
-        };
-        if collapsed {
+        let mut carry = false;
+        let change = self.run(
+            expected,
+            |engine| {
+                let selection = engine.selection;
+                if selection.start != selection.end {
+                    return engine.format_command(selection, selection, None, format, &mut work);
+                }
+                if let Some(word) = word_at_caret(engine) {
+                    return engine.format_caret_word(word, format, &mut work);
+                }
+                carry = true;
+                Ok(None)
+            },
+            accept,
+        )?;
+        if carry {
             self.toggle_carried(format);
         }
         Ok(change.map(|change| {

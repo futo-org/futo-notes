@@ -17,7 +17,7 @@ extension TextFirstEditorController {
                     expected: rev, range: Self.range(range), inserted: units,
                     action: units.count > 1 || range.length > 1 ? .isolated : .typing)
             }
-            if let change { try accept(change) }
+            try acceptEngineResult(change, operation: "cell edit")
         } catch { recover(error, context: "cell edit") }
     }
 
@@ -25,11 +25,10 @@ extension TextFirstEditorController {
         guard !closed else { return }
         do {
             let change = try session.selectUtf16(expected: rev, range: Self.range(range))
-            rev = change.revision
-            let start = try mirror.byteToUtf16(byte: change.selection.start)
-            let end = try mirror.byteToUtf16(byte: change.selection.end)
-            setSelection(NSRange(location: Int(start), length: Int(end - start)))
+            try applySelectionChange(change, operation: "cell selection")
             syncToolbar()
+            onAccepted?()
+            checkDivergence()
         } catch { recover(error, context: "cell selection") }
     }
 
@@ -52,10 +51,9 @@ extension TextFirstEditorController {
     func commitCellComposition(committed: String?) {
         engineComposing = false
         do {
-            let text = committed.flatMap { $0 == lastMarked ? nil : Array($0.utf16) }
-            if let change = try session.commitCompositionUtf16(expected: rev, text: text) {
-                try accept(change)
-            }
+            let text = committed.map { Array($0.utf16) }
+            try acceptEngineResult(
+                session.commitCompositionUtf16(expected: rev, text: text), operation: "cell commit")
         } catch { recover(error, context: "cell commit") }
     }
 
@@ -81,15 +79,16 @@ extension TextFirstEditorController {
     /// Apply the engine's table outcome. False when it had nothing to do.
     private func apply(_ context: String, _ call: () throws -> EditorTableOutcome?) -> Bool {
         do {
-            guard let outcome = try call() else { return false }
+            guard let outcome = try call() else {
+                try adoptEngineSelection(operation: context)
+                return false
+            }
             if let change = outcome.edited {
-                try accept(change)
+                try accept(change, operation: context)
             } else if let moved = outcome.selected {
-                rev = moved.revision
-                let start = try mirror.byteToUtf16(byte: moved.selection.start)
-                let end = try mirror.byteToUtf16(byte: moved.selection.end)
-                setSelection(NSRange(location: Int(start), length: Int(end - start)))
+                try applySelectionChange(moved, operation: context)
                 onAccepted?()
+                checkDivergence()
             }
             return true
         } catch {

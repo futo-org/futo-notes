@@ -41,6 +41,15 @@ impl EditorSession {
         self.select(expected, range)
     }
 
+    pub fn select_in_composition_utf16(
+        &mut self,
+        expected: Revision,
+        range: DisplayUtf16Range,
+    ) -> Result<(), EditorError> {
+        let range = self.engine().input_from_utf16(expected, range)?;
+        self.select_in_composition(expected, range)
+    }
+
     pub fn compose_utf16(
         &mut self,
         expected: Revision,

@@ -136,6 +136,7 @@ extension TextFirstEditorController {
             applying += 1
             storage.append(NSAttributedString(string: rest, attributes: Self.baseAttributes))
             applying -= 1
+            try adoptEngineSelection(operation: "attach")
             replay(ops)
         } else {
             // The whole open does not begin with what was shown (the engine promises it does):
@@ -158,6 +159,7 @@ extension TextFirstEditorController {
         }
         armSave()
         scheduleNextSlice()
+        checkDivergence()
     }
 
     /// Keys replay at the engine's caret, in order, as the user's own keys would have landed:

@@ -3,6 +3,11 @@
 //! one host acceptance; a refused acceptance puts the text back.
 mod bulk;
 mod compose;
+mod composition_commit;
+mod composition_input;
+mod composition_projection;
+mod composition_runs;
+mod composition_selection;
 mod plan;
 mod runs;
 mod spans;

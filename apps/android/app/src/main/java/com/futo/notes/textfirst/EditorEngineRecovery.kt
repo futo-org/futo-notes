@@ -30,7 +30,7 @@ internal fun EditorEngine.handleFailure(e: EditorSessionException) {
     }
 }
 
-internal fun EditorEngine.reloadFromEngine() {
+internal fun EditorEngine.reloadFromEngine(): Unit {
     val s = session ?: return
     stopStreaming()
     mirror.overlay = null
@@ -39,7 +39,6 @@ internal fun EditorEngine.reloadFromEngine() {
     val display = s.displayText()
     mirror.reset(display)
     viewEdits.discontinue()
-    mirror.selStart = mirror.selStart.coerceIn(0, mirror.text.length); mirror.selEnd = mirror.selEnd.coerceIn(mirror.selStart, mirror.text.length)
-    resetViewProgressively()
+    adoptEngineSelection("reloadFromEngine") { resetViewProgressively() }
     ui.post { sink.onImeReset() }
 }

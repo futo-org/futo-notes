@@ -11,7 +11,7 @@ import uniffi.futo_notes_ffi.EditorUtf16Range
 internal fun EditorEngine.selectCodeBlock(offset: Int) = command {
     if (mirror.overlay != null) commitComposition(null)
     val s = session ?: return@command
-    applySelectionChange(s.selectCodeBlock(rev, mirror.toByte(offset).toULong()))
+    applySelectionChange(s.selectCodeBlock(rev, mirror.toByte(offset).toULong()), "selectCodeBlock")
     postUpdate(emptyList(), emptyList())
 }
 
@@ -19,7 +19,7 @@ internal fun EditorEngine.selectCodeBlock(offset: Int) = command {
 internal fun EditorEngine.openCodeBlockLine(offset: Int, side: EditorBlockCommand) = command {
     if (mirror.overlay != null) commitComposition(null)
     val s = session ?: return@command
-    s.blockCommandUtf16(rev, EditorUtf16Range(offset.toULong(), offset.toULong()), side)?.let(::accept)
+    acceptEngineResult(s.blockCommandUtf16(rev, EditorUtf16Range(offset.toULong(), offset.toULong()), side), "openCodeBlockLine")
 }
 
 /** The code of the block from [start] to [end], fences left out, for [deliver] on this thread. */
@@ -56,7 +56,7 @@ internal fun EditorEngine.writeCodeBlockHeader(offset: Int, language: String, na
     val s = session ?: return@command
     val header = EditorCodeBlockHeader(mirror.toByte(offset).toULong(), language, name)
     try {
-        s.setCodeBlockHeader(rev, header)?.let(::accept)
+        acceptEngineResult(s.setCodeBlockHeader(rev, header), "writeCodeBlockHeader")
     } catch (_: EditorSessionException.InvalidText) {
     }
 }

@@ -11,6 +11,7 @@ pub use code_blocks::{editor_typed_code_block_language, editor_typed_code_block_
 mod composition;
 mod contract;
 mod correspondence;
+mod current_selection;
 pub use correspondence::{EditorCorrespondence, EditorCorrespondenceKind};
 mod find;
 mod host;

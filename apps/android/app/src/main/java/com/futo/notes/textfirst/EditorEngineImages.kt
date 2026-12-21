@@ -31,8 +31,8 @@ internal fun EditorEngine.insertImage(claim: ULong, reference: String, done: (Bo
                 val change = session?.insertImage(rev, claim, reference, "")
                 if (change != null) {
                     inserted = true
-                    accept(change)
-                }
+                    accept(change, "insertImage")
+                } else adoptEngineSelection("insertImage")
             }
         } catch (e: EditorSessionException) {
             handleFailure(e)

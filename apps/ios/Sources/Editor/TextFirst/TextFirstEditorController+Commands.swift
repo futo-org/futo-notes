@@ -51,13 +51,16 @@ extension TextFirstEditorController {
     private func finishCommand(_ context: String, _ result: Result<EditorViewChange?, Error>) {
         guard !closed else { return }
         do {
-            if let change = try result.get() {
-                try accept(change)
-            } else {
-                syncToolbar()
-            }
+            let change = try result.get()
+            let platform = clearAcceptedMark()
+            try acceptEngineResult(change, operation: context, platform: platform)
+        } catch let EditorSessionError.Persistence(error) where engineComposing {
+            onFailure?(EditorSessionError.Persistence(error: error))
         } catch EditorSessionError.UnrepresentableFormat {
-            syncToolbar()
+            if engineComposing { return }
+            do { try adoptEngineSelection(operation: context) } catch {
+                recover(error, context: context)
+            }
         } catch {
             recover(error, context: context)
         }

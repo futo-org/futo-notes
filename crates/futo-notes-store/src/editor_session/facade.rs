@@ -185,6 +185,10 @@ impl StoreEditorSession<'_> {
         self.read(|state| state.engine.selection())
     }
 
+    pub fn current_selection(&self) -> SelectionChange {
+        self.read(|state| state.engine.current_selection())
+    }
+
     pub fn check_revision(&self, expected: Revision) -> Result<(), EditorStoreError> {
         self.read(|state| {
             state

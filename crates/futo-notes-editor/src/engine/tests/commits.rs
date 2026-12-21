@@ -6,13 +6,19 @@ use crate::{DisplayReplacement, InputAction};
 
 #[test]
 fn a_commit_replaces_only_the_stretch_that_differs() {
-    // (source, marked range, marked text, source after the commit)
-    for (source, (start, end), text, written) in [
-        ("half**way** there", (0, 7), "hallway", "hall**way** there"),
-        ("a **bc**", (0, 4), "a xc", "a **xc**"),
-        ("**ab**cd", (1, 3), "日本", "**a日本**d"),
-        ("**😀** x", (4, 4), "か", "**😀か** x"),
-        ("__word__", (0, 4), "word", "__word__"),
+    // (source, marked range, marked text, source after the commit, caret)
+    for (source, (start, end), text, written, caret) in [
+        (
+            "half**way** there",
+            (0, 7),
+            "hallway",
+            "hall**way** there",
+            7,
+        ),
+        ("a **bc**", (0, 4), "a xc", "a **xc**", 4),
+        ("**ab**cd", (1, 3), "日本", "**a日本**d", 7),
+        ("**😀** x", (4, 4), "か", "**😀か** x", 7),
+        ("__word__", (0, 4), "word", "__word__", 0),
     ] {
         let mut engine = Engine::open(source);
         engine
@@ -22,7 +28,6 @@ fn a_commit_replaces_only_the_stretch_that_differs() {
             .commit_composition(engine.revision(), None, &mut ok)
             .unwrap();
         assert_eq!(engine.source_text(), written, "{source:?}");
-        let caret = start + text.len();
         assert_eq!(engine.selection(), range(caret, caret), "{source:?}");
         while engine.undo(engine.revision(), &mut ok).unwrap().is_some() {}
         assert_eq!(engine.source_text(), source, "{source:?}");

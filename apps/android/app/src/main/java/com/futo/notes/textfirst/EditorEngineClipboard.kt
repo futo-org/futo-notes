@@ -6,7 +6,7 @@ internal fun EditorEngine.paste(markdown: String) = command { pasteNow(markdown)
 internal fun EditorEngine.pasteNow(markdown: String) {
     if (mirror.overlay != null) commitComposition(null)
     keyed = true
-    try { session?.pasteMarkdown(rev, mirror.byteRange(mirror.selStart, mirror.selEnd), markdown)?.let(::accept) } finally { keyed = false }
+    try { acceptEngineResult(session?.pasteMarkdown(rev, mirror.byteRange(mirror.selStart, mirror.selEnd), markdown), "paste") } finally { keyed = false }
 }
 
 /**
@@ -23,7 +23,7 @@ internal fun EditorEngine.copyNow(cut: Boolean, deliver: (String) -> Boolean) {
     if (mirror.selStart == mirror.selEnd && mirror.selectedBlock == null) return
     val range = mirror.byteRange(mirror.selStart, mirror.selEnd)
     if (!deliver(s.copyMarkdown(rev, range)) || !cut) return
-    s.cutMarkdown(rev, range).change?.let(::accept)
+    acceptEngineResult(s.cutMarkdown(rev, range).change, "cut")
 }
 
 /** Select all, on this thread. */
@@ -34,8 +34,8 @@ internal fun EditorEngine.selectAllNow() {
 }
 
 /**
- * Select all commits the keyboard's word first: a selection that is exactly the marked text would leave it composing,
- * and Copy, which commits it, would then find a caret. As when a selection leaves the marked text (select), the
+ * Select all commits the keyboard's word first: Copy then sees that selection instead of the composition's final caret.
+ * As when the view selects through composing text, the
  * keyboard restarts, so its old connection cannot commit the word over the selection. [restartKeyboard] false: the
  * keyboard sent this Select all itself; restarting would drop the rest of its batch (a Copy after it), and the
  * committed word and new selection reach it as an ordinary selection update.

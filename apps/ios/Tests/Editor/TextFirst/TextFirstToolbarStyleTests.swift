@@ -52,6 +52,51 @@
             #expect(h.controller.divergences.isEmpty)
         }
 
+        @Test(arguments: [false, true])
+        func boldAcceptsMarkedTextOnce(inCell: Bool) throws {
+            let harness = TextFirstHarness(inCell ? "| word | y |\n|---|---|" : "word")
+            let controller = harness.controller
+            let view: UITextView
+            if inCell {
+                let word = (harness.tv.text as NSString).range(of: "word")
+                controller.openCellEditor(
+                    try #require(controller.tableCellHit(atStart: word.location)))
+                view = try #require(controller.cellEditor?.field)
+            } else {
+                view = harness.tv
+            }
+            view.selectedRange = NSRange(location: 0, length: 4)
+            _ = view.delegate?.textView?(
+                view, shouldChangeTextIn: view.selectedRange, replacementText: "better")
+            view.setMarkedText("better", selectedRange: NSRange(location: 2, length: 0))
+            let revision = controller.rev
+            #expect(controller.engineComposing)
+            tap(harness, "bold")
+            #expect(controller.rev == revision + 1)
+            #expect(!controller.engineComposing)
+            #expect(view.markedTextRange == nil)
+            #expect(harness.source.contains("**better**"))
+            #expect(view.selectedRange == NSRange(location: 2, length: 0))
+            #expect(harness.controller.divergences.isEmpty)
+        }
+
+        @Test func rejectedFormatKeepsTheMarkedWord() {
+            let harness = TextFirstHarness("word")
+            harness.select(0, 4)
+            harness.tv.setMarkedText("better", selectedRange: NSRange(location: 2, length: 0))
+            var reported = false
+            harness.controller.onFailure = { _ in reported = true }
+            harness.controller.runCommand("format") { _, _ in
+                throw EditorSessionError.Persistence(error: "journal refused")
+            }
+            #expect(reported)
+            #expect(harness.isComposing)
+            #expect(harness.tv.markedTextRange != nil)
+            #expect(harness.source == "word")
+            harness.tv.unmarkText()
+            #expect(harness.source == "better")
+        }
+
         @Test func formatTogglesAndTheToolbarFollowTheSelection() {
             let h = TextFirstHarness("one two three")
             h.controller.installToolbar(localization: Localization.system())

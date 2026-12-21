@@ -104,8 +104,16 @@ extension TextFirstEditorController: UITextViewDelegate {
         }
         // The user chose a selection of their own.
         if applying == 0 { selectAllClipped = false }
-        guard applying == 0, !closed, !commandRunning, !engineComposing,
-            textView.markedTextRange == nil, pendingEdit == nil,
+        guard applying == 0, !closed, !commandRunning, pendingEdit == nil else { return }
+        if engineComposing, let marked = textView.markedTextRange {
+            guard !self.textView.updatingMarkedText else { return }
+            let start = textView.offset(from: textView.beginningOfDocument, to: marked.start)
+            let length = textView.offset(from: marked.start, to: marked.end)
+            selectInComposition(
+                textView.selectedRange, marked: NSRange(location: start, length: length))
+            return
+        }
+        guard !engineComposing, textView.markedTextRange == nil, !self.textView.applyingTextInput,
             // A text change not yet reported (no shouldChangeTextIn): its report must reach
             // the engine before any selection report.
             storage.length == mirrorLength
@@ -128,12 +136,11 @@ extension TextFirstEditorController: UITextViewDelegate {
         do {
             let change = try session.selectUtf16(
                 expected: rev, range: Self.range(selected))
-            rev = change.revision
-            let start = try mirror.byteToUtf16(byte: change.selection.start)
-            let end = try mirror.byteToUtf16(byte: change.selection.end)
-            setSelection(NSRange(location: Int(start), length: Int(end - start)))
+            try applySelectionChange(change, operation: "selection")
             syncToolbar()
             refreshCompletion()
+            onAccepted?()
+            checkDivergence()
         } catch {
             recover(error, context: "selection")
         }
@@ -179,11 +186,8 @@ extension TextFirstEditorController: UITextViewDelegate {
                     expected: rev, range: Self.range(range), inserted: units,
                     action: units.count > 1 || range.length > 1 ? .isolated : .typing)
             }
-            if let change {
-                try accept(change, platform: applied ? (range, text) : nil)
-            } else if applied {
-                try rejectPlatformEdit((range, text))
-            }
+            try acceptEngineResult(
+                change, operation: "input", platform: applied ? (range, text) : nil)
         } catch {
             recover(error, context: "input")
         }
@@ -240,8 +244,8 @@ extension TextFirstEditorController: UITextViewDelegate {
         let caret = engineSelection.location - from
         let grown = new.length - old.length
         if engineSelection.length == 0, grown > 0, caret >= 0, caret <= old.length,
-            old.substring(to: caret) == new.substring(to: caret),
-            old.substring(from: caret) == new.substring(from: caret + grown)
+            old.substring(to: caret).isSameUtf16(as: new.substring(to: caret)),
+            old.substring(from: caret).isSameUtf16(as: new.substring(from: caret + grown))
         {
             report(
                 NSRange(location: engineSelection.location, length: 0),
@@ -289,6 +293,7 @@ extension TextFirstEditorController: UITextViewDelegate {
             recover(error, context: "compose")
         }
         lastMarked = text
+        textView.reportMarkedTextSelection()
     }
 
     /// `insertText` or a candidate committed the composition: with `edit.text` when the
@@ -297,15 +302,12 @@ extension TextFirstEditorController: UITextViewDelegate {
     private func commitComposition(_ edit: (range: NSRange, text: String)?) {
         engineComposing = false
         let committed = edit?.text ?? committedText()
+        let supplied = edit?.text ?? (committed.isSameUtf16(as: lastMarked) ? nil : committed)
         let range = compositionRange
         do {
             let change = try session.commitCompositionUtf16(
-                expected: rev, text: committed == lastMarked ? nil : Array(committed.utf16))
-            if let change {
-                try accept(change, platform: (range, committed))
-            } else {
-                try rejectPlatformEdit((range, committed))
-            }
+                expected: rev, text: supplied.map { Array($0.utf16) })
+            try acceptEngineResult(change, operation: "commit", platform: (range, committed))
         } catch {
             recover(error, context: "commit")
         }
@@ -325,12 +327,33 @@ extension TextFirstEditorController: UITextViewDelegate {
 
     /// `unmarkText()` with no text change: the marked text simply became real.
     func platformUnmarked() {
-        guard engineComposing, applying == 0, !closed else { return }
-        commitComposition(nil)
+        guard cellEditor == nil, engineComposing, applying == 0, !closed else { return }
+        let edit = pendingEdit
+        pendingEdit = nil
+        commitComposition(edit)
+    }
+
+    /// The engine already committed this mark with the command. Only the note view
+    /// needs its provisional edit reconciled. The cell refreshes from the accepted view.
+    func clearAcceptedMark() -> (range: NSRange, text: String)? {
+        guard engineComposing else { return nil }
+        engineComposing = false
+        if let cellEditor {
+            cellEditor.finishComposition()
+            return nil
+        }
+        applying += 1
+        textView.unmarkText()
+        applying -= 1
+        return (compositionRange, lastMarked)
     }
 
     /// Make any marked text real before a command, a save or a leave.
     func finishComposition() {
+        if let cellEditor {
+            cellEditor.finishComposition()
+            return
+        }
         guard engineComposing || textView.markedTextRange != nil else { return }
         textView.unmarkText()
         if engineComposing { commitComposition(nil) }

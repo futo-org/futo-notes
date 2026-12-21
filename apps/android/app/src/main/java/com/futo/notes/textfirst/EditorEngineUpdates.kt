@@ -29,7 +29,6 @@ internal fun EditorEngine.acceptViewChange(change: EditorViewChange) {
     val finishedDelimiterRow = writesDelimiterRow && !change.writesDelimiterRow
     delimiterRowFinishedAt = -1
     writesDelimiterRow = change.writesDelimiterRow
-    verify()
     val needsReset = requiresPrefixReset(edits, shownBefore)
     if (needsReset) {
         resetViewProgressively(edits, sourceChanged = true)
@@ -68,11 +67,4 @@ internal fun EditorEngine.acceptViewChange(change: EditorViewChange) {
         delimiterRowFinishedAt = mirror.selStart
     }
     armSave()
-}
-
-/** Debug/test: compare the mirror, and Rust's copy of it, with the engine's display after every change. */
-internal fun EditorEngine.verify() {
-    if (!verifyMirror) return
-    val s = session ?: return
-    check(mirror.matches(s.displayText())) { "mirror diverged from engine display at revision $rev" }
 }

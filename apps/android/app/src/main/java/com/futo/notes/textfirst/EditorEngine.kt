@@ -6,15 +6,10 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import com.futo.notes.BuildConfig
 import com.futo.notes.storage.GateAccess
 import com.futo.notes.storage.StorageMigrationGate
-import uniffi.futo_notes_ffi.EditorAffinity
 import uniffi.futo_notes_ffi.EditorBlockCommand
-import uniffi.futo_notes_ffi.EditorByteRange
-import uniffi.futo_notes_ffi.EditorInlineFormat
-import uniffi.futo_notes_ffi.EditorInputAction
-import uniffi.futo_notes_ffi.EditorParagraphKey
-import uniffi.futo_notes_ffi.EditorSelectionChange
 import uniffi.futo_notes_ffi.EditorSessionException
 import uniffi.futo_notes_ffi.EditorUtf16Range
 import uniffi.futo_notes_ffi.EditorViewChange
@@ -38,11 +33,12 @@ internal class EditorEngine(
     internal val store: () -> NoteStore,
     internal val noteId: String,
     internal val sink: EngineSink,
-    /** Debug/test: compare the mirror with the engine's display after every change. */
+    /** Opt-in whole-text verification for tests and diagnostics. */
     internal val verifyMirror: Boolean = false,
     internal val storageGate: StorageMigrationGate? = null,
     /** A display offset the first screens must reach (where the note was last left), else its top. */
     internal val openThrough: Int = 0,
+    internal val verifySelection: Boolean = BuildConfig.DEBUG,
 ) {
     private val thread = HandlerThread("futo-editor", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
     val handler = Handler(thread.looper)
@@ -59,10 +55,13 @@ internal class EditorEngine(
     /** The caret is on a table's delimiter row while the person types it (writes_delimiter_row): the row is drawn as text. */
     internal var writesDelimiterRow = false
     /** Where the caret left a typed delimiter row with no edit: that line is restyled with the next update. */
-    private var delimiterRowLeftAt = -1
+    internal var delimiterRowLeftAt = -1
     /** Where the keystroke that finished a typed delimiter row put the caret, until anything else happens. */
     internal var delimiterRowFinishedAt = -1
     internal val mirror = DisplayMirror()
+    internal var lastOperation = "opening"
+    /** Debug/test: a batch of queued changes is landing; Rust already holds the last one's caret. */
+    internal var selectionCheckDeferred = false
 
     /** The keyboard's view, read by the input connection on this thread. */
     val text: CharSequence get() = mirror.text
@@ -83,9 +82,10 @@ internal class EditorEngine(
     internal var closed = false
     internal val toolbarCommands = ToolbarCommandQueue(handler) { executeCommand({}, it) }
     private var inputStartNanos = 0L
-    /** While a key or the keyboard's input runs: its updates reveal the caret they edit at. */
     /** The change being made is the reader's input at the caret (a key, the keyboard, a paste): the view reveals it. */
     internal var keyed = false
+    private var imeInputDepth = 0
+    private var imePublicationPending = false
     internal var engineNanos = 0L
     /** Characters at the end of the display the view has not been given yet (progressive open). */
     internal var tailLength = 0
@@ -124,16 +124,15 @@ internal class EditorEngine(
         val (a, b) = viewEdits.map(viewSeq, start, end) ?: return
         // A selection the reader placed is theirs, not find's, even on the same characters: a new query leaves it.
         if (placed && !force) find.landedOn = null
-        if (!force && a == mirror.selStart && b == mirror.selEnd && mirror.selectedBlock == null) return
+        if (!force && mirror.overlay == null && a == mirror.selStart && b == mirror.selEnd && mirror.selectedBlock == null) return
         guarded { select(a, b, fromView = true, echo = force || viewSeq != seq, placed = placed && !force) }
     }
 
     fun toggleTaskAt(offset: Int) = command {
         if (mirror.overlay != null) commitComposition(null)
         val s = session ?: return@command
-        val keepStart = mirror.selStart; val keepEnd = mirror.selEnd
         val change = s.blockCommandUtf16(rev, EditorUtf16Range(offset.toULong(), offset.toULong()), EditorBlockCommand.ToggleTask)
-        if (change != null) accept(change) else if (keepStart != mirror.selStart || keepEnd != mirror.selEnd) postUpdate(emptyList(), emptyList())
+        acceptEngineResult(change, "toggleTaskAt")
     }
 
     fun selectAll() = command { selectAllNow() }
@@ -239,8 +238,23 @@ internal class EditorEngine(
         // A key before the whole open waits for it as a key, its update still revealing the caret it edits at.
         if (deferredUntilOpen { input(block) }) return
         inputStartNanos = SystemClock.elapsedRealtimeNanos()
+        val alreadyKeyed = keyed
         keyed = true
-        try { guarded(block) } finally { keyed = false }
+        try { imeCall { guarded(block) } } finally { keyed = alreadyKeyed }
+    }
+
+    // One keyboard call may flush a held selection and then perform several engine inputs.
+    internal inline fun <Result> imeCall(block: () -> Result): Result {
+        imeInputDepth += 1
+        try {
+            return block()
+        } finally {
+            imeInputDepth -= 1
+            if (imeInputDepth == 0 && imePublicationPending) {
+                imePublicationPending = false
+                guarded { publishSelection() }
+            }
+        }
     }
 
     internal fun command(onUnavailable: () -> Unit = {}, block: () -> Unit) = handler.post {
@@ -278,49 +292,11 @@ internal class EditorEngine(
         }
     }
 
-    /** [echo]: updates still in flight to the view would overwrite this view selection. */
-    /** [placed]: the user put it there (a press, a drag), so the same range still ends a selected block. */
-    internal fun select(start: Int, end: Int, fromView: Boolean, finishTail: Boolean = true, echo: Boolean = false, placed: Boolean = false) {
-        val s = session ?: return
-        var a = minOf(start, end).coerceIn(0, mirror.text.length)
-        var b = maxOf(start, end).coerceIn(0, mirror.text.length)
-        val overlay = mirror.overlay
-        val settle = overlay != null && (fromView || a < overlay.start || b > overlay.start + overlay.marked.length)
-        if (settle) {
-            // A tap leaves the keyboard's reconversion range immediately;
-            // waiting for its suggestion to be accepted pins the engine caret.
-            val oldEnd = checkNotNull(overlay).start + overlay.marked.length
-            val oldLength = mirror.text.length
-            commitComposition(null)
-            val shift = mirror.text.length - oldLength
-            if (a >= oldEnd) a += shift
-            if (b >= oldEnd) b += shift
-            ui.post { sink.onImeReset() }
-        }
-        if (finishTail && b > tailStart() && streaming) finishStreaming()
-        val selectedBefore = mirror.selectedBlock
-        // The affinity a plain selection takes (`select`): after hidden syntax at the note's start, otherwise before it, so
-        // text typed where a span ends lands inside it (interpretation-and-input.md).
-        // Rust's offsets exclude marked text: the engine places a selection over it itself.
-        val change = if (placed && mirror.overlay == null) s.placeSelection(rev, mirror.byteRange(a, b), if (a == 0) EditorAffinity.FORWARD else EditorAffinity.BACKWARD) else s.selectUtf16(rev, EditorUtf16Range(a.toULong(), b.toULong()))
-        applySelectionChange(change)
-        if (settle || echo || !fromView || mirror.selStart != a || mirror.selEnd != b || mirror.selectedBlock != selectedBefore) postUpdate(emptyList(), emptyList()) else publishSelection()
-        scheduleCaretState()
-    }
-
-    internal fun applySelectionChange(change: EditorSelectionChange) {
-        val before = mirror.selStart
-        delimiterRowFinishedAt = -1
-        rev = change.revision
-        mirror.selStart = mirror.toUtf16(change.selection.start.toInt())
-        mirror.selEnd = mirror.toUtf16(change.selection.end.toInt())
-        mirror.selectedBlock = change.selectedBlock?.let(mirror::toUtf16Range)
-        if (writesDelimiterRow && !change.writesDelimiterRow) delimiterRowLeftAt = before
-        writesDelimiterRow = change.writesDelimiterRow
-    }
-
     /** Apply one accepted engine change to its authoritative mirror and bounded view projection. */
-    internal fun accept(change: EditorViewChange) = acceptViewChange(change)
+    internal fun accept(change: EditorViewChange, operation: String = "acceptViewChange"): Unit {
+        recordEngineOperation(operation)
+        acceptViewChange(change)
+    }
 
     internal fun postUpdate(edits: List<TextEdit>, windows: List<StyleWindow>, reset: String? = null, sourceChanged: Boolean = false, preserveScroll: Boolean = false, paced: Boolean = false, marked: List<SpanSpec.Inline>? = null) {
         val left = delimiterRowLeftAt.also { delimiterRowLeftAt = -1 }
@@ -356,6 +332,13 @@ internal class EditorEngine(
     }
 
     internal fun publishSelection() {
+        // One input can commit a mark and then act; the IME must see only its final state.
+        if (imeInputDepth > 0) {
+            imePublicationPending = true
+            return
+        }
+        verifyEngineSelection()
+        verify()
         publishedSelection = (mirror.selStart.toLong() shl 32) or (mirror.selEnd.toLong() and 0xffffffffL)
         val state = EngineImeState.capture(mirror.text, mirror.selStart, mirror.selEnd,
             mirror.composingStart, mirror.composingEnd,
@@ -390,7 +373,7 @@ internal class EditorEngine(
 
     private val caretRunnable = Runnable { refreshCaretState() }
 
-    private fun scheduleCaretState() {
+    internal fun scheduleCaretState() {
         handler.removeCallbacks(caretRunnable)
         handler.postDelayed(caretRunnable, CARET_STATE_DELAY_MS)
     }

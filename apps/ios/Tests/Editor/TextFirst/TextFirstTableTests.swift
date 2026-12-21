@@ -155,6 +155,7 @@
             type("|", in: editor)
             #expect(h.source.contains("| c| | d |"), "\(h.source.debugDescription)")
             #expect(editor.field.text == "")
+            #expect(editor.shifted(editor.field.selectedRange) == h.controller.engineSelection)
             let column = try #require(h.controller.tableCell(at: editor.cellStart)).1.column
             #expect(column == 1)
             let scroll = h.controller.tableScroll.values.first ?? 0
@@ -162,6 +163,8 @@
                 h.tv.textContainerInset.left + TextFirstTableMetrics.cellWidth(columns: 3) - scroll
             #expect(abs(editor.field.frame.minX - x) < 0.5, "\(old) -> \(editor.field.frame)")
             #expect(editor.field.frame.minY == old.minY)
+            type("x", in: editor)
+            #expect(h.source.contains("| c|x | d |"))
             #expect(h.controller.divergences.isEmpty)
         }
 

@@ -12,6 +12,8 @@ editor. Lines here are *(mobile)*: true on iOS and Android alike.
   [portable-core](portable-core.md), not here.
 
 - *(mobile)* Debug and Release open notes in native Linedown views; editor availability is independent of the Debug identity and notes-root guards. → apps/ios/Sources/Notes/List/NoteListView.swift, apps/android/app/src/main/java/com/futo/notes/MainActivityShell.kt
+- *(iOS)* The active note or table cell finishes its own marked text exactly once, including on checkpoint and when UIKit unmarks without reporting a text change. → apps/ios/Sources/Editor/TextFirst/TextFirstEditorController+Input.swift, apps/ios/Sources/Editor/TextFirst/TextFirstCellEditor.swift, apps/ios/Tests/Editor/TextFirst/TextFirstCaretOwnershipTests.swift
+- *(mobile)* The engine's selection is the editor's one selection on Android and iOS. Hosts show and report Rust's selection, send native selection changes to the engine, and never compute a caret; after a call returning no change (`None`), they adopt the session's selection through `current_selection`. Only an input method's composition leads, until it ends; its native selection changes go to Rust in provisional coordinates and Rust maps the stored selection when committing. → crates/futo-notes-ffi/src/editor/current_selection.rs, apps/android/app/src/main/java/com/futo/notes/textfirst/EditorEngineSelection.kt, apps/android/app/src/main/java/com/futo/notes/textfirst/EditorEngineVerification.kt, apps/ios/Sources/Editor/TextFirst/TextFirstEditorController+Input.swift
 
 The section files under `mobile/` are added as lines move.
 

@@ -320,11 +320,11 @@ final class TextFirstTableGrips: NSObject {
         do {
             let start = try c.mirror.utf16ToByte(unit: UInt64(c.engineSelection.location))
             let end = try c.mirror.utf16ToByte(unit: UInt64(NSMaxRange(c.engineSelection)))
-            if let change = try c.session.tableCommand(
-                expected: c.rev, range: EditorByteRange(start: start, end: end), command: command)
-            {
-                try c.accept(change)
-            }
+            try c.acceptEngineResult(
+                c.session.tableCommand(
+                    expected: c.rev, range: EditorByteRange(start: start, end: end),
+                    command: command),
+                operation: "table command")
         } catch {
             c.recover(error, context: "table command")
         }

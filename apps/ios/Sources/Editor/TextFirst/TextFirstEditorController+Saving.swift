@@ -143,20 +143,22 @@ extension TextFirstEditorController {
             // changes wait for the save that follows.
             if try session.composition() != nil { return }
             let changes = try session.takeCoordinatedChanges()
-            guard let last = changes.last else { return }
             if engineComposing || textView.markedTextRange != nil {
                 // The engine ended the composition to settle these: the marked text is real
                 // text there, so show the engine's text and selection (the view's marked
                 // range cannot take an incremental edit).
-                reloadFromEngine(selecting: last.selection)
+                reloadFromEngine()
                 return
             }
-            for change in changes {
+            for (index, change) in changes.enumerated() {
                 guard change.previousRevision == rev else {
-                    reloadFromEngine(selecting: last.selection)
+                    reloadFromEngine()
                     return
                 }
-                try accept(change)
+                // The engine already stands at the last change: an earlier one's caret is checked once the batch lands.
+                selectionCheckDeferred = index < changes.count - 1
+                defer { selectionCheckDeferred = false }
+                try accept(change, operation: "coordinated changes")
             }
         } catch { recover(error, context: "coordinated changes") }
     }
