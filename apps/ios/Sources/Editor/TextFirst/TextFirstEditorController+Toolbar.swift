@@ -92,13 +92,15 @@ extension TextFirstEditorController {
 
     private func run(toolbarCommand id: String) {
         guard !closed, !engineBusy else { return }
-        finishComposition()
+        switch id {
+        case "bold": return toolbarFormat(.bold)
+        case "italic": return toolbarFormat(.italic)
+        case "strikethrough": return toolbarFormat(.strike)
+        default: finishComposition()
+        }
         switch id {
         case "undo": undo()
         case "redo": redo()
-        case "bold": toolbarFormat(.bold)
-        case "italic": toolbarFormat(.italic)
-        case "strikethrough": toolbarFormat(.strike)
         case "heading-1": block(.toggleHeading(level: 1))
         case "heading-2": block(.toggleHeading(level: 2))
         case "heading-3": block(.toggleHeading(level: 3))

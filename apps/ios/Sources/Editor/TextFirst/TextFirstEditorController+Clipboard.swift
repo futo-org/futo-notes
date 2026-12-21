@@ -48,7 +48,7 @@ extension TextFirstEditorController {
 
     func cutMarkdown(_ range: NSRange) throws -> String {
         let cut = try session.cutMarkdown(expected: rev, range: byteRange(range))
-        if let change = cut.change { try accept(change) }
+        try acceptEngineResult(cut.change, operation: "cut")
         return cut.markdown
     }
 
@@ -68,11 +68,10 @@ extension TextFirstEditorController {
 
     func pasteMarkdown(_ text: String, range: NSRange? = nil) throws {
         finishComposition()
-        if let change = try session.pasteMarkdown(
-            expected: rev, range: byteRange(range ?? effectiveSelection), text: text)
-        {
-            try accept(change)
-        }
+        try acceptEngineResult(
+            session.pasteMarkdown(
+                expected: rev, range: byteRange(range ?? effectiveSelection), text: text),
+            operation: "paste")
     }
 
 }

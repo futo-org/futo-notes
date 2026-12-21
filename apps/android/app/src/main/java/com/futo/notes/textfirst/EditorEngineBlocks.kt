@@ -42,9 +42,13 @@ internal fun EditorEngine.blockSlots(offset: Int, within: IntRange): List<BlockS
 internal fun EditorEngine.moveBlock(offset: Int, slot: BlockSlot, drop: DropHold? = null): Boolean {
     val s = session ?: return false
     if (mirror.overlay != null) commitComposition(null)
-    val change = s.moveBlock(rev, byteAt(offset), EditorBlockBoundary(mirror.toByte(slot.offset).toULong(), slot.end)) ?: return false
+    val change = s.moveBlock(rev, byteAt(offset), EditorBlockBoundary(mirror.toByte(slot.offset).toULong(), slot.end))
+    if (change == null) {
+        adoptEngineSelection("moveBlock")
+        return false
+    }
     pendingDrop = drop ?: DropHold.KEEP
-    try { accept(change) } finally { pendingDrop = null }
+    try { accept(change, "moveBlock") } finally { pendingDrop = null }
     return true
 }
 

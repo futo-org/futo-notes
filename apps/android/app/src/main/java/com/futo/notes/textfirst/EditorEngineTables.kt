@@ -139,7 +139,11 @@ internal fun EditorEngine.openLineAfterFinalTable() = command {
     if (mirror.overlay != null) commitComposition(null)
     val s = session ?: return@command
     val end = mirror.text.length.toULong()
-    val change = s.blockCommandUtf16(rev, EditorUtf16Range(end, end), EditorBlockCommand.OpenLineAfterTable) ?: return@command
+    val change = s.blockCommandUtf16(rev, EditorUtf16Range(end, end), EditorBlockCommand.OpenLineAfterTable)
+    if (change == null) {
+        adoptEngineSelection("openLineAfterFinalTable")
+        return@command
+    }
     editingCell = false; cellWindow.clear()
     cellRange = null
     ui.post { sink.onCell(null) }
@@ -150,15 +154,18 @@ internal fun EditorEngine.openLineAfterFinalTable() = command {
 internal fun EditorEngine.tableTab(shift: Boolean): Boolean =
     tableKeyMove(if (shift) EditorTableKey.SHIFT_TAB else EditorTableKey.TAB)
 
-internal fun EditorEngine.tableKeyMove(key: EditorTableKey): Boolean = applyTableOutcome(session?.tableKey(rev, key))
+internal fun EditorEngine.tableKeyMove(key: EditorTableKey): Boolean = applyTableOutcome(session?.tableKey(rev, key), "tableKey")
 
 /** A table key's or entered cell's outcome applied: an accepted edit, or a selection move. False when there was none. */
-private fun EditorEngine.applyTableOutcome(outcome: EditorTableOutcome?): Boolean {
-    outcome ?: return false
-    outcome.edited?.let { accept(it) }
+private fun EditorEngine.applyTableOutcome(outcome: EditorTableOutcome?, operation: String): Boolean {
+    if (outcome == null) {
+        adoptEngineSelection(operation)
+        return false
+    }
+    outcome.edited?.let { accept(it, operation) }
     outcome.selected?.let {
-        if (streaming && mirror.toUtf16(it.selection.end.toInt()) > tailStart()) finishStreaming()
-        applySelectionChange(it)
+        applySelectionChange(it, operation)
+        if (streaming && mirror.selEnd > tailStart()) finishStreaming()
         postUpdate(emptyList(), emptyList())
     }
     collapseCellCaret()
@@ -235,8 +242,7 @@ internal fun EditorEngine.tableCommand(which: EditorTableCommand) = command {
     val s = session ?: return@command
     if (!editingCell) return@command
     if (mirror.overlay != null) commitComposition(null)
-    val change = s.tableCommand(rev, mirror.byteRange(mirror.selStart, mirror.selEnd), which) ?: return@command
-    accept(change)
+    acceptEngineResult(s.tableCommand(rev, mirror.byteRange(mirror.selStart, mirror.selEnd), which), "tableCommand")
 }
 
 /**
@@ -262,7 +268,7 @@ internal fun EditorEngine.deleteTable() = command {
     cellWindow.clear()
     ui.post { sink.onCell(null, true) }
     // The range goes to the key itself, so the caret stays in the cell the table is deleted from: Undo puts it back there.
-    checkNotNull(fast).paragraphKey(rev, start, end, EditorParagraphKey.BACKSPACE_JOINING_HEADING)?.let(::accept)
+    acceptEngineResult(checkNotNull(fast).paragraphKey(rev, start, end, EditorParagraphKey.BACKSPACE_JOINING_HEADING), "deleteTable")
 }
 
 /**
@@ -279,7 +285,7 @@ internal fun EditorEngine.openMissingCell(rowStart: Int, column: Int, viewSeq: I
             if (!closed && s != null && at != null && storageGate?.isMigrationStarted != true) {
                 if (mirror.overlay != null) commitComposition(null)
                 editingCell = true
-                opened = applyTableOutcome(s.enterTableCell(rev, mirror.byteRange(at, at).start, column.toUInt()))
+                opened = applyTableOutcome(s.enterTableCell(rev, mirror.byteRange(at, at).start, column.toUInt()), "enterTableCell")
                 if (!opened) { editingCell = false; cellRange = null; cellWindow.clear(); ui.post { sink.onCell(null) } }
             }
         } catch (e: EditorSessionException) {

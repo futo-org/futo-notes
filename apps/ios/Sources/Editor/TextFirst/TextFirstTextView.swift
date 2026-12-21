@@ -4,8 +4,9 @@ import UIKit.UIGestureRecognizerSubclass
 /// The text-first editor's view: a TextKit 2 `UITextView` that holds display text only.
 /// What the engine decides (Enter, a caret's Backspace, undo, the clipboard) is routed to
 /// the controller; everything else is UIKit's, reported through the delegate.
-final class TextFirstTextView: UITextView {
+final class TextFirstTextView: TextFirstMarkedTextView {
     weak var controller: TextFirstEditorController?
+    private(set) var applyingTextInput = false
     private lazy var engineUndo = TextFirstUndoManager()
 
     /// All undo goes to the engine; UIKit's own registration is off.
@@ -132,6 +133,20 @@ final class TextFirstTextView: UITextView {
         return controller.keyboardText(text, in: NSRange(location: start, length: end - start))
     }
 
+    // Bare UITextInput calls can move the selection before reporting even a
+    // same-length replacement. That caret belongs to the new text.
+    private func applyingInput(_ text: String, perform: () -> Void) {
+        if let controller, controller.engineComposing, !updatingMarkedText,
+            controller.pendingEdit == nil
+        {
+            controller.pendingEdit = (selectedRange, text)
+        }
+        let previous = applyingTextInput
+        applyingTextInput = true
+        defer { applyingTextInput = previous }
+        perform()
+    }
+
     // While the engine has not landed UIKit must never change the frozen view: a keyboard's
     // text, an autocorrect's replacement and a Return all reach the queue instead, and marked
     // text is held until the keyboard commits it.
@@ -140,7 +155,7 @@ final class TextFirstTextView: UITextView {
             controller.insertWhileOpening(text)
             return
         }
-        super.insertText(text)
+        applyingInput(text) { super.insertText(text) }
     }
 
     override func replace(_ range: UITextRange, withText text: String) {
@@ -151,7 +166,7 @@ final class TextFirstTextView: UITextView {
                 text)
             return
         }
-        super.replace(range, withText: text)
+        applyingInput(text) { super.replace(range, withText: text) }
     }
 
     /// Dictation puts its own U+FFFC in place of the selection. Over a selection of one U+FFFC
@@ -298,6 +313,7 @@ final class TextFirstTouchTracker: UIGestureRecognizer {
 /// Routes shake, Cmd+Z and the three-finger gesture to the engine.
 final class TextFirstUndoManager: UndoManager {
     weak var controller: TextFirstEditorController?
+    private(set) var applyingTextInput = false
     override init() {
         super.init()
         disableUndoRegistration()

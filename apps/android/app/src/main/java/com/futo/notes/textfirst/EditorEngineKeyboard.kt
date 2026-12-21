@@ -7,6 +7,7 @@ import uniffi.futo_notes_ffi.EditorParagraphKey
 import uniffi.futo_notes_ffi.EditorStyleSpan
 import uniffi.futo_notes_ffi.EditorUtf16Range
 import uniffi.futo_notes_ffi.EditorUtf16Replacement
+import uniffi.futo_notes_ffi.EditorViewChange
 import uniffi.futo_notes_ffi.editorIsPairedTypingKey
 
 // Keyboard input for [EditorEngine]: called on the editor thread by the input
@@ -17,7 +18,7 @@ import uniffi.futo_notes_ffi.editorIsPairedTypingKey
 
 internal fun EditorEngine.replace(start: Int, end: Int, value: String, action: EditorInputAction) {
     if (session == null) return
-    accept(checkNotNull(fast).replace(rev, start, end, value, action))
+    accept(checkNotNull(fast).replace(rev, start, end, value, action), "replace")
 }
 
 internal fun EditorEngine.imeCommit(value: String) = input {
@@ -34,7 +35,7 @@ internal fun EditorEngine.imeCommit(value: String) = input {
         value == "\n" -> key(EditorParagraphKey.ENTER)
         // A line break between other text (a keyboard's clipboard chip or panel, feedback #109) is pasted as the
         // Paste menu pastes it; line breaks only at the start or end stay typed.
-        isKeyboardPaste(value) -> session?.pasteMarkdown(rev, mirror.byteRange(mirror.selStart, mirror.selEnd), value)?.let(::accept)
+        isKeyboardPaste(value) -> acceptEngineResult(session?.pasteMarkdown(rev, mirror.byteRange(mirror.selStart, mirror.selEnd), value), "imePaste")
         else -> replace(mirror.selStart, mirror.selEnd, value, typedAction(value))
     }
 }
@@ -62,27 +63,33 @@ private fun typedAction(value: String): EditorInputAction =
 internal fun EditorEngine.imeReplace(start: Int, end: Int, value: String) = input {
     val s = session ?: return@input
     val change = s.replaceOsUtf16(rev, EditorUtf16Range(start.toULong(), end.toULong()), units(value), emptyList())
-    if (change != null) accept(change)
-    else select(end, end, fromView = false) // An unchanged replacement still ends at its addressed range.
+    accept(checkNotNull(change), "imeReplace")
 }
 
-internal fun EditorEngine.imeSetComposing(value: String) = input {
+internal fun EditorEngine.imeSetComposing(value: String, newCursorPosition: Int = 1): Unit = input {
     val s = session ?: return@input
-    val o = mirror.overlay
-    if (o == null) {
-        val start = mirror.selStart; val end = mirror.selEnd
-        val marked = s.composeUtf16(rev, EditorUtf16Range(start.toULong(), end.toULong()), units(value))
-        val opened = DisplayMirror.Overlay(start, mirror.text.substring(start, end), mirror.text.substring(start, end))
-        mirror.overlay = opened
-        setMarked(opened, value, marked.runs)
-    } else {
-        val marked = s.composeUtf16(rev, EditorUtf16Range(o.start.toULong(), (o.start + o.original.length).toULong()), units(value))
-        setMarked(o, value, marked.runs)
+    val overlay = mirror.overlay ?: run {
+        val original = mirror.text.substring(mirror.selStart, mirror.selEnd)
+        DisplayMirror.Overlay(mirror.selStart, original, original)
     }
+    val start = overlay.start.toULong()
+    val range = EditorUtf16Range(start, start + overlay.original.length.toULong())
+    val marked = s.composeUtf16(rev, range, units(value))
+    mirror.overlay = overlay
+    // Android offsets are relative to the outside of the mark, so clamping leaves only its two edges.
+    val caret = if (newCursorPosition > 0) overlay.start + value.length else overlay.start
+    if (newCursorPosition <= 0 && value.isNotEmpty()) {
+        s.selectInCompositionUtf16(rev, EditorUtf16Range(start, start))
+    }
+    setMarked(value, marked.runs, caret)
 }
 
 internal fun EditorEngine.imeSetComposingRegion(start: Int, end: Int) = input {
     val s = session ?: return@input
+    val requestedStart = minOf(start, end).coerceIn(0, mirror.text.length)
+    val requestedEnd = maxOf(start, end).coerceIn(0, mirror.text.length)
+    val overlay = mirror.overlay
+    if (overlay != null && requestedStart == overlay.start && requestedEnd == overlay.start + overlay.marked.length) return@input
     if (mirror.overlay != null) commitComposition(null)
     val a = minOf(start, end).coerceIn(0, mirror.text.length)
     val b = maxOf(start, end).coerceIn(0, mirror.text.length)
@@ -142,7 +149,7 @@ internal fun EditorEngine.key(key: EditorParagraphKey) = input {
     imageBesideCaret(key)?.let { image -> return@input select(image.start.toInt(), image.end.toInt(), fromView = false) }
     val intent = if (key == EditorParagraphKey.BACKSPACE) EditorParagraphKey.BACKSPACE_JOINING_HEADING else key
     val change = checkNotNull(fast).paragraphKey(rev, mirror.selStart, mirror.selEnd, intent)
-    if (change != null) accept(change)
+    acceptEngineResult(change, "paragraphKey")
     // Enter in a cell is the table's key; the cell it arrives in has its caret at the end of its text.
     if (editingCell && (key == EditorParagraphKey.ENTER || key == EditorParagraphKey.SHIFT_ENTER)) collapseCellCaret()
 }
@@ -170,30 +177,36 @@ private fun EditorEngine.imageBesideCaret(key: EditorParagraphKey): EditorStyleS
 
 internal fun EditorEngine.commitComposition(value: String?) {
     val s = session ?: return
-    val o = mirror.overlay ?: return
-    val change = s.commitCompositionUtf16(rev, value?.let(::units))
+    if (mirror.overlay == null) return
+    acceptCompositionResult(s.commitCompositionUtf16(rev, value?.let(::units)), "commitComposition")
+}
+
+internal fun EditorEngine.acceptCompositionResult(change: EditorViewChange?, operation: String): Unit {
+    val o = mirror.overlay ?: return acceptEngineResult(change, operation)
     if (change != null) {
-        accept(change)
+        accept(change, operation)
     } else {
         // Nothing changed: the committed text equals what was there.
         val shown = tailStart()
         val edits = ArrayList<TextEdit>(1)
         mirror.replace(o.start, o.start + o.marked.length, o.original, edits)
         mirror.overlay = null
-        mirror.selStart = o.start + o.original.length; mirror.selEnd = mirror.selStart
-        // Measured against what the view held before the revert, as acceptViewChange does (#1874).
-        if (requiresPrefixReset(edits, shown)) resetViewProgressively(edits)
-        else postUpdate(edits, listOf(planStyleWindow(o.start, (o.start + o.original.length).coerceAtMost(tailStart()))))
+        adoptEngineSelection(operation) {
+            // Measured against what the view held before the revert, as acceptViewChange does (#1874).
+            if (requiresPrefixReset(edits, shown)) resetViewProgressively(edits)
+            else postUpdate(edits, listOf(planStyleWindow(o.start, (o.start + o.original.length).coerceAtMost(tailStart()))))
+        }
     }
     streamTail(0)
 }
 
-internal fun EditorEngine.setMarked(o: DisplayMirror.Overlay, value: String, runs: List<EditorMarkedRun>) {
+private fun EditorEngine.setMarked(value: String, runs: List<EditorMarkedRun>, caret: Int): Unit {
+    val o = checkNotNull(mirror.overlay)
     val shown = tailStart()
     val edits = ArrayList<TextEdit>(1)
     mirror.replace(o.start, o.start + o.marked.length, value, edits)
     o.marked = value
-    mirror.selStart = o.start + value.length; mirror.selEnd = mirror.selStart
+    mirror.selStart = caret; mirror.selEnd = caret
     // Marked text is provisional. Clip only its renderer delta, never the
     // keyboard's full-document coordinates or the engine's original text.
     val visible = edits.mapNotNull { edit ->

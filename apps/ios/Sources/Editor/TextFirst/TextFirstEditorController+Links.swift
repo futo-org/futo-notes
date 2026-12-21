@@ -248,7 +248,7 @@ extension TextFirstEditorController {
             } else {
                 change = try session.setLink(expected: rev, range: range, destination: "")
             }
-            if let change { try accept(change) }
+            try acceptEngineResult(change, operation: "link edit")
         } catch { recover(error, context: "link edit") }
     }
 }

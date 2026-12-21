@@ -25,9 +25,9 @@ internal class DisplayMirror(
     var selStart = 0
     var selEnd = 0
     var overlay: Overlay? = null
-    /** The code block the engine reports selected as one object, while the selection still equals it. */
+    /** Rust's selected code block; a provisional composition can hide it while the keyboard leads. */
     var selectedBlock: Pair<Int, Int>? = null
-        get() = field?.takeIf { it.first == selStart && it.second == selEnd }
+        get() = if (overlay == null) field else field?.takeIf { it.first == selStart && it.second == selEnd }
 
     val composingStart get() = overlay?.start ?: -1
     val composingEnd get() = overlay?.let { it.start + it.marked.length } ?: -1

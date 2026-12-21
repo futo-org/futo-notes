@@ -22,8 +22,6 @@ final class TextFirstEditorController: NSObject {
     var rev: UInt64 { didSet { if rev != oldValue { noteRevisionChanged() } } }
     /// The engine's selection in view units (the view's may differ while composing).
     var engineSelection = NSRange(location: 0, length: 0)
-    /// The revision `engineSelection` was set at (its units are that display's).
-    var engineSelectionRev: UInt64 = 0
     /// UTF-16 length of the engine's display.
     var mirrorLength: Int
     /// > 0 while this class mutates the view, so its own callbacks are ignored.
@@ -48,8 +46,16 @@ final class TextFirstEditorController: NSObject {
     /// park). An id read off the session before such an adoption is older than it.
     var identityEpoch: UInt64 = 0
     /// Debug and tests: compare the view with the engine after every change.
-    var verifyDivergence = false
-    private(set) var divergences: [String] = []
+    #if DEBUG
+        var verifySelection = true
+        var verifyDivergence = false
+        var lastEngineOperation = "open"
+    #else
+        let verifyDivergence = false
+    #endif
+    /// Debug and tests: a batch of queued changes is landing; the engine already holds the last one's caret.
+    var selectionCheckDeferred = false
+    var divergences: [String] = []
     /// Debug and tests (with `verifyDivergence`): each refused engine call `recover` undid.
     var recoveries: [String] = []
 
@@ -219,6 +225,7 @@ final class TextFirstEditorController: NSObject {
             styleQuickView(quick)
         } else {
             styleFirstScreen()
+            try adoptEngineSelection(operation: "open")
         }
     }
 
@@ -261,9 +268,11 @@ final class TextFirstEditorController: NSObject {
     /// Take one accepted engine change: advance the mirror, make the view match it, then
     /// the selection. `platform` is the edit the view already made (UIKit applied it before
     /// the engine heard), so only the difference between the two results is repainted.
-    func accept(_ change: EditorViewChange, platform: (range: NSRange, text: String)? = nil)
-        throws
-    {
+    func accept(
+        _ change: EditorViewChange, platform: (range: NSRange, text: String)? = nil,
+        operation: String = "edit"
+    ) throws {
+        recordEngineOperation(operation)
         let edit = try mirror.applyChange(
             start: change.range.start, end: change.range.end, inserted: change.inserted,
             selectionStart: change.selection.start, selectionEnd: change.selection.end)
@@ -286,21 +295,13 @@ final class TextFirstEditorController: NSObject {
         syncToolbar()
         refreshCompletion()
         markDirty()
-        checkDivergence()
         scheduleFindRefresh()
         onAccepted?()
+        checkDivergence()
         openCellAfterDelimiterRow(change)
     }
 
-    /// The engine answered a platform edit with no change (a dictation placeholder, an
-    /// unchanged reconversion): put the view back to the engine's text.
-    func rejectPlatformEdit(_ platform: (range: NSRange, text: String)) throws {
-        try reconcile(nil, inserted: "", platform: platform)
-        setSelection(engineSelection)
-        checkDivergence()
-    }
-
-    private func reconcile(
+    func reconcile(
         _ edit: EditorMirrorEdit?, inserted: String,
         platform p: (range: NSRange, text: String)?
     ) throws {
@@ -348,38 +349,6 @@ final class TextFirstEditorController: NSObject {
     /// the engine's refusal).
     struct ReconcileMismatch: Error {}
 
-    func setSelection(_ range: NSRange) {
-        engineSelection = range
-        engineSelectionRev = rev
-        selectAllClipped = false
-        guard NSMaxRange(range) <= storage.length else { return }
-        // A selection too large for UIKit to highlight is shown as the stretch around the
-        // viewport (see +SelectAll).
-        var shown = range
-        if range.length > Self.clipSelectionAbove {
-            selectAllClipped = true
-            shown = clippedWindow(of: range)
-        }
-        guard textView.selectedRange != shown else { return }
-        applying += 1
-        textView.selectedRange = shown
-        applying -= 1
-    }
-
-    func checkDivergence() {
-        guard verifyDivergence else { return }
-        let engine = mirror.text()
-        if !engine.isSameUtf16(as: storage.string), !engineComposing,
-            textView.markedTextRange == nil
-        {
-            divergences.append(
-                "view differs from the engine's display (\(storage.length) vs \(mirrorLength))")
-        }
-        if let engineText = try? session.displayText(), !engineText.isSameUtf16(as: engine) {
-            divergences.append("mirror differs from the session's display")
-        }
-    }
-
     // MARK: commands
 
     /// A key the engine owns. True when it handled the key (including a no-op at the
@@ -396,9 +365,10 @@ final class TextFirstEditorController: NSObject {
             if let change = try session.paragraphKeyUtf16(
                 expected: rev, range: Self.range(range ?? effectiveSelection), key: key)
             {
-                try accept(change)
+                try accept(change, operation: "paragraph key")
                 handled = true
             } else {
+                try adoptEngineSelection(operation: "paragraph key")
                 handled = !onlyIfChanged
             }
         } catch {
@@ -422,9 +392,9 @@ final class TextFirstEditorController: NSObject {
             return
         }
         do {
-            if let change = try redo ? session.redo(expected: rev) : session.undo(expected: rev) {
-                try accept(change)
-            }
+            try acceptEngineResult(
+                redo ? session.redo(expected: rev) : session.undo(expected: rev),
+                operation: redo ? "redo" : "undo")
         } catch {
             recover(error, context: redo ? "redo" : "undo")
         }

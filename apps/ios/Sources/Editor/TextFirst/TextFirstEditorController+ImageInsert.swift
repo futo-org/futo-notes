@@ -26,8 +26,11 @@ extension TextFirstEditorController {
             guard
                 let change = try session.insertImage(
                     expected: rev, claim: claim, reference: filename, alt: "")
-            else { return false }
-            try accept(change)
+            else {
+                try adoptEngineSelection(operation: "insert image")
+                return false
+            }
+            try accept(change, operation: "insert image")
             return true
         } catch EditorSessionError.StaleClaim {
             return false

@@ -36,17 +36,17 @@ internal fun EditorEngine.ackedCommand(done: (Boolean) -> Unit, block: () -> Boo
 
 internal fun EditorEngine.removeLink(draft: LinkDraft, done: (Boolean) -> Unit) = ackedCommand(done) {
     val current = draft.owner === this && draft.revision == rev && mirror.overlay == null
-    if (current) session?.setLink(rev, draft.range, "")?.let(::accept)
+    if (current) acceptEngineResult(session?.setLink(rev, draft.range, ""), "removeLink")
     current
 }
 
 internal fun EditorEngine.editLink(draft: LinkDraft, label: String, destination: String, done: (Boolean) -> Unit) = ackedCommand(done) {
     val current = draft.owner === this && draft.revision == rev && mirror.overlay == null
     // A typed address is saved as desktop saves it (`example.com` becomes `https://example.com`).
-    if (current) session?.let {
+    if (current) acceptEngineResult(session?.let {
         val normalized = it.normalizeLinkDestination(destination)
         if (draft.label == null) it.setLink(rev, draft.range, normalized) else it.editLink(rev, draft.range, label, normalized)
-    }?.let(::accept)
+    }, "editLink")
     current
 }
 

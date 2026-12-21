@@ -101,12 +101,12 @@ private fun EditorEngine.install(opened: NativeEditorSession): Throwable? = try 
     mirror.reset(display)
     // Rust says whether the quick first screens stand as the start of the whole open, and how long they are.
     val quickLength = quick?.let(mirror::beginsWith)
-    if (quickLength == null) { mirror.selStart = 0; mirror.selEnd = 0 }
     // The session keeps a caret out of what cannot hold one (a note's front matter): the view starts where the session
     // has it, or the first command would move it there, a caret move the view then revealed (Mason: a checkbox tap
     // put the note at its top).
     val viewCaret = mirror.selStart to mirror.selEnd
-    applySelectionChange(opened.selectUtf16(rev, EditorUtf16Range(mirror.selStart.toULong(), mirror.selEnd.toULong())))
+    val requestedCaret = if (quickLength == null) 0 to 0 else viewCaret
+    applySelectionChange(opened.selectUtf16(rev, EditorUtf16Range(requestedCaret.first.toULong(), requestedCaret.second.toULong())), "install")
     if (quickLength != null) {
         // A view kept from the quick open still shows the caret the session just moved: it takes the session's now.
         // Not revealed: the reader may be reading the front matter it left (Sol review, batch 1, 9).
@@ -221,9 +221,19 @@ private fun EditorEngine.saveUnderGate(force: Boolean, external: Boolean): Flush
 
 internal fun EditorEngine.drainAfterCheckpoint() {
     val s = session ?: return
-    for (change in s.takeCoordinatedChanges()) {
-        if (change.previousRevision == rev) accept(change) else { reloadFromEngine(); return }
+    val changes = s.takeCoordinatedChanges()
+    // Rust already stands at the last change: an earlier one's caret is checked only once the batch has landed.
+    for ((index, change) in changes.withIndex()) {
+        if (change.previousRevision != rev) {
+            Log.w(EditorEngine.TAG, "coordinated change ${change.previousRevision}->${change.revision} at $rev; reloading view")
+            reloadFromEngine()
+            return
+        }
+        selectionCheckDeferred = index < changes.size - 1
+        try { accept(change, "coordinatedChanges") } finally { selectionCheckDeferred = false }
     }
+    // A checkpoint may settle unchanged marked text without queuing a view change.
+    if (mirror.overlay != null && s.composition() == null) commitComposition(null)
 }
 
 /**
@@ -244,17 +254,7 @@ private fun EditorEngine.streamAfterUi() {
 }
 
 /** Own-action changes (a relink after rename) the Store queued for this session. */
-internal fun EditorEngine.drainCoordinatedChanges() = command {
-    val s = session ?: return@command
-    for (change in s.takeCoordinatedChanges()) {
-        if (change.previousRevision != rev) {
-            Log.w(EditorEngine.TAG, "coordinated change ${change.previousRevision}->${change.revision} at $rev; reloading view")
-            reloadFromEngine()
-            return@command
-        }
-        accept(change)
-    }
-}
+internal fun EditorEngine.drainCoordinatedChanges() = command { drainAfterCheckpoint() }
 
 /**
  * Save the draft as Markdown now, ahead of the debounce (on pause). [done]

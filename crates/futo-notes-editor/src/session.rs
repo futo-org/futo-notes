@@ -13,7 +13,7 @@ pub use types::{
     BlockCommand, Composition, MarkedRun, ParagraphKey, ToolbarCommand, ToolbarList, ToolbarState,
 };
 
-use crate::engine::Engine;
+use crate::engine::{Engine, Marked};
 use crate::history::{HistoryClock, MonotonicClock};
 use crate::{
     Affinity, CaretDirection, CodeBlockHeader, DisplayOffset, DisplayRange, DisplayReplacement,
@@ -74,7 +74,7 @@ impl EditorSession {
             revision: marked.revision,
             range: marked.range,
             text: marked.text.clone(),
-            runs: marked_runs(&self.engine, marked.range, &marked.text),
+            runs: marked_runs(&self.engine, marked),
         });
         result
     }
@@ -103,6 +103,19 @@ impl EditorSession {
 
     pub fn selection(&self) -> DisplayRange {
         self.engine.selection()
+    }
+
+    pub fn current_selection(&self) -> SelectionChange {
+        self.engine.selection_change()
+    }
+
+    /// Store a provisional display selection on the open composition without changing the committed point.
+    pub fn select_in_composition(
+        &mut self,
+        expected: Revision,
+        range: DisplayRange,
+    ) -> Result<(), EditorError> {
+        self.engine.select_in_composition(expected, range)
     }
 
     /// The code block selected as one object, as changes report it.
@@ -435,13 +448,13 @@ impl EditorSession {
 }
 
 /// How marked text draws until it commits, as the surface reports it.
-fn marked_runs(engine: &Engine, range: DisplayRange, text: &str) -> Vec<MarkedRun> {
+fn marked_runs(engine: &Engine, marked: &Marked) -> Vec<MarkedRun> {
     engine
-        .marked_runs(range, text)
+        .marked_runs(engine.in_body(marked.range), marked.body_text())
         .into_iter()
         .map(|(range, formats)| MarkedRun {
-            start: range.start,
-            end: range.end,
+            start: marked.echoed_metadata_bytes + range.start,
+            end: marked.echoed_metadata_bytes + range.end,
             formats,
         })
         .collect()

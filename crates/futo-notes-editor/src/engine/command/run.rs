@@ -1,5 +1,5 @@
 //! `Engine::run`: one command as one action behind the guard.
-use super::super::edit::{Batch, Change, Marked};
+use super::super::edit::{Batch, Change};
 use super::super::history::Group;
 use super::super::Engine;
 use super::{class, Command};
@@ -79,6 +79,14 @@ impl Engine {
                 }
             }
         }
+        let unchanged_commit = committed
+            .as_ref()
+            .filter(|(count, _)| {
+                batch.records[..*count]
+                    .iter()
+                    .all(|record| record.removed == record.inserted)
+            })
+            .map(|(_, point)| point.clone());
         let accepted = match self.accept(batch, accept) {
             Ok(accepted) => accepted,
             Err(error) => {
@@ -89,14 +97,14 @@ impl Engine {
         };
         let Some((edit, shown, mut records)) = accepted else {
             // Typing's commands land even when they wrote the bytes already
-            // there, as typing them over a selection does. Marked text that
-            // committed unchanged still leaves the caret at its end.
+            // there, as typing them over a selection does. Marked text
+            // follows the composition's selection rule.
             let typed = command.as_ref().filter(|command| applied && command.typed);
             if let (Some(command), None) = (typed, &committed) {
                 self.restore(&opening);
                 self.land(command.selection.clone(), command.affinity);
             } else if committed.is_none() || applied {
-                self.restore(&opening);
+                self.restore(unchanged_commit.as_ref().unwrap_or(&opening));
             }
             return Ok(None);
         };
@@ -112,8 +120,8 @@ impl Engine {
                     before,
                     after: after_commit.clone(),
                 });
-                before = after_commit;
             }
+            before = after_commit;
             records = rest;
         }
         if let (true, Some(command)) = (applied, command) {
@@ -170,19 +178,6 @@ impl Engine {
         let removal = self.plan_input(*range, "", InputAction::Typing);
         self.raw(batch, removal.range.clone(), &removal.inserted);
         self.caret_at(removal.caret);
-    }
-
-    /// Marked text written into `batch` as committing it writes it, the
-    /// caret at its end.
-    fn commit_marked(&mut self, batch: &mut Batch, marked: &Marked) {
-        self.adopt_marked_caret(marked.range);
-        let commit = self.plan_input(
-            self.outside_crlf(marked.range),
-            &marked.text,
-            InputAction::CompositionCommit,
-        );
-        self.raw(batch, commit.range.clone(), &commit.inserted);
-        self.caret_at(commit.caret);
     }
 
     /// Apply `command`'s edits to `batch`, then the guard. `false` when the

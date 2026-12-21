@@ -129,6 +129,15 @@ final class TextFirstTablePickerUITests: XCTestCase {
         // Where the Table button's popover would go (380 wide, kept 10 points inside the
         // window, so pushed left on a narrow iPad): the keyboard is under it.
         let left = min(table.frame.midX - 190, app.windows.firstMatch.frame.maxX - 390)
+        // A restored floating keyboard can report its previous frame until it moves.
+        // Drag it into the picker's path even when it already appears to be there.
+        let frame = keyboard.frame
+        let handle = keyboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            .withOffset(CGVector(dx: 0, dy: 24))
+        let targetX = left + (frame.midX < left + 150 ? 210 : 90)
+        let target = handle.withOffset(
+            CGVector(dx: targetX - frame.midX, dy: table.frame.minY - 140 - frame.maxY))
+        handle.press(forDuration: 0.2, thenDragTo: target)
         XCTAssertGreaterThan(keyboard.frame.maxY, table.frame.minY - 346, "under the popover")
         XCTAssertTrue(
             keyboard.frame.maxX > left && keyboard.frame.minX < left + 380,
@@ -138,10 +147,12 @@ final class TextFirstTablePickerUITests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 10))
         let popover = app.popovers.firstMatch
         XCTAssertTrue(keyboard.exists, "the keyboard stays up")
-        // XCUITest's keyboard is its keys alone: the suggestion bar above them, about 100
-        // points (iPadOS 27.2), is not in it.
-        let keys = keyboard.frame
-        let k = keys.inset(by: UIEdgeInsets(top: -100, left: 0, bottom: 0, right: 0))
+        // XCUITest reports only the keys. The suggestion bar above them measures
+        // 44 points on iPadOS 26.5 and 100 on iPadOS 27.2.
+        let suggestionBar: CGFloat
+        if #available(iOS 27, *) { suggestionBar = 100 } else { suggestionBar = 44 }
+        let k = keyboard.frame.inset(
+            by: UIEdgeInsets(top: -suggestionBar, left: 0, bottom: 0, right: 0))
         let p = popover.frame
         XCTAssertFalse(p.intersects(k), "the keyboard covers the picker: \(p), \(k)")
         // Against the keyboard: above it (from a fresh simulator's spot), or beside it; not

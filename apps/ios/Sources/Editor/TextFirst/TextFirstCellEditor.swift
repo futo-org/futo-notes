@@ -1,39 +1,5 @@
 import UIKit
 
-/// A cell-sized field on the SAME engine session as the note. Typing works as in the note
-/// (`+Input.swift`): UIKit applies the key, the change is reported to the engine afterwards in
-/// display coordinates (the field's anchor plus the field's offset), and the field's text is
-/// rewritten only when what the engine holds over the field's extent differs from what it shows.
-/// The field keeps the spaces typed at the cell's edges (the engine's cell content excludes
-/// them). Paste, cut, Undo, toolbar formats and table commands are the engine's; the field
-/// follows. The toolbar's hide-keyboard item returns to the note.
-final class TextFirstCellField: UITextView {
-    weak var editor: TextFirstCellEditor?
-    private lazy var engineUndo = TextFirstCellUndoManager(field: self)
-    override var undoManager: UndoManager? { engineUndo }
-    override func copy(_ sender: Any?) { editor?.copy() }
-    override func cut(_ sender: Any?) { editor?.cut() }
-    override func paste(_ sender: Any?) { editor?.paste() }
-    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(paste(_:)) { return UIPasteboard.general.hasStrings }
-        return super.canPerformAction(action, withSender: sender)
-    }
-    /// Backspace in an empty cell is the note's Backspace key first: right after a typed
-    /// delimiter row's finishing keystroke it takes that keystroke back (the engine says when).
-    override func deleteBackward() {
-        if text.isEmpty, markedTextRange == nil, editor?.backspaceLeavesCell() == true { return }
-        super.deleteBackward()
-    }
-    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        if let key = presses.first?.key, key.keyCode == .keyboardTab, markedTextRange == nil,
-            editor?.tab(back: key.modifierFlags.contains(.shift)) == true
-        {
-            return
-        }
-        super.pressesBegan(presses, with: event)
-    }
-}
-
 /// The field placed over the tapped cell (a subview of the note's text view, so it scrolls with
 /// the note). Tapping the note outside it, or hiding the keyboard, returns to the note.
 @MainActor
@@ -106,7 +72,6 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
         guard !finished else { return }
         finished = true
         finishComposition()
-        controller.finishComposition()
         controller.onAccepted = nil
         if controller.cellEditor === self { controller.cellEditor = nil }
         field.resignFirstResponder()
@@ -122,7 +87,16 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
         applying += 1
         field.unmarkText()
         applying -= 1
-        if controller.engineComposing { controller.commitCellComposition(committed: nil) }
+        platformUnmarked()
+    }
+
+    func platformUnmarked() {
+        guard applying == 0, controller.engineComposing, field.markedTextRange == nil else {
+            return
+        }
+        let committed = pending?.text
+        pending = nil
+        controller.commitCellComposition(committed: committed)
     }
 
     func textViewDidEndEditing(_ tv: UITextView) {
@@ -205,7 +179,7 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
         let same = cell.map { $0.row == view.row && $0.column == view.column } ?? false
         let keep: Bool = {
             guard same, anchor <= start, end <= anchor + length,
-                slice(anchor, anchor + length) == shown,
+                slice(anchor, anchor + length)?.isSameUtf16(as: shown) == true,
                 let lead = slice(anchor, start), Self.blank(lead),
                 let trail = slice(end, anchor + length), Self.blank(trail)
             else { return false }
@@ -239,7 +213,7 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
             }
             anchor = from
             let text = slice(from, to) ?? ""
-            if shown != text {
+            if !shown.isSameUtf16(as: text) {
                 // The keyboard reads the text around the caret (autocapitalisation): tell it
                 // this is a change the app made, not a key.
                 field.inputDelegate?.textWillChange(field)
@@ -251,6 +225,8 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
         synced = field.text ?? ""
         let total = (synced as NSString).length
         let selection = controller.engineSelection
+        // A typed pipe can leave the caret before the new empty cell's padding.
+        if total == 0, selection.length == 0 { anchor = selection.location }
         let from = min(max(0, selection.location - anchor), total)
         let local = NSRange(
             location: from, length: min(selection.length, total - from))
@@ -285,6 +261,11 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
 
     // MARK: UITextViewDelegate
 
+    func prepareCompositionCommit(_ text: String) {
+        guard controller.engineComposing, pending == nil else { return }
+        pending = (field.selectedRange, text)
+    }
+
     func textView(
         _ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String
     ) -> Bool {
@@ -314,10 +295,10 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
             let text = tv.text(in: marked) ?? ""
             controller.composeInCell(
                 range: shifted(pending?.range ?? tv.selectedRange), text: text)
-        } else if controller.engineComposing {
-            controller.commitCellComposition(committed: pending?.text)
             pending = nil
-            refresh()
+            field.reportMarkedTextSelection()
+        } else if controller.engineComposing {
+            platformUnmarked()
         } else {
             reportPlatformChange()
         }
@@ -350,7 +331,8 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
         // Korean 2-set announces "insert ㅏ" for a keystroke that replaces 간 with 가나, the same
         // length change, so the lengths alone do not tell.
         if let edit, NSMaxRange(edit.range) <= before.length,
-            before.replacingCharacters(in: edit.range, with: edit.text) == now as String
+            before.replacingCharacters(in: edit.range, with: edit.text).isSameUtf16(
+                as: now as String)
         {
             (range, text) = (edit.range, edit.text)
         } else {
@@ -382,8 +364,19 @@ final class TextFirstCellEditor: NSObject, UITextViewDelegate {
     func textViewDidChangeSelection(_ tv: UITextView) {
         controller.selectionChanges += 1
         // A key UIKit has applied but not yet reported moves the caret first: wait for it.
-        guard applying == 0, !finished, tv.markedTextRange == nil, !controller.engineComposing,
-            pending == nil, (tv.text ?? "") == synced
+        guard applying == 0, !finished, pending == nil else { return }
+        if controller.engineComposing, let marked = tv.markedTextRange {
+            guard !field.updatingMarkedText else { return }
+            let start = tv.offset(from: tv.beginningOfDocument, to: marked.start)
+            let length = tv.offset(from: marked.start, to: marked.end)
+            controller.selectInComposition(
+                shifted(tv.selectedRange),
+                marked: shifted(NSRange(location: start, length: length))
+            )
+            return
+        }
+        guard tv.markedTextRange == nil, !controller.engineComposing,
+            (tv.text ?? "").isSameUtf16(as: synced)
         else { return }
         let selected = shifted(tv.selectedRange)
         if selected != controller.engineSelection {

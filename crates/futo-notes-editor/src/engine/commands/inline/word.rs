@@ -4,7 +4,7 @@
 use super::super::super::line::Entry;
 use super::super::super::{read, store, Engine};
 use super::draft::{glyphs, inline_line, regions};
-use super::{carried_with, Accept};
+use super::{carried_with, Accept, Command};
 use crate::lines::reading_spans;
 use crate::{DisplayOffset, DisplayRange, EditorError, InlineFormat, Revision, ViewChange};
 use unicode_segmentation::UnicodeSegmentation;
@@ -98,54 +98,32 @@ impl Engine {
         format: InlineFormat,
         accept: Accept,
     ) -> Result<Option<ViewChange>, EditorError> {
-        self.check_revision(expected)?;
-        if self.selection.start != self.selection.end {
-            return self.toggle_format_view(expected, format, accept);
-        }
-        let mut work = 0;
-        let mut word = false;
-        // Marked text commits first, then the word is read where the caret is.
-        let change = self.run(
-            expected,
-            |engine| {
-                let Some(range) = engine.caret_word() else {
-                    return Ok(None);
-                };
-                word = true;
-                // The caret keeps its formats with the toggled one changed,
-                // and its place inside or outside links: it lands among the
-                // word's hidden marks where it reads both (so Redo lands
-                // there too), else it carries the formats.
-                let formats = carried_with(
-                    engine.active_formats(),
-                    format,
-                    !engine.range_formats(range).contains(&format),
-                );
-                let caret = engine.caret_source();
-                let (index, before) = read::line_at(&engine.store, caret);
-                let links = Landing::at(engine.store.get(index), caret - before.source).links;
-                let want = Landing { formats, links };
-                let command = engine.format_command(
-                    range,
-                    engine.selection,
-                    Some(&want),
-                    format,
-                    &mut work,
-                )?;
-                Ok(command.map(|mut command| {
-                    command.carry = Some(want.formats);
-                    command
-                }))
-            },
-            accept,
-        )?;
-        if !word {
-            self.toggle_carried(format);
-        }
-        Ok(change.map(|change| {
-            let mut view = self.view(change);
-            view.work.parsed_source_bytes += work;
-            view
+        self.toggle_inline_format(expected, format, Self::caret_word, accept)
+    }
+
+    pub(super) fn format_caret_word(
+        &self,
+        range: DisplayRange,
+        format: InlineFormat,
+        work: &mut usize,
+    ) -> Result<Option<Command>, EditorError> {
+        // The caret keeps its formats with the toggled one changed,
+        // and its place inside or outside links: it lands among the
+        // word's hidden marks where it reads both (so Redo lands
+        // there too), else it carries the formats.
+        let formats = carried_with(
+            self.active_formats(),
+            format,
+            !self.range_formats(range).contains(&format),
+        );
+        let caret = self.caret_source();
+        let (index, before) = read::line_at(&self.store, caret);
+        let links = Landing::at(self.store.get(index), caret - before.source).links;
+        let want = Landing { formats, links };
+        let command = self.format_command(range, self.selection, Some(&want), format, work)?;
+        Ok(command.map(|mut command| {
+            command.carry = Some(want.formats);
+            command
         }))
     }
 }

@@ -7,6 +7,19 @@ impl StoreEditorSession<'_> {
         self.read(|state| state.engine.composition().cloned())
     }
 
+    pub fn select_in_composition_utf16(
+        &mut self,
+        expected: Revision,
+        range: DisplayUtf16Range,
+    ) -> Result<(), EditorStoreError> {
+        self.live(|state| {
+            state
+                .engine
+                .select_in_composition_utf16(expected, range)
+                .map_err(EditorStoreError::Editor)
+        })
+    }
+
     pub fn compose(
         &mut self,
         expected: Revision,

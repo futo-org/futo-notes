@@ -163,7 +163,7 @@ internal open class EngineInputConnection(
         return ImeContextWindow.capture(engine.text, selectionStart, selectionEnd, low, high, before, after)
     }
 
-    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean = engine.imeCall {
         if (cell && !engine.editingCell) return true
         if (selectedDeletion(beforeLength, afterLength)) return true
         flushSelection()
@@ -173,10 +173,10 @@ internal open class EngineInputConnection(
         }
         trace("deleteSurroundingText(" + "beforeLength=" + beforeLength + " " + "afterLength=" + afterLength + ")")
         engine.imeDeleteSurrounding(minOf(beforeLength, engine.selStart - low), minOf(afterLength, high - engine.selEnd))
-        return true
+        true
     }
 
-    override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
+    override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean = engine.imeCall {
         if (cell && !engine.editingCell) return true
         if (selectedDeletion(beforeLength, afterLength, codePoints = true)) return true
         flushSelection()
@@ -197,36 +197,38 @@ internal open class EngineInputConnection(
             at += step; after += step
         }
         engine.imeDeleteSurrounding(before, after)
-        return true
+        true
     }
 
-    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = engine.imeCall {
         val afterSelectAll = selectAllWord.disarm()
         flushSelection()
         if (cell && !engine.editingCell) return true
-        if (afterSelectAll) engine.whenOpen { selectAllWord.take()?.let { engine.imeSetComposingRegion(it.start, it.end) } }
         trace("setComposingText(" + "textLength=" + text.length + " " + "newCursorPosition=" + newCursorPosition + ")")
-        engine.imeSetComposing(text.toString())
-        return true
+        engine.input {
+            if (afterSelectAll) selectAllWord.take()?.let { engine.imeSetComposingRegion(it.start, it.end) }
+            engine.imeSetComposing(text.toString(), newCursorPosition)
+        }
+        true
     }
 
-    override fun setComposingRegion(start: Int, end: Int): Boolean {
+    override fun setComposingRegion(start: Int, end: Int): Boolean = engine.imeCall {
         flushSelection()
         if (cell && !engine.editingCell) return true
         trace("setComposingRegion(" + "start=" + start + " " + "end=" + end + ")")
         engine.imeSetComposingRegion((low + start).coerceIn(low, high), (low + end).coerceIn(low, high))
-        return true
+        true
     }
 
-    override fun finishComposingText(): Boolean {
+    override fun finishComposingText(): Boolean = engine.imeCall {
         // FUTO Keyboard finishes composing between an object's collapse and its delete; with nothing composing it is not a write.
         if (collapse?.keep != true || engine.mirror.overlay != null) flushSelection()
         trace("finishComposingText(" + "" + ")")
         engine.imeFinishComposing()
-        return true
+        true
     }
 
-    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean = engine.imeCall {
         if (selectAllWord.disarm()) {
             flushSelection()
             val value = text.toString()
@@ -249,19 +251,19 @@ internal open class EngineInputConnection(
         if (cell && !engine.editingCell) return true
         trace("commitText(" + "textLength=" + text.length + " " + "newCursorPosition=" + newCursorPosition + ")")
         engine.imeCommit(text.toString())
-        return true
+        true
     }
 
-    override fun commitCompletion(text: CompletionInfo): Boolean {
+    override fun commitCompletion(text: CompletionInfo): Boolean = engine.imeCall {
         flushSelection()
         if (cell && !engine.editingCell) return true
         text.text?.let { engine.imeCommit(it.toString()) }
-        return true
+        true
     }
 
     override fun commitCorrection(correctionInfo: CorrectionInfo?): Boolean = true
 
-    override fun setSelection(start: Int, end: Int): Boolean {
+    override fun setSelection(start: Int, end: Int): Boolean = engine.imeCall {
         val from = (low + start).coerceIn(low, high)
         val to = (low + end).coerceIn(low, high)
         // The IME may echo the range it just read. Keep it provisional; a
@@ -299,20 +301,20 @@ internal open class EngineInputConnection(
             }
         }
         engine.imeSetSelection(from, to)
-        return true
+        true
     }
 
-    override fun performEditorAction(editorAction: Int): Boolean {
+    override fun performEditorAction(editorAction: Int): Boolean = engine.imeCall {
         flushSelection()
         trace("performEditorAction(" + "editorAction=" + editorAction + ")")
         engine.key(EditorParagraphKey.ENTER) // in a cell, Enter is the table's key: the cell below, a new row on the last
-        return true
+        true
     }
 
-    override fun performContextMenuAction(id: Int): Boolean {
+    override fun performContextMenuAction(id: Int): Boolean = engine.imeCall {
         flushSelection()
         if (id in ORDERED_MENU_ACTIONS) keyboardShortcut(id) else view.contextMenuAction(id)
-        return true
+        true
     }
 
     private fun keyboardShortcut(id: Int) {
@@ -321,7 +323,7 @@ internal open class EngineInputConnection(
     }
 
     override fun beginBatchEdit(): Boolean { batch += 1; return true }
-    override fun endBatchEdit(): Boolean {
+    override fun endBatchEdit(): Boolean = engine.imeCall {
         batch = maxOf(0, batch - 1)
         // An object's held delete that no commit followed in its batch was the keyboard's Backspace (or Delete).
         val held = collapse?.takeIf { batch == 0 && it.keep && it.deleted }
@@ -330,7 +332,7 @@ internal open class EngineInputConnection(
             engine.key(if (held.at == held.end) EditorParagraphKey.BACKSPACE else EditorParagraphKey.DELETE)
         }
         if (batch == 0) flushSelection()
-        return batch > 0
+        batch > 0
     }
 
     /**
@@ -340,7 +342,7 @@ internal open class EngineInputConnection(
     private fun takesBackFinishedDelimiterRow(): Boolean =
         cell && engine.selStart == engine.selEnd && engine.selStart == engine.delimiterRowFinishedAt
 
-    override fun sendKeyEvent(event: KeyEvent): Boolean {
+    override fun sendKeyEvent(event: KeyEvent): Boolean = engine.imeCall {
         val armed = selectAllWord.armed && event.action == KeyEvent.ACTION_UP // a key-up keeps it
         flushSelection()
         selectAllWord.armed = armed
@@ -369,14 +371,14 @@ internal open class EngineInputConnection(
                 if (char != 0) engine.imeCommit(String(Character.toChars(char)))
             }
         }
-        return true
+        true
     }
 
     override fun clearMetaKeyStates(states: Int): Boolean = true
     override fun reportFullscreenMode(enabled: Boolean): Boolean = true
     override fun performPrivateCommand(action: String?, data: Bundle?): Boolean = false
     override fun requestCursorUpdates(cursorUpdateMode: Int): Boolean = false
-    override fun closeConnection() { flushSelection(); engine.imeFinishComposing() }
+    override fun closeConnection(): Unit = engine.imeCall { flushSelection(); engine.imeFinishComposing() }
     override fun commitContent(inputContentInfo: InputContentInfo, flags: Int, opts: Bundle?): Boolean = view.imageContent(inputContentInfo, flags)
 
 }

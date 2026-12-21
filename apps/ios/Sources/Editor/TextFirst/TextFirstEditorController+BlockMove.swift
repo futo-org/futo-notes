@@ -55,9 +55,10 @@ extension TextFirstEditorController {
         let to = EditorBlockBoundary(
             offset: try mirror.utf16ToByte(unit: UInt64(slot.offset)), end: slot.end)
         guard let change = try session.moveBlock(expected: rev, at: at, to: to) else {
+            try adoptEngineSelection(operation: "move block")
             return false
         }
-        try accept(change)
+        try accept(change, operation: "move block")
         return true
     }
 }

@@ -253,11 +253,21 @@ impl Engine {
     /// (`flatten_for_cell`), so it stays in the cell. Typing is not shaped:
     /// a typed line break breaks the row. `None` when `text` lands as given.
     pub(crate) fn cell_service_text(&self, range: DisplayRange, text: &str) -> Option<String> {
+        self.cell_service_position(range, text, text.len())
+            .map(|(text, _)| text)
+    }
+
+    pub(crate) fn cell_service_position(
+        &self,
+        range: DisplayRange,
+        text: &str,
+        at: usize,
+    ) -> Option<(String, usize)> {
         if !text.contains(['\n', '\r']) {
             return None;
         }
         self.cell_at(range)?;
-        Some(crate::table::flatten_for_cell(text))
+        Some(crate::table::flatten_cell_text_at(text, at))
     }
 
     /// The cell display `range` lies in: both ends on one header or body
