@@ -23,19 +23,20 @@ impl Engine {
         let provisional = self.provisional_range(&marked, range)?;
         let opening = self.point();
         let mut batch = Batch::default();
-        let commit = self.commit_marked(&mut batch, &marked);
+        let commit = self.commit_marked_under(&mut batch, &marked, Some((range, provisional)));
         let commit_records = batch.records.len();
-        let mend = marked.range.end.0;
-        let footprint = batch.display.unwrap_or((mend, mend, mend));
         let after_commit = self.point();
-        let mapped = commit.as_ref().map_or(range, |commit| {
-            self.committed_range(&marked, commit, footprint, provisional)
-        });
+        let mut mapped = commit.and_then(|(_, input)| input).unwrap_or(range);
         let valid = self.check_display_range(mapped).is_ok() && !self.touches_metadata(mapped);
         if !valid {
             self.revert(batch);
             self.restore(&opening);
             return Err(EditorError::InvalidRange);
+        }
+        if marked.selection == Some(range) && !marked.holds(range) {
+            // Typing at a caret placed outside the word lands where the
+            // commit fitted that caret.
+            mapped = self.selection;
         }
         let mapped_in = self.outside_crlf(mapped);
         let input = if run {

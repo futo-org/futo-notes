@@ -26,10 +26,16 @@ impl Engine {
         }
         self.typed_table = None;
         self.writing_row = None;
-        if commit.carry.is_some() {
-            self.formats = commit.carry;
+        // Formats carry on from the edit, not to a caret moved elsewhere.
+        let at_edit = marked.selection.is_none_or(|selection| {
+            marked.holds(selection) && self.selection.start.0 == self.display_of(commit.caret)
+        });
+        if at_edit {
+            if commit.carry.is_some() {
+                self.formats = commit.carry;
+            }
+            self.carry_deleted(deleted);
         }
-        self.carry_deleted(deleted);
         self.typing = None;
         self.history.redo.clear();
         self.history.undo.push(Group {

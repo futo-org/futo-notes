@@ -5,9 +5,12 @@ use super::plan::Plan;
 use crate::{Affinity, DisplayOffset, DisplayRange, EditorError, Revision};
 
 pub(super) struct ProvisionalSelection {
-    range: DisplayRange,
     first: Provisional,
     last: Provisional,
+    collapsed: bool,
+    /// Where the marked text opens, for a range that ends there: it ends with
+    /// the character before, and never past this.
+    opens: Option<Provisional>,
 }
 
 impl Engine {
@@ -37,36 +40,51 @@ impl Engine {
             return Err(EditorError::InvalidRange);
         }
         let first = self.provisional_at(marked, range.start.0, range.start != range.end);
-        let last = self.provisional_at(marked, range.end.0, false);
+        let body_start = marked.range.start.0 + marked.echoed_metadata_bytes;
+        let mut last = self.provisional_at(marked, range.end.0, false);
+        let mut opens = None;
+        if range.start.0 < range.end.0 && range.end.0 == body_start {
+            let source = self.source_bounds(self.in_body(marked.range).start.0).0;
+            opens = last.replace(Provisional::Before(source));
+        }
         Ok(ProvisionalSelection {
-            range,
             first: first.ok_or(EditorError::InvalidRange)?,
             last: last.ok_or(EditorError::InvalidRange)?,
+            collapsed: range.start == range.end,
+            opens,
         })
+    }
+
+    pub(super) fn planned_range(
+        &self,
+        marked: &Marked,
+        commit: &Plan,
+        selection: ProvisionalSelection,
+    ) -> ProvisionalSelection {
+        ProvisionalSelection {
+            first: self.planned_at(marked, commit, selection.first, !selection.collapsed),
+            last: self.planned_at(marked, commit, selection.last, false),
+            collapsed: selection.collapsed,
+            opens: selection
+                .opens
+                .map(|opens| self.planned_at(marked, commit, opens, false)),
+        }
     }
 
     pub(super) fn committed_range(
         &self,
         marked: &Marked,
         commit: &Plan,
-        footprint: (usize, usize, usize),
         selection: ProvisionalSelection,
     ) -> DisplayRange {
+        let start = self.committed_at(marked, commit, selection.first);
+        let end = self.committed_at(marked, commit, selection.last);
+        let end = selection.opens.map_or(end, |opens| {
+            end.min(self.committed_at(marked, commit, opens))
+        });
         DisplayRange {
-            start: DisplayOffset(self.committed_at(
-                marked,
-                commit,
-                footprint,
-                selection.first,
-                selection.range.start.0,
-            )),
-            end: DisplayOffset(self.committed_at(
-                marked,
-                commit,
-                footprint,
-                selection.last,
-                selection.range.end.0,
-            )),
+            start: DisplayOffset(start),
+            end: DisplayOffset(end),
         }
     }
 
@@ -76,7 +94,7 @@ impl Engine {
             return false;
         }
         if let Some(selection) = marked.selection {
-            self.land_composition_selection(selection);
+            self.land_composition_selection(marked, selection, selection);
             return true;
         }
         let keep_selection = self.selection.start == self.selection.end
@@ -88,9 +106,22 @@ impl Engine {
         true
     }
 
-    pub(super) fn land_composition_selection(&mut self, range: DisplayRange) {
+    /// Land `provisional`, which stands at `range` now. One that left the
+    /// marked text was placed by the user, so it is fitted out of images and
+    /// off delimiter rows as `place_selection` fits it.
+    pub(super) fn land_composition_selection(
+        &mut self,
+        marked: &Marked,
+        provisional: DisplayRange,
+        range: DisplayRange,
+    ) {
+        let range = if marked.holds(provisional) {
+            range
+        } else {
+            self.off_delimiter_rows(self.outside_images(range))
+        };
         let range = self.outside_metadata(self.outside_crlf(range));
-        if self.selection == range {
+        if self.selection == range && marked.holds(provisional) {
             return;
         }
         self.selection = range;

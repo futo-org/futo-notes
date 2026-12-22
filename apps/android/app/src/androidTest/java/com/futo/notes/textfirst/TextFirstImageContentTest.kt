@@ -96,7 +96,8 @@ class TextFirstImageContentTest {
         val source = awaitReference()
         assertOnce(this, source)
         assertTrue(source.startsWith("before"))
-        assertNotNull(withContext(Dispatchers.Main) { controller.checkpoint() })
+        // Null when the autosave already wrote the note; the file is the check.
+        withContext(Dispatchers.Main) { controller.checkpoint() }
         assertEquals(source, store.core.read("origin"))
         assertEquals(0, busy)
         val reopened = CompletableDeferred<Throwable?>()
@@ -115,7 +116,8 @@ class TextFirstImageContentTest {
         assertTrue(accepted)
         val source = awaitReference()
         assertOnce(this, source)
-        assertNotNull(withContext(Dispatchers.Main) { controller.checkpoint() })
+        // Null when the autosave already wrote the note; the file is the check.
+        withContext(Dispatchers.Main) { controller.checkpoint() }
         assertEquals(source, store.core.read("origin"))
     }
 

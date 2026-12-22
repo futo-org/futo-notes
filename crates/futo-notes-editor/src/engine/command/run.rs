@@ -97,12 +97,29 @@ impl Engine {
         };
         let Some((edit, shown, mut records)) = accepted else {
             // Typing's commands land even when they wrote the bytes already
-            // there, as typing them over a selection does. Marked text
-            // follows the composition's selection rule.
-            let typed = command.as_ref().filter(|command| applied && command.typed);
-            if let (Some(command), None) = (typed, &committed) {
+            // there, as typing them over a selection does. So does a command
+            // that undid the marked text's edit. Marked text that wrote
+            // nothing follows the composition's selection rule.
+            let undid_commit = committed.is_some() && unchanged_commit.is_none();
+            let lands = command.as_ref().filter(|command| {
+                applied && (undid_commit || (committed.is_none() && command.typed))
+            });
+            if let Some(command) = lands {
                 self.restore(&opening);
+                if undid_commit {
+                    self.formats = None;
+                    self.typing = None;
+                }
                 self.land(command.selection.clone(), command.affinity);
+                if undid_commit {
+                    if command.deletes {
+                        self.keep_before_indent(command.selection.start);
+                    }
+                    self.carry_deleted(command.carry.clone());
+                    if command.selects_block {
+                        self.select_block_at(command.selection.start);
+                    }
+                }
             } else if committed.is_none() || applied {
                 self.restore(unchanged_commit.as_ref().unwrap_or(&opening));
             }

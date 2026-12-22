@@ -1,9 +1,12 @@
 //! Composition: marked text over a pinned display range, committed as one
 //! isolated action.
 use super::super::Engine;
+use super::composition_selection::ProvisionalSelection;
 use super::plan::Plan;
 use super::{Batch, Change};
-use crate::{Affinity, DisplayRange, EditorError, InputAction, Revision, SourceEdit};
+use crate::{
+    Affinity, DisplayOffset, DisplayRange, EditorError, InputAction, Revision, SourceEdit,
+};
 
 /// Marked text: a provisional overlay on a pinned display range. The note
 /// does not change until it commits.
@@ -20,6 +23,12 @@ pub(crate) struct Marked {
 impl Marked {
     pub(crate) fn body_text(&self) -> &str {
         &self.text[self.echoed_metadata_bytes..]
+    }
+
+    /// Whether provisional `range` lies within the marked text, its edges
+    /// included.
+    pub(super) fn holds(&self, range: DisplayRange) -> bool {
+        self.range.start.0 <= range.start.0 && range.end.0 <= self.range.start.0 + self.text.len()
     }
 }
 
@@ -100,12 +109,26 @@ impl Engine {
     }
 
     pub(crate) fn commit_marked(&mut self, batch: &mut Batch, marked: &Marked) -> Option<Plan> {
+        self.commit_marked_under(batch, marked, None)
+            .map(|(commit, _)| commit)
+    }
+
+    /// `commit_marked`, and where `input`, a range of the provisional
+    /// display, stands after it. `None` when the commit writes nothing.
+    pub(super) fn commit_marked_under(
+        &mut self,
+        batch: &mut Batch,
+        marked: &Marked,
+        input: Option<(DisplayRange, ProvisionalSelection)>,
+    ) -> Option<(Plan, Option<DisplayRange>)> {
         if self.finish_unedited_composition(marked) {
             return None;
         }
         let selection = marked.selection.map(|range| {
-            self.provisional_range(marked, range)
-                .expect("validated composition selection")
+            let provisional = self
+                .provisional_range(marked, range)
+                .expect("validated composition selection");
+            (range, provisional)
         });
         let body = self.in_body(marked.range);
         self.adopt_marked_caret(body);
@@ -114,16 +137,34 @@ impl Engine {
             marked.body_text(),
             InputAction::CompositionCommit,
         );
+        let selection = selection
+            .map(|(range, selection)| (range, self.planned_range(marked, &commit, selection)));
+        let input = input.map(|(range, input)| (range, self.planned_range(marked, &commit, input)));
+        let shown =
+            (selection.is_some() || input.is_some()).then(|| self.shown_lines(marked, &commit));
         batch.work.parsed_source_bytes += commit.parsed;
         self.raw(batch, commit.range.clone(), &commit.inserted);
+        // Lines that show what they showed keep every place in them.
+        let kept = shown.filter(|shown| self.still_shows(shown));
+        let landed = |engine: &Self, (range, planned): (DisplayRange, _)| {
+            let keep = |given: DisplayOffset, mapped| match &kept {
+                Some(lines) if lines.hold(given.0) => given,
+                _ => mapped,
+            };
+            let mapped = engine.committed_range(marked, &commit, planned);
+            DisplayRange {
+                start: keep(range.start, mapped.start),
+                end: keep(range.end, mapped.end),
+            }
+        };
+        let input = input.map(|input| landed(self, input));
         self.caret_at(commit.caret);
-        if let Some(selection) = selection {
-            let end = marked.range.end.0;
-            let footprint = batch.display.unwrap_or((end, end, end));
-            let mapped = self.committed_range(marked, &commit, footprint, selection);
-            self.land_composition_selection(mapped);
+        if let Some((provisional, selection)) = selection {
+            let mut mapped = landed(self, (provisional, selection));
+            mapped.end.0 = mapped.end.0.max(mapped.start.0);
+            self.land_composition_selection(marked, provisional, mapped);
         }
-        Some(commit)
+        Some((commit, input))
     }
 
     /// Marked text over a collapsed range elsewhere than the selection is
