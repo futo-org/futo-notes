@@ -69,6 +69,11 @@ Password/Uri, autoCorrectEnabled = false, capitalization = None)`
   the network — what Android's own HTTPS stack (Conscrypt) does.
   → FutoNotesApplication.kt · PlatformTrust.kt · crates/futo-notes-ffi
   `platform_trust` · apps/android/app/src/main/java/org/rustls/platformverifier/
+- *(Android, iOS, macOS, Windows)* The TLS handshake does not offer Ed25519,
+  because the system verifier rejects such a certificate even from a trusted CA.
+  > **Gap:** a server with only an Ed25519 certificate fails with "check the
+  > server URL and password", not the certificate message.
+  → crates/futo-notes-sync/src/tls/remembering.rs `supported_verify_schemes`
 - **Installing or removing a CA takes effect on the next sync**, on every
   platform, including connections already open. Before each sync cycle, each
   live-stream reconnect, and each hosted-setup request, every certificate chain
