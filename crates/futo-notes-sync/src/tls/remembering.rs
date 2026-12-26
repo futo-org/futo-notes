@@ -124,7 +124,14 @@ impl ServerCertVerifier for RememberingVerifier {
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.verifier.supported_verify_schemes()
+        let mut schemes = self.verifier.supported_verify_schemes();
+        // The Android, Apple and Windows verifiers reject an Ed25519 certificate issued by a
+        // trusted CA, so offering the scheme can make a server that also has an ECDSA certificate
+        // send the one they reject. https://github.com/rustls/rustls-platform-verifier/issues/195
+        if cfg!(any(target_os = "android", target_vendor = "apple", windows)) {
+            schemes.retain(|scheme| *scheme != SignatureScheme::ED25519);
+        }
+        schemes
     }
 
     fn requires_raw_public_keys(&self) -> bool {

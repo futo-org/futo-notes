@@ -2,13 +2,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use rustls::client::danger::ServerCertVerifier;
+use rustls::SignatureScheme;
 
 use super::reloading::ReloadingVerifier;
 use super::test_support::{
     file_backed_trust, private_authority, remove_trusted_root, serve_https, trust_file,
     verifier_from_file,
 };
-use super::{client_config_with, server_cert_verifier};
+use super::{client_config_with, server_cert_verifier, RememberingVerifier};
 use crate::server::{Http, HttpClients};
 
 async fn auth_mode(url: &str, verifier: &Arc<dyn ServerCertVerifier>) -> Result<String, String> {
@@ -203,4 +204,16 @@ fn the_client_offers_http2_before_http11() {
         config.alpn_protocols,
         [b"h2".to_vec(), b"http/1.1".to_vec()]
     );
+}
+
+#[test]
+fn ed25519_is_not_offered_where_the_platform_verifier_rejects_it() {
+    let schemes =
+        RememberingVerifier::new(server_cert_verifier().unwrap()).supported_verify_schemes();
+
+    assert_eq!(
+        schemes.contains(&SignatureScheme::ED25519),
+        !cfg!(any(target_os = "android", target_vendor = "apple", windows))
+    );
+    assert!(schemes.contains(&SignatureScheme::ECDSA_NISTP256_SHA256));
 }
