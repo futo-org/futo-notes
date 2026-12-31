@@ -6,6 +6,8 @@ use tauri::Manager;
 mod appimage_library_path;
 pub(crate) mod desktop_color_scheme;
 #[cfg(target_os = "linux")]
+pub(crate) mod linux_deep_link_registration;
+#[cfg(target_os = "linux")]
 mod no_avx_cpu;
 #[cfg(target_os = "linux")]
 mod switch_off_overwrite_key;
