@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=FUTO Notes
-Exec=futo-notes-tauri
+Exec=futo-notes-tauri %u
 Icon=futo-notes-tauri
 StartupWMClass=futo-notes-tauri
 NoDisplay=true
+MimeType=x-scheme-handler/futonotes;

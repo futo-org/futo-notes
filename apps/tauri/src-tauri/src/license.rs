@@ -299,14 +299,17 @@ fn deliver(app: &AppHandle, url: &str) {
 pub(crate) fn install(app: &AppHandle) {
     use tauri_plugin_deep_link::DeepLinkExt;
 
-    // An app that was never installed by a package manager (a dev run, an
-    // unregistered AppImage) still has to answer its own scheme.
-    #[cfg(any(windows, target_os = "linux"))]
-    if let Err(error) = app.deep_link().register_all() {
-        futo_notes_core::log_to_stderr!(
-            "[license] could not register the futonotes scheme: {error}"
-        );
+    #[cfg(windows)]
+    {
+        if let Err(error) = app.deep_link().register_all() {
+            futo_notes_core::log_to_stderr!(
+                "[license] could not register the futonotes scheme: {error}"
+            );
+        }
     }
+
+    #[cfg(target_os = "linux")]
+    crate::platform_integration::linux_deep_link_registration::install(app);
 
     let handle = app.clone();
     app.deep_link().on_open_url(move |event| {

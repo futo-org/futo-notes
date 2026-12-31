@@ -23,6 +23,8 @@ describe('Linux desktop packaging identity', () => {
     expect(fields.StartupWMClass).toBe(waylandAppId);
     expect(fields.Icon).toBe(waylandAppId);
     expect(fields.NoDisplay).toBe('true');
+    expect(fields.Exec).toBe('futo-notes-tauri %u');
+    expect(fields.MimeType).toBe('x-scheme-handler/futonotes;');
     for (const format of ['deb', 'rpm']) {
       expect(config.bundle.linux[format].files[desktopDestination]).toBe(desktopSource);
     }

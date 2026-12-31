@@ -55,9 +55,15 @@
   dev_console_log.rs
 - Debian and RPM packages install a hidden `futo-notes-tauri.desktop` identity
   alias matching the native Wayland app ID, so compositors resolve the FUTO
-  Notes icon in Alt+Tab. The visible `FUTO Notes.desktop` launcher remains in
-  place for existing taskbar pins. →
-  linux/futo-notes-tauri.desktop, tauri.conf.json, linux-packaging.test.mjs
+  Notes icon in Alt+Tab. The packaged Linux alias (also exported by Flatpak)
+  declares the `futonotes://` scheme and receives URLs through `%u`; installed
+  packages use that entry instead of creating a runtime handler. On upgrade,
+  an old plugin-created handler is migrated only when it is still the default,
+  then removed; user-selected handlers are preserved. AppImage and dev runs
+  retain runtime registration. The visible `FUTO Notes.desktop` launcher
+  remains in place for existing taskbar pins. → linux/futo-notes-tauri.desktop,
+  tauri.conf.json, license.rs, platform_integration/linux_deep_link_registration.rs,
+  linux-packaging.test.mjs
 - The AppImage's launch hook moves `XDG_ACTIVATION_TOKEN` into `DESKTOP_STARTUP_ID`
   when that is unset, and unsets the token, so a window under XWayland
   (`GDK_BACKEND=x11`; the default through 2.0.5 with no NVIDIA GPU) ends the
